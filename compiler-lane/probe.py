@@ -144,9 +144,8 @@ def summarize(root, results, boundary_cmd, destination):
         raise RuntimeError("The TypeScript API boundary check failed")
 
 
-def stand_in(root, destination):
-    cli = root / "node_modules/@effect/language-service/cli.js"
-    projects = {
+def stand_in_cases():
+    return {
         "engine": [
             ("ordinary-engine", "engine/main.ts", "const count: number = Bun.argv.length;", 'const count: number = "wrong";', 0),
             ("dropped-effect", "engine/main.ts", "  return Effect.runPromise", '  Effect.log("dropped");\n  return Effect.runPromise', 0),
@@ -160,9 +159,13 @@ def stand_in(root, destination):
             ("ordinary-tooling", "tooling/boundaries.ts", "  return file.statements[0]?.kind ?? ts.SyntaxKind.EndOfFileToken;", '  return "wrong";', 0),
         ],
     }
+
+
+def stand_in(root, destination):
+    cli = root / "node_modules/@effect/language-service/cli.js"
     results = {
         project: measure_project(root, f"{project}/tsconfig.json", cli, cases)
-        for project, cases in projects.items()
+        for project, cases in stand_in_cases().items()
     }
     summarize(root, results, ["bun", "tooling/boundaries.ts"], destination)
     if results["portable"]["stockBunOrNodeDeclarations"] != 0:
