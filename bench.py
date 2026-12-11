@@ -2,6 +2,7 @@ import contextlib as ctx, faulthandler, io, json, os, random, socket, statistics
 from pathlib import Path
 root=Path(__file__).resolve().parent
 out=root/'out'; bins=root/'bins'; win=os.name=='nt'; mac=sys.platform=='darwin'; ext='.exe' if win else ''
+stderr_sink=tempfile.TemporaryFile()
 now=time.perf_counter_ns
 elapsed=lambda t:(now()-t)/1e6
 meta={'io.modelcontextprotocol/protocolVersion':'2026-07-28','io.modelcontextprotocol/clientInfo':{'name':'synthetic','version':'1'},'io.modelcontextprotocol/clientCapabilities':{}}
@@ -12,17 +13,16 @@ def home():
   env.update(HOME=h,USERPROFILE=h,LOCALAPPDATA=h,APPDATA=h,TMP=h,TEMP=h,TMPDIR=h,XDG_DATA_HOME=h,XDG_RUNTIME_DIR=h,LANG='C.UTF-8');yield env
 @ctx.contextmanager
 def child(cmd,env):
- with tempfile.TemporaryFile() as err:
-  p=sp.Popen(cmd,stdin=-1,stdout=-1,stderr=err,env=env,cwd=env['HOME'])
-  try:yield p
-  except BaseException:
-   err.seek(0);print('child error:',p.pid,p.poll(),cmd,err.read(4096),flush=True);raise
-  finally:
-   if p.poll() is None:
-    if not p.stdin.closed:p.stdin.close()
-    try:p.wait(3)
-    except sp.TimeoutExpired:p.kill();p.wait(5)
-   p.stdout.close();p.stdin.close()
+ p=sp.Popen(cmd,stdin=-1,stdout=-1,stderr=stderr_sink,env=env,cwd=env['HOME'])
+ try:yield p
+ except BaseException:
+  print('child error:',p.pid,p.poll(),cmd,flush=True);raise
+ finally:
+  if p.poll() is None:
+   if not p.stdin.closed:p.stdin.close()
+   try:p.wait(3)
+   except sp.TimeoutExpired:p.kill();p.wait(5)
+  p.stdout.close();p.stdin.close()
 @ctx.contextmanager
 def daemon(d,env):
  with child([d/('ownmcp-engine'+ext),'daemon','--supervised'],env) as p:
@@ -47,8 +47,8 @@ class Client:
  def rpc(self,method,args,with_meta=True):
   self.id+=1;self.w.write(json.dumps(dict(jsonrpc='2.0',id=self.id,method=method,params={**args,**({'_meta':meta} if with_meta else {})}),separators=(',',':')).encode()+b'\n');self.w.flush()
   while True:
-   data=self.r.readline();assert data,'EOF awaiting '+method;value=json.loads(data);assert value['jsonrpc']=='2.0'
-   if value.get('id')==self.id:return value
+   data=self.r.readline();received=now();assert data,'EOF awaiting '+method;value=json.loads(data);assert value['jsonrpc']=='2.0'
+   if value.get('id')==self.id:self.received=received;return value
  def discover(self):
   res=self.rpc('server/discover',{})['result']['supportedVersions'];assert res==['2026-07-28'],res;return res
  def status(self):
@@ -67,10 +67,10 @@ def trial(scene,variant,env,d=None):
   ready=elapsed(start)
   if scene=='running':prime(d,env,ep);start=now()
   with connection(kind,d,env,ep) as (w,r):
-   c=Client(w,r,d);versions=c.discover();value=c.status();first=elapsed(start);calls=[]
-   for _ in range(12):t=now();c.status();calls.append(elapsed(t))
+   c=Client(w,r,d);versions=c.discover();value=c.status();first=(c.received-start)/1e6;validated=elapsed(start);calls=[];overhead=[]
+   for _ in range(12):t=now();c.status();calls.append((c.received-t)/1e6);overhead.append((now()-c.received)/1e6)
    wire=c.check()
- return dict(first_ms=first,ready_ms=ready,repeat_ms=statistics.median(calls),calls_ms=calls,endpoint=ep,wire=dict(discover=versions,status=value,**wire,eof=True))
+ return dict(first_ms=first,validated_first_ms=validated,validation_overhead_ms=overhead,ready_ms=ready,repeat_ms=statistics.median(calls),calls_ms=calls,endpoint=ep,wire=dict(discover=versions,status=value,**wire,eof=True))
 def record(file,**row):
  with (out/file).open('a',encoding='utf-8') as f:print(json.dumps(row),file=f)
 def order(keys,b):
