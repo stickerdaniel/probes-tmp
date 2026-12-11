@@ -1,0 +1,25 @@
+name: Windows operation trace
+on:
+  push:
+    branches: [probe/ownmcp-perf-i]
+    paths: [win-trace.py, win-trace-build.py, .github/workflows/i-trace.yml]
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -I win-trace-build.py
+      - run: python -I win-trace.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: operation-trace
+          path: out
