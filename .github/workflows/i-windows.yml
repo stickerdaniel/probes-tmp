@@ -1,0 +1,30 @@
+name: Windows completion experiment
+on:
+  push:
+    branches: [probe/ownmcp-perf-i]
+    paths: [win-build.py, win-latency.py, win-idle.py, .github/workflows/i-windows.yml]
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [latency, idle]
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -I win-build.py
+      - run: python -I win-${{ matrix.task }}.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: win-${{ matrix.task }}
+          path: out
+          if-no-files-found: error

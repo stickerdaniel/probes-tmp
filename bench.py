@@ -16,7 +16,7 @@ def child(cmd,env):
  p=sp.Popen(cmd,stdin=-1,stdout=-1,stderr=stderr_sink,env=env,cwd=env['HOME'])
  try:yield p
  except BaseException:
-  print('child error:',p.pid,p.poll(),cmd,flush=True);raise
+  print('child error:',p.pid,p.poll(),cmd,flush=True);stderr_sink.seek(0);print(stderr_sink.read()[-2500:].decode(errors='replace'),flush=True);raise
  finally:
   if p.poll() is None:
    if not p.stdin.closed:p.stdin.close()

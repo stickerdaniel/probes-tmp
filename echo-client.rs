@@ -1,0 +1,2 @@
+use std::{env,fs::OpenOptions,io::{Read,Write},time::Instant};
+fn main(){let mut f=OpenOptions::new().read(true).write(true).open(env::args().nth(1).unwrap()).unwrap();let tx=[42u8; 256];let mut rx=[0;256];for _ in 0..32 {let t=Instant::now();f.write_all(&tx).unwrap();let w=t.elapsed().as_nanos();f.read_exact(&mut rx).unwrap();let total=t.elapsed().as_nanos();assert_eq!(tx,rx);println!("{} {}",w,total)}}
