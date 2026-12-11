@@ -1,0 +1,25 @@
+name: Windows helper stacks
+on:
+  push:
+    branches: [probe/ownmcp-perf-i]
+    paths: [win-stacks.py, stack-sample.cpp, .github/workflows/i-stacks.yml]
+permissions:
+  contents: read
+jobs:
+  stacks:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -I win-build.py
+      - run: python -I win-stacks.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: helper-stacks
+          path: out
