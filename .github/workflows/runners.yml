@@ -3,14 +3,38 @@ on:
   push:
     branches: [probe/ownmcp-perf]
   workflow_dispatch:
+    inputs:
+      suite:
+        type: choice
+        options: [timing, idle, policy, full]
+        default: timing
+      target:
+        type: choice
+        options: [all, ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
+        default: all
 permissions:
   contents: read
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      cases: ${{ steps.plan.outputs.cases }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          SUITE: ${{ inputs.suite || 'idle' }}
+          SELECT: ${{ inputs.target || 'all' }}
+        run: python3 -I matrix.py
   probe:
+    needs: plan
+    name: ${{ matrix.os }} / ${{ matrix.suite }} / ${{ matrix.shard }}
     strategy:
       fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025, ubuntu-24.04-arm]
+      matrix: ${{ fromJSON(needs.plan.outputs.cases) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -28,10 +52,17 @@ jobs:
           sudo loginctl enable-linger "$(id -un)"
           loginctl show-user "$(id -u)" --property=RuntimePath
       - run: python -I build.py
-      - run: python -I bench.py
+        env:
+          BUILD_VARIANTS: ${{ matrix.suite == 'timing' && 'current,bytecode,aot' || 'bytecode' }}
+      - if: matrix.suite == 'timing'
+        run: python -I bench.py
+      - if: matrix.suite == 'idle'
+        run: python -I idle.py ${{ matrix.shard }}
+      - if: matrix.suite == 'policy'
+        run: python -I policy.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: timing-${{ matrix.os }}
+          name: ${{ matrix.suite }}-${{ matrix.os }}-${{ matrix.shard }}
           path: out
           if-no-files-found: error

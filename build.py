@@ -36,6 +36,7 @@ run('rustup','toolchain','install','1.100.1','--profile','minimal');os.environ['
 for name,loc in [('product',src/'apps/engine/launcher'),('thin',root/'thin')]:
  os.environ['CARGO_TARGET_DIR']=str(work/name);run('cargo','build','--release','--locked','--manifest-path',loc/'Cargo.toml',cwd=loc)
 for variant,flags,compiler in [('current',[],compilers[0]),('bytecode',['--bytecode','--format=esm'],compilers[0]),('aot',['--format=esm','--aot'],compilers[1])]:
+ if variant not in os.getenv("BUILD_VARIANTS","current,bytecode,aot").split(","):continue
  d=bins/variant;d.mkdir();mirror=src/'packages/mirror'; marker={'linux-x64':'linux-x86_64','darwin-aarch64':'darwin-aarch64','windows-x64':'windows-x86_64'}.get(target,'development');exe=d/('ownmcp-engine'+ext)
  cmd=[str(compiler),'build','--compile','--compile-autoload-package-json','--no-compile-autoload-dotenv','--no-compile-autoload-bunfig','--compile-exec-argv=--no-install',*flags,'--define',f'OWNMCP_BUILD="ownmcp-build:{marker}:probe"','--metafile='+str(work/(variant+'.json')),'--root',str(mirror),str(src/'apps/engine/src/main.ts'),str(mirror/'credential-linux-worker.ts'),'--outfile',str(exe)]
  manifest['build_commands'][variant]=cmd;save()
