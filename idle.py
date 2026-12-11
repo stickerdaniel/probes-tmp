@@ -7,7 +7,13 @@ def snapshot(pid):
  if mac:
   s=json.loads(sp.check_output([bins/'usage',str(pid)]));return dict(t=now()/1e9,cpu_s=s['cpu_ns']/1e9,footprint_bytes=s['physical'],interrupt=s['interrupt'],package_idle=s['pkg_idle'])
  if win:
-  s=json.loads(sp.check_output(['powershell','-NoProfile','-NonInteractive','-File',root/'windows-snapshot.ps1',str(pid)]));return dict(t=s['ticks']/s['frequency'],**s)
+  s=json.loads(sp.check_output(['powershell','-NoProfile','-NonInteractive','-File',root/'windows-snapshot.ps1',str(pid)]));
+  instances={}
+  for sample in s.pop('samples'):
+   inst,field=sample['Path'].lower().rsplit(chr(92),1);instances.setdefault(inst,{})[field]=sample['RawValue']
+  proc=[v for v in instances.values() if v.get('id process')==pid and 'working set - private' in v];assert len(proc)==1 and proc[0]['working set - private']>0
+  threads={str(v['id thread']):v['context switches/sec'] for v in instances.values() if v.get('id process')==pid and 'id thread' in v};assert threads
+  return dict(t=s['ticks']/s['frequency'],counter_api='Get-Counter',private_working_set_bytes=proc[0]['working set - private'],switches=threads,**s)
  p=Path('/proc')/str(pid);sw={}
  for thread in (p/'task').iterdir():
   try:txt=(thread/'status').read_text()

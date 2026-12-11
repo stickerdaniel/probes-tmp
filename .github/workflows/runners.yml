@@ -26,8 +26,8 @@ jobs:
           persist-credentials: false
       - id: plan
         env:
-          SUITE: ${{ inputs.suite || 'timing' }}
-          SELECT: ${{ inputs.target || 'all' }}
+          SUITE: ${{ inputs.suite || 'idle' }}
+          SELECT: ${{ inputs.target || 'windows-2025' }}
         run: python3 -I matrix.py
   probe:
     needs: plan
