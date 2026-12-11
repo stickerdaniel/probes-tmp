@@ -7,7 +7,7 @@ def snapshot(pid):
  if mac:
   s=json.loads(sp.check_output([bins/'usage',str(pid)]));return dict(t=now()/1e9,cpu_s=s['cpu_ns']/1e9,footprint_bytes=s['physical'],interrupt=s['interrupt'],package_idle=s['pkg_idle'])
  if win:
-  s=json.loads(sp.check_output(['powershell','-NoProfile','-NonInteractive','-File',root/'windows-snapshot.ps1',str(pid)]));
+  s=json.loads(sp.check_output(['powershell','-NoProfile','-NonInteractive','-File',root/'windows-snapshot.ps1',str(pid)],timeout=22));
   instances={}
   for sample in s.pop('samples'):
    inst,field=sample['Path'].lower().rsplit(chr(92),1);instances.setdefault(inst,{})[field]=sample['RawValue']
@@ -38,6 +38,11 @@ if __name__=='__main__':
  shard=int(sys.argv[1]);assert 0<=shard<4
  for b in range(6*shard,6*shard+6):
   for state in order(['alone','connected'],b):
-   print('idle',b,state,flush=True);faulthandler.dump_traceback_later(95,exit=True)
-   try:measure(b,state)
+   print('idle',b,state,flush=True);faulthandler.dump_traceback_later(150,exit=True)
+   try:
+    for attempt in range(2):
+     try:measure(b,state);break
+     except sp.TimeoutExpired as e:
+      record('counter-retries.jsonl',block=b,state=state,attempt=attempt+1,error=str(e))
+      if attempt:raise
    finally:faulthandler.cancel_dump_traceback_later()

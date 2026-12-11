@@ -26,8 +26,8 @@ jobs:
           persist-credentials: false
       - id: plan
         env:
-          SUITE: ${{ inputs.suite || 'idle' }}
-          SELECT: ${{ inputs.target || 'windows-2025' }}
+          SUITE: ${{ inputs.suite || 'platform-checks' }}
+          SELECT: ${{ inputs.target || 'all' }}
         run: python3 -I matrix.py
   probe:
     needs: plan
@@ -59,7 +59,7 @@ jobs:
       - if: matrix.suite == 'idle'
         run: python -I idle.py ${{ matrix.shard }}
       - if: matrix.suite == 'policy'
-        run: python -I policy.py
+        run: python -I policy-visibility.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

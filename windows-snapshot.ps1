@@ -1,6 +1,6 @@
 param([int]$TargetPid)
 $ErrorActionPreference = 'Stop'
-$paths = '\Thread(*)\ID Process','\Thread(*)\ID Thread','\Thread(*)\Context Switches/sec','\Process(*)\ID Process','\Process(*)\Working Set - Private'
+$paths = '\Thread(ownmcp-engine*/*)\ID Process','\Thread(ownmcp-engine*/*)\ID Thread','\Thread(ownmcp-engine*/*)\Context Switches/sec','\Process(ownmcp-engine*)\ID Process','\Process(ownmcp-engine*)\Working Set - Private'
 $packet = Get-Counter -Counter $paths -ErrorAction SilentlyContinue
 if (!$packet) {throw 'Get-Counter returned no sample set'}
 $samples = @($packet.CounterSamples | Select-Object Path,RawValue)
