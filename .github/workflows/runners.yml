@@ -28,9 +28,10 @@ jobs:
           sudo loginctl enable-linger "$(id -un)"
           loginctl show-user "$(id -u)" --property=RuntimePath
       - run: python -I build.py
+      - run: python -I bench.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: setup-${{ matrix.os }}
+          name: timing-${{ matrix.os }}
           path: out
           if-no-files-found: error
