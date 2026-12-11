@@ -35,14 +35,17 @@ run(compilers[0],'install','--frozen-lockfile','--ignore-scripts',cwd=src)
 run('rustup','toolchain','install','1.100.1','--profile','minimal');os.environ['RUSTUP_TOOLCHAIN']='1.100.1';manifest['rustc']=run('rustc','-Vv',capture=True)
 for name,loc in [('product',src/'apps/engine/launcher'),('thin',root/'thin')]:
  os.environ['CARGO_TARGET_DIR']=str(work/name);run('cargo','build','--release','--locked','--manifest-path',loc/'Cargo.toml',cwd=loc)
-for variant,flags,compiler in [('current',[],compilers[0]),('bytecode',['--bytecode','--format=esm'],compilers[0]),('aot',['--format=esm','--aot'],compilers[1])]:
- if variant not in os.getenv("BUILD_VARIANTS","current,bytecode,aot").split(","):continue
+variants=[('bytecode',['--bytecode','--format=esm'],compilers[0])]
+for name,flags in [('plain',[]),('bc',['--bytecode','--format=esm']),('aot',['--format=esm','--aot'])]:
+ for trim in (False,True):variants.append((name+('-trim' if trim else ''),flags+(['--trim'] if trim else []),compilers[1]))
+for variant,flags,compiler in variants:
+ if variant not in os.getenv("BUILD_VARIANTS",",".join(v[0] for v in variants)).split(","):continue
  d=bins/variant;d.mkdir();mirror=src/'packages/mirror'; marker={'linux-x64':'linux-x86_64','darwin-aarch64':'darwin-aarch64','windows-x64':'windows-x86_64'}.get(target,'development');exe=d/('ownmcp-engine'+ext)
  cmd=[str(compiler),'build','--compile','--compile-autoload-package-json','--no-compile-autoload-dotenv','--no-compile-autoload-bunfig','--compile-exec-argv=--no-install',*flags,'--define',f'OWNMCP_BUILD="ownmcp-build:{marker}:probe"','--metafile='+str(work/(variant+'.json')),'--root',str(mirror),str(src/'apps/engine/src/main.ts'),str(mirror/'credential-linux-worker.ts'),'--outfile',str(exe)]
  manifest['build_commands'][variant]=cmd;save()
  try:run(*cmd,cwd=src)
  except sp.CalledProcessError as err:
-  if variant!='aot':raise
+  raise
   manifest['aot_compile_error']=err.returncode;save();shutil.rmtree(d);continue
  for source_dir,name,dest in [('product','ownmcp','ownmcp'),('product','ownmcp-stdio','ownmcp-stdio'),('thin','ownmcp-stdio','thin-stdio')]:shutil.copy2(work/source_dir/'release'/(name+ext),d/(dest+ext))
  for p in sorted(d.iterdir()):signed(p); manifest['binaries'][p.relative_to(bins).as_posix()]=info(p)

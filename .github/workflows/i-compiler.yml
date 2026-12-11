@@ -1,0 +1,37 @@
+name: Compiler isolation
+on:
+  push:
+    branches: [probe/ownmcp-perf-i]
+    paths: [compile-bench.py, .github/workflows/i-compiler.yml]
+permissions:
+  contents: read
+jobs:
+  compiler:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libsystemd-dev
+          sudo loginctl enable-linger "$(id -un)"
+      - run: python -m pip install psutil==6.1.1
+      - run: python -I build.py
+      - run: python -I compile-bench.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compiler-${{ matrix.os }}
+          path: out
+          if-no-files-found: error
