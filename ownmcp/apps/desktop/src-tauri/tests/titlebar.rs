@@ -74,6 +74,7 @@ struct Window {
     active: bool,
     occlusion: bool,
     number: i64,
+    windows: Vec<String>,
     visible: bool,
     miniaturized: bool,
     zoomed: bool,
@@ -634,7 +635,16 @@ fn pointer_clicks_reach_the_buttons_and_the_opener_and_both_blank_bars_drag_the_
     shell.regate(frame, "after-minimize");
 
     let (window, _) = shell.poised(frame, "the window before a click on zoom", |_| true);
-    shell.zoom_and_restore(|_| click(window.point(window.buttons[2].centre())));
+    let variant = std::env::var("PROBE_VARIANT").unwrap_or_default();
+    shell.zoom_and_restore(|_| {
+        click(window.point(window.buttons[2].centre()));
+        if variant == "away" {
+            post(CGEventType::MouseMoved, window.point((window.width / 2.0, window.height / 2.0)));
+        }
+    });
+    if variant == "stall" {
+        std::thread::sleep(Duration::from_secs(2));
+    }
     focus(&mut shell);
     shell.regate(frame, "after-zoom");
 

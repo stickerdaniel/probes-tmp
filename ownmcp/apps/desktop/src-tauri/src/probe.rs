@@ -268,6 +268,7 @@ fn state(window: &WebviewWindow) -> serde_json::Value {
         "active": objc2_app_kit::NSApplication::sharedApplication(main).isActive(),
         "occlusion": ns.occlusionState().contains(objc2_app_kit::NSWindowOcclusionState::Visible),
         "number": ns.windowNumber(),
+        "windows": objc2_app_kit::NSApplication::sharedApplication(main).windows().iter().map(|other| format!("{} {} visible {} level {}", other.class().name().to_string_lossy(), other.windowNumber(), other.isVisible(), other.level())).collect::<Vec<_>>(),
         "visible": ns.isVisible(),
         "miniaturized": ns.isMiniaturized(),
         "zoomed": ns.isZoomed(),
