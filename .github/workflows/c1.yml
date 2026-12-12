@@ -34,7 +34,7 @@ jobs:
         working-directory: repo
         run: |
           git -c user.name=probe -c user.email=probe@example.com apply --index ../probe/c1/c1.patch
-          git -c user.name=probe -c user.email=probe@example.com commit -qm "C1 head 2f573b17"
+          git -c user.name=probe -c user.email=probe@example.com commit -qm "C1 head fb416ae2"
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
