@@ -1660,7 +1660,7 @@ index 6e19ae99..06ab4457 100644
    win32().RtlMoveMemory(text, address, BigInt(length * 2));
 diff --git a/apps/engine/test/agent-setup.ts b/apps/engine/test/agent-setup.ts
 new file mode 100644
-index 00000000..42daf6b4
+index 00000000..b20d7986
 --- /dev/null
 +++ b/apps/engine/test/agent-setup.ts
 @@ -0,0 +1,117 @@
@@ -1733,7 +1733,7 @@ index 00000000..42daf6b4
 +    const installations = [path.join(base["HOME"] ?? "", ".local", "share"), path.join(base["HOME"] ?? "", "Library", "Application Support"), data].map((root) => path.join(root, "dev.ownmcp.desktop", "installation"));
 +    const stored = installations.flatMap((file) => (fs.existsSync(file) ? [fs.readFileSync(file, "utf8").trim()] : []));
 +    const seen = { command: entry.command, args: entry.args, stored };
-+    return verdict(entry.command === command && stored.length === 1 && JSON.stringify(entry.args) === JSON.stringify(["stdio", "--client-profile", "default", "--installation", stored[0]]), JSON.stringify(seen));
++    return verdict(entry.command === fs.realpathSync.native(command) && stored.length === 1 && JSON.stringify(entry.args) === JSON.stringify(["stdio", "--client-profile", "default", "--installation", stored[0]]), JSON.stringify(seen));
 +  });
 +
 +  for (const project of projects) {
