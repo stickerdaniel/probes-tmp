@@ -1,0 +1,3483 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 56105d61..36c6c920 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -191,6 +191,10 @@ jobs:
+           cargo clippy --locked --all-targets
+       - &bun-run-e2e-command
+         run: bun run e2e:command
++      - &bun-run-e2e-connect-client
++        run: bun run e2e:connect-client
++      - &bun-run-e2e-agent-setup
++        run: bun run e2e:agent-setup
+       - &test-the-browser-supervisor-against-google
+         name: Test the browser supervisor against Google Chrome Stable
+         timeout-minutes: 10
+@@ -429,6 +433,8 @@ jobs:
+       - *bun-run-e2e-development
+       - *check-the-format-and-the-lints
+       - *bun-run-e2e-command
++      - *bun-run-e2e-connect-client
++      - *bun-run-e2e-agent-setup
+       - *test-the-browser-supervisor-against-google
+       - *hold-chrome-back-while-the-gnome
+       - *build-the-interface
+diff --git a/api/actions.json b/api/actions.json
+index 340a1946..e1958ec4 100644
+--- a/api/actions.json
++++ b/api/actions.json
+@@ -683,6 +683,461 @@
+         "additionalProperties": false
+       }
+     },
++    "client connect": {
++      "effect": "write",
++      "mcp": "none",
++      "input": {
++        "type": "object",
++        "properties": {
++          "client": {
++            "type": "string",
++            "enum": [
++              "claude-desktop",
++              "claude-code",
++              "grok-build",
++              "codex-cli",
++              "codex-desktop",
++              "grok-terminal"
++            ]
++          },
++          "profile": {
++            "type": "string",
++            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
++          }
++        },
++        "required": [
++          "client"
++        ],
++        "additionalProperties": false
++      },
++      "output": {
++        "anyOf": [
++          {
++            "type": "object",
++            "properties": {
++              "state": {
++                "type": "string",
++                "enum": [
++                  "applied"
++                ]
++              },
++              "receipt": {
++                "type": "string"
++              },
++              "destination": {
++                "type": "string"
++              },
++              "readiness": {
++                "type": "string",
++                "enum": [
++                  "unverified"
++                ]
++              },
++              "next": {
++                "type": "string"
++              }
++            },
++            "required": [
++              "state",
++              "receipt",
++              "destination",
++              "readiness",
++              "next"
++            ],
++            "additionalProperties": false
++          },
++          {
++            "type": "object",
++            "properties": {
++              "state": {
++                "type": "string",
++                "enum": [
++                  "already_registered"
++                ]
++              },
++              "receipt": {
++                "type": "string"
++              },
++              "destination": {
++                "type": "string"
++              },
++              "readiness": {
++                "type": "string",
++                "enum": [
++                  "unverified"
++                ]
++              },
++              "next": {
++                "type": "string"
++              }
++            },
++            "required": [
++              "state",
++              "receipt",
++              "destination",
++              "readiness",
++              "next"
++            ],
++            "additionalProperties": false
++          },
++          {
++            "type": "object",
++            "properties": {
++              "state": {
++                "type": "string",
++                "enum": [
++                  "already_configured"
++                ]
++              },
++              "destination": {
++                "type": "string"
++              }
++            },
++            "required": [
++              "state",
++              "destination"
++            ],
++            "additionalProperties": false
++          },
++          {
++            "type": "object",
++            "properties": {
++              "state": {
++                "type": "string",
++                "enum": [
++                  "client_managed"
++                ]
++              },
++              "destination": {
++                "type": "string"
++              },
++              "reason": {
++                "type": "string",
++                "enum": [
++                  "existing_file",
++                  "missing_directory",
++                  "no_qualified_operation",
++                  "shared_file",
++                  "replacement"
++                ]
++              },
++              "step": {
++                "type": "object",
++                "properties": {
++                  "kind": {
++                    "type": "string",
++                    "enum": [
++                      "add",
++                      "remove"
++                    ]
++                  },
++                  "key": {
++                    "type": "string"
++                  },
++                  "entry": {
++                    "type": "string"
++                  },
++                  "command": {
++                    "type": "array",
++                    "items": {
++                      "type": "string"
++                    }
++                  },
++                  "after": {
++                    "type": "string"
++                  }
++                },
++                "required": [
++                  "kind",
++                  "key",
++                  "after"
++                ],
++                "additionalProperties": false
++              }
++            },
++            "required": [
++              "state",
++              "destination",
++              "reason",
++              "step"
++            ],
++            "additionalProperties": false
++          },
++          {
++            "type": "object",
++            "properties": {
++              "state": {
++                "type": "string",
++                "enum": [
++                  "unresolved"
++                ]
++              },
++              "operation": {
++                "type": "string"
++              },
++              "destination": {
++                "type": "string"
++              },
++              "observed": {
++                "type": "string",
++                "enum": [
++                  "absent",
++                  "own_fingerprint",
++                  "foreign_entry"
++                ]
++              },
++              "step": {
++                "type": "object",
++                "properties": {
++                  "kind": {
++                    "type": "string",
++                    "enum": [
++                      "add",
++                      "remove"
++                    ]
++                  },
++                  "key": {
++                    "type": "string"
++                  },
++                  "entry": {
++                    "type": "string"
++                  },
++                  "command": {
++                    "type": "array",
++                    "items": {
++                      "type": "string"
++                    }
++                  },
++                  "after": {
++                    "type": "string"
++                  }
++                },
++                "required": [
++                  "kind",
++                  "key",
++                  "after"
++                ],
++                "additionalProperties": false
++              }
++            },
++            "required": [
++              "state",
++              "operation",
++              "destination",
++              "observed",
++              "step"
++            ],
++            "additionalProperties": false
++          }
++        ]
++      }
++    },
++    "client undo": {
++      "effect": "write",
++      "mcp": "none",
++      "input": {
++        "type": "object",
++        "properties": {
++          "client": {
++            "type": "string",
++            "enum": [
++              "claude-desktop",
++              "claude-code",
++              "grok-build",
++              "codex-cli",
++              "codex-desktop",
++              "grok-terminal"
++            ]
++          }
++        },
++        "required": [
++          "client"
++        ],
++        "additionalProperties": false
++      },
++      "output": {
++        "anyOf": [
++          {
++            "type": "object",
++            "properties": {
++              "state": {
++                "type": "string",
++                "enum": [
++                  "removed"
++                ]
++              },
++              "receipt": {
++                "type": "string"
++              },
++              "destination": {
++                "type": "string"
++              }
++            },
++            "required": [
++              "state",
++              "receipt",
++              "destination"
++            ],
++            "additionalProperties": false
++          },
++          {
++            "type": "object",
++            "properties": {
++              "state": {
++                "type": "string",
++                "enum": [
++                  "already_absent"
++                ]
++              },
++              "destination": {
++                "type": "string"
++              },
++              "receipt": {
++                "type": "string"
++              }
++            },
++            "required": [
++              "state",
++              "destination"
++            ],
++            "additionalProperties": false
++          },
++          {
++            "type": "object",
++            "properties": {
++              "state": {
++                "type": "string",
++                "enum": [
++                  "client_managed"
++                ]
++              },
++              "destination": {
++                "type": "string"
++              },
++              "reason": {
++                "type": "string",
++                "enum": [
++                  "existing_file",
++                  "missing_directory",
++                  "no_qualified_operation",
++                  "shared_file",
++                  "replacement"
++                ]
++              },
++              "step": {
++                "type": "object",
++                "properties": {
++                  "kind": {
++                    "type": "string",
++                    "enum": [
++                      "add",
++                      "remove"
++                    ]
++                  },
++                  "key": {
++                    "type": "string"
++                  },
++                  "entry": {
++                    "type": "string"
++                  },
++                  "command": {
++                    "type": "array",
++                    "items": {
++                      "type": "string"
++                    }
++                  },
++                  "after": {
++                    "type": "string"
++                  }
++                },
++                "required": [
++                  "kind",
++                  "key",
++                  "after"
++                ],
++                "additionalProperties": false
++              },
++              "receipt": {
++                "type": "string"
++              }
++            },
++            "required": [
++              "state",
++              "destination",
++              "reason",
++              "step"
++            ],
++            "additionalProperties": false
++          },
++          {
++            "type": "object",
++            "properties": {
++              "state": {
++                "type": "string",
++                "enum": [
++                  "unresolved"
++                ]
++              },
++              "operation": {
++                "type": "string"
++              },
++              "destination": {
++                "type": "string"
++              },
++              "observed": {
++                "type": "string",
++                "enum": [
++                  "absent",
++                  "own_fingerprint",
++                  "foreign_entry"
++                ]
++              },
++              "step": {
++                "type": "object",
++                "properties": {
++                  "kind": {
++                    "type": "string",
++                    "enum": [
++                      "add",
++                      "remove"
++                    ]
++                  },
++                  "key": {
++                    "type": "string"
++                  },
++                  "entry": {
++                    "type": "string"
++                  },
++                  "command": {
++                    "type": "array",
++                    "items": {
++                      "type": "string"
++                    }
++                  },
++                  "after": {
++                    "type": "string"
++                  }
++                },
++                "required": [
++                  "kind",
++                  "key",
++                  "after"
++                ],
++                "additionalProperties": false
++              }
++            },
++            "required": [
++              "state",
++              "operation",
++              "destination",
++              "observed",
++              "step"
++            ],
++            "additionalProperties": false
++          }
++        ]
++      }
++    },
+     "attempt show": {
+       "effect": "read",
+       "mcp": "client",
+diff --git a/apps/engine/src/actions.ts b/apps/engine/src/actions.ts
+index 38bcf28f..42677038 100644
+--- a/apps/engine/src/actions.ts
++++ b/apps/engine/src/actions.ts
+@@ -2,11 +2,13 @@ import type { CatalogError, ToolResultError } from "@ownmcp/contracts/errors";
+ import { grantDenied, isWrite } from "@ownmcp/core/grant";
+ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+ import type { JsonObject, ToolDefinition } from "@ownmcp/core/tool";
+-import { type ActionName, actions, admittedWrite, attemptShow, clientDetect, clientGrant, clientGroup, clientList, effectOf, type Input, layerRunningWrites, limitSet, mcpNameOf, mcpOf, type Output, revisionReadOf, schema, scheduleOff, scheduleSet, settingsSet, settingsShow, statusShow } from "@ownmcp/actions/registry";
++import { type ActionName, actions, admittedWrite, attemptShow, clientConnect, clientDetect, clientGrant, clientGroup, clientList, clientUndo, effectOf, type Input, layerRunningWrites, limitSet, mcpNameOf, mcpOf, type Output, revisionReadOf, schema, scheduleOff, scheduleSet, settingsSet, settingsShow, statusShow } from "@ownmcp/actions/registry";
+ import { Context, Effect, Fiber, type FileSystem, Layer, Option, Schema } from "effect";
+ import { OpenRpc, type Rpc } from "effect/rpc";
+ import { defaultProfile } from "@ownmcp/contracts/profile";
++import { type LocalDefinition, localClients } from "@ownmcp/actions/clients";
+ import { readAttempt } from "@ownmcp/core/attempt";
++import { ClientConfigurator, type Configurator } from "./clients/configurator.ts";
+ import { installedClients } from "./clients/detect.ts";
+ import { admit, type AdmissionServices, callerAuthorities, PlatformDispatch, WriteJournal } from "./admission.ts";
+ import { type Caller, owner, Principal, Profiles } from "./profiles.ts";
+@@ -28,6 +30,22 @@ const describe = (name: string) => {
+   return Effect.all({ name: Effect.succeed(rpc._tag), effect: Effect.succeed(effectOf(rpc)), input: documentOf(rpc.payloadSchema), output: documentOf(rpc.successSchema) });
+ };
+ 
++const configured = <A>(use: (configurator: Configurator) => Effect.Effect<A, CatalogError, Principal>) =>
++  Effect.gen(function* () {
++    const principal = yield* Principal;
++    if (principal._tag !== "Owner") return yield* Effect.fail(grantDenied);
++    const configurator = yield* ClientConfigurator;
++    if (Option.isNone(configurator)) return yield* Effect.fail<CatalogError>({ _tag: "StoreRefused" });
++    return yield* use(configurator.value);
++  });
++
++const definitionOf = (client: LocalDefinition["id"]) => {
++  const definition = localClients.find(({ id }) => id === client);
++  return definition === undefined
++    ? Effect.fail<CatalogError>({ _tag: "InputInvalid", details: [{ origin: "core", text: "No assistant program with local setup has this id." }, { origin: "caller", text: client }], paths: ["/client"] })
++    : Effect.succeed(definition);
++};
++
+ type Handlers = { readonly [A in ActionName]: (input: Input<A>) => Effect.Effect<Output<A>, CatalogError, AdmissionServices | Principal | FileSystem.FileSystem> };
+ 
+ const handlers = {
+@@ -77,6 +95,20 @@ const handlers = {
+       if (principal._tag !== "Owner") return yield* Effect.fail(grantDenied);
+       return yield* installedClients;
+     }),
++  "client connect": ({ client, profile }) =>
++    configured((configurator) =>
++      Effect.gen(function* () {
++        const definition = yield* definitionOf(client);
++        const id = profile ?? defaultProfile;
++        const profiles = yield* Profiles;
++        if (Option.isNone(yield* profiles.find(id))) {
++          return yield* Effect.fail<CatalogError>({ _tag: "InputInvalid", details: [{ origin: "core", text: "No client profile has this name on this device." }, { origin: "caller", text: id }], paths: ["/profile"] });
++        }
++        return yield* configurator.connect({ client: definition, profile: id });
++      }),
++    ),
++  "client undo": ({ client }) =>
++    configured((configurator) => Effect.flatMap(definitionOf(client), (definition) => configurator.undo({ client: definition }))),
+   "attempt show": (request) =>
+     Effect.gen(function* () {
+       const current = yield* callerAuthorities;
+@@ -139,6 +171,8 @@ const toolsOf = (services: Context.Context<AdmissionServices>): { readonly [A in
+   "client group": toolOf(clientGroup, handlers["client group"]),
+   "client grant": toolOf(clientGrant, handlers["client grant"]),
+   "client detect": toolOf(clientDetect, () => Effect.provide(handlers["client detect"](), BunFileSystem.layer)),
++  "client connect": toolOf(clientConnect, handlers["client connect"]),
++  "client undo": toolOf(clientUndo, handlers["client undo"]),
+   "attempt show": toolOf(attemptShow, (request) => Effect.provideContext(handlers["attempt show"](request), services)),
+   "schedule set": toolOf(scheduleSet, (request) => Effect.provideContext(handlers["schedule set"](request), services)),
+   "schedule off": toolOf(scheduleOff, (request) => Effect.provideContext(handlers["schedule off"](request), services)),
+diff --git a/apps/engine/src/clients/configurator.ts b/apps/engine/src/clients/configurator.ts
+new file mode 100644
+index 00000000..ad50fe58
+--- /dev/null
++++ b/apps/engine/src/clients/configurator.ts
+@@ -0,0 +1,245 @@
++import { alias, type Connected, type FileOperation, type Launch, launchOf, type LocalClient, localClients, type ManagedReason, type ObservedKind, type Step, type System, type Undone } from "@ownmcp/actions/clients";
++import type { CatalogError } from "@ownmcp/contracts/errors";
++import { Context, Effect, Option, type Schema } from "effect";
++import { decodeDocument, entryText, fingerprintOf } from "./document.ts";
++import { asideOf, generationAt, identityOf, inodeOf, moveAside, type Observed, observe, publishVacant, removeFile, stage, stageOf } from "./files.ts";
++import type { Journal, Operation, Planned, Receipt, Target } from "./journal.ts";
++import { destinationOf, type Surroundings } from "./places.ts";
++
++export type Point = "connect:intent" | "connect:staged" | "connect:linked" | "connect:published" | "connect:observed" | "undo:intent" | "undo:moved" | "undo:removed" | "undo:verified";
++
++export type Settings = {
++  readonly journal: Journal;
++  readonly system: System;
++  readonly surroundings: Surroundings;
++  readonly osUser: string;
++  readonly installation: string;
++  readonly command: string | undefined;
++  readonly qualifies: (client: LocalClient, operation: FileOperation, destination: string) => boolean;
++  readonly reached?: (point: Point) => Effect.Effect<void>;
++};
++
++export type Configurator = {
++  readonly connect: (request: { readonly client: LocalClient; readonly profile: string }) => Effect.Effect<Connected, CatalogError>;
++  readonly undo: (request: { readonly client: LocalClient }) => Effect.Effect<Undone, CatalogError>;
++  readonly reconcile: Effect.Effect<void>;
++};
++
++export const ClientConfigurator = Context.Reference<Option.Option<Configurator>>("ownmcp/engine/ClientConfigurator", { defaultValue: () => Option.none() });
++
++type Entry = { readonly [name: string]: Schema.Json };
++
++type Intended = { readonly launch: Launch; readonly entry: Entry; readonly fingerprint: string };
++
++type Seen = { readonly _tag: "Absent"; readonly directory: boolean } | { readonly _tag: "File"; readonly fingerprint: string | undefined; readonly generation: string };
++
++const sameDestination = (system: System, client: LocalClient) => (other: LocalClient) =>
++  other.format.format === client.format.format && JSON.stringify(other.systems[system].destination) === JSON.stringify(client.systems[system].destination);
++
++export const readersOf = (system: System, client: LocalClient) => localClients.filter(sameDestination(system, client)).map(({ id }) => id);
++
++const observedOf = (outcome: string | undefined): ObservedKind => (outcome === "own_fingerprint" || outcome === "foreign_entry" ? outcome : "absent");
++
++const kindOf = (seen: Seen, fingerprint: string): ObservedKind => (seen._tag === "Absent" || seen.fingerprint === undefined ? "absent" : seen.fingerprint === fingerprint ? "own_fingerprint" : "foreign_entry");
++
++const managed = (destination: string, reason: ManagedReason, step: Step) => ({ state: "client_managed" as const, destination, reason, step });
++
++export const makeConfigurator = (settings: Settings): Configurator => {
++  const { journal, system, osUser, installation } = settings;
++  const command = settings.command ?? "";
++  const reached = settings.reached ?? (() => Effect.void);
++  const encoder = new TextEncoder();
++
++  const seenOf = (client: LocalClient, observed: Observed): Effect.Effect<Seen, CatalogError> => {
++    if (observed._tag === "Absent") return Effect.succeed(observed);
++    if (observed._tag === "Unreadable") return Effect.fail({ _tag: "ConfigUnreadable" });
++    const decoded = decodeDocument(client.format, new TextDecoder().decode(observed.bytes));
++    if (decoded._tag === "Invalid") return Effect.fail({ _tag: "InvalidConfig", reason: decoded.reason });
++    return Effect.succeed({ _tag: "File", fingerprint: decoded.entry === undefined ? undefined : fingerprintOf(decoded.entry), generation: observed.generation });
++  };
++
++  const look = (client: LocalClient, file: string) => Effect.flatMap(observe(file), (observed) => seenOf(client, observed));
++
++  const lookOrForeign = (client: LocalClient, file: string, fingerprint: string) =>
++    Effect.map(Effect.exit(look(client, file)), (seen) => (seen._tag === "Success" ? { seen: seen.value, kind: kindOf(seen.value, fingerprint) } : { seen: undefined, kind: "foreign_entry" as const }));
++
++  const addStep = (client: LocalClient, { launch, entry }: Intended): Step => ({
++    kind: "add",
++    key: client.format.key.join("."),
++    entry: entryText(client.format, entry),
++    ...(client.commands === undefined ? {} : { command: client.commands.add.stdio(launch) }),
++    after: client.after,
++  });
++
++  const removeStep = (client: LocalClient): Step => ({ kind: "remove", key: client.format.key.join("."), ...(client.commands === undefined ? {} : { command: client.commands.remove }), after: client.after });
++
++  const intended = (client: LocalClient, profile: string): Effect.Effect<Intended, CatalogError> => {
++    if (settings.command === undefined) return Effect.fail({ _tag: "InstalledCommandMissing" });
++    const launch = launchOf(settings.command, profile, installation);
++    const entry = client.entries.stdio(launch);
++    return Effect.succeed({ launch, entry, fingerprint: fingerprintOf(entry) });
++  };
++
++  const targetOf = (client: LocalClient, latest: Receipt | undefined): Effect.Effect<Target, CatalogError> => {
++    const destination = latest !== undefined && latest.state !== "removed" ? latest.path : destinationOf(client, system, settings.surroundings);
++    return destination === undefined ? Effect.fail({ _tag: "ConfigUnreadable" }) : Effect.succeed({ osUser, scope: "personal", path: destination, alias });
++  };
++
++  const settle = <A>(id: string, outcome: string, result: Effect.Effect<A, CatalogError>) => Effect.andThen(journal.finish(id, { phase: "settled", outcome }), result);
++
++  const observedBy = <A>(id: string, work: Effect.Effect<A, CatalogError>) => Effect.tapError(work, (error) => journal.finish(id, { phase: "settled", outcome: error._tag }));
++
++  const unresolvedOf = (operation: Operation, step: Step) => ({ state: "unresolved" as const, operation: operation.id, destination: operation.path, observed: observedOf(operation.outcome), step });
++
++  const publish = (client: LocalClient, planned: Planned, id: string, wanted: Intended): Effect.Effect<Connected, CatalogError> =>
++    Effect.gen(function* () {
++      const bytes = encoder.encode(entryText(client.format, wanted.entry));
++      const staged = stageOf(planned.path, id);
++      const written = yield* stage(staged, bytes);
++      if (written._tag !== "Staged") {
++        yield* removeFile(staged);
++        return yield* settle(id, written._tag === "Refused" ? "read_only" : "stage_failed", Effect.fail<CatalogError>(written._tag === "Refused" ? { _tag: "ReadOnly" } : { _tag: "OutcomeUnknown" }));
++      }
++      yield* reached("connect:staged");
++      const linked = yield* publishVacant(staged, planned.path, bytes);
++      yield* reached("connect:linked");
++      if (linked._tag !== "Linked") {
++        yield* removeFile(staged);
++        const winner = yield* observedBy(id, look(client, planned.path));
++        const kind = kindOf(winner, wanted.fingerprint);
++        if (kind === "own_fingerprint") return yield* settle(id, "already_configured", Effect.succeed({ state: "already_configured" as const, destination: planned.path }));
++        if (kind === "foreign_entry") return yield* settle(id, "name_in_use", Effect.fail<CatalogError>({ _tag: "NameInUse" }));
++        return yield* settle(id, "existing_file", Effect.succeed(managed(planned.path, "existing_file", addStep(client, wanted))));
++      }
++      yield* journal.advance(id, "published", linked.generation);
++      yield* reached("connect:published");
++      yield* removeFile(staged);
++      const { kind } = yield* lookOrForeign(client, planned.path, wanted.fingerprint);
++      yield* reached("connect:observed");
++      if (kind === "own_fingerprint") {
++        yield* journal.finish(id, { phase: "applied", outcome: kind, receipt: { ...planned, id, generation: linked.generation, state: "applied" } });
++        return { state: "applied", receipt: id, destination: planned.path, readiness: "unverified", next: client.after };
++      }
++      yield* journal.finish(id, { phase: "unresolved", outcome: kind });
++      return { state: "unresolved", operation: id, destination: planned.path, observed: kind, step: addStep(client, wanted) };
++    });
++
++  const connect: Configurator["connect"] = ({ client, profile }) =>
++    Effect.gen(function* () {
++      const wanted = yield* intended(client, profile);
++      const latest = yield* journal.latestReceipt(osUser, readersOf(system, client), alias);
++      const receipt = latest?.state === "applied" ? latest : undefined;
++      const target = yield* targetOf(client, latest);
++      const planned: Planned = { ...target, kind: "connect", program: client.id, installation, fingerprint: wanted.fingerprint, target: command, receipt: receipt?.id };
++      const id = yield* journal.claim(planned);
++      yield* reached("connect:intent");
++      const unreported = yield* journal.unreported(target);
++      if (unreported !== undefined) return yield* settle(id, "reported", Effect.succeed(unresolvedOf(unreported, addStep(client, wanted))));
++      const seen = yield* observedBy(id, look(client, target.path));
++      if (receipt !== undefined && seen._tag === "File" && seen.fingerprint !== undefined) {
++        if (seen.fingerprint !== receipt.fingerprint) return yield* settle(id, "changed", Effect.fail<CatalogError>({ _tag: "ClientRegistrationChanged", receipt: receipt.id }));
++        if (receipt.fingerprint !== wanted.fingerprint) return yield* settle(id, "replacement", Effect.succeed(managed(target.path, "replacement", addStep(client, wanted))));
++        return yield* settle(id, "already_registered", Effect.succeed({ state: "already_registered" as const, receipt: receipt.id, destination: target.path, readiness: "unverified" as const, next: client.after }));
++      }
++      if (receipt !== undefined) yield* journal.retire(receipt.id);
++      if (seen._tag === "File") {
++        if (seen.fingerprint === wanted.fingerprint) return yield* settle(id, "already_configured", Effect.succeed({ state: "already_configured" as const, destination: target.path }));
++        if (seen.fingerprint !== undefined) return yield* settle(id, "name_in_use", Effect.fail<CatalogError>({ _tag: "NameInUse" }));
++        return yield* settle(id, "existing_file", Effect.succeed(managed(target.path, "existing_file", addStep(client, wanted))));
++      }
++      if (!seen.directory) return yield* settle(id, "missing_directory", Effect.succeed(managed(target.path, "missing_directory", addStep(client, wanted))));
++      if (!settings.qualifies(client, "creation", target.path)) return yield* settle(id, "no_qualified_operation", Effect.succeed(managed(target.path, "no_qualified_operation", addStep(client, wanted))));
++      return yield* publish(client, planned, id, wanted);
++    });
++
++  const verifyAside = (client: LocalClient, file: string, id: string, receipt: Receipt): Effect.Effect<Undone, CatalogError> =>
++    Effect.gen(function* () {
++      const aside = asideOf(file, id);
++      const held = yield* generationAt(aside);
++      yield* reached("undo:verified");
++      if (held === receipt.generation) {
++        yield* removeFile(aside);
++        yield* journal.finish(id, { phase: "undone", outcome: "removed", receiptState: { id: receipt.id, state: "removed" } });
++        return { state: "removed", receipt: receipt.id, destination: file };
++      }
++      const restored = yield* publishVacant(aside, file, new Uint8Array());
++      const back = restored._tag === "Linked" || (yield* inodeOf(aside)) === (yield* inodeOf(file));
++      if (back) {
++        yield* removeFile(aside);
++        return yield* settle(id, "changed", Effect.fail<CatalogError>({ _tag: "ClientRegistrationChanged", receipt: receipt.id }));
++      }
++      yield* journal.finish(id, { phase: "unresolved", outcome: "foreign_entry" });
++      return { state: "unresolved", operation: id, destination: file, observed: "foreign_entry", step: removeStep(client) };
++    });
++
++  const remove = (client: LocalClient, file: string, id: string, receipt: Receipt): Effect.Effect<Undone, CatalogError> =>
++    Effect.gen(function* () {
++      const moved = yield* moveAside(file, asideOf(file, id));
++      yield* reached("undo:moved");
++      if (moved._tag === "Gone") {
++        yield* journal.finish(id, { phase: "settled", outcome: "absent", receiptState: { id: receipt.id, state: "absent" } });
++        return { state: "already_absent", destination: file, receipt: receipt.id };
++      }
++      if (moved._tag === "Failed") return yield* settle(id, "move_failed", Effect.succeed({ ...managed(file, "shared_file", removeStep(client)), receipt: receipt.id }));
++      yield* journal.advance(id, "removed", receipt.generation);
++      yield* reached("undo:removed");
++      return yield* verifyAside(client, file, id, receipt);
++    });
++
++  const undo: Configurator["undo"] = ({ client }) =>
++    Effect.gen(function* () {
++      const latest = yield* journal.latestReceipt(osUser, readersOf(system, client), alias);
++      const receipt = latest === undefined || latest.state === "absent" ? undefined : latest;
++      const target = yield* targetOf(client, latest);
++      const planned: Planned = { ...target, kind: "undo", program: client.id, installation, fingerprint: receipt?.fingerprint ?? "", target: command, receipt: receipt?.id };
++      const id = yield* journal.claim(planned);
++      yield* reached("undo:intent");
++      const unreported = yield* journal.unreported(target);
++      if (unreported !== undefined) return yield* settle(id, "reported", Effect.succeed(unresolvedOf(unreported, removeStep(client))));
++      if (receipt?.state === "removed") return yield* settle(id, "removed", Effect.succeed({ state: "removed" as const, receipt: receipt.id, destination: target.path }));
++      const seen = yield* observedBy(id, look(client, target.path));
++      const owned = receipt === undefined ? {} : { receipt: receipt.id };
++      if (seen._tag === "Absent" || seen.fingerprint === undefined) {
++        if (receipt !== undefined) yield* journal.retire(receipt.id);
++        return yield* settle(id, "absent", Effect.succeed({ state: "already_absent" as const, destination: target.path, ...owned }));
++      }
++      if (receipt === undefined) return yield* settle(id, "unowned", Effect.succeed(managed(target.path, "shared_file", removeStep(client))));
++      const bound = receipt.osUser === osUser && receipt.installation === installation && receipt.target === command && seen.fingerprint === receipt.fingerprint;
++      if (!bound) return yield* settle(id, "changed", Effect.fail<CatalogError>({ _tag: "ClientRegistrationChanged", receipt: receipt.id }));
++      if (seen.generation !== receipt.generation) return yield* settle(id, "shared_file", Effect.succeed({ ...managed(target.path, "shared_file", removeStep(client)), ...owned }));
++      if (!settings.qualifies(client, "removal", target.path)) return yield* settle(id, "no_qualified_operation", Effect.succeed({ ...managed(target.path, "no_qualified_operation", removeStep(client)), ...owned }));
++      return yield* remove(client, target.path, id, receipt);
++    });
++
++  const reconcileConnect = (operation: Operation, client: LocalClient) =>
++    Effect.gen(function* () {
++      const staged = stageOf(operation.path, operation.id);
++      const published = operation.generation ?? ((yield* inodeOf(staged)) !== undefined && (yield* inodeOf(staged)) === (yield* inodeOf(operation.path)) ? yield* generationAt(staged) : undefined);
++      yield* removeFile(staged);
++      const { kind } = yield* lookOrForeign(client, operation.path, operation.fingerprint);
++      const attributable = published !== undefined && (yield* inodeOf(operation.path)) === identityOf(published) && kind === "own_fingerprint";
++      if (attributable) return yield* journal.finish(operation.id, { phase: "applied", outcome: kind, receipt: { ...operation, generation: published, state: "applied" } });
++      yield* journal.finish(operation.id, { phase: "unresolved", outcome: kind });
++    });
++
++  const reconcileUndo = (operation: Operation, client: LocalClient) =>
++    Effect.gen(function* () {
++      const receipt = operation.receipt === undefined ? undefined : yield* journal.receipt(operation.receipt);
++      const moved = (yield* inodeOf(asideOf(operation.path, operation.id))) !== undefined;
++      if (receipt !== undefined && moved) return yield* Effect.asVoid(Effect.exit(verifyAside(client, operation.path, operation.id, receipt)));
++      if (receipt !== undefined && operation.phase === "removed") return yield* journal.finish(operation.id, { phase: "undone", outcome: "removed", receiptState: { id: receipt.id, state: "removed" } });
++      const { kind } = yield* lookOrForeign(client, operation.path, operation.fingerprint);
++      yield* journal.finish(operation.id, { phase: "unresolved", outcome: kind });
++    });
++
++  const reconcile = Effect.gen(function* () {
++    for (const operation of yield* journal.open) {
++      const client = localClients.find(({ id }) => id === operation.program);
++      if (client === undefined) yield* journal.finish(operation.id, { phase: "unresolved", outcome: "foreign_entry" });
++      else if (operation.kind === "connect") yield* reconcileConnect(operation, client);
++      else yield* reconcileUndo(operation, client);
++    }
++  });
++
++  return { connect, undo, reconcile };
++};
+diff --git a/apps/engine/src/clients/document.ts b/apps/engine/src/clients/document.ts
+new file mode 100644
+index 00000000..9ac364ac
+--- /dev/null
++++ b/apps/engine/src/clients/document.ts
+@@ -0,0 +1,154 @@
++import { createHash } from "node:crypto";
++import type { Format } from "@ownmcp/actions/clients";
++import type { Schema } from "effect";
++
++type Json = Schema.Json;
++
++export type Invalid = "malformed" | "duplicate_key" | "unsupported_syntax";
++
++export type Decoded = { readonly _tag: "Decoded"; readonly entry: Json | undefined } | { readonly _tag: "Invalid"; readonly reason: Invalid };
++
++const isObject = (value: unknown): value is { readonly [key: string]: Json } => typeof value === "object" && value !== null && !Array.isArray(value);
++
++const whitespace = /[\t\n\r ]/u;
++
++const duplicateIn = (text: string) => {
++  let at = 0;
++  const skip = () => {
++    while (at < text.length && whitespace.test(text.charAt(at))) at += 1;
++  };
++  const string = () => {
++    const start = at;
++    at += 1;
++    while (text.charAt(at) !== '"') at += text.charAt(at) === "\\" ? 2 : 1;
++    at += 1;
++    return String(JSON.parse(text.slice(start, at)));
++  };
++  const value = (): boolean => {
++    skip();
++    const head = text.charAt(at);
++    if (head === "{") {
++      at += 1;
++      const keys = new Set<string>();
++      skip();
++      if (text.charAt(at) === "}") {
++        at += 1;
++        return false;
++      }
++      for (;;) {
++        skip();
++        const key = string();
++        if (keys.has(key)) return true;
++        keys.add(key);
++        skip();
++        at += 1;
++        if (value()) return true;
++        skip();
++        const next = text.charAt(at);
++        at += 1;
++        if (next === "}") return false;
++      }
++    }
++    if (head === "[") {
++      at += 1;
++      skip();
++      if (text.charAt(at) === "]") {
++        at += 1;
++        return false;
++      }
++      for (;;) {
++        if (value()) return true;
++        skip();
++        const next = text.charAt(at);
++        at += 1;
++        if (next === "]") return false;
++      }
++    }
++    if (head === '"') {
++      string();
++      return false;
++    }
++    while (at < text.length && !/[\t\n\r ,\]}]/u.test(text.charAt(at))) at += 1;
++    return false;
++  };
++  return value();
++};
++
++const relaxed = (text: string) => {
++  let out = "";
++  let at = 0;
++  while (at < text.length) {
++    const head = text.charAt(at);
++    if (head === '"') {
++      const start = at;
++      at += 1;
++      while (at < text.length && text.charAt(at) !== '"') at += text.charAt(at) === "\\" ? 2 : 1;
++      at += 1;
++      out += text.slice(start, at);
++    } else if (text.startsWith("//", at)) {
++      while (at < text.length && text.charAt(at) !== "\n") at += 1;
++    } else if (text.startsWith("/*", at)) {
++      const end = text.indexOf("*/", at + 2);
++      at = end === -1 ? text.length : end + 2;
++    } else {
++      out += head;
++      at += 1;
++    }
++  }
++  return out.replace(/,(\s*[\]}])/gu, "$1");
++};
++
++const parsedJson = (text: string): { readonly ok: true; readonly value: unknown } | { readonly ok: false } => {
++  try {
++    return { ok: true, value: JSON.parse(text) };
++  } catch {
++    return { ok: false };
++  }
++};
++
++const decodeJson = (text: string): { readonly _tag: "Value"; readonly value: unknown } | { readonly _tag: "Invalid"; readonly reason: Invalid } => {
++  const strict = parsedJson(text);
++  if (!strict.ok) return { _tag: "Invalid", reason: parsedJson(relaxed(text)).ok ? "unsupported_syntax" : "malformed" };
++  return duplicateIn(text) ? { _tag: "Invalid", reason: "duplicate_key" } : { _tag: "Value", value: strict.value };
++};
++
++const decodeToml = (text: string): { readonly _tag: "Value"; readonly value: unknown } | { readonly _tag: "Invalid"; readonly reason: Invalid } => {
++  try {
++    return { _tag: "Value", value: Bun.TOML.parse(text) };
++  } catch (error) {
++    return { _tag: "Invalid", reason: error instanceof Error && error.message.includes("Cannot redefine") ? "duplicate_key" : "malformed" };
++  }
++};
++
++export const decodeDocument = (format: Format, text: string): Decoded => {
++  const decoded = format.format === "json" ? decodeJson(text) : decodeToml(text);
++  if (decoded._tag === "Invalid") return decoded;
++  if (!isObject(decoded.value)) return { _tag: "Invalid", reason: "malformed" };
++  const [table, alias] = format.key;
++  const servers = decoded.value[table];
++  if (servers === undefined) return { _tag: "Decoded", entry: undefined };
++  if (!isObject(servers)) return { _tag: "Invalid", reason: "malformed" };
++  return { _tag: "Decoded", entry: servers[alias] };
++};
++
++const canonical = (value: Json): Json => {
++  if (Array.isArray(value)) return value.map(canonical);
++  if (isObject(value)) return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key] ?? null)]));
++  return value;
++};
++
++export const fingerprintOf = (entry: Json) => createHash("sha256").update(JSON.stringify(canonical(entry))).digest("hex");
++
++export const digestOf = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
++
++const tomlString = (text: string) => JSON.stringify(text).replace(/\u007f/gu, "\\u007F");
++
++const tomlValue = (value: Json): string => (Array.isArray(value) ? `[${value.map(tomlValue).join(", ")}]` : typeof value === "string" ? tomlString(value) : JSON.stringify(value));
++
++export const entryText = (format: Format, entry: { readonly [name: string]: Json }) => {
++  const [table, alias] = format.key;
++  if (format.format === "json") return `${JSON.stringify({ [table]: { [alias]: entry } }, null, 2)}\n`;
++  return `[${table}.${alias}]\n${Object.entries(entry)
++    .map(([name, value]) => `${name} = ${tomlValue(value)}`)
++    .join("\n")}\n`;
++};
+diff --git a/apps/engine/src/clients/files.ts b/apps/engine/src/clients/files.ts
+new file mode 100644
+index 00000000..14e64734
+--- /dev/null
++++ b/apps/engine/src/clients/files.ts
+@@ -0,0 +1,103 @@
++import fs from "node:fs";
++import path from "node:path";
++import { Effect } from "effect";
++import { digestOf } from "./document.ts";
++
++export type Observed =
++  | { readonly _tag: "Absent"; readonly directory: boolean }
++  | { readonly _tag: "Present"; readonly bytes: Uint8Array; readonly generation: string }
++  | { readonly _tag: "Unreadable" };
++
++const codeOf = (error: unknown) => (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" ? error.code : undefined);
++
++export const generationOf = (file: string | number, bytes: Uint8Array) => {
++  const { dev, ino } = typeof file === "number" ? fs.fstatSync(file, { bigint: true }) : fs.statSync(file, { bigint: true });
++  return `${dev}:${ino}:${bytes.length}:${digestOf(bytes)}`;
++};
++
++const directoryExists = (file: string) => fs.statSync(path.dirname(file), { throwIfNoEntry: false })?.isDirectory() === true;
++
++const read = (file: string): Observed => {
++  let descriptor: number;
++  try {
++    descriptor = fs.openSync(file, "r");
++  } catch (error) {
++    return codeOf(error) === "ENOENT" ? { _tag: "Absent", directory: directoryExists(file) } : { _tag: "Unreadable" };
++  }
++  try {
++    if (!fs.fstatSync(descriptor).isFile()) return { _tag: "Unreadable" };
++    const bytes = new Uint8Array(fs.readFileSync(descriptor));
++    return { _tag: "Present", bytes, generation: generationOf(descriptor, bytes) };
++  } catch {
++    return { _tag: "Unreadable" };
++  } finally {
++    fs.closeSync(descriptor);
++  }
++};
++
++export const observe = (file: string) => Effect.sync(() => read(file));
++
++export const stageOf = (file: string, operation: string) => path.join(path.dirname(file), `.${path.basename(file)}.${operation}.ownmcp-stage`);
++
++export const asideOf = (file: string, operation: string) => path.join(path.dirname(file), `.${path.basename(file)}.${operation}.ownmcp-removed`);
++
++export type Staged = { readonly _tag: "Staged" } | { readonly _tag: "Refused" } | { readonly _tag: "Failed" };
++
++const refusals = new Set(["EACCES", "EPERM", "EROFS"]);
++
++export const stage = (file: string, bytes: Uint8Array) =>
++  Effect.sync((): Staged => {
++    let descriptor: number;
++    try {
++      descriptor = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL, 0o600);
++    } catch (error) {
++      return refusals.has(codeOf(error) ?? "") ? { _tag: "Refused" } : { _tag: "Failed" };
++    }
++    try {
++      fs.writeSync(descriptor, bytes);
++      fs.fsyncSync(descriptor);
++      return { _tag: "Staged" };
++    } catch {
++      return { _tag: "Failed" };
++    } finally {
++      fs.closeSync(descriptor);
++    }
++  });
++
++export type Linked = { readonly _tag: "Linked"; readonly generation: string } | { readonly _tag: "Occupied" } | { readonly _tag: "Failed" };
++
++export const publishVacant = (staged: string, file: string, bytes: Uint8Array) =>
++  Effect.sync((): Linked => {
++    try {
++      fs.linkSync(staged, file);
++    } catch (error) {
++      return codeOf(error) === "EEXIST" ? { _tag: "Occupied" } : { _tag: "Failed" };
++    }
++    return { _tag: "Linked", generation: generationOf(staged, bytes) };
++  });
++
++export const identityOf = (generation: string) => generation.split(":").slice(0, 2).join(":");
++
++export const inodeOf = (file: string) =>
++  Effect.sync(() => {
++    const info = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
++    return info === undefined ? undefined : `${info.dev}:${info.ino}`;
++  });
++
++export const generationAt = (file: string) => Effect.map(observe(file), (observed) => (observed._tag === "Present" ? observed.generation : undefined));
++
++export const exists = (file: string) => Effect.sync(() => fs.existsSync(file));
++
++export const removeFile = (file: string) => Effect.sync(() => fs.rmSync(file, { force: true }));
++
++export type Moved = { readonly _tag: "Moved" } | { readonly _tag: "Gone" } | { readonly _tag: "Failed" };
++
++export const moveAside = (file: string, aside: string) =>
++  Effect.sync((): Moved => {
++    try {
++      fs.renameSync(file, aside);
++      return { _tag: "Moved" };
++    } catch (error) {
++      return codeOf(error) === "ENOENT" ? { _tag: "Gone" } : { _tag: "Failed" };
++    }
++  });
+diff --git a/apps/engine/src/clients/installation.ts b/apps/engine/src/clients/installation.ts
+new file mode 100644
+index 00000000..36e24e81
+--- /dev/null
++++ b/apps/engine/src/clients/installation.ts
+@@ -0,0 +1,42 @@
++import fs from "node:fs";
++import path from "node:path";
++import type { CatalogError } from "@ownmcp/contracts/errors";
++import { InstallationId } from "@ownmcp/contracts/profile";
++import { Effect, Schema } from "effect";
++
++const alphabet = "abcdefghijklmnopqrstuvwxyz234567";
++
++export const freshInstallation = () => Array.from(crypto.getRandomValues(new Uint8Array(26)), (byte) => alphabet.charAt(byte & 31)).join("");
++
++const isInstallation = Schema.is(InstallationId);
++
++export const installationFile = (directory: string) => path.join(directory, "installation");
++
++const refused: CatalogError = { _tag: "StoreRefused" };
++
++export const installationIn = (directory: string): Effect.Effect<string, CatalogError> =>
++  Effect.try({
++    try: () => {
++      fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
++      const file = installationFile(directory);
++      if (!fs.existsSync(file)) {
++        const staged = `${file}.${crypto.randomUUID()}`;
++        const descriptor = fs.openSync(staged, "wx", 0o600);
++        try {
++          fs.writeSync(descriptor, `${freshInstallation()}\n`);
++          fs.fsyncSync(descriptor);
++        } finally {
++          fs.closeSync(descriptor);
++        }
++        try {
++          fs.linkSync(staged, file);
++        } catch (error) {
++          if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
++        } finally {
++          fs.rmSync(staged, { force: true });
++        }
++      }
++      return fs.readFileSync(file, "utf8").trim();
++    },
++    catch: () => refused,
++  }).pipe(Effect.filterOrFail(isInstallation, () => refused));
+diff --git a/apps/engine/src/clients/journal.ts b/apps/engine/src/clients/journal.ts
+new file mode 100644
+index 00000000..05bc3c8f
+--- /dev/null
++++ b/apps/engine/src/clients/journal.ts
+@@ -0,0 +1,298 @@
++import { Database } from "bun:sqlite";
++import fs from "node:fs";
++import path from "node:path";
++import type { CatalogError } from "@ownmcp/contracts/errors";
++import { Effect, type Scope } from "effect";
++import { system } from "../system.ts";
++import { daclOf, othersIn } from "../windows/acl.ts";
++
++export type Target = { readonly osUser: string; readonly scope: "personal"; readonly path: string; readonly alias: string };
++
++export type Kind = "connect" | "undo";
++
++export type Phase = "intent" | "published" | "removed" | "applied" | "undone" | "unresolved" | "settled";
++
++export type Terminal = Extract<Phase, "applied" | "undone" | "unresolved" | "settled">;
++
++export type Planned = Target & {
++  readonly kind: Kind;
++  readonly program: string;
++  readonly installation: string;
++  readonly fingerprint: string;
++  readonly target: string;
++  readonly receipt: string | undefined;
++};
++
++export type Operation = Planned & { readonly id: string; readonly phase: Phase; readonly outcome: string | undefined; readonly generation: string | undefined };
++
++export type ReceiptState = "applied" | "removed" | "absent";
++
++export type Receipt = Target & {
++  readonly id: string;
++  readonly program: string;
++  readonly installation: string;
++  readonly fingerprint: string;
++  readonly target: string;
++  readonly generation: string;
++  readonly state: ReceiptState;
++};
++
++export type Finish = {
++  readonly phase: Terminal;
++  readonly outcome: string;
++  readonly generation?: string;
++  readonly receipt?: Receipt;
++  readonly receiptState?: { readonly id: string; readonly state: ReceiptState };
++};
++
++export type Journal = {
++  readonly claim: (planned: Planned) => Effect.Effect<string, CatalogError>;
++  readonly advance: (id: string, phase: "published" | "removed", generation: string) => Effect.Effect<void>;
++  readonly finish: (id: string, finish: Finish) => Effect.Effect<void>;
++  readonly open: Effect.Effect<ReadonlyArray<Operation>>;
++  readonly latestReceipt: (osUser: string, programs: ReadonlyArray<string>, alias: string) => Effect.Effect<Receipt | undefined>;
++  readonly receipt: (id: string) => Effect.Effect<Receipt | undefined>;
++  readonly retire: (id: string) => Effect.Effect<void>;
++  readonly unreported: (target: Target) => Effect.Effect<Operation | undefined>;
++};
++
++const schema = [
++  `CREATE TABLE IF NOT EXISTS operation (
++    id TEXT PRIMARY KEY,
++    kind TEXT NOT NULL CHECK (kind IN ('connect', 'undo')),
++    os_user TEXT NOT NULL,
++    scope TEXT NOT NULL,
++    path TEXT NOT NULL,
++    alias TEXT NOT NULL,
++    program TEXT NOT NULL,
++    installation TEXT NOT NULL,
++    fingerprint TEXT NOT NULL,
++    target TEXT NOT NULL,
++    receipt TEXT,
++    phase TEXT NOT NULL CHECK (phase IN ('intent', 'published', 'removed', 'applied', 'undone', 'unresolved', 'settled')),
++    outcome TEXT,
++    generation TEXT,
++    reported INTEGER NOT NULL DEFAULT 0,
++    at INTEGER NOT NULL
++  )`,
++  `CREATE TABLE IF NOT EXISTS claim (
++    os_user TEXT NOT NULL,
++    scope TEXT NOT NULL,
++    path TEXT NOT NULL,
++    alias TEXT NOT NULL,
++    operation TEXT NOT NULL REFERENCES operation (id),
++    program TEXT NOT NULL,
++    PRIMARY KEY (os_user, scope, path, alias)
++  )`,
++  `CREATE TABLE IF NOT EXISTS receipt (
++    id TEXT PRIMARY KEY REFERENCES operation (id),
++    os_user TEXT NOT NULL,
++    scope TEXT NOT NULL,
++    path TEXT NOT NULL,
++    alias TEXT NOT NULL,
++    program TEXT NOT NULL,
++    installation TEXT NOT NULL,
++    fingerprint TEXT NOT NULL,
++    target TEXT NOT NULL,
++    generation TEXT NOT NULL,
++    state TEXT NOT NULL CHECK (state IN ('applied', 'removed', 'absent')),
++    at INTEGER NOT NULL
++  )`,
++];
++
++type OperationRow = {
++  readonly id: string;
++  readonly kind: Kind;
++  readonly os_user: string;
++  readonly path: string;
++  readonly alias: string;
++  readonly program: string;
++  readonly installation: string;
++  readonly fingerprint: string;
++  readonly target: string;
++  readonly receipt: string | null;
++  readonly phase: Phase;
++  readonly outcome: string | null;
++  readonly generation: string | null;
++};
++
++type ReceiptRow = {
++  readonly id: string;
++  readonly os_user: string;
++  readonly path: string;
++  readonly alias: string;
++  readonly program: string;
++  readonly installation: string;
++  readonly fingerprint: string;
++  readonly target: string;
++  readonly generation: string;
++  readonly state: ReceiptState;
++};
++
++const operationOf = (row: OperationRow): Operation => ({
++  id: row.id,
++  kind: row.kind,
++  osUser: row.os_user,
++  scope: "personal",
++  path: row.path,
++  alias: row.alias,
++  program: row.program,
++  installation: row.installation,
++  fingerprint: row.fingerprint,
++  target: row.target,
++  receipt: row.receipt ?? undefined,
++  phase: row.phase,
++  outcome: row.outcome ?? undefined,
++  generation: row.generation ?? undefined,
++});
++
++const receiptOf = (row: ReceiptRow): Receipt => ({
++  id: row.id,
++  osUser: row.os_user,
++  scope: "personal",
++  path: row.path,
++  alias: row.alias,
++  program: row.program,
++  installation: row.installation,
++  fingerprint: row.fingerprint,
++  target: row.target,
++  generation: row.generation,
++  state: row.state,
++});
++
++const refused: CatalogError = { _tag: "StoreRefused" };
++
++const modeOf = (file: string) => fs.statSync(file).mode & 0o777;
++
++const privateOnPosix = (directory: string, files: ReadonlyArray<string>) => {
++  fs.chmodSync(directory, 0o700);
++  for (const file of files) if (fs.existsSync(file)) fs.chmodSync(file, 0o600);
++  return modeOf(directory) === 0o700 && files.every((file) => !fs.existsSync(file) || modeOf(file) === 0o600);
++};
++
++const privateOnWindows = (files: ReadonlyArray<string>, user: string) =>
++  files.every((file) => {
++    if (!fs.existsSync(file)) return true;
++    const dacl = daclOf(file);
++    return dacl !== undefined && othersIn(dacl, user).length === 0;
++  });
++
++export const journalFiles = (file: string) => [file, `${file}-wal`, `${file}-shm`];
++
++export const openJournal = (file: string, osUser: string): Effect.Effect<Journal, CatalogError, Scope.Scope> =>
++  Effect.gen(function* () {
++    const directory = path.dirname(file);
++    const db = yield* Effect.acquireRelease(
++      Effect.try({
++        try: () => {
++          fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
++          fs.closeSync(fs.openSync(file, "a", 0o600));
++          const opened = new Database(file, { create: true, strict: true });
++          opened.exec("PRAGMA journal_mode = WAL");
++          opened.exec("PRAGMA synchronous = FULL");
++          opened.exec("PRAGMA busy_timeout = 10000");
++          for (const statement of schema) opened.exec(statement);
++          return opened;
++        },
++        catch: () => refused,
++      }),
++      (opened) => Effect.sync(() => opened.close()),
++    );
++    const files = journalFiles(file);
++    const sealed = yield* Effect.try({ try: () => (system === "win32" ? privateOnWindows(files, osUser) : privateOnPosix(directory, files)), catch: () => refused });
++    if (!sealed) return yield* Effect.fail(refused);
++
++    const claimed = db.query<{ operation: string }, [string, string, string, string]>("SELECT operation FROM claim WHERE os_user = ? AND scope = ? AND path = ? AND alias = ?");
++    const insertOperation = db.query(
++      "INSERT INTO operation (id, kind, os_user, scope, path, alias, program, installation, fingerprint, target, receipt, phase, at) VALUES ($id, $kind, $osUser, $scope, $path, $alias, $program, $installation, $fingerprint, $target, $receipt, 'intent', $at)",
++    );
++    const insertClaim = db.query("INSERT INTO claim (os_user, scope, path, alias, operation, program) VALUES (?, ?, ?, ?, ?, ?)");
++    const claimTransaction = db.transaction((planned: Planned, id: string): string => {
++      const held = claimed.get(planned.osUser, planned.scope, planned.path, planned.alias);
++      if (held !== null) return held.operation;
++      insertOperation.run({
++        id,
++        kind: planned.kind,
++        osUser: planned.osUser,
++        scope: planned.scope,
++        path: planned.path,
++        alias: planned.alias,
++        program: planned.program,
++        installation: planned.installation,
++        fingerprint: planned.fingerprint,
++        target: planned.target,
++        receipt: planned.receipt ?? null,
++        at: Date.now(),
++      });
++      insertClaim.run(planned.osUser, planned.scope, planned.path, planned.alias, id, planned.program);
++      return id;
++    });
++    const advanceStatement = db.query("UPDATE operation SET phase = ?, generation = ? WHERE id = ?");
++    const finishStatement = db.query("UPDATE operation SET phase = ?, outcome = ?, generation = coalesce(?, generation) WHERE id = ?");
++    const insertReceipt = db.query(
++      "INSERT INTO receipt (id, os_user, scope, path, alias, program, installation, fingerprint, target, generation, state, at) VALUES ($id, $osUser, $scope, $path, $alias, $program, $installation, $fingerprint, $target, $generation, $state, $at)",
++    );
++    const receiptState = db.query("UPDATE receipt SET state = ? WHERE id = ?");
++    const release = db.query("DELETE FROM claim WHERE operation = ?");
++    const finishTransaction = db.transaction((id: string, finish: Finish) => {
++      finishStatement.run(finish.phase, finish.outcome, finish.generation ?? null, id);
++      if (finish.receipt !== undefined) {
++        const { receipt } = finish;
++        insertReceipt.run({
++          id: receipt.id,
++          osUser: receipt.osUser,
++          scope: receipt.scope,
++          path: receipt.path,
++          alias: receipt.alias,
++          program: receipt.program,
++          installation: receipt.installation,
++          fingerprint: receipt.fingerprint,
++          target: receipt.target,
++          generation: receipt.generation,
++          state: receipt.state,
++          at: Date.now(),
++        });
++      }
++      if (finish.receiptState !== undefined) receiptState.run(finish.receiptState.state, finish.receiptState.id);
++      release.run(id);
++    });
++    const openOperations = db.query<OperationRow, []>("SELECT operation.* FROM operation JOIN claim ON claim.operation = operation.id ORDER BY operation.at");
++    const latest = db.query<ReceiptRow, [string, string, string]>("SELECT * FROM receipt WHERE os_user = ? AND alias = ? AND program IN (SELECT value FROM json_each(?)) ORDER BY at DESC, rowid DESC LIMIT 1");
++    const unreportedQuery = db.query<OperationRow, [string, string, string, string]>(
++      "SELECT * FROM operation WHERE os_user = ? AND scope = ? AND path = ? AND alias = ? AND phase = 'unresolved' AND reported = 0 ORDER BY at DESC LIMIT 1",
++    );
++    const markReported = db.query("UPDATE operation SET reported = 1 WHERE id = ?");
++    const receiptById = db.query<ReceiptRow, [string]>("SELECT * FROM receipt WHERE id = ?");
++
++    return {
++      claim: (planned) =>
++        Effect.flatMap(
++          Effect.sync(() => {
++            const id = crypto.randomUUID();
++            return [id, claimTransaction.immediate(planned, id)] as const;
++          }),
++          ([id, holder]) => (holder === id ? Effect.succeed(id) : Effect.fail<CatalogError>({ _tag: "ClientRegistrationBusy", operation: holder })),
++        ),
++      advance: (id, phase, generation) => Effect.sync(() => void advanceStatement.run(phase, generation, id)),
++      finish: (id, finish) => Effect.sync(() => finishTransaction.immediate(id, finish)),
++      open: Effect.sync(() => openOperations.all().map(operationOf)),
++      latestReceipt: (osUser, programs, alias) =>
++        Effect.sync(() => {
++          const row = latest.get(osUser, alias, JSON.stringify(programs));
++          return row === null ? undefined : receiptOf(row);
++        }),
++      receipt: (id) =>
++        Effect.sync(() => {
++          const row = receiptById.get(id);
++          return row === null ? undefined : receiptOf(row);
++        }),
++      retire: (id) => Effect.sync(() => void receiptState.run("absent", id)),
++      unreported: (target) =>
++        Effect.sync(() => {
++          const row = unreportedQuery.get(target.osUser, target.scope, target.path, target.alias);
++          if (row === null) return undefined;
++          markReported.run(row.id);
++          return operationOf(row);
++        }),
++    } satisfies Journal;
++  });
+diff --git a/apps/engine/src/clients/layer.ts b/apps/engine/src/clients/layer.ts
+new file mode 100644
+index 00000000..574c9b0f
+--- /dev/null
++++ b/apps/engine/src/clients/layer.ts
+@@ -0,0 +1,37 @@
++import fs from "node:fs";
++import path from "node:path";
++import { Evidence, fileOperationPassed, type FileOperation, type LocalClient, type System } from "@ownmcp/actions/clients";
++import { Effect, Layer, Option, Schema } from "effect";
++import evidenceDocument from "../../../../docs/clients/evidence.json" with { type: "json" };
++import { dataDirectory } from "../endpoint.ts";
++import { commandBeside } from "../status.ts";
++import { system } from "../system.ts";
++import { currentUserSid } from "../windows/pipe.ts";
++import { ClientConfigurator, makeConfigurator } from "./configurator.ts";
++import { installationIn } from "./installation.ts";
++import { openJournal } from "./journal.ts";
++import { surroundingsOf } from "./places.ts";
++
++const linuxFilesystems: { readonly [magic: number]: string } = { 0xef53: "ext4", 0x01021994: "tmpfs", 0x9123683e: "btrfs", 0x58465342: "xfs", 0x794c7630: "overlayfs" };
++
++export const filesystemOf = (on: System, directory: string) => (on === "linux" ? (linuxFilesystems[fs.statfsSync(directory).type] ?? "unknown") : "unknown");
++
++const rows = Schema.decodeUnknownSync(Evidence)(evidenceDocument).rows;
++
++export const qualifiedByEvidence = (client: LocalClient, operation: FileOperation, destination: string) => fileOperationPassed(rows, client.id, operation, system, filesystemOf(system, path.dirname(destination)));
++
++export const osUserOf = (on: System) => (on === "win32" ? currentUserSid() : `uid:${process.getuid?.() ?? -1}`);
++
++export const journalIn = (directory: string) => path.join(directory, "clients.sqlite");
++
++export const layerClientConfigurator = Layer.effect(ClientConfigurator)(
++  Effect.gen(function* () {
++    const directory = yield* dataDirectory;
++    const installation = yield* installationIn(directory);
++    const osUser = osUserOf(system);
++    const journal = yield* openJournal(journalIn(directory), osUser);
++    return Option.some(
++      makeConfigurator({ journal, system, surroundings: surroundingsOf(system, process.env), osUser, installation, command: commandBeside(process.execPath).command, qualifies: qualifiedByEvidence }),
++    );
++  }).pipe(Effect.catch((error) => Effect.as(Effect.logWarning(`client configurator unavailable: ${error._tag}`), Option.none()))),
++);
+diff --git a/apps/engine/src/engine.ts b/apps/engine/src/engine.ts
+index 060a6e29..6fe61e1d 100644
+--- a/apps/engine/src/engine.ts
++++ b/apps/engine/src/engine.ts
+@@ -1,14 +1,16 @@
+ import { actionCommands } from "@ownmcp/actions/cli";
+-import { ProfileId } from "@ownmcp/contracts/profile";
++import { InstallationId, ProfileId } from "@ownmcp/contracts/profile";
+ import { actions } from "@ownmcp/actions/registry";
+ import * as BunServices from "@effect/platform-bun/BunServices";
+ import { layerInstalled as carrierInstalled } from "@ownmcp/mirror/carrier";
+ import { layerFor } from "@ownmcp/mirror/credential";
+ import { layerInstalled as unicodeInstalled } from "@ownmcp/mirror/unicode";
+-import { Cause, ConfigProvider, Console, Duration, Effect, Layer, Logger, Option, Runtime } from "effect";
++import { Cause, ConfigProvider, Console, Duration, Effect, Layer, Logger, Option, Runtime, type Scope } from "effect";
+ import { Reactivity } from "effect/reactivity";
+ import { CliConfig, CliError, CliOutput, Command, Flag, GlobalFlag } from "effect/cli";
+ import { layerActions } from "./actions.ts";
++import { ClientConfigurator } from "./clients/configurator.ts";
++import { layerClientConfigurator } from "./clients/layer.ts";
+ import { type AdmissionServices, layerNoAccounts } from "./admission.ts";
+ import { callEngine } from "./cli.ts";
+ import { daemon, layerMirror, type MirrorPlace } from "./daemon.ts";
+@@ -80,7 +82,7 @@ const daemonServices = (daemonLayer: Layer.Layer<never>) =>
+   Layer.unwrap(
+     Effect.gen(function* () {
+       const mirror = layerMirror(installedMirror(yield* dataDirectory));
+-      return Layer.mergeAll(daemonLayer, layerProfiles(yield* profilesFile), layerActions.pipe(Layer.provideMerge(layerNoAccounts))).pipe(Layer.provideMerge(mirror));
++      return Layer.mergeAll(daemonLayer, layerProfiles(yield* profilesFile), layerActions.pipe(Layer.provideMerge(layerNoAccounts))).pipe(Layer.provideMerge(mirror), Layer.provideMerge(layerClientConfigurator));
+     }),
+   );
+ 
+@@ -93,19 +95,23 @@ const fenced = Effect.gen(function* () {
+   if (fence._tag === "Unknown") return yield* new EngineFenced({ fence: fenceIn(data), reason: fence.reason });
+ });
+ 
++const reconciled = <E>(fence: Effect.Effect<void, E, Scope.Scope>) => Effect.andThen(fence, Effect.flatMap(ClientConfigurator, Option.match({ onNone: () => Effect.void, onSome: (configurator) => configurator.reconcile })));
++
+ const modes = (toolbox: ProductToolbox, grace: number, daemonLayer: Layer.Layer<never>, commands: Commands) =>
+   Command.make("ownmcp-engine").pipe(
+     Command.withSubcommands([
+       Command.make("daemon", { supervised: Flag.Boolean("supervised").pipe(Flag.withDefault(false)) }, ({ supervised }) =>
+         Effect.provide(
+           supervised
+-            ? Effect.scoped(Effect.flatMap(supervisorChannel, ({ channel, shell }) => daemon(toolbox, undefined, fenced).pipe(Effect.provideService(SupervisorChannel, channel), Effect.provideService(ShellControl, shell))))
+-            : daemon(toolbox, undefined, fenced),
++            ? Effect.scoped(Effect.flatMap(supervisorChannel, ({ channel, shell }) => daemon(toolbox, undefined, reconciled(fenced)).pipe(Effect.provideService(SupervisorChannel, channel), Effect.provideService(ShellControl, shell))))
++            : daemon(toolbox, undefined, reconciled(fenced)),
+           daemonServices(daemonLayer),
+         ),
+       ),
+-      Command.make("stdio", { profile: Flag.String("client-profile").pipe(Flag.withSchema(ProfileId), Flag.optional) }, ({ profile }) =>
+-        Effect.scoped(stdio(grace, Option.getOrUndefined(profile))),
++      Command.make(
++        "stdio",
++        { profile: Flag.String("client-profile").pipe(Flag.withSchema(ProfileId), Flag.optional), installation: Flag.String("installation").pipe(Flag.withSchema(InstallationId), Flag.optional) },
++        ({ profile, installation }) => Effect.scoped(stdio(grace, Option.getOrUndefined(profile), Option.getOrUndefined(installation))),
+       ),
+       doctor,
+       ...(probing() ? [probe] : []),
+diff --git a/apps/engine/src/faces.test.ts b/apps/engine/src/faces.test.ts
+index d6061fc4..185d932a 100644
+--- a/apps/engine/src/faces.test.ts
++++ b/apps/engine/src/faces.test.ts
+@@ -200,7 +200,7 @@ describe("one action on every face", () => {
+     const described = JSON.parse((await cli(shell.env, ["schema", "--action", "settings set", "--json"])).stdout);
+     const listed = (await within((await mcp(shell.env)).listTools())).tools.map((tool) => [tool.name, tool.annotations]);
+     expect({ names, described: [described.name, described.effect, described.input.required, described.input.additionalProperties], listed }).toEqual({
+-      names: { names: ["schema", "status show", "settings show", "settings set", "client list", "client group", "client grant", "client detect", "attempt show", "schedule set", "schedule off", "limit set"] },
++      names: { names: ["schema", "status show", "settings show", "settings set", "client list", "client group", "client grant", "client detect", "client connect", "client undo", "attempt show", "schedule set", "schedule off", "limit set"] },
+       described: ["settings set", "write", ["autostart"], false],
+       listed: [
+         ["ownmcp_schema", reads],
+diff --git a/apps/engine/src/rpc.test.ts b/apps/engine/src/rpc.test.ts
+index 7b81a0e4..2d5da832 100644
+--- a/apps/engine/src/rpc.test.ts
++++ b/apps/engine/src/rpc.test.ts
+@@ -65,6 +65,8 @@ const engine = Effect.gen(function* () {
+     "client group": ({ id, desktopControl }) => Effect.succeed({ id, desktopControl }),
+     "client grant": (grant) => Effect.succeed(grant),
+     "client detect": () => Effect.succeed({ clients: [] }),
++    "client connect": () => Effect.succeed({ state: "already_configured" as const, destination: "" }),
++    "client undo": () => Effect.succeed({ state: "already_absent" as const, destination: "" }),
+     "attempt show": () => Effect.succeed({ state: "absent" as const }),
+     "schedule set": ({ expectedRevision }) => Effect.succeed({ status: "unchanged" as const, revision: expectedRevision }),
+     "schedule off": ({ expectedRevision }) => Effect.succeed({ status: "unchanged" as const, revision: expectedRevision }),
+diff --git a/apps/engine/src/shim.ts b/apps/engine/src/shim.ts
+index cfc24b3f..c2f0ebce 100644
+--- a/apps/engine/src/shim.ts
++++ b/apps/engine/src/shim.ts
+@@ -70,8 +70,8 @@ const stdout = (): Write => {
+   return (process.platform === "win32" ? stdoutPipe() : undefined) ?? streamWrite;
+ };
+ 
+-const forwardInput = async (duplex: Duplex, profile: string | undefined) => {
+-  await duplex.write(preface("mcp", profile));
++const forwardInput = async (duplex: Duplex, profile: string | undefined, installation: string | undefined) => {
++  await duplex.write(preface("mcp", profile, installation));
+   for await (const chunk of process.stdin) await duplex.write(chunk);
+   await duplex.write(Uint8Array.of(endMarker));
+ };
+@@ -89,9 +89,9 @@ export const forwardOutput = async (readable: ReadableStream<Uint8Array>, write:
+   return "lost";
+ };
+ 
+-export const stdio = Effect.fnUntraced(function* (grace: number, profile?: string) {
++export const stdio = Effect.fnUntraced(function* (grace: number, profile?: string, installation?: string) {
+   const { target, duplex } = yield* Effect.acquireRelease(start(endpoint, profile), (reached) => Effect.sync(reached.duplex.destroy));
+-  forwardInput(duplex, profile).catch(() => undefined);
++  forwardInput(duplex, profile, installation).catch(() => undefined);
+   const sleep = sleepOn(yield* Effect.context<never>());
+   const forwarded = yield* Effect.promise(() => forwardOutput(duplex.readable, stdout(), grace, sleep));
+   if (forwarded === "lost") return yield* new EndpointUnavailable({ endpoint: target.path, reason: "the engine closed the connection before the session ended" });
+diff --git a/apps/engine/src/windows/acl.ts b/apps/engine/src/windows/acl.ts
+new file mode 100644
+index 00000000..1b13de89
+--- /dev/null
++++ b/apps/engine/src/windows/acl.ts
+@@ -0,0 +1,24 @@
++import { flags, win32 } from "./ffi.ts";
++import { cell, readWide, wide } from "./pipe.ts";
++
++const trusted = new Set(["SY", "BA", "OW", "CO", "S-1-5-18", "S-1-5-32-544"]);
++
++export const daclOf = (file: string) => {
++  const api = win32();
++  const descriptor = new BigUint64Array(1);
++  if (api.GetNamedSecurityInfoW(wide(file), flags.fileObject, flags.daclSecurityInformation, null, null, new BigUint64Array(1), null, descriptor) !== 0) return undefined;
++  try {
++    const text = new BigUint64Array(1);
++    if (!api.ConvertSecurityDescriptorToStringSecurityDescriptorW(cell(descriptor), flags.sddlRevision1, flags.daclSecurityInformation, text, null)) return undefined;
++    try {
++      return readWide(cell(text));
++    } finally {
++      api.LocalFree(cell(text));
++    }
++  } finally {
++    api.LocalFree(cell(descriptor));
++  }
++};
++
++export const othersIn = (sddl: string, user: string) =>
++  [...sddl.matchAll(/\(([^;)]*);[^;)]*;[^;)]*;[^;)]*;[^;)]*;([^;)]*)\)/gu)].flatMap(([, type, sid]) => ((type === "A" || type === "OA") && sid !== undefined && !trusted.has(sid) && sid !== user ? [sid] : []));
+diff --git a/apps/engine/src/windows/ffi.ts b/apps/engine/src/windows/ffi.ts
+index f87a1956..4cd88327 100644
+--- a/apps/engine/src/windows/ffi.ts
++++ b/apps/engine/src/windows/ffi.ts
+@@ -29,6 +29,8 @@ const open = () => {
+     ConvertSidToStringSidW: { args: [u64, ptr], returns: i32 },
+     GetSecurityInfo: { args: [u64, i32, u32, ptr, ptr, ptr, ptr, ptr], returns: u32 },
+     ConvertStringSecurityDescriptorToSecurityDescriptorW: { args: [ptr, u32, ptr, ptr], returns: i32 },
++    GetNamedSecurityInfoW: { args: [ptr, u32, u32, ptr, ptr, ptr, ptr, ptr], returns: u32 },
++    ConvertSecurityDescriptorToStringSecurityDescriptorW: { args: [u64, u32, u32, ptr, ptr], returns: i32 },
+   });
+   return { ...kernel32.symbols, ...advapi32.symbols };
+ };
+@@ -53,6 +55,7 @@ export const flags = {
+   tokenUser: 1,
+   fileObject: 1,
+   ownerSecurityInformation: 1,
++  daclSecurityInformation: 4,
+   sddlRevision1: 1,
+   stdOutputHandle: 0xffff_fff5,
+   pipeNowait: 0x0000_0001,
+diff --git a/apps/engine/src/windows/pipe.ts b/apps/engine/src/windows/pipe.ts
+index 6e19ae99..06ab4457 100644
+--- a/apps/engine/src/windows/pipe.ts
++++ b/apps/engine/src/windows/pipe.ts
+@@ -11,11 +11,11 @@ type Completion = { readonly ok: true; readonly bytes: number } | { readonly ok:
+ const pollInterval = 5;
+ const bufferSize = 64 * 1024;
+ 
+-const wide = (text: string) => Buffer.from(`${text}\0`, "utf16le");
++export const wide = (text: string) => Buffer.from(`${text}\0`, "utf16le");
+ 
+-const cell = (values: BigUint64Array) => values[0] ?? 0n;
++export const cell = (values: BigUint64Array) => values[0] ?? 0n;
+ 
+-const readWide = (address: bigint) => {
++export const readWide = (address: bigint) => {
+   const length = win32().lstrlenW(address);
+   const text = new Uint16Array(length);
+   win32().RtlMoveMemory(text, address, BigInt(length * 2));
+diff --git a/apps/engine/test/agent-setup.ts b/apps/engine/test/agent-setup.ts
+new file mode 100644
+index 00000000..352f6a01
+--- /dev/null
++++ b/apps/engine/test/agent-setup.ts
+@@ -0,0 +1,117 @@
++import fs from "node:fs";
++import path from "node:path";
++import { filesystemOf } from "../src/clients/layer.ts";
++import { system } from "../src/system.ts";
++import { version } from "../src/version.ts";
++import { buildEngine, type Environment, isolatedEnvironment, july, open, row, run, scratch, script, startDaemon, verdict } from "./harness.ts";
++
++type Reply = { readonly [key: string]: unknown };
++
++const isReply = (value: unknown): value is Reply => typeof value === "object" && value !== null;
++
++const replyOf = (stdout: string): Reply => {
++  const parsed: unknown = JSON.parse(stdout.trim().split("\n").at(-1) ?? "{}");
++  return isReply(parsed) ? parsed : {};
++};
++
++const textOf = (value: unknown) => (typeof value === "string" ? value : "");
++
++const argsOf = (value: unknown) => (Array.isArray(value) ? value.map(String) : []);
++
++const entryIn = (text: string) => {
++  const table: unknown = Bun.TOML.parse(text);
++  const servers = isReply(table) && isReply(table["mcp_servers"]) ? table["mcp_servers"] : {};
++  const entry = isReply(servers["ownmcp"]) ? servers["ownmcp"] : {};
++  return { command: textOf(entry["command"]), args: argsOf(entry["args"]) };
++};
++
++await script(async () => {
++  const work = scratch("agent-setup");
++  const bin = path.join(work, "Own MCP", "bin");
++  fs.mkdirSync(bin, { recursive: true });
++  const engine = await buildEngine(bin);
++  const command = path.join(bin, system === "win32" ? "ownmcp.exe" : "ownmcp");
++  fs.copyFileSync(engine, command);
++  const codexHome = path.join(work, "codex home");
++  fs.mkdirSync(codexHome);
++  const base = isolatedEnvironment();
++  const data = path.join(work, "local app data");
++  const env: Environment = { ...base, CODEX_HOME: codexHome, ...(system === "win32" ? { LOCALAPPDATA: data } : {}) };
++  const projects = [path.join(work, "project one"), path.join(work, "project two")];
++  for (const project of projects) fs.mkdirSync(project);
++  const destination = path.join(codexHome, "config.toml");
++  const qualified = system === "linux" && filesystemOf(system, codexHome) === "ext4";
++  const cli = (args: readonly string[], cwd: string, extra: Environment = {}) => run([engine, "cli", ...args, "--json"], { env: { ...env, ...extra }, cwd, timeoutMs: 30_000 });
++
++  let daemon = await startDaemon(engine, env, work);
++
++  const connected = await cli(["client", "connect", "--client", "codex-cli"], projects[0] ?? work, { CODEX_HOME: path.join(work, "caller codex home") });
++  const first = replyOf(connected.stdout);
++  const step = isReply(first["step"]) ? first["step"] : {};
++  const entry = entryIn(qualified ? (fs.existsSync(destination) ? fs.readFileSync(destination, "utf8") : "") : textOf(step["entry"]));
++
++  await row(
++    qualified
++      ? "a same-user non-TTY connect of the Codex CLI from a project directory publishes its entry under the daemon's CODEX_HOME and returns exit 0, its receipt and unverified readiness"
++      : "a same-user non-TTY connect of the Codex CLI without a qualified creation on this system returns exit 0 and the documented entry, and writes nothing",
++    async () => {
++      const seen = { exit: connected.exitCode, state: first["state"], readiness: first["readiness"], written: fs.existsSync(destination), caller: fs.existsSync(path.join(work, "caller codex home")) };
++      const wanted = qualified
++        ? { exit: 0, state: "applied", readiness: "unverified", written: true, caller: false }
++        : { exit: 0, state: "client_managed", readiness: undefined, written: false, caller: false };
++      return verdict(JSON.stringify(seen) === JSON.stringify(wanted), `${JSON.stringify(seen)} ${connected.stderr.trim()}`);
++    },
++  );
++
++  await row("the entry holds the absolute installed command with spaces, stdio, the client profile and the installation id the daemon generated in its data directory", async () => {
++    const installations = [path.join(base["HOME"] ?? "", ".local", "share"), path.join(base["HOME"] ?? "", "Library", "Application Support"), data].map((root) => path.join(root, "dev.ownmcp.desktop", "installation"));
++    const stored = installations.flatMap((file) => (fs.existsSync(file) ? [fs.readFileSync(file, "utf8").trim()] : []));
++    const seen = { command: entry.command, args: entry.args, stored };
++    return verdict(entry.command === command && stored.length === 1 && JSON.stringify(entry.args) === JSON.stringify(["stdio", "--client-profile", "default", "--installation", stored[0]]), JSON.stringify(seen));
++  });
++
++  for (const project of projects) {
++    await row(`the entry launches the installed command from ${path.basename(project)} and its session reaches the engine`, async () => {
++      const client = await july.connect({ command: entry.command, args: entry.args, env, cwd: project });
++      try {
++        const result = await client.callTool("ownmcp_status_show", {});
++        const status = isReply(result.structuredContent) ? result.structuredContent : {};
++        return verdict(status["version"] === version, JSON.stringify(result.structuredContent));
++      } finally {
++        await client.close();
++      }
++    });
++  }
++
++  const retried = await cli(["client", "connect", "--client", "codex-cli"], projects[1] ?? work, { CODEX_HOME: path.join(work, "another codex home") });
++  await row("a retry from another working directory and personal-root environment returns exit 0, the original receipt and unverified readiness", async () => {
++    const again = replyOf(retried.stdout);
++    const seen = { exit: retried.exitCode, state: again["state"], receipt: again["receipt"] === first["receipt"] };
++    return verdict(JSON.stringify(seen) === JSON.stringify({ exit: 0, state: qualified ? "already_registered" : "client_managed", receipt: true }), JSON.stringify({ seen, again }));
++  });
++
++  await daemon.stop();
++  daemon = await startDaemon(engine, env, work);
++
++  await row("after the daemon stops behind an applied record and starts again, the retry returns the same receipt and writes no second entry", async () => {
++    if (!qualified) return open(`no observed creation qualifies the Codex CLI on ${system}`);
++    const before = fs.readFileSync(destination, "utf8");
++    const restarted = await cli(["client", "connect", "--client", "codex-cli"], projects[0] ?? work);
++    const reply = replyOf(restarted.stdout);
++    return verdict(restarted.exitCode === 0 && reply["state"] === "already_registered" && reply["receipt"] === first["receipt"] && fs.readFileSync(destination, "utf8") === before, restarted.stdout);
++  });
++
++  await row("a changed command in the entry returns exit 1 and ClientRegistrationChanged with the receipt id, and runs nothing from it", async () => {
++    if (!qualified) return open(`no observed creation qualifies the Codex CLI on ${system}`);
++    const marker = path.join(work, "ran");
++    const changed = fs.readFileSync(destination, "utf8").replace(JSON.stringify(command), JSON.stringify(`/usr/bin/touch`)).replace('"stdio"', JSON.stringify(marker));
++    fs.writeFileSync(destination, changed);
++    const refused = await cli(["client", "connect", "--client", "codex-cli"], projects[1] ?? work);
++    const reply = replyOf(refused.stdout);
++    const error = isReply(reply["error"]) ? reply["error"] : {};
++    const seen = { exit: refused.exitCode, tag: error["_tag"], code: error["code"], receipt: error["receipt"] === first["receipt"], ran: fs.existsSync(marker), kept: fs.readFileSync(destination, "utf8") === changed };
++    return verdict(JSON.stringify(seen) === JSON.stringify({ exit: 1, tag: "ClientRegistrationChanged", code: "client_registration_changed", receipt: true, ran: false, kept: true }), JSON.stringify(seen));
++  });
++
++  await daemon.stop();
++});
+diff --git a/apps/engine/test/configurator-cut.ts b/apps/engine/test/configurator-cut.ts
+new file mode 100644
+index 00000000..bc895ada
+--- /dev/null
++++ b/apps/engine/test/configurator-cut.ts
+@@ -0,0 +1,22 @@
++import { localClients } from "@ownmcp/actions/clients";
++import { Effect, Schema } from "effect";
++import type { Point } from "../src/clients/configurator.ts";
++import { connectIn, rootAt, undoIn } from "./configurator-fixture.ts";
++
++const Order = Schema.fromJsonString(
++  Schema.Struct({
++    root: Schema.String,
++    moved: Schema.Struct({ CODEX_HOME: Schema.optionalKey(Schema.String), GROK_HOME: Schema.optionalKey(Schema.String), CLAUDE_CONFIG_DIR: Schema.optionalKey(Schema.String) }),
++    client: Schema.Literals(localClients.map(({ id }) => id)),
++    kind: Schema.Literals(["connect", "undo"]),
++    point: Schema.String,
++  }),
++);
++
++const order = Schema.decodeUnknownSync(Order)(process.argv[2] ?? "");
++
++const where = rootAt(order.root, order.moved);
++
++const reached = (point: Point) => (point === order.point ? Effect.sync(() => process.kill(process.pid, "SIGKILL")) : Effect.void);
++
++console.log(JSON.stringify(order.kind === "connect" ? await connectIn(where, order.client, { reached }) : await undoIn(where, order.client, { reached })));
+diff --git a/apps/engine/test/configurator-fixture.ts b/apps/engine/test/configurator-fixture.ts
+new file mode 100644
+index 00000000..3d659fcb
+--- /dev/null
++++ b/apps/engine/test/configurator-fixture.ts
+@@ -0,0 +1,94 @@
++import fs from "node:fs";
++import path from "node:path";
++import { type LocalClient, localClients, type System } from "@ownmcp/actions/clients";
++import type { CatalogError } from "@ownmcp/contracts/errors";
++import { Effect, Result } from "effect";
++import { type Configurator, makeConfigurator, type Point } from "../src/clients/configurator.ts";
++import { installationIn } from "../src/clients/installation.ts";
++import { journalIn, osUserOf } from "../src/clients/layer.ts";
++import { openJournal } from "../src/clients/journal.ts";
++import { destinationOf, type Surroundings } from "../src/clients/places.ts";
++import { system } from "../src/system.ts";
++import { scratch } from "./harness.ts";
++
++export type Variables = { readonly CODEX_HOME?: string; readonly GROK_HOME?: string; readonly CLAUDE_CONFIG_DIR?: string };
++
++export type Root = { readonly root: string; readonly moved: Variables; readonly data: string; readonly surroundings: Surroundings; readonly command: string };
++
++const made = (directory: string) => {
++  fs.mkdirSync(directory, { recursive: true });
++  return directory;
++};
++
++export const privateOnWindows = (directory: string) => {
++  if (process.platform !== "win32") return;
++  const user = process.env["USERNAME"] ?? "";
++  const result = Bun.spawnSync(["icacls", directory, "/inheritance:r", "/grant:r", `${user}:(OI)(CI)F`, "/grant:r", "SYSTEM:(OI)(CI)F", "/grant:r", "Administrators:(OI)(CI)F"]);
++  if (result.exitCode !== 0) throw new Error(`icacls failed: ${result.stderr.toString()}`);
++};
++
++export const rootAt = (root: string, moved: Variables): Root => {
++  const roots =
++    system === "win32"
++      ? { home: made(path.join(root, "home")), localAppData: made(path.join(root, "local")), appData: made(path.join(root, "roaming")), programFiles: made(path.join(root, "program files")) }
++      : { home: made(path.join(root, "home")), root: made(path.join(root, "root")) };
++  for (const directory of Object.values(moved)) made(directory);
++  const command = path.join(made(path.join(root, "Own MCP", "bin")), system === "win32" ? "ownmcp.exe" : "ownmcp");
++  return { root, moved, data: made(path.join(root, "data")), surroundings: { roots, loginPath: [], variables: moved }, command };
++};
++
++export const rootIn = (label: string, variables: (root: string) => Variables = () => ({})) => {
++  const root = scratch(label);
++  privateOnWindows(root);
++  return rootAt(root, variables(root));
++};
++
++export const destinationIn = (where: Root, client: LocalClient) => {
++  const destination = destinationOf(client, system, where.surroundings);
++  if (destination === undefined) throw new Error(`No destination for ${client.id}.`);
++  return destination;
++};
++
++export const definition = (id: LocalClient["id"]) => {
++  const found = localClients.find((client) => client.id === id);
++  if (found === undefined) throw new Error(`No program ${id}.`);
++  return found;
++};
++
++export const prepareDirectory = (where: Root, client: LocalClient) => made(path.dirname(destinationIn(where, client)));
++
++export type Options = { readonly qualified?: boolean; readonly reached?: (point: Point) => Effect.Effect<void>; readonly on?: System };
++
++export const configuratorIn = (where: Root, options: Options = {}) =>
++  Effect.gen(function* () {
++    const installation = yield* installationIn(where.data);
++    const osUser = osUserOf(system);
++    const journal = yield* openJournal(journalIn(where.data), osUser);
++    return makeConfigurator({
++      journal,
++      system: options.on ?? system,
++      surroundings: where.surroundings,
++      osUser,
++      installation,
++      command: where.command,
++      qualifies: () => options.qualified ?? true,
++      ...(options.reached === undefined ? {} : { reached: options.reached }),
++    });
++  });
++
++export const using = <A>(where: Root, use: (configurator: Configurator) => Effect.Effect<A, CatalogError>, options: Options = {}) =>
++  Effect.runPromise(Effect.scoped(Effect.flatMap(configuratorIn(where, options), (configurator) => Effect.result(use(configurator)))));
++
++export type Outcome = { readonly ok: unknown } | { readonly error: CatalogError };
++
++export const outcomeOf = <A>(result: Result.Result<A, CatalogError>): Outcome => (Result.isSuccess(result) ? { ok: result.success } : { error: result.failure });
++
++export const connectIn = async (where: Root, id: LocalClient["id"], options: Options = {}) => outcomeOf(await using(where, (configurator) => configurator.connect({ client: definition(id), profile: "default" }), options));
++
++export const undoIn = async (where: Root, id: LocalClient["id"], options: Options = {}) => outcomeOf(await using(where, (configurator) => configurator.undo({ client: definition(id) }), options));
++
++export const reconcileIn = (where: Root) => using(where, (configurator) => configurator.reconcile);
++
++export const installationOf = (where: Root) => Effect.runSync(installationIn(where.data));
++
++export const bytesOf = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : undefined);
+diff --git a/apps/engine/test/connect-client.ts b/apps/engine/test/connect-client.ts
+new file mode 100644
+index 00000000..41bd311a
+--- /dev/null
++++ b/apps/engine/test/connect-client.ts
+@@ -0,0 +1,583 @@
++import { afterAll, describe, expect, test } from "bun:test";
++import fs from "node:fs";
++import path from "node:path";
++import { type EvidenceRow, type LocalClient, localClients } from "@ownmcp/actions/clients";
++import type { CatalogError } from "@ownmcp/contracts/errors";
++import { clientsDocumentFile, evidenceFile, readEvidence, renderClientsDocument } from "../../../packages/actions/clients-document.ts";
++import { Deferred, Effect, Fiber } from "effect";
++import type { Configurator, Point } from "../src/clients/configurator.ts";
++import { journalFiles, openJournal } from "../src/clients/journal.ts";
++import { filesystemOf, journalIn, osUserOf } from "../src/clients/layer.ts";
++import { system } from "../src/system.ts";
++import { daclOf, othersIn } from "../src/windows/acl.ts";
++import { currentUserSid } from "../src/windows/pipe.ts";
++import {
++  bytesOf,
++  configuratorIn,
++  connectIn,
++  definition,
++  destinationIn,
++  installationOf,
++  type Outcome,
++  outcomeOf,
++  prepareDirectory,
++  reconcileIn,
++  type Root,
++  rootIn,
++  undoIn,
++} from "./configurator-fixture.ts";
++
++const posix = system !== "win32";
++
++type Observation = "configuration" | "creation" | "removal";
++
++const results = new Map<string, Map<Observation, boolean>>();
++
++const noted = (clients: ReadonlyArray<string>, observations: ReadonlyArray<Observation>, passed: boolean) => {
++  for (const client of clients) {
++    const recorded = results.get(client) ?? new Map<Observation, boolean>();
++    for (const observation of observations) recorded.set(observation, passed);
++    results.set(client, recorded);
++  }
++};
++
++const expectedEntry = (where: Root, client: LocalClient) => {
++  const args = ["stdio", "--client-profile", "default", "--installation", installationOf(where)];
++  return client.id === "claude-code" ? { type: "stdio", command: where.command, args } : { command: where.command, args };
++};
++
++const decoded = (client: LocalClient, text: string): unknown => (client.format.format === "json" ? JSON.parse(text) : Bun.TOML.parse(text));
++
++const stateOf = (outcome: Outcome) => ("ok" in outcome && typeof outcome.ok === "object" && outcome.ok !== null && "state" in outcome.ok ? outcome.ok.state : "error" in outcome ? outcome.error._tag : "unknown");
++
++const field = (outcome: Outcome, name: string) => ("ok" in outcome && typeof outcome.ok === "object" && outcome.ok !== null && name in outcome.ok ? Reflect.get(outcome.ok, name) : undefined);
++
++const leftovers = (file: string) => (fs.existsSync(path.dirname(file)) ? fs.readdirSync(path.dirname(file)).filter((name) => name.includes(".ownmcp-")) : []);
++
++const modeOf = (file: string) => fs.statSync(file).mode & 0o777;
++
++const write = (file: string, text: string) => {
++  fs.mkdirSync(path.dirname(file), { recursive: true });
++  fs.writeFileSync(file, text);
++};
++
++const moved = (root: string) => ({ CODEX_HOME: path.join(root, "codex home"), GROK_HOME: path.join(root, "grok home") });
++
++describe("the personal formats in two fixture roots", () => {
++  const shared = ["codex-cli", "codex-desktop", "grok-terminal"] as const;
++
++  const placesIn = (where: Root) => Object.fromEntries(shared.map((id) => [id, destinationIn(where, definition(id))]));
++
++  const expectedPlaces = (where: Root, variables: boolean) => ({
++    "codex-cli": variables ? path.join(where.root, "codex home", "config.toml") : path.join(where.root, "home", ".codex", "config.toml"),
++    "codex-desktop": variables ? path.join(where.root, "codex home", "config.toml") : path.join(where.root, "home", ".codex", "config.toml"),
++    "grok-terminal": variables ? path.join(where.root, "grok home", "config.toml") : path.join(where.root, "home", ".grok", "config.toml"),
++  });
++
++  const connectAll = async (where: Root) => {
++    for (const client of localClients) prepareDirectory(where, client);
++    const outcomes: Array<readonly [string, unknown]> = [];
++    for (const client of localClients) outcomes.push([client.id, stateOf(await connectIn(where, client.id))]);
++    return Object.fromEntries(outcomes);
++  };
++
++  const filesIn = (where: Root) =>
++    Object.fromEntries(
++      localClients.map((client) => {
++        const file = destinationIn(where, client);
++        const text = bytesOf(file) ?? "";
++        return [client.id, { file, entry: decoded(client, text), mode: posix ? modeOf(file) : 0o600, table: client.format.format === "toml" ? text.startsWith("[mcp_servers.ownmcp]\n") : text.startsWith("{\n") }];
++      }),
++    );
++
++  const expectedFiles = (where: Root) =>
++    Object.fromEntries(
++      localClients.map((client) => {
++        const [table, alias] = client.format.key;
++        return [client.id, { file: destinationIn(where, client), entry: { [table]: { [alias]: expectedEntry(where, client) } }, mode: 0o600, table: true }];
++      }),
++    );
++
++  const connected = { "claude-desktop": "applied", "claude-code": "applied", "grok-build": "applied", "codex-cli": "applied", "codex-desktop": "already_registered", "grok-terminal": "applied" };
++
++  test("with CODEX_HOME and GROK_HOME unset, each program gets its complete private entry at the vendor default, and both Codex readers share one registration in one config.toml", async () => {
++    const where = rootIn("formats-unset");
++    const outcomes = await connectAll(where);
++    const seen = { outcomes, places: placesIn(where), files: filesIn(where) };
++    const wanted = { outcomes: connected, places: expectedPlaces(where, false), files: expectedFiles(where) };
++    noted(
++      localClients.map(({ id }) => id),
++      ["configuration", "creation"],
++      JSON.stringify(seen) === JSON.stringify(wanted),
++    );
++    expect(seen).toEqual(wanted);
++  });
++
++  test("with CODEX_HOME and GROK_HOME set to directories with spaces in a second root, both Codex readers and the Grok terminal move there and nothing reaches the defaults", async () => {
++    const where = rootIn("formats-set", moved);
++    const outcomes = await connectAll(where);
++    const seen = {
++      outcomes,
++      places: placesIn(where),
++      files: filesIn(where),
++      defaults: [bytesOf(path.join(where.root, "home", ".codex", "config.toml")), bytesOf(path.join(where.root, "home", ".grok", "config.toml"))],
++    };
++    const wanted = { outcomes: connected, places: expectedPlaces(where, true), files: expectedFiles(where), defaults: [undefined, undefined] };
++    noted(shared, ["configuration", "creation"], JSON.stringify(seen) === JSON.stringify(wanted));
++    expect(seen).toEqual(wanted);
++  });
++});
++
++describe("the outcomes of a connect", () => {
++  const foreign = (where: Root, client: LocalClient, entry: { readonly [name: string]: unknown }) =>
++    client.format.format === "json" ? JSON.stringify({ mcpServers: { ownmcp: entry }, other: 1 }, null, 4) : `# kept\n[mcp_servers.ownmcp]\ncommand = ${JSON.stringify(entry["command"])}\nargs = ${JSON.stringify(entry["args"])}\n\n[other]\nx = 1\n`;
++
++  type Case = { readonly name: string; readonly client: LocalClient["id"]; readonly before: (where: Root, client: LocalClient) => string | undefined; readonly expected: unknown; readonly qualified?: boolean; readonly only?: boolean };
++
++  const cases: ReadonlyArray<Case> = [
++    { name: "an equal full entry yields already_configured and no receipt", client: "claude-desktop", before: (where, client) => foreign(where, client, expectedEntry(where, client)), expected: "already_configured" },
++    { name: "a different entry at the alias yields NameInUse", client: "grok-build", before: (where, client) => foreign(where, client, { command: "/usr/bin/other", args: ["serve"] }), expected: "NameInUse" },
++    { name: "a different TOML table at the alias yields NameInUse", client: "codex-cli", before: (where, client) => foreign(where, client, { command: "/usr/bin/other", args: ["serve"] }), expected: "NameInUse" },
++    { name: "a vacant alias in an existing file yields the documented step", client: "claude-code", before: () => '{\n  "projects": {},\n  "mcpServers": { "other": { "command": "x" } }\n}\n', expected: "client_managed existing_file" },
++    { name: "a malformed JSON file yields InvalidConfig", client: "claude-desktop", before: () => '{ "mcpServers": ', expected: "InvalidConfig malformed" },
++    { name: "a JSON key that decodes twice yields InvalidConfig", client: "grok-build", before: () => '{ "mcpServers": {}, "mcp\\u0053ervers": {} }', expected: "InvalidConfig duplicate_key" },
++    { name: "JSON with comments and a trailing comma yields InvalidConfig for unsupported syntax", client: "claude-code", before: () => '{\n  // mine\n  "mcpServers": {},\n}\n', expected: "InvalidConfig unsupported_syntax" },
++    { name: "a TOML key named twice yields InvalidConfig", client: "grok-terminal", before: () => "[mcp_servers.ownmcp]\ncommand = \"a\"\ncommand = \"b\"\n", expected: "InvalidConfig duplicate_key" },
++    { name: "a malformed TOML file yields InvalidConfig", client: "codex-desktop", before: () => "[mcp_servers\n", expected: "InvalidConfig malformed" },
++    { name: "a missing directory yields the documented step and creates nothing", client: "grok-build", before: () => undefined, expected: "client_managed missing_directory" },
++    { name: "a missing file without a qualified creation yields the documented step", client: "claude-code", before: () => undefined, expected: "client_managed no_qualified_operation", qualified: false },
++  ];
++
++  const described = (outcome: Outcome) => {
++    if ("error" in outcome) return outcome.error._tag === "InvalidConfig" ? `InvalidConfig ${outcome.error.reason}` : outcome.error._tag;
++    const reason = field(outcome, "reason");
++    return reason === undefined ? stateOf(outcome) : `${String(stateOf(outcome))} ${String(reason)}`;
++  };
++
++  test.each(cases.map((each) => [each.name, each] as const))("%s, and every client file keeps its bytes", async (_, each) => {
++    const where = rootIn("outcome");
++    const client = definition(each.client);
++    const file = destinationIn(where, client);
++    const text = each.before(where, client);
++    if (text !== undefined) write(file, text);
++    else if (each.expected !== "client_managed missing_directory") prepareDirectory(where, client);
++    const outcome = await connectIn(where, each.client, { qualified: each.qualified ?? true });
++    expect({ outcome: described(outcome), bytes: bytesOf(file), directory: fs.existsSync(path.dirname(file)), leftovers: leftovers(file), receipt: field(outcome, "receipt") }).toEqual({
++      outcome: each.expected,
++      bytes: text,
++      directory: each.expected !== "client_managed missing_directory",
++      leftovers: [],
++      receipt: undefined,
++    });
++  });
++
++  test("the documented step names the key, the entry of this installation, the vendor command and the step after the write", async () => {
++    const where = rootIn("outcome-step");
++    prepareDirectory(where, definition("claude-code"));
++    const outcome = await connectIn(where, "claude-code", { qualified: false });
++    const args = ["stdio", "--client-profile", "default", "--installation", installationOf(where)];
++    expect(field(outcome, "step")).toEqual({
++      kind: "add",
++      key: "mcpServers.ownmcp",
++      entry: `${JSON.stringify({ mcpServers: { ownmcp: { type: "stdio", command: where.command, args } } }, null, 2)}\n`,
++      command: ["claude", "mcp", "add", "--transport", "stdio", "--scope", "user", "ownmcp", "--", where.command, ...args],
++      after: "Start a new Claude Code session, then run /mcp to see OwnMCP.",
++    });
++  });
++
++  test.skipIf(!posix)("an unreadable file yields ConfigUnreadable, and an unwritable folder yields ReadOnly with no file and no stage left", async () => {
++    const where = rootIn("outcome-access");
++    const unreadable = destinationIn(where, definition("claude-desktop"));
++    write(unreadable, "{}");
++    fs.chmodSync(unreadable, 0o000);
++    const closed = destinationIn(where, definition("codex-cli"));
++    fs.mkdirSync(path.dirname(closed), { recursive: true });
++    fs.chmodSync(path.dirname(closed), 0o555);
++    const outcomes = [await connectIn(where, "claude-desktop"), await connectIn(where, "codex-cli")];
++    fs.chmodSync(unreadable, 0o600);
++    fs.chmodSync(path.dirname(closed), 0o755);
++    expect({ outcomes: outcomes.map(stateOf), unreadable: bytesOf(unreadable), closed: fs.readdirSync(path.dirname(closed)) }).toEqual({ outcomes: ["ConfigUnreadable", "ReadOnly"], unreadable: "{}", closed: [] });
++  });
++});
++
++describe("receipts and retries", () => {
++  test("a retry after a changed root and working directory addresses the original file and returns its receipt with readiness unverified", async () => {
++    const where = rootIn("retry-root", moved);
++    prepareDirectory(where, definition("codex-cli"));
++    const first = await connectIn(where, "codex-cli");
++    const original = destinationIn(where, definition("codex-cli"));
++    const elsewhere = { ...where, surroundings: { ...where.surroundings, variables: { CODEX_HOME: path.join(where.root, "other codex") } } };
++    fs.mkdirSync(path.join(where.root, "other codex"));
++    const retried = await connectIn(elsewhere, "codex-cli");
++    expect({ first: stateOf(first), retried: { state: stateOf(retried), receipt: field(retried, "receipt"), destination: field(retried, "destination"), readiness: field(retried, "readiness") }, moved: fs.readdirSync(path.join(where.root, "other codex")) }).toEqual({
++      first: "applied",
++      retried: { state: "already_registered", receipt: field(first, "receipt"), destination: original, readiness: "unverified" },
++      moved: [],
++    });
++  });
++
++  test("a changed entry on a receipt yields ClientRegistrationChanged with the receipt id and keeps its bytes", async () => {
++    const where = rootIn("retry-changed");
++    prepareDirectory(where, definition("grok-terminal"));
++    const first = await connectIn(where, "grok-terminal");
++    const file = destinationIn(where, definition("grok-terminal"));
++    const changed = (bytesOf(file) ?? "").replace("stdio", "--evil");
++    fs.writeFileSync(file, changed);
++    const retried = await connectIn(where, "grok-terminal");
++    expect({ error: "error" in retried ? retried.error : undefined, bytes: bytesOf(file) }).toEqual({ error: { _tag: "ClientRegistrationChanged", receipt: String(field(first, "receipt")) }, bytes: changed });
++  });
++
++  test("a user-deleted file is published again on the retry under a new receipt, with one entry", async () => {
++    const where = rootIn("retry-deleted");
++    prepareDirectory(where, definition("claude-desktop"));
++    const first = await connectIn(where, "claude-desktop");
++    const file = destinationIn(where, definition("claude-desktop"));
++    const bytes = bytesOf(file);
++    fs.rmSync(file);
++    const retried = await connectIn(where, "claude-desktop");
++    expect({ state: stateOf(retried), fresh: field(retried, "receipt") !== field(first, "receipt"), bytes: bytesOf(file) }).toEqual({ state: "applied", fresh: true, bytes });
++  });
++
++  const racing = async (label: string, winner: (where: Root, client: LocalClient) => string) => {
++    const where = rootIn(label);
++    const client = definition("claude-code");
++    prepareDirectory(where, client);
++    const file = destinationIn(where, client);
++    const text = winner(where, client);
++    const reached = (point: Point) => (point === "connect:staged" ? Effect.sync(() => fs.writeFileSync(file, text, { flag: "wx" })) : Effect.void);
++    const outcome = await connectIn(where, "claude-code", { reached });
++    const undone = await undoIn(where, "claude-code");
++    return { outcome: "error" in outcome ? outcome.error._tag : stateOf(outcome), receipt: field(outcome, "receipt"), bytes: bytesOf(file) === text, leftovers: leftovers(file), undo: [stateOf(undone), field(undone, "reason"), field(undone, "receipt")] };
++  };
++
++  test("an equal foreign winner of the publication keeps its bytes and grants no receipt of ownership", async () => {
++    expect(await racing("race-equal", (where, client) => JSON.stringify({ mcpServers: { ownmcp: expectedEntry(where, client) } }))).toEqual({
++      outcome: "already_configured",
++      receipt: undefined,
++      bytes: true,
++      leftovers: [],
++      undo: ["client_managed", "shared_file", undefined],
++    });
++  });
++
++  test("a different foreign winner of the publication keeps its bytes and yields NameInUse", async () => {
++    expect(await racing("race-other", () => JSON.stringify({ mcpServers: { ownmcp: { command: "/usr/bin/other" } } }))).toEqual({
++      outcome: "NameInUse",
++      receipt: undefined,
++      bytes: true,
++      leftovers: [],
++      undo: ["client_managed", "shared_file", undefined],
++    });
++  });
++
++  test("the installation id is generated once in the data directory and every written entry carries it", async () => {
++    const where = rootIn("installation");
++    prepareDirectory(where, definition("codex-cli"));
++    await connectIn(where, "codex-cli");
++    const id = installationOf(where);
++    await connectIn(where, "claude-desktop");
++    const entry = Bun.TOML.parse(bytesOf(destinationIn(where, definition("codex-cli"))) ?? "");
++    expect({ again: installationOf(where), pattern: /^[a-z2-7]{26}$/u.test(id), entry }).toEqual({
++      again: id,
++      pattern: true,
++      entry: { mcp_servers: { ownmcp: { command: where.command, args: ["stdio", "--client-profile", "default", "--installation", id] } } },
++    });
++  });
++});
++
++const contended = (where: Root, first: (configurator: Configurator) => Effect.Effect<unknown, CatalogError>, second: (configurator: Configurator) => Effect.Effect<unknown, CatalogError>) =>
++  Effect.runPromise(
++    Effect.scoped(
++      Effect.gen(function* () {
++        const arrived = yield* Deferred.make<void>();
++        const go = yield* Deferred.make<void>();
++        const configurator = yield* configuratorIn(where, { reached: (point) => (point === "connect:intent" ? Effect.andThen(Deferred.succeed(arrived, undefined), Deferred.await(go)) : Effect.void) });
++        const held = yield* Effect.forkScoped(Effect.result(first(configurator)));
++        yield* Deferred.await(arrived);
++        const blocked = yield* Effect.result(second(configurator));
++        yield* Deferred.succeed(go, undefined);
++        return { first: yield* Fiber.join(held), second: blocked };
++      }),
++    ),
++  );
++
++describe("serialization per registration target", () => {
++  test("two contenders on one target: the second is refused with the operation id of the first, which then applies", async () => {
++    const where = rootIn("contenders");
++    prepareDirectory(where, definition("codex-cli"));
++    const { first, second } = await contended(
++      where,
++      (configurator) => configurator.connect({ client: definition("codex-cli"), profile: "default" }),
++      (configurator) => configurator.connect({ client: definition("codex-cli"), profile: "default" }),
++    );
++    const applied = outcomeOf(first);
++    expect({ first: stateOf(applied), second: outcomeOf(second) }).toEqual({ first: "applied", second: { error: { _tag: "ClientRegistrationBusy", operation: String(field(applied, "receipt")) } } });
++  });
++
++  test("a connect of the Codex CLI against an undo of the Codex desktop app on their one shared entry: the undo is refused with the connect's operation id", async () => {
++    const where = rootIn("cross-reader");
++    prepareDirectory(where, definition("codex-cli"));
++    const { first, second } = await contended(
++      where,
++      (configurator) => configurator.connect({ client: definition("codex-cli"), profile: "default" }),
++      (configurator) => configurator.undo({ client: definition("codex-desktop") }),
++    );
++    const applied = outcomeOf(first);
++    const undone = await undoIn(where, "codex-desktop");
++    expect({ second: outcomeOf(second), undone: [stateOf(undone), field(undone, "receipt")], file: bytesOf(destinationIn(where, definition("codex-cli"))) }).toEqual({
++      second: { error: { _tag: "ClientRegistrationBusy", operation: String(field(applied, "receipt")) } },
++      undone: ["removed", field(applied, "receipt")],
++      file: undefined,
++    });
++  });
++});
++
++const cutAt = async (where: Root, client: LocalClient["id"], kind: "connect" | "undo", point: Point) => {
++  const child = Bun.spawn([process.execPath, path.join(import.meta.dir, "configurator-cut.ts"), JSON.stringify({ root: where.root, moved: where.moved, client, kind, point })], { stdout: "pipe", stderr: "pipe" });
++  const [stdout, code] = await Promise.all([child.stdout.text(), child.exited]);
++  return { stdout, killed: child.signalCode === "SIGKILL" || (process.platform === "win32" && code !== 0) };
++};
++
++describe("process cuts on each side of each phase", () => {
++  const connectCases: ReadonlyArray<readonly [Point, ReadonlyArray<string>]> = [
++    ["connect:intent", ["unresolved absent", "applied"]],
++    ["connect:staged", ["unresolved absent", "applied"]],
++    ["connect:linked", ["already_registered"]],
++    ["connect:published", ["already_registered"]],
++    ["connect:observed", ["already_registered"]],
++  ];
++
++  const shown = (outcome: Outcome) => {
++    const observed = field(outcome, "observed");
++    return observed === undefined ? String(stateOf(outcome)) : `${String(stateOf(outcome))} ${String(observed)}`;
++  };
++
++  test.each(connectCases)("a connect stopped after %s reconciles at start, and its retries return %j with one complete entry and no stage", async (point, expected) => {
++    const where = rootIn("cut-connect", moved);
++    const client = definition("codex-cli");
++    prepareDirectory(where, client);
++    const cut = await cutAt(where, "codex-cli", "connect", point);
++    await reconcileIn(where);
++    const retries: string[] = [];
++    const receipts: unknown[] = [];
++    for (const _ of expected) {
++      const outcome = await connectIn(where, "codex-cli");
++      retries.push(shown(outcome));
++      receipts.push(field(outcome, "receipt"));
++    }
++    const file = destinationIn(where, client);
++    expect({ killed: cut.killed, retries, entry: Bun.TOML.parse(bytesOf(file) ?? ""), leftovers: leftovers(file), receipt: receipts.at(-1) !== undefined }).toEqual({
++      killed: true,
++      retries: [...expected],
++      entry: { mcp_servers: { ownmcp: expectedEntry(where, client) } },
++      leftovers: [],
++      receipt: true,
++    });
++  });
++
++  const undoCases: ReadonlyArray<readonly [Point, ReadonlyArray<string>]> = [
++    ["undo:intent", ["unresolved own_fingerprint", "removed"]],
++    ["undo:moved", ["removed"]],
++    ["undo:removed", ["removed"]],
++    ["undo:verified", ["removed"]],
++  ];
++
++  test.each(undoCases)("an undo stopped after %s reconciles at start, and its retries return %j with one removal of the installed generation", async (point, expected) => {
++    const where = rootIn("cut-undo", moved);
++    const client = definition("grok-terminal");
++    prepareDirectory(where, client);
++    const applied = await connectIn(where, "grok-terminal");
++    const cut = await cutAt(where, "grok-terminal", "undo", point);
++    await reconcileIn(where);
++    const retries: string[] = [];
++    let last: Outcome | undefined;
++    for (const _ of expected) {
++      last = await undoIn(where, "grok-terminal");
++      retries.push(shown(last));
++    }
++    const file = destinationIn(where, client);
++    const recreated = `[mcp_servers.ownmcp]\ncommand = "/mine"\n`;
++    write(file, recreated);
++    const again = await undoIn(where, "grok-terminal");
++    expect({ killed: cut.killed, retries, receipt: last === undefined ? undefined : field(last, "receipt"), leftovers: leftovers(file), again: [stateOf(again), field(again, "receipt")], survivor: bytesOf(file) }).toEqual({
++      killed: true,
++      retries: [...expected],
++      receipt: field(applied, "receipt"),
++      leftovers: [],
++      again: ["removed", field(applied, "receipt")],
++      survivor: recreated,
++    });
++  });
++});
++
++describe("receipt-based undo", () => {
++  const appliedIn = async (label: string, id: LocalClient["id"]) => {
++    const where = rootIn(label);
++    const client = definition(id);
++    prepareDirectory(where, client);
++    const applied = await connectIn(where, id);
++    return { where, file: destinationIn(where, client), receipt: field(applied, "receipt") };
++  };
++
++  test("an ordinary client file with the same entry and no receipt yields the client-managed removal step", async () => {
++    const where = rootIn("undo-ordinary");
++    const client = definition("claude-code");
++    const file = destinationIn(where, client);
++    const text = JSON.stringify({ mcpServers: { ownmcp: expectedEntry(where, client) } });
++    write(file, text);
++    const undone = await undoIn(where, "claude-code");
++    expect({ undone: [stateOf(undone), field(undone, "reason"), field(undone, "receipt")], step: field(undone, "step"), bytes: bytesOf(file) }).toEqual({
++      undone: ["client_managed", "shared_file", undefined],
++      step: { kind: "remove", key: "mcpServers.ownmcp", command: ["claude", "mcp", "remove", "ownmcp", "--scope", "user"], after: "Start a new Claude Code session, then run /mcp to see OwnMCP." },
++      bytes: text,
++    });
++  });
++
++  test("an edited entry keeps its bytes and yields ClientRegistrationChanged with the original receipt", async () => {
++    const { where, file, receipt } = await appliedIn("undo-edited", "claude-desktop");
++    const edited = (bytesOf(file) ?? "").replace("--client-profile", "--other");
++    fs.writeFileSync(file, edited);
++    const undone = await undoIn(where, "claude-desktop");
++    expect({ undone, bytes: bytesOf(file) }).toEqual({ undone: { error: { _tag: "ClientRegistrationChanged", receipt: String(receipt) } }, bytes: edited });
++  });
++
++  test("a removed file is already absent", async () => {
++    const { where, file, receipt } = await appliedIn("undo-absent", "grok-build");
++    fs.rmSync(file);
++    const undone = await undoIn(where, "grok-build");
++    expect([stateOf(undone), field(undone, "receipt")]).toEqual(["already_absent", receipt]);
++  });
++
++  test("a file deleted and recreated verbatim, and a file only reformatted, survive with the client-managed removal step", async () => {
++    const recreated = await appliedIn("undo-recreated", "claude-desktop");
++    const bytes = bytesOf(recreated.file) ?? "";
++    fs.rmSync(recreated.file);
++    fs.writeFileSync(recreated.file, bytes);
++    const reformatted = await appliedIn("undo-reformatted", "claude-code");
++    const compact = JSON.stringify(JSON.parse(bytesOf(reformatted.file) ?? ""));
++    fs.writeFileSync(reformatted.file, compact);
++    const outcomes = [await undoIn(recreated.where, "claude-desktop"), await undoIn(reformatted.where, "claude-code")];
++    expect({ outcomes: outcomes.map((outcome) => [stateOf(outcome), field(outcome, "reason")]), bytes: [bytesOf(recreated.file), bytesOf(reformatted.file)] }).toEqual({
++      outcomes: [
++        ["client_managed", "shared_file"],
++        ["client_managed", "shared_file"],
++      ],
++      bytes: [bytes, compact],
++    });
++  });
++
++  test("the installed generation is removed once where removal qualifies, and returns the documented step where it does not", async () => {
++    const qualified = await appliedIn("undo-qualified", "codex-cli");
++    const unqualified = await appliedIn("undo-unqualified", "codex-cli");
++    const removed = await undoIn(qualified.where, "codex-cli");
++    const kept = await undoIn(unqualified.where, "codex-cli", { qualified: false });
++    const succeeded = stateOf(removed) === "removed" && bytesOf(qualified.file) === undefined && stateOf(kept) === "client_managed" && bytesOf(unqualified.file) !== undefined;
++    noted(["codex-cli"], ["removal"], succeeded);
++    expect({ removed: [stateOf(removed), field(removed, "receipt")], file: bytesOf(qualified.file), kept: [stateOf(kept), field(kept, "reason"), field(kept, "receipt")], survivor: bytesOf(unqualified.file) !== undefined }).toEqual({
++      removed: ["removed", qualified.receipt],
++      file: undefined,
++      kept: ["client_managed", "no_qualified_operation", unqualified.receipt],
++      survivor: true,
++    });
++  });
++});
++
++describe("the receipt journal", () => {
++  test("clients.sqlite, its WAL and its shared memory are private to the user, and its folder too", async () => {
++    const where = rootIn("journal-modes");
++    prepareDirectory(where, definition("claude-desktop"));
++    const access = await Effect.runPromise(
++      Effect.scoped(
++        Effect.gen(function* () {
++          const configurator = yield* configuratorIn(where);
++          yield* Effect.result(configurator.connect({ client: definition("claude-desktop"), profile: "default" }));
++          const present = journalFiles(journalIn(where.data)).filter((file) => fs.existsSync(file));
++          return posix ? { folder: modeOf(where.data), files: present.map(modeOf) } : { folder: 0o700, files: present.map((file) => (othersIn(daclOf(file) ?? "(A;;FA;;;WD)", currentUserSid()).length === 0 ? 0o600 : 0)) };
++        }),
++      ),
++    );
++    expect(access).toEqual({ folder: 0o700, files: [0o600, 0o600, 0o600] });
++  });
++
++  test("a journal that another user gained access to is made private again on POSIX and stays closed with StoreRefused on Windows", async () => {
++    const where = rootIn("journal-open");
++    const file = journalIn(where.data);
++    await Effect.runPromise(Effect.scoped(openJournal(file, osUserOf(system))));
++    if (posix) fs.chmodSync(file, 0o644);
++    else Bun.spawnSync(["icacls", file, "/grant", "Users:R"]);
++    const reopened = await Effect.runPromise(Effect.scoped(Effect.result(Effect.as(openJournal(file, osUserOf(system)), "opened"))));
++    expect({ reopened: reopened._tag === "Failure" ? reopened.failure : reopened.success, mode: posix ? modeOf(file) : 0o600 }).toEqual({ reopened: posix ? "opened" : { _tag: "StoreRefused" }, mode: 0o600 });
++  });
++
++  test("no receipt, outcome or claim holds a byte of a foreign entry", async () => {
++    const where = rootIn("journal-foreign");
++    const marker = "FOREIGN-VALUE-7f3a";
++    const occupied = destinationIn(where, definition("grok-build"));
++    write(occupied, JSON.stringify({ mcpServers: { ownmcp: { command: `/opt/${marker}` } } }));
++    await connectIn(where, "grok-build");
++    prepareDirectory(where, definition("claude-desktop"));
++    await connectIn(where, "claude-desktop");
++    const changed = destinationIn(where, definition("claude-desktop"));
++    fs.writeFileSync(changed, (bytesOf(changed) ?? "").replace("stdio", marker));
++    await connectIn(where, "claude-desktop");
++    await undoIn(where, "claude-desktop");
++    const stored = journalFiles(journalIn(where.data)).flatMap((file) => (fs.existsSync(file) ? [fs.readFileSync(file).toString("latin1")] : []));
++    expect(stored.some((bytes) => bytes.includes(marker))).toBe(false);
++  });
++});
++
++describe("prior and foreign entries across a fresh setup", () => {
++  test("a fresh installation on the same roots keeps the prior registration, the foreign entries and the prior receipts, and reports the occupied name", async () => {
++    const prior = rootIn("fresh-prior");
++    const client = definition("claude-desktop");
++    prepareDirectory(prior, client);
++    const applied = await connectIn(prior, "claude-desktop");
++    const foreignFile = destinationIn(prior, definition("grok-build"));
++    const foreignText = JSON.stringify({ mcpServers: { theirs: { command: "/usr/bin/theirs" } } });
++    write(foreignFile, foreignText);
++    const priorBytes = bytesOf(destinationIn(prior, client));
++    const fresh = { ...prior, data: path.join(prior.root, "fresh data") };
++    fs.mkdirSync(fresh.data);
++    const outcomes = [await connectIn(fresh, "claude-desktop"), await connectIn(fresh, "grok-build")];
++    const receipt = await Effect.runPromise(Effect.scoped(Effect.flatMap(openJournal(journalIn(prior.data), osUserOf(system)), (journal) => journal.receipt(String(field(applied, "receipt"))))));
++    expect({
++      ids: installationOf(fresh) !== installationOf(prior),
++      outcomes: outcomes.map((outcome) => ("error" in outcome ? outcome.error._tag : [stateOf(outcome), field(outcome, "reason")])),
++      prior: bytesOf(destinationIn(prior, client)) === priorBytes,
++      foreign: bytesOf(foreignFile),
++      receipt: receipt?.state,
++    }).toEqual({ ids: true, outcomes: ["NameInUse", ["client_managed", "existing_file"]], prior: true, foreign: foreignText, receipt: "applied" });
++  });
++});
++
++afterAll(async () => {
++  if (process.env["OWNMCP_RECORD_EVIDENCE"] !== "1") return;
++  const evidence = await readEvidence();
++  const observedOn = new Date().toISOString().slice(0, 10);
++  const filesystem = filesystemOf(system, rootIn("evidence-filesystem").root);
++  const rows: ReadonlyArray<EvidenceRow> = localClients.flatMap((client): ReadonlyArray<EvidenceRow> => {
++    const recorded = results.get(client.id);
++    if (recorded === undefined) return [];
++    const detail = "e2e:connect-client fixture root, no released client";
++    const outcome = (observation: Observation) => {
++      const passed = recorded.get(observation);
++      return passed === undefined ? {} : { [observation]: { outcome: passed ? ("passed" as const) : ("failed" as const), detail } };
++    };
++    return [
++      {
++        client: client.id,
++        class: "synthetic",
++        observedOn,
++        system,
++        filesystem,
++        route: "localStdio",
++        settings: "fixture",
++        observations: { ...outcome("configuration"), ...outcome("creation"), ...outcome("removal") },
++        features: {},
++      },
++    ];
++  });
++  const next = { rows: [...evidence.rows, ...rows] };
++  await Bun.write(evidenceFile, `${JSON.stringify(next, null, 2)}\n`);
++  await Bun.write(clientsDocumentFile, renderClientsDocument(next));
++});
+diff --git a/apps/engine/test/harness.ts b/apps/engine/test/harness.ts
+index 833ee46f..adcc309f 100644
+--- a/apps/engine/test/harness.ts
++++ b/apps/engine/test/harness.ts
+@@ -193,7 +193,7 @@ export type Connected = {
+   readonly close: () => Promise<void>;
+ };
+ 
+-export type Launch = { readonly command: string; readonly env: Environment; readonly cwd?: string; readonly stderr?: (text: string) => void };
++export type Launch = { readonly command: string; readonly args?: readonly string[]; readonly env: Environment; readonly cwd?: string; readonly stderr?: (text: string) => void };
+ 
+ type Tappable = {
+   send(message: unknown, options?: unknown): Promise<void>;
+@@ -249,7 +249,7 @@ export type Era = { readonly name: string; readonly connect: (launch: Launch) =>
+ 
+ const clientInfo = { name: "ownmcp-e2e", version: "1.0.0" };
+ 
+-const parameters = (launch: Launch) => ({ command: launch.command, args: ["stdio"], env: launch.env, stderr: "pipe" as const, ...(launch.cwd === undefined ? {} : { cwd: launch.cwd }) });
++const parameters = (launch: Launch) => ({ command: launch.command, args: [...(launch.args ?? ["stdio"])], env: launch.env, stderr: "pipe" as const, ...(launch.cwd === undefined ? {} : { cwd: launch.cwd }) });
+ 
+ export const july: Era = {
+   name: "@modelcontextprotocol/client 2.4.0 pinned to 2026-07-28",
+diff --git a/docs/clients.md b/docs/clients.md
+index 937cff1b..2b4c84a6 100644
+--- a/docs/clients.md
++++ b/docs/clients.md
+@@ -4,7 +4,9 @@
+ 
+ `client detect` reports a program as found only through a signal that names a passing P3.8 result for that system. It checks that a path exists, reads no file content, starts no program and sends nothing. A configuration file or directory alone never counts as installed.
+ 
+-`<ownmcp>` stands for the absolute path of the installed `ownmcp` command, `<profile>` for a client profile id and `<address>` for the server address. No row below claims a connection result.
++`<ownmcp>` stands for the absolute path of the installed `ownmcp` command, `<profile>` for a client profile id, `<installation>` for the id of this installation and `<address>` for the server address. No row below claims a connection result.
++
++`client connect` creates a missing personal file only where an observed row records a passing `creation` for that program, system and filesystem, and `client undo` removes its own file only where one records a passing `removal`. Everywhere else both return the documented step for the user.
+ 
+ ## Claude, Desktop app
+ 
+@@ -32,7 +34,9 @@ Local stdio entry:
+       "args": [
+         "stdio",
+         "--client-profile",
+-        "<profile>"
++        "<profile>",
++        "--installation",
++        "<installation>"
+       ]
+     }
+   }
+@@ -53,9 +57,9 @@ Read on For coding: observed on 2026-07-28 in at least one row. This makes no se
+ 
+ Evidence from `docs/clients/evidence.json`. A synthetic or vendor-declared row establishes no read. An observation or feature without an entry reads unverified.
+ 
+-| Observed | Class | Build | System | Surface | Channel | Route | Tier | Runtime | Settings | Observations | Features |
+-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+-| 2026-11-27 | observed | 2.1.331 | not recorded | For coding | not recorded | not recorded | not recorded | Agent SDK | not recorded | firstMethod, 2026-07-28 | none |
++| Observed | Class | Build | System | Filesystem | Surface | Channel | Route | Tier | Runtime | Settings | Observations | Features |
++| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
++| 2026-11-27 | observed | 2.1.331 | not recorded | not recorded | For coding | not recorded | not recorded | not recorded | Agent SDK | not recorded | firstMethod, 2026-07-28 | none |
+ 
+ The entry is `mcpServers.ownmcp` in JSON.
+ 
+@@ -76,7 +80,9 @@ Local stdio entry:
+       "args": [
+         "stdio",
+         "--client-profile",
+-        "<profile>"
++        "<profile>",
++        "--installation",
++        "<installation>"
+       ]
+     }
+   }
+@@ -90,14 +96,14 @@ HTTP entry:
+   "mcpServers": {
+     "ownmcp": {
+       "type": "http",
+-      "url": "<address>"
++      "url": "<address>/installations/<installation>/mcp"
+     }
+   }
+ }
+ ```
+ 
+-- Add for local stdio: `claude mcp add --transport stdio --scope user ownmcp -- <ownmcp> stdio --client-profile <profile>`
+-- Add for HTTP: `claude mcp add --transport http --scope user ownmcp <address>`
++- Add for local stdio: `claude mcp add --transport stdio --scope user ownmcp -- <ownmcp> stdio --client-profile <profile> --installation <installation>`
++- Add for HTTP: `claude mcp add --transport http --scope user ownmcp <address>/installations/<installation>/mcp`
+ - Remove: `claude mcp remove ownmcp --scope user`
+ 
+ After a write: Start a new Claude Code session, then run /mcp to see OwnMCP.
+@@ -113,9 +119,9 @@ Read on Cursor CLI: not supported until it updates. An observed row opened on an
+ 
+ Evidence from `docs/clients/evidence.json`. A synthetic or vendor-declared row establishes no read. An observation or feature without an entry reads unverified.
+ 
+-| Observed | Class | Build | System | Surface | Channel | Route | Tier | Runtime | Settings | Observations | Features |
+-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+-| 2026-11-27 | observed | 2026.11.19 | not recorded | Cursor CLI | not recorded | not recorded | not recorded | not recorded | not recorded | firstMethod, earlier | none |
++| Observed | Class | Build | System | Filesystem | Surface | Channel | Route | Tier | Runtime | Settings | Observations | Features |
++| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
++| 2026-11-27 | observed | 2026.11.19 | not recorded | not recorded | Cursor CLI | not recorded | not recorded | not recorded | not recorded | not recorded | firstMethod, earlier | none |
+ 
+ The entry is `mcpServers.ownmcp` in JSON.
+ 
+@@ -135,7 +141,9 @@ Local stdio entry:
+       "args": [
+         "stdio",
+         "--client-profile",
+-        "<profile>"
++        "<profile>",
++        "--installation",
++        "<installation>"
+       ]
+     }
+   }
+@@ -148,7 +156,7 @@ HTTP entry:
+ {
+   "mcpServers": {
+     "ownmcp": {
+-      "url": "<address>"
++      "url": "<address>/installations/<installation>/mcp"
+     }
+   }
+ }
+@@ -168,11 +176,12 @@ Read on Terminal: not supported until it updates. An observed row opened on an e
+ 
+ Evidence from `docs/clients/evidence.json`. A synthetic or vendor-declared row establishes no read. An observation or feature without an entry reads unverified.
+ 
+-| Observed | Class | Build | System | Surface | Channel | Route | Tier | Runtime | Settings | Observations | Features |
+-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+-| 2026-11-28 | observed | 0.172.0 | not recorded | Terminal | stable | localStdio | not recorded | not recorded | stock | firstMethod, 2025-06-18, initialize<br>list, failed, zero tools | none |
+-| 2026-11-28 | observed | 0.172.0 | not recorded | Terminal | stable | deviceHttp | not recorded | not recorded | stock | firstMethod, 2025-06-18, initialize<br>list, failed, zero tools | none |
+-| 2026-11-28 | observed | 0.172.0 | not recorded | Terminal | stable | relayHttp | not recorded | not recorded | stock | firstMethod, 2025-06-18, initialize | none |
++| Observed | Class | Build | System | Filesystem | Surface | Channel | Route | Tier | Runtime | Settings | Observations | Features |
++| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
++| 2026-11-28 | observed | 0.172.0 | not recorded | not recorded | Terminal | stable | localStdio | not recorded | not recorded | stock | firstMethod, 2025-06-18, initialize<br>list, failed, zero tools | none |
++| 2026-11-28 | observed | 0.172.0 | not recorded | not recorded | Terminal | stable | deviceHttp | not recorded | not recorded | stock | firstMethod, 2025-06-18, initialize<br>list, failed, zero tools | none |
++| 2026-11-28 | observed | 0.172.0 | not recorded | not recorded | Terminal | stable | relayHttp | not recorded | not recorded | stock | firstMethod, 2025-06-18, initialize | none |
++| 2026-12-09 | observed | 0.172.0 | Linux | ext4 | Terminal | not recorded | localStdio | not recorded | not recorded | CODEX_HOME in a fresh home, P3.5 at ownmcp-spikes 4169ec3 | configuration, passed, the vacant config.toml published by link loaded<br>creation, passed, 20 races and three SIGKILL cuts kept one complete file at mode 0600<br>firstMethod, 2025-06-18, initialize<br>fixtureRead, passed, mcpServer/tool/call returned the marker of each home | none |
+ 
+ The entry is `mcp_servers.ownmcp` in TOML.
+ 
+@@ -187,18 +196,18 @@ Local stdio entry:
+ ```toml
+ [mcp_servers.ownmcp]
+ command = "<ownmcp>"
+-args = ["stdio", "--client-profile", "<profile>"]
++args = ["stdio", "--client-profile", "<profile>", "--installation", "<installation>"]
+ ```
+ 
+ HTTP entry:
+ 
+ ```toml
+ [mcp_servers.ownmcp]
+-url = "<address>"
++url = "<address>/installations/<installation>/mcp"
+ ```
+ 
+-- Add for local stdio: `codex mcp add ownmcp -- <ownmcp> stdio --client-profile <profile>`
+-- Add for HTTP: `codex mcp add ownmcp --url <address>`
++- Add for local stdio: `codex mcp add ownmcp -- <ownmcp> stdio --client-profile <profile> --installation <installation>`
++- Add for HTTP: `codex mcp add ownmcp --url <address>/installations/<installation>/mcp`
+ - Remove: `codex mcp remove ownmcp`
+ 
+ After a write: Start a new Codex session.
+@@ -224,14 +233,14 @@ Local stdio entry:
+ ```toml
+ [mcp_servers.ownmcp]
+ command = "<ownmcp>"
+-args = ["stdio", "--client-profile", "<profile>"]
++args = ["stdio", "--client-profile", "<profile>", "--installation", "<installation>"]
+ ```
+ 
+ HTTP entry:
+ 
+ ```toml
+ [mcp_servers.ownmcp]
+-url = "<address>"
++url = "<address>/installations/<installation>/mcp"
+ ```
+ 
+ The vendor documents no command that adds or removes the entry.
+@@ -259,18 +268,18 @@ Local stdio entry:
+ ```toml
+ [mcp_servers.ownmcp]
+ command = "<ownmcp>"
+-args = ["stdio", "--client-profile", "<profile>"]
++args = ["stdio", "--client-profile", "<profile>", "--installation", "<installation>"]
+ ```
+ 
+ HTTP entry:
+ 
+ ```toml
+ [mcp_servers.ownmcp]
+-url = "<address>"
++url = "<address>/installations/<installation>/mcp"
+ ```
+ 
+-- Add for local stdio: `grok mcp add ownmcp -- <ownmcp> stdio --client-profile <profile>`
+-- Add for HTTP: `grok mcp add --transport http ownmcp <address>`
++- Add for local stdio: `grok mcp add ownmcp -- <ownmcp> stdio --client-profile <profile> --installation <installation>`
++- Add for HTTP: `grok mcp add --transport http ownmcp <address>/installations/<installation>/mcp`
+ - Remove: `grok mcp remove ownmcp`
+ 
+ After a write: In grok, open /mcps and press r.
+diff --git a/docs/clients/evidence.json b/docs/clients/evidence.json
+index 7f20644b..33c5de92 100644
+--- a/docs/clients/evidence.json
++++ b/docs/clients/evidence.json
+@@ -81,6 +81,35 @@
+         }
+       },
+       "features": {}
++    },
++    {
++      "client": "codex-cli",
++      "class": "observed",
++      "observedOn": "2026-12-09",
++      "build": "0.172.0",
++      "system": "linux",
++      "filesystem": "ext4",
++      "route": "localStdio",
++      "settings": "CODEX_HOME in a fresh home, P3.5 at ownmcp-spikes 4169ec3",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "the vacant config.toml published by link loaded"
++        },
++        "creation": {
++          "outcome": "passed",
++          "detail": "20 races and three SIGKILL cuts kept one complete file at mode 0600"
++        },
++        "firstMethod": {
++          "revision": "2025-06-18",
++          "detail": "initialize"
++        },
++        "fixtureRead": {
++          "outcome": "passed",
++          "detail": "mcpServer/tool/call returned the marker of each home"
++        }
++      },
++      "features": {}
+     }
+   ]
+ }
+diff --git a/package.json b/package.json
+index 86157a17..374fd03b 100644
+--- a/package.json
++++ b/package.json
+@@ -17,7 +17,9 @@
+     "check:api": "bun scripts/check-boundaries-api.ts",
+     "check:boundaries": "bun scripts/check-boundaries.ts",
+     "e2e:browser": "bun test --timeout 300000 ./packages/browser/test/installed.ts",
++    "e2e:agent-setup": "bun apps/engine/test/agent-setup.ts",
+     "e2e:command": "bun apps/engine/test/installed-command.ts",
++    "e2e:connect-client": "bun test --timeout 120000 ./apps/engine/test/connect-client.ts",
+     "e2e:development": "bun apps/engine/test/development.ts",
+     "e2e:front": "bun apps/engine/test/front.ts",
+     "e2e:installed": "bun apps/engine/test/installed.ts",
+diff --git a/packages/actions/clients-document.ts b/packages/actions/clients-document.ts
+index 23f5bae1..156e1b96 100644
+--- a/packages/actions/clients-document.ts
++++ b/packages/actions/clients-document.ts
+@@ -1,5 +1,5 @@
+ import { Schema } from "effect";
+-import { type Base, clients, type Destination, type Entries, Evidence, type EvidenceRow, type Group, launchOf, type LocalClient, type Place, protocolRevision, type Signal, type SignalKind, type System, systems, type Verdict, verdictOf } from "./clients.ts";
++import { type Base, clients, type Destination, type Entries, Evidence, type EvidenceRow, type Group, httpRouteOf, launchOf, type LocalClient, type Place, protocolRevision, type Signal, type SignalKind, type System, systems, type Verdict, verdictOf } from "./clients.ts";
+ 
+ export const clientsDocumentFile = new URL("../../docs/clients.md", import.meta.url);
+ 
+@@ -33,9 +33,9 @@ const signalText = (system: System, signal: Signal) => {
+   return `${signalNames[signal.kind]} ${where}, ${signal.qualified ?? "unverified"}`;
+ };
+ 
+-const example = launchOf("<ownmcp>", "<profile>");
++const example = launchOf("<ownmcp>", "<profile>", "<installation>");
+ 
+-const exampleUrl = "<address>";
++const exampleUrl = httpRouteOf("<address>", "<installation>");
+ 
+ const tomlValue = (value: unknown): string => (Array.isArray(value) ? `[${value.map(tomlValue).join(", ")}]` : JSON.stringify(value));
+ 
+@@ -91,11 +91,11 @@ const evidenceLines = (client: { readonly id: string; readonly surface: string }
+       : [
+           "Evidence from `docs/clients/evidence.json`. A synthetic or vendor-declared row establishes no read. An observation or feature without an entry reads unverified.",
+           "",
+-          "| Observed | Class | Build | System | Surface | Channel | Route | Tier | Runtime | Settings | Observations | Features |",
+-          "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
++          "| Observed | Class | Build | System | Filesystem | Surface | Channel | Route | Tier | Runtime | Settings | Observations | Features |",
++          "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+           ...rows.map(
+             (row: EvidenceRow) =>
+-              `| ${row.observedOn} | ${row.class} | ${notRecorded(row.build)} | ${row.system === undefined ? "not recorded" : systemNames[row.system]} | ${row.surface ?? client.surface} | ${notRecorded(row.channel)} | ${notRecorded(row.route)} | ${notRecorded(row.tier)} | ${notRecorded(row.runtime)} | ${notRecorded(row.settings)} | ${recorded(row.observations)} | ${recorded(row.features)} |`,
++              `| ${row.observedOn} | ${row.class} | ${notRecorded(row.build)} | ${row.system === undefined ? "not recorded" : systemNames[row.system]} | ${notRecorded(row.filesystem)} | ${row.surface ?? client.surface} | ${notRecorded(row.channel)} | ${notRecorded(row.route)} | ${notRecorded(row.tier)} | ${notRecorded(row.runtime)} | ${notRecorded(row.settings)} | ${recorded(row.observations)} | ${recorded(row.features)} |`,
+           ),
+           "",
+         ]),
+@@ -135,7 +135,9 @@ export const renderClientsDocument = (evidence: Evidence) =>
+     "",
+     "`client detect` reports a program as found only through a signal that names a passing P3.8 result for that system. It checks that a path exists, reads no file content, starts no program and sends nothing. A configuration file or directory alone never counts as installed.",
+     "",
+-    "`<ownmcp>` stands for the absolute path of the installed `ownmcp` command, `<profile>` for a client profile id and `<address>` for the server address. No row below claims a connection result.",
++    "`<ownmcp>` stands for the absolute path of the installed `ownmcp` command, `<profile>` for a client profile id, `<installation>` for the id of this installation and `<address>` for the server address. No row below claims a connection result.",
++    "",
++    "`client connect` creates a missing personal file only where an observed row records a passing `creation` for that program, system and filesystem, and `client undo` removes its own file only where one records a passing `removal`. Everywhere else both return the documented step for the user.",
+     "",
+     ...clients.flatMap((client) =>
+       client.setup === "local"
+diff --git a/packages/actions/clients.test.ts b/packages/actions/clients.test.ts
+index 515c3ad9..3e76e6d0 100644
+--- a/packages/actions/clients.test.ts
++++ b/packages/actions/clients.test.ts
+@@ -1,6 +1,6 @@
+ import { describe, expect, test } from "bun:test";
+ import { checkLogo } from "../format/brand.ts";
+-import { clients, type EvidenceRow, launchOf, type LocalClient, localClients } from "./clients.ts";
++import { clients, type EvidenceRow, fileOperationPassed, httpRouteOf, launchOf, type LocalClient, localClients } from "./clients.ts";
+ import { clientsDocumentFile, readEvidence, renderClientsDocument } from "./clients-document.ts";
+ 
+ const row = (client: EvidenceRow["client"], kind: EvidenceRow["class"], revision: string): EvidenceRow => ({
+@@ -23,9 +23,9 @@ describe("the assistant program definitions", () => {
+     const document = renderClientsDocument({ rows: [row("claude-desktop", "synthetic", "2026-07-28"), row("codex-desktop", "observed", "2025-06-18"), row("grok-terminal", "observed", "2026-07-28")] });
+     const readsOf = (heading: string) => sectionOf(document, heading).split("\n").filter((line) => line.startsWith("Read on") || line.startsWith("| 2026-"));
+     expect([readsOf("## Claude, Desktop app"), readsOf("## Codex, ChatGPT desktop app"), readsOf("## Grok Build, Terminal")]).toEqual([
+-      ["Read on Desktop app: unverified. No observed row exists, and nothing here claims support.", "| 2026-12-01 | synthetic | 9.9.9 | not recorded | Desktop app | not recorded | not recorded | not recorded | not recorded | not recorded | firstMethod, 2026-07-28, initialize<br>list, passed | listChange, failed |"],
+-      ["Read on ChatGPT desktop app: not supported until it updates. An observed row opened on an earlier revision than 2026-07-28.", "| 2026-12-01 | observed | 9.9.9 | not recorded | ChatGPT desktop app | not recorded | not recorded | not recorded | not recorded | not recorded | firstMethod, 2025-06-18, initialize<br>list, passed | listChange, failed |"],
+-      ["Read on Terminal: observed on 2026-07-28 in at least one row. This makes no setup offer.", "| 2026-12-01 | observed | 9.9.9 | not recorded | Terminal | not recorded | not recorded | not recorded | not recorded | not recorded | firstMethod, 2026-07-28, initialize<br>list, passed | listChange, failed |"],
++      ["Read on Desktop app: unverified. No observed row exists, and nothing here claims support.", "| 2026-12-01 | synthetic | 9.9.9 | not recorded | not recorded | Desktop app | not recorded | not recorded | not recorded | not recorded | not recorded | firstMethod, 2026-07-28, initialize<br>list, passed | listChange, failed |"],
++      ["Read on ChatGPT desktop app: not supported until it updates. An observed row opened on an earlier revision than 2026-07-28.", "| 2026-12-01 | observed | 9.9.9 | not recorded | not recorded | ChatGPT desktop app | not recorded | not recorded | not recorded | not recorded | not recorded | firstMethod, 2025-06-18, initialize<br>list, passed | listChange, failed |"],
++      ["Read on Terminal: observed on 2026-07-28 in at least one row. This makes no setup offer.", "| 2026-12-01 | observed | 9.9.9 | not recorded | not recorded | Terminal | not recorded | not recorded | not recorded | not recorded | not recorded | firstMethod, 2026-07-28, initialize<br>list, passed | listChange, failed |"],
+     ]);
+   });
+ 
+@@ -34,18 +34,37 @@ describe("the assistant program definitions", () => {
+     expect(checked).toEqual(clients.map(({ id }) => [id, []] as const));
+   });
+ 
++  test("every HTTP entry carries the installation id in its route", () => {
++    const routes = localClients.flatMap(({ id, entries }: LocalClient) => (entries.http === undefined ? [] : [[id, entries.http(httpRouteOf("https://relay.example/", "abcdefghijklmnopqrstuvwxyz"))["url"]]]));
++    expect(routes).toEqual(routes.map(([id]) => [id, "https://relay.example/installations/abcdefghijklmnopqrstuvwxyz/mcp"]));
++  });
++
++  test("a file operation qualifies only on an observed row with its passing outcome for that program, system and filesystem", () => {
++    const passed = (patch: Partial<EvidenceRow>): EvidenceRow => ({ client: "codex-cli", class: "observed", observedOn: "2026-12-09", system: "linux", filesystem: "ext4", observations: { creation: { outcome: "passed" } }, features: {}, ...patch });
++    const cases = [
++      passed({}),
++      passed({ class: "synthetic" }),
++      passed({ system: "darwin" }),
++      passed({ filesystem: "btrfs" }),
++      passed({ client: "codex-desktop" }),
++      passed({ observations: { creation: { outcome: "failed" } } }),
++      passed({ observations: { removal: { outcome: "passed" } } }),
++    ];
++    expect(cases.map((row) => fileOperationPassed([row], "codex-cli", "creation", "linux", "ext4"))).toEqual([true, false, false, false, false, false, false]);
++  });
++
+   test("each program has its own id", () => {
+     expect(new Set(clients.map(({ id }) => id)).size).toBe(clients.length);
+   });
+ 
+-  test("every local stdio entry holds the absolute command with spaces as one value and stdio with --client-profile as its arguments", () => {
+-    const launch = launchOf("/opt/Own MCP/bin/ownmcp", "work");
++  test("every local stdio entry holds the absolute command with spaces as one value and stdio with --client-profile and --installation as its arguments", () => {
++    const launch = launchOf("/opt/Own MCP/bin/ownmcp", "work", "abcdefghijklmnopqrstuvwxyz");
+     const stdio = ({ id, entries }: LocalClient) => {
+       const entry = entries.stdio(launch);
+       return [id, entry["command"], entry["args"]];
+     };
+     expect(localClients.map(stdio)).toEqual(
+-      localClients.map(({ id }) => [id, "/opt/Own MCP/bin/ownmcp", ["stdio", "--client-profile", "work"]]),
++      localClients.map(({ id }) => [id, "/opt/Own MCP/bin/ownmcp", ["stdio", "--client-profile", "work", "--installation", "abcdefghijklmnopqrstuvwxyz"]]),
+     );
+   });
+ });
+diff --git a/packages/actions/clients.ts b/packages/actions/clients.ts
+index a6c7a3cd..d6e9e8bd 100644
+--- a/packages/actions/clients.ts
++++ b/packages/actions/clients.ts
+@@ -1,3 +1,4 @@
++import { ProfileId } from "@ownmcp/contracts/profile";
+ import { Schema } from "effect";
+ 
+ export const systems = ["darwin", "linux", "win32"] as const;
+@@ -38,7 +39,9 @@ export type Format = { readonly format: "json"; readonly key: readonly ["mcpServ
+ 
+ export type Launch = { readonly command: string; readonly args: ReadonlyArray<string> };
+ 
+-export const launchOf = (command: string, profile: string): Launch => ({ command, args: ["stdio", "--client-profile", profile] });
++export const launchOf = (command: string, profile: string, installation: string): Launch => ({ command, args: ["stdio", "--client-profile", profile, "--installation", installation] });
++
++export const httpRouteOf = (address: string, installation: string) => `${address.replace(/\/+$/u, "")}/installations/${installation}/mcp`;
+ 
+ type Entry = { readonly [name: string]: Schema.Json };
+ 
+@@ -279,6 +282,8 @@ const unobserved = Schema.optionalKey(Observation);
+ 
+ const Observations = Schema.Struct({
+   configuration: unobserved,
++  creation: unobserved,
++  removal: unobserved,
+   attach: unobserved,
+   oauthIdentity: unobserved,
+   firstMethod: unobserved,
+@@ -304,6 +309,7 @@ export const EvidenceRow = Schema.Struct({
+   observedOn: Day,
+   build: Schema.optionalKey(Schema.String),
+   system: Schema.optionalKey(Schema.Literals(systems)),
++  filesystem: Schema.optionalKey(Schema.String),
+   surface: Schema.optionalKey(Schema.String),
+   channel: Schema.optionalKey(Schema.String),
+   route: Schema.optionalKey(Schema.Literals(["localStdio", "deviceHttp", "relayHttp", "privateNetwork", "hosted"])),
+@@ -329,3 +335,55 @@ export const verdictOf = (rows: ReadonlyArray<EvidenceRow>): Verdict => {
+   if (revisions.includes(protocolRevision)) return "observed";
+   return revisions.some((revision) => revision === "earlier" || (revision !== undefined && revision < protocolRevision)) ? "notSupported" : "unverified";
+ };
++
++export type FileOperation = "creation" | "removal";
++
++export const fileOperationPassed = (rows: ReadonlyArray<EvidenceRow>, client: string, operation: FileOperation, system: System, filesystem: string) =>
++  rows.some((row) => row.class === "observed" && row.client === client && row.system === system && row.filesystem === filesystem && row.observations[operation]?.outcome === "passed");
++
++export const ConnectRequest = Schema.Struct({ client: LocalClientId, profile: Schema.optionalKey(ProfileId) });
++
++export const UndoRequest = Schema.Struct({ client: LocalClientId });
++
++export const Step = Schema.Struct({
++  kind: Schema.Literals(["add", "remove"]),
++  key: Schema.String,
++  entry: Schema.optionalKey(Schema.String),
++  command: Schema.optionalKey(Schema.Array(Schema.String)),
++  after: Schema.String,
++});
++
++export type Step = typeof Step.Type;
++
++export const observedKinds = ["absent", "own_fingerprint", "foreign_entry"] as const;
++
++export type ObservedKind = (typeof observedKinds)[number];
++
++export const managedReasons = ["existing_file", "missing_directory", "no_qualified_operation", "shared_file", "replacement"] as const;
++
++export type ManagedReason = (typeof managedReasons)[number];
++
++const Unresolved = Schema.Struct({ state: Schema.Literal("unresolved"), operation: Schema.String, destination: Schema.String, observed: Schema.Literals(observedKinds), step: Step });
++
++const Managed = { state: Schema.Literal("client_managed"), destination: Schema.String, reason: Schema.Literals(managedReasons), step: Step };
++
++const Registered = { receipt: Schema.String, destination: Schema.String, readiness: Schema.Literal("unverified"), next: Schema.String };
++
++export const Connected = Schema.Union([
++  Schema.Struct({ state: Schema.Literal("applied"), ...Registered }),
++  Schema.Struct({ state: Schema.Literal("already_registered"), ...Registered }),
++  Schema.Struct({ state: Schema.Literal("already_configured"), destination: Schema.String }),
++  Schema.Struct(Managed),
++  Unresolved,
++]);
++
++export type Connected = typeof Connected.Type;
++
++export const Undone = Schema.Union([
++  Schema.Struct({ state: Schema.Literal("removed"), receipt: Schema.String, destination: Schema.String }),
++  Schema.Struct({ state: Schema.Literal("already_absent"), destination: Schema.String, receipt: Schema.optionalKey(Schema.String) }),
++  Schema.Struct({ ...Managed, receipt: Schema.optionalKey(Schema.String) }),
++  Unresolved,
++]);
++
++export type Undone = typeof Undone.Type;
+diff --git a/packages/actions/registry.ts b/packages/actions/registry.ts
+index a9c06139..c677389f 100644
+--- a/packages/actions/registry.ts
++++ b/packages/actions/registry.ts
+@@ -5,7 +5,7 @@ import { ProfileId } from "@ownmcp/contracts/profile";
+ import { LimitChange, LimitSet, ScheduleChange, ScheduleOff, ScheduleSet } from "@ownmcp/contracts/settings";
+ import { Context, Effect, Layer, Schema, Stream, SubscriptionRef } from "effect";
+ import { OpenRpc, Rpc, RpcGroup } from "effect/rpc";
+-import { Detected } from "./clients.ts";
++import { ConnectRequest, Connected, Detected, Undone, UndoRequest } from "./clients.ts";
+ 
+ export type EffectClass = "read" | "write";
+ 
+@@ -199,6 +199,26 @@ export const clientDetect = action("client detect", {
+   error: CatalogError,
+ });
+ 
++export const clientConnect = action("client connect", {
++  description:
++    "Registers ownmcp in the personal configuration of one assistant program on this device under the name ownmcp, with the installed command and a client profile. It creates a missing file only where a dated result qualifies that operation, keeps every other entry, and otherwise returns the documented step. A retry addresses the original file and returns its receipt.",
++  effect: "write",
++  mcp: "none",
++  payload: ConnectRequest,
++  success: Connected,
++  error: CatalogError,
++});
++
++export const clientUndo = action("client undo", {
++  description:
++    "Removes the registration that client connect made for one assistant program, by its receipt, only while the entry still matches the receipt and only where a dated result qualifies the removal. Otherwise it returns the documented step and leaves the file as it is.",
++  effect: "write",
++  mcp: "none",
++  payload: UndoRequest,
++  success: Undone,
++  error: CatalogError,
++});
++
+ export const attemptShow = action("attempt show", {
+   description: "Returns the state of an earlier write by its intent id. The caller needs its current write grant for that tool and account, and the read sends nothing to a platform.",
+   effect: "read",
+@@ -240,7 +260,7 @@ export const limitSet = action("limit set", {
+   error: CatalogError,
+ });
+ 
+-export const actions = group(schema, statusShow, settingsShow, settingsSet, clientList, clientGroup, clientGrant, clientDetect, attemptShow, scheduleSet, scheduleOff, limitSet);
++export const actions = group(schema, statusShow, settingsShow, settingsSet, clientList, clientGroup, clientGrant, clientDetect, clientConnect, clientUndo, attemptShow, scheduleSet, scheduleOff, limitSet);
+ 
+ export type Actions = RpcGroup.Rpcs<typeof actions>;
+ 
+diff --git a/packages/contracts/errors.test.ts b/packages/contracts/errors.test.ts
+index 19f2bf74..3c9716ae 100644
+--- a/packages/contracts/errors.test.ts
++++ b/packages/contracts/errors.test.ts
+@@ -49,6 +49,13 @@ describe("the error catalog", () => {
+       UnicodeUnavailable: "unicode_unavailable",
+       CarrierUnavailable: "carrier_unavailable",
+       StoreRefused: "store_refused",
++      NameInUse: "name_in_use",
++      InvalidConfig: "invalid_config",
++      ConfigUnreadable: "config_unreadable",
++      ReadOnly: "read_only",
++      InstalledCommandMissing: "installed_command_missing",
++      ClientRegistrationChanged: "client_registration_changed",
++      ClientRegistrationBusy: "client_registration_busy",
+     });
+   });
+ });
+@@ -175,7 +182,7 @@ describe("the error metadata", () => {
+   const accepted = (meta: unknown) => Exit.isSuccess(Schema.decodeUnknownExit(ErrorMeta)(meta));
+ 
+   test("accepts each class with its own code and refuses every other pair", () => {
+-    expect(pairs).toHaveLength(34 * 34);
++    expect(pairs).toHaveLength(41 * 41);
+     expect(pairs.filter(accepted).map((meta) => [meta.class, meta.code])).toEqual(
+       Object.entries(catalog)
+         .filter(([errorClass]) => errorClass !== "DesktopAppNotRunning")
+@@ -193,6 +200,16 @@ describe("the error metadata", () => {
+   });
+ });
+ 
++describe("the client registration classes", () => {
++  test.each<[ToolResultError, string[]]>([
++    [{ _tag: "ClientRegistrationChanged", receipt: "op-1" }, ["ClientRegistrationChanged (client_registration_changed): The registration no longer matches its receipt, so ownmcp leaves it as it is and runs nothing from it.", 'Engine diagnostic: "The receipt is op-1."', "Engine advice: Ask the user to act at the device, then call again."]],
++    [{ _tag: "ClientRegistrationBusy", operation: "op-2" }, ["ClientRegistrationBusy (client_registration_busy): Another operation of this engine holds this registration.", 'Engine diagnostic: "The operation is op-2."', "Engine advice: Check the outcome of this attempt through its journal entry or receipt. Do not send the call again while its outcome is unknown."]],
++    [{ _tag: "InvalidConfig", reason: "duplicate_key" }, ["InvalidConfig (invalid_config): The configuration file of this program cannot be read as its format, so ownmcp leaves it untouched.", 'Engine diagnostic: "The file names one key twice."', "Engine advice: Ask the user to act at the device, then call again."]],
++  ])("names the receipt, the operation or the reason of %o", (error, expected) => {
++    expect(lines(error)).toEqual(expected);
++  });
++});
++
+ describe("the storage, network, session and settings classes", () => {
+   const askTheUser = "Engine advice: Ask the user to act at the device, then call again.";
+ 
+diff --git a/packages/contracts/errors.ts b/packages/contracts/errors.ts
+index 1513d449..ff9dbe09 100644
+--- a/packages/contracts/errors.ts
++++ b/packages/contracts/errors.ts
+@@ -72,6 +72,13 @@ export const CatalogError = Schema.Union([
+     UnicodeUnavailable: {},
+     CarrierUnavailable: {},
+     StoreRefused: {},
++    NameInUse: {},
++    InvalidConfig: { reason: Schema.Literals(["malformed", "duplicate_key", "unsupported_syntax"]) },
++    ConfigUnreadable: {},
++    ReadOnly: {},
++    InstalledCommandMissing: {},
++    ClientRegistrationChanged: { receipt: Schema.String },
++    ClientRegistrationBusy: { operation: Schema.String },
+   }),
+ ]);
+ 
+@@ -113,6 +120,12 @@ const storageLimits: { readonly [L in Member<"StorageFull">["limit"]]: (store: s
+   cannotGrow: (store) => `${store} could not grow. Free space at its destination; storage show lists the space of each destination.`,
+ };
+ 
++const configReasons: { readonly [R in Member<"InvalidConfig">["reason"]]: string } = {
++  malformed: "The file is malformed.",
++  duplicate_key: "The file names one key twice.",
++  unsupported_syntax: "The file uses syntax that ownmcp does not edit, such as comments or trailing commas in JSON.",
++};
++
+ type Entries = { readonly [C in ErrorClass]: Entry<C> };
+ 
+ export const catalog = {
+@@ -165,6 +178,23 @@ export const catalog = {
+   UnicodeUnavailable: { code: "unicode_unavailable", summary: "The text library of ownmcp is missing or unusable. Reinstall or update ownmcp.", next: askTheUser },
+   CarrierUnavailable: { code: "carrier_unavailable", summary: "The storage library of ownmcp is missing or unusable. Reinstall or update ownmcp.", next: askTheUser },
+   StoreRefused: { code: "store_refused", summary: "A local store does not fit this version of ownmcp, so it stays closed.", next: askTheUser },
++  NameInUse: { code: "name_in_use", summary: "Another entry already uses the name ownmcp in the configuration of this program, and it stays as it is.", next: askTheUser },
++  InvalidConfig: { code: "invalid_config", summary: "The configuration file of this program cannot be read as its format, so ownmcp leaves it untouched.", details: (error) => engineText(configReasons[error.reason]), next: askTheUser },
++  ConfigUnreadable: { code: "config_unreadable", summary: "The configuration file of this program cannot be read.", next: askTheUser },
++  ReadOnly: { code: "read_only", summary: "The folder of this program's configuration file refuses new files.", next: askTheUser },
++  InstalledCommandMissing: { code: "installed_command_missing", summary: "This engine runs outside an installed copy, so no client entry can name its command.", next: askTheUser },
++  ClientRegistrationChanged: {
++    code: "client_registration_changed",
++    summary: "The registration no longer matches its receipt, so ownmcp leaves it as it is and runs nothing from it.",
++    details: (error) => engineText(`The receipt is ${error.receipt}.`),
++    next: askTheUser,
++  },
++  ClientRegistrationBusy: {
++    code: "client_registration_busy",
++    summary: "Another operation of this engine holds this registration.",
++    details: (error) => engineText(`The operation is ${error.operation}.`),
++    next: checkOutcome,
++  },
+ } as const satisfies Entries;
+ 
+ const entries: Entries = catalog;
+diff --git a/packages/contracts/profile.ts b/packages/contracts/profile.ts
+index 19d2ff0e..c3180211 100644
+--- a/packages/contracts/profile.ts
++++ b/packages/contracts/profile.ts
+@@ -3,3 +3,5 @@ import { Schema } from "effect";
+ export const ProfileId = Schema.String.check(Schema.isPattern(/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/u));
+ 
+ export const defaultProfile = "default";
++
++export const InstallationId = Schema.String.check(Schema.isPattern(/^[a-z2-7]{26}$/u));
+diff --git a/packages/format/cases.schema.json b/packages/format/cases.schema.json
+index f471598d..7ff925f7 100644
+--- a/packages/format/cases.schema.json
++++ b/packages/format/cases.schema.json
+@@ -90,7 +90,14 @@
+                           "SessionUnavailable",
+                           "UnicodeUnavailable",
+                           "CarrierUnavailable",
+-                          "StoreRefused"
++                          "StoreRefused",
++                          "NameInUse",
++                          "InvalidConfig",
++                          "ConfigUnreadable",
++                          "ReadOnly",
++                          "InstalledCommandMissing",
++                          "ClientRegistrationChanged",
++                          "ClientRegistrationBusy"
+                         ]
+                       }
+                     },
+diff --git a/packages/protocol/interface.test.ts b/packages/protocol/interface.test.ts
+index b02e73d2..e355db7f 100644
+--- a/packages/protocol/interface.test.ts
++++ b/packages/protocol/interface.test.ts
+@@ -15,7 +15,8 @@ const chunked = (chunks: readonly Uint8Array[]) =>
+ const routed = async (chunks: readonly Uint8Array[]) => {
+   const outcome = await Effect.runPromise(Effect.result(readPreface(chunked(chunks))));
+   if (Result.isFailure(outcome)) return { refused: outcome.failure.reason };
+-  return { route: outcome.success.route, profile: outcome.success.profile, rest: await new Response(outcome.success.readable).text() };
++  const { route, profile, installation } = outcome.success;
++  return { route, profile, ...(installation === undefined ? {} : { installation }), rest: await new Response(outcome.success.readable).text() };
+ };
+ 
+ const frame = encoder.encode('{"jsonrpc":"2.0","id":1,"method":"server/discover"}\n');
+@@ -35,15 +36,32 @@ describe("the route preface", () => {
+     expect(await routed([preface("mcp", profile), frame])).toEqual({ route: "mcp", profile, rest: new TextDecoder().decode(frame) });
+   });
+ 
++  test("binds the profile and the installation of an MCP preface of the longest admitted length", async () => {
++    const profile = `w${"0".repeat(30)}k`;
++    const installation = "abcdefghijklmnopqrstuvwxyz";
++    expect({ bytes: preface("mcp", profile, installation).length, routed: await routed([preface("mcp", profile, installation), frame]) }).toEqual({
++      bytes: maxPrefaceBytes,
++      routed: { route: "mcp", profile, installation, rest: new TextDecoder().decode(frame) },
++    });
++  });
++
++  test("binds an installation without a profile", async () => {
++    expect(await routed([preface("mcp", undefined, "a2345a2345a2345a2345a2345a"), frame])).toEqual({ route: "mcp", profile: undefined, installation: "a2345a2345a2345a2345a2345a", rest: new TextDecoder().decode(frame) });
++  });
++
+   test.each([
++    ["an installation on the RPC route", [encoder.encode(`ownmcp rpc installation=${"a".repeat(26)}\n`)], "the preface names no route"],
++    ["an installation of 25 letters", [encoder.encode(`ownmcp mcp work installation=${"a".repeat(25)}\n`)], "the preface names no route"],
++    ["an installation with a digit outside base32", [encoder.encode(`ownmcp mcp work installation=${"a".repeat(25)}1\n`)], "the preface names no route"],
++    ["an installation before the profile", [encoder.encode(`ownmcp mcp installation=${"a".repeat(26)} work\n`)], "the preface names no route"],
+     ["a line that names no route", [encoder.encode("ownmcp http\n")], "the preface names no route"],
+-    ["an MCP frame with no preface", [frame], "the preface is longer than 44 bytes"],
++    ["an MCP frame with no preface", [frame], "the preface names no route"],
+     ["a connection that ends inside its preface", [preface("rpc").subarray(0, 5)], "the connection ended before its preface ended"],
+-    ["a run of bytes without a line feed", [new Uint8Array(maxPrefaceBytes).fill(0x61), encoder.encode("\n")], "the preface is longer than 44 bytes"],
++    ["a run of bytes without a line feed", [new Uint8Array(maxPrefaceBytes).fill(0x61), encoder.encode("\n")], "the preface is longer than 84 bytes"],
+     ["a preface that ends with CRLF", [new Uint8Array([0x6f, 0x77, 0x6e, 0x6d, 0x63, 0x70, 0x20, 0x6d, 0x63, 0x70, 0x0d, 0x0a])], "the preface names no route"],
+     ["an empty line", [new Uint8Array([0x0a])], "the preface names no route"],
+     ["bytes that are not UTF-8", [new Uint8Array([0x6f, 0x77, 0x6e, 0x6d, 0x63, 0x70, 0x20, 0xff, 0xfe, 0x0a])], "the preface names no route"],
+-    ["a line of 45 bytes", [encoder.encode(`ownmcp mcp ${"a".repeat(33)}\n`)], "the preface is longer than 44 bytes"],
++    ["a line of 85 bytes", [encoder.encode(`ownmcp mcp ${"a".repeat(32)} installation=${"a".repeat(27)}\n`)], "the preface is longer than 84 bytes"],
+     ["a profile on the RPC route", [encoder.encode("ownmcp rpc default\n")], "the preface names no route"],
+     ["a profile outside the grammar", [encoder.encode("ownmcp mcp Claude\n")], "the preface names no route"],
+     ["a profile that ends in a hyphen", [encoder.encode("ownmcp mcp work-\n")], "the preface names no route"],
+diff --git a/packages/protocol/interface.ts b/packages/protocol/interface.ts
+index 11bb22e0..bc04a593 100644
+--- a/packages/protocol/interface.ts
++++ b/packages/protocol/interface.ts
+@@ -1,15 +1,18 @@
+-import { ProfileId } from "@ownmcp/contracts/profile";
++import { InstallationId, ProfileId } from "@ownmcp/contracts/profile";
+ import { Effect, Schema } from "effect";
+ 
+ export const Route = Schema.Literals(["mcp", "rpc"]);
+ 
+ export type Route = typeof Route.Type;
+ 
+-export const maxPrefaceBytes = 44;
++export const maxPrefaceBytes = 84;
+ 
+ const lineFeed = 0x0a;
+ 
+-export const preface = (route: Route, profile?: string): Uint8Array => new TextEncoder().encode(`${["ownmcp", route, ...(profile === undefined ? [] : [profile])].join(" ")}\n`);
++const installationMark = "installation=";
++
++export const preface = (route: Route, profile?: string, installation?: string): Uint8Array =>
++  new TextEncoder().encode(`${["ownmcp", route, ...(profile === undefined ? [] : [profile]), ...(installation === undefined ? [] : [`${installationMark}${installation}`])].join(" ")}\n`);
+ 
+ export class PrefaceInvalid extends Schema.TaggedError<PrefaceInvalid>()("PrefaceInvalid", { reason: Schema.String }) {}
+ 
+@@ -17,11 +20,19 @@ const isRoute = Schema.is(Route);
+ 
+ const isProfile = Schema.is(ProfileId);
+ 
++const isInstallation = Schema.is(InstallationId);
++
+ const routedOf = (line: Uint8Array) => {
+-  const [word, route, profile, ...rest] = new TextDecoder().decode(line).split(" ");
+-  if (word !== "ownmcp" || !isRoute(route) || rest.length > 0) return undefined;
+-  if (profile === undefined) return { route, profile };
+-  return route === "mcp" && isProfile(profile) ? { route, profile } : undefined;
++  const [word, route, ...rest] = new TextDecoder().decode(line).split(" ");
++  if (word !== "ownmcp" || !isRoute(route)) return undefined;
++  if (rest.length === 0) return { route, profile: undefined, installation: undefined };
++  const last = rest.at(-1) ?? "";
++  const installation = last.startsWith(installationMark) ? last.slice(installationMark.length) : undefined;
++  const [profile, ...others] = installation === undefined ? rest : rest.slice(0, -1);
++  if (route !== "mcp" || others.length > 0) return undefined;
++  if (profile !== undefined && !isProfile(profile)) return undefined;
++  if (installation !== undefined && !isInstallation(installation)) return undefined;
++  return { route, profile, installation };
+ };
+ 
+ const joined = (head: Uint8Array, tail: Uint8Array) => {
+@@ -31,7 +42,7 @@ const joined = (head: Uint8Array, tail: Uint8Array) => {
+   return bytes;
+ };
+ 
+-export type Routed = { readonly route: Route; readonly profile: string | undefined; readonly readable: ReadableStream<Uint8Array> };
++export type Routed = { readonly route: Route; readonly profile: string | undefined; readonly installation: string | undefined; readonly readable: ReadableStream<Uint8Array> };
+ 
+ export const readPreface = (readable: ReadableStream<Uint8Array>): Effect.Effect<Routed, PrefaceInvalid> =>
+   Effect.suspend(() => {
+diff --git a/scripts/fixtures/api-reports/@ownmcp/contracts/errors.api.md b/scripts/fixtures/api-reports/@ownmcp/contracts/errors.api.md
+index da5d0e9f..93f43f85 100644
+--- a/scripts/fixtures/api-reports/@ownmcp/contracts/errors.api.md
++++ b/scripts/fixtures/api-reports/@ownmcp/contracts/errors.api.md
+@@ -258,6 +258,62 @@ export const catalog: {
+         readonly summary: "A local store does not fit this version of ownmcp, so it stays closed.";
+         readonly next: () => NextAction;
+     };
++    readonly NameInUse: {
++        readonly code: "name_in_use";
++        readonly summary: "Another entry already uses the name ownmcp in the configuration of this program, and it stays as it is.";
++        readonly next: () => NextAction;
++    };
++    readonly InvalidConfig: {
++        readonly code: "invalid_config";
++        readonly summary: "The configuration file of this program cannot be read as its format, so ownmcp leaves it untouched.";
++        readonly details: (error: {
++            readonly _tag: "InvalidConfig";
++            readonly reason: "malformed" | "duplicate_key" | "unsupported_syntax";
++        }) => readonly {
++            readonly origin: "core" | "integration" | "provider" | "caller" | "unknown";
++            readonly text: string;
++        }[];
++        readonly next: () => NextAction;
++    };
++    readonly ConfigUnreadable: {
++        readonly code: "config_unreadable";
++        readonly summary: "The configuration file of this program cannot be read.";
++        readonly next: () => NextAction;
++    };
++    readonly ReadOnly: {
++        readonly code: "read_only";
++        readonly summary: "The folder of this program's configuration file refuses new files.";
++        readonly next: () => NextAction;
++    };
++    readonly InstalledCommandMissing: {
++        readonly code: "installed_command_missing";
++        readonly summary: "This engine runs outside an installed copy, so no client entry can name its command.";
++        readonly next: () => NextAction;
++    };
++    readonly ClientRegistrationChanged: {
++        readonly code: "client_registration_changed";
++        readonly summary: "The registration no longer matches its receipt, so ownmcp leaves it as it is and runs nothing from it.";
++        readonly details: (error: {
++            readonly _tag: "ClientRegistrationChanged";
++            readonly receipt: string;
++        }) => readonly {
++            readonly origin: "core" | "integration" | "provider" | "caller" | "unknown";
++            readonly text: string;
++        }[];
++        readonly next: () => NextAction;
++    };
++    readonly ClientRegistrationBusy: {
++        readonly code: "client_registration_busy";
++        readonly summary: "Another operation of this engine holds this registration.";
++        readonly details: (error: {
++            readonly _tag: "ClientRegistrationBusy";
++            readonly operation: string;
++        }) => readonly {
++            readonly origin: "core" | "integration" | "provider" | "caller" | "unknown";
++            readonly text: string;
++        }[];
++        readonly next: () => NextAction;
++    };
+ };
+ 
+ // @public (undocumented)
+@@ -315,6 +371,19 @@ export const CatalogError: Schema.Union<readonly [Schema.TaggedStruct<"RateLimit
+     readonly UnicodeUnavailable: Schema.TaggedStruct<"UnicodeUnavailable", {}>;
+     readonly CarrierUnavailable: Schema.TaggedStruct<"CarrierUnavailable", {}>;
+     readonly StoreRefused: Schema.TaggedStruct<"StoreRefused", {}>;
++    readonly NameInUse: Schema.TaggedStruct<"NameInUse", {}>;
++    readonly InvalidConfig: Schema.TaggedStruct<"InvalidConfig", {
++        readonly reason: Schema.Literals<readonly ["malformed", "duplicate_key", "unsupported_syntax"]>;
++    }>;
++    readonly ConfigUnreadable: Schema.TaggedStruct<"ConfigUnreadable", {}>;
++    readonly ReadOnly: Schema.TaggedStruct<"ReadOnly", {}>;
++    readonly InstalledCommandMissing: Schema.TaggedStruct<"InstalledCommandMissing", {}>;
++    readonly ClientRegistrationChanged: Schema.TaggedStruct<"ClientRegistrationChanged", {
++        readonly receipt: Schema.String;
++    }>;
++    readonly ClientRegistrationBusy: Schema.TaggedStruct<"ClientRegistrationBusy", {
++        readonly operation: Schema.String;
++    }>;
+     readonly Cooldown: Schema.TaggedStruct<"Cooldown", {
+         until: Schema.compose<Schema.DateTimeUtcFromString, Schema.String>;
+         untilOrigin: Schema.Literals<readonly ["core", "integration", "provider", "caller", "unknown"]>;
+@@ -346,7 +415,7 @@ export const ErrorMeta: Schema.Union<readonly [Schema.Struct<{
+         readonly read: Schema.optionalKey<Schema.Literals<readonly ["schedule show", "limit show"]>>;
+     }>;
+     readonly class: Schema.Literal<"InputInvalid">;
+-    readonly code: Schema.Literal<"signed_out" | "input_invalid" | "rate_limited" | "outside_schedule" | "cooldown" | "origin_denied" | "upstream_changed" | "outcome_unknown" | "device_offline" | "recording_off" | "redirected" | "grant_denied" | "recipe_removed" | "bridge_incompatible" | "result_too_large" | "capture_unavailable" | "account_paused" | "account_required" | "integration_disabled" | "capability_not_granted" | "cursor_expired" | "provider_order_violation" | "setting_refused" | "storage_full" | "store_locked" | "network_unavailable" | "settings_conflict" | "setting_history_unavailable" | "session_changed" | "session_unavailable" | "unicode_unavailable" | "carrier_unavailable" | "store_refused">;
++    readonly code: Schema.Literal<"signed_out" | "input_invalid" | "rate_limited" | "outside_schedule" | "cooldown" | "origin_denied" | "upstream_changed" | "outcome_unknown" | "device_offline" | "recording_off" | "redirected" | "grant_denied" | "recipe_removed" | "bridge_incompatible" | "result_too_large" | "capture_unavailable" | "account_paused" | "account_required" | "integration_disabled" | "capability_not_granted" | "cursor_expired" | "provider_order_violation" | "setting_refused" | "storage_full" | "store_locked" | "network_unavailable" | "settings_conflict" | "setting_history_unavailable" | "session_changed" | "session_unavailable" | "unicode_unavailable" | "carrier_unavailable" | "store_refused" | "name_in_use" | "invalid_config" | "config_unreadable" | "read_only" | "installed_command_missing" | "client_registration_changed" | "client_registration_busy">;
+     readonly nextAction: Schema.toTaggedUnion<"kind", readonly [Schema.Struct<{
+         readonly kind: Schema.Literal<"sign_in_again">;
+     }>, Schema.Struct<{
+@@ -366,8 +435,8 @@ export const ErrorMeta: Schema.Union<readonly [Schema.Struct<{
+         readonly kind: Schema.Literal<"read_current_settings">;
+     }>]>;
+ }>, ...Schema.Struct<{
+-    class: Schema.Literal<"RateLimited" | "OutsideSchedule" | "SignedOut" | "OriginDenied" | "UpstreamChanged" | "OutcomeUnknown" | "DeviceOffline" | "RecordingOff" | "Redirected" | "GrantDenied" | "RecipeRemoved" | "BridgeIncompatible" | "ResultTooLarge" | "CaptureUnavailable" | "AccountPaused" | "AccountRequired" | "IntegrationDisabled" | "CapabilityNotGranted" | "CursorExpired" | "ProviderOrderViolation" | "SettingRefused" | "StorageFull" | "StoreLocked" | "NetworkUnavailable" | "SessionChanged" | "SessionUnavailable" | "UnicodeUnavailable" | "CarrierUnavailable" | "StoreRefused" | "Cooldown" | "SettingsConflict" | "SettingHistoryUnavailable">;
+-    code: Schema.Literal<"signed_out" | "input_invalid" | "rate_limited" | "outside_schedule" | "cooldown" | "origin_denied" | "upstream_changed" | "outcome_unknown" | "device_offline" | "recording_off" | "redirected" | "grant_denied" | "recipe_removed" | "bridge_incompatible" | "result_too_large" | "capture_unavailable" | "account_paused" | "account_required" | "integration_disabled" | "capability_not_granted" | "cursor_expired" | "provider_order_violation" | "setting_refused" | "storage_full" | "store_locked" | "network_unavailable" | "settings_conflict" | "setting_history_unavailable" | "session_changed" | "session_unavailable" | "unicode_unavailable" | "carrier_unavailable" | "store_refused">;
++    class: Schema.Literal<"RateLimited" | "OutsideSchedule" | "SignedOut" | "OriginDenied" | "UpstreamChanged" | "OutcomeUnknown" | "DeviceOffline" | "RecordingOff" | "Redirected" | "GrantDenied" | "RecipeRemoved" | "BridgeIncompatible" | "ResultTooLarge" | "CaptureUnavailable" | "AccountPaused" | "AccountRequired" | "IntegrationDisabled" | "CapabilityNotGranted" | "CursorExpired" | "ProviderOrderViolation" | "SettingRefused" | "StorageFull" | "StoreLocked" | "NetworkUnavailable" | "SessionChanged" | "SessionUnavailable" | "UnicodeUnavailable" | "CarrierUnavailable" | "StoreRefused" | "NameInUse" | "InvalidConfig" | "ConfigUnreadable" | "ReadOnly" | "InstalledCommandMissing" | "ClientRegistrationChanged" | "ClientRegistrationBusy" | "Cooldown" | "SettingsConflict" | "SettingHistoryUnavailable">;
++    code: Schema.Literal<"signed_out" | "input_invalid" | "rate_limited" | "outside_schedule" | "cooldown" | "origin_denied" | "upstream_changed" | "outcome_unknown" | "device_offline" | "recording_off" | "redirected" | "grant_denied" | "recipe_removed" | "bridge_incompatible" | "result_too_large" | "capture_unavailable" | "account_paused" | "account_required" | "integration_disabled" | "capability_not_granted" | "cursor_expired" | "provider_order_violation" | "setting_refused" | "storage_full" | "store_locked" | "network_unavailable" | "settings_conflict" | "setting_history_unavailable" | "session_changed" | "session_unavailable" | "unicode_unavailable" | "carrier_unavailable" | "store_refused" | "name_in_use" | "invalid_config" | "config_unreadable" | "read_only" | "installed_command_missing" | "client_registration_changed" | "client_registration_busy">;
+     nextAction: Schema.toTaggedUnion<"kind", readonly [Schema.Struct<{
+         readonly kind: Schema.Literal<"sign_in_again">;
+     }>, Schema.Struct<{
+diff --git a/scripts/fixtures/api-reports/@ownmcp/contracts/profile.api.md b/scripts/fixtures/api-reports/@ownmcp/contracts/profile.api.md
+index 87832007..05a87bd5 100644
+--- a/scripts/fixtures/api-reports/@ownmcp/contracts/profile.api.md
++++ b/scripts/fixtures/api-reports/@ownmcp/contracts/profile.api.md
+@@ -9,6 +9,9 @@ import { Schema } from 'effect';
+ // @public (undocumented)
+ export const defaultProfile = "default";
+ 
++// @public (undocumented)
++export const InstallationId: Schema.String;
++
+ // @public (undocumented)
+ export const ProfileId: Schema.String;
+ 
+diff --git a/scripts/fixtures/api-reports/@ownmcp/contracts/voluntary-count.api.md b/scripts/fixtures/api-reports/@ownmcp/contracts/voluntary-count.api.md
+index bbd6f9e6..d2d2a30b 100644
+--- a/scripts/fixtures/api-reports/@ownmcp/contracts/voluntary-count.api.md
++++ b/scripts/fixtures/api-reports/@ownmcp/contracts/voluntary-count.api.md
+@@ -21,7 +21,7 @@ readonly request: number;
+ readonly response: number;
+ };
+ readonly status: {
+-readonly outcome: "RateLimited" | "OutsideSchedule" | "SignedOut" | "InputInvalid" | "OriginDenied" | "UpstreamChanged" | "OutcomeUnknown" | "DeviceOffline" | "RecordingOff" | "Redirected" | "GrantDenied" | "RecipeRemoved" | "BridgeIncompatible" | "ResultTooLarge" | "DesktopAppNotRunning" | "CaptureUnavailable" | "AccountPaused" | "AccountRequired" | "IntegrationDisabled" | "CapabilityNotGranted" | "CursorExpired" | "ProviderOrderViolation" | "SettingRefused" | "StorageFull" | "StoreLocked" | "NetworkUnavailable" | "SessionChanged" | "SessionUnavailable" | "UnicodeUnavailable" | "CarrierUnavailable" | "StoreRefused" | "Cooldown" | "SettingsConflict" | "SettingHistoryUnavailable" | "ok";
++readonly outcome: "RateLimited" | "OutsideSchedule" | "SignedOut" | "InputInvalid" | "OriginDenied" | "UpstreamChanged" | "OutcomeUnknown" | "DeviceOffline" | "RecordingOff" | "Redirected" | "GrantDenied" | "RecipeRemoved" | "BridgeIncompatible" | "ResultTooLarge" | "DesktopAppNotRunning" | "CaptureUnavailable" | "AccountPaused" | "AccountRequired" | "IntegrationDisabled" | "CapabilityNotGranted" | "CursorExpired" | "ProviderOrderViolation" | "SettingRefused" | "StorageFull" | "StoreLocked" | "NetworkUnavailable" | "SessionChanged" | "SessionUnavailable" | "UnicodeUnavailable" | "CarrierUnavailable" | "StoreRefused" | "NameInUse" | "InvalidConfig" | "ConfigUnreadable" | "ReadOnly" | "InstalledCommandMissing" | "ClientRegistrationChanged" | "ClientRegistrationBusy" | "Cooldown" | "SettingsConflict" | "SettingHistoryUnavailable" | "ok";
+ readonly calls: number;
+ };
+ readonly client: string;
+diff --git a/scripts/fixtures/api-reports/@ownmcp/format/cases.api.md b/scripts/fixtures/api-reports/@ownmcp/format/cases.api.md
+index 35cb9dc5..9dbbae8d 100644
+--- a/scripts/fixtures/api-reports/@ownmcp/format/cases.api.md
++++ b/scripts/fixtures/api-reports/@ownmcp/format/cases.api.md
+@@ -15,13 +15,13 @@ export const casesFormat = "ownmcp.cases";
+ export const casesVersion = 1;
+ 
+ // @public (undocumented)
+-export const ErrorClass: Schema.Literals<("RateLimited" | "OutsideSchedule" | "SignedOut" | "InputInvalid" | "OriginDenied" | "UpstreamChanged" | "OutcomeUnknown" | "DeviceOffline" | "RecordingOff" | "Redirected" | "GrantDenied" | "RecipeRemoved" | "BridgeIncompatible" | "ResultTooLarge" | "DesktopAppNotRunning" | "CaptureUnavailable" | "AccountPaused" | "AccountRequired" | "IntegrationDisabled" | "CapabilityNotGranted" | "CursorExpired" | "ProviderOrderViolation" | "SettingRefused" | "StorageFull" | "StoreLocked" | "NetworkUnavailable" | "SessionChanged" | "SessionUnavailable" | "UnicodeUnavailable" | "CarrierUnavailable" | "StoreRefused" | "Cooldown" | "SettingsConflict" | "SettingHistoryUnavailable")[]>;
++export const ErrorClass: Schema.Literals<("RateLimited" | "OutsideSchedule" | "SignedOut" | "InputInvalid" | "OriginDenied" | "UpstreamChanged" | "OutcomeUnknown" | "DeviceOffline" | "RecordingOff" | "Redirected" | "GrantDenied" | "RecipeRemoved" | "BridgeIncompatible" | "ResultTooLarge" | "DesktopAppNotRunning" | "CaptureUnavailable" | "AccountPaused" | "AccountRequired" | "IntegrationDisabled" | "CapabilityNotGranted" | "CursorExpired" | "ProviderOrderViolation" | "SettingRefused" | "StorageFull" | "StoreLocked" | "NetworkUnavailable" | "SessionChanged" | "SessionUnavailable" | "UnicodeUnavailable" | "CarrierUnavailable" | "StoreRefused" | "NameInUse" | "InvalidConfig" | "ConfigUnreadable" | "ReadOnly" | "InstalledCommandMissing" | "ClientRegistrationChanged" | "ClientRegistrationBusy" | "Cooldown" | "SettingsConflict" | "SettingHistoryUnavailable")[]>;
+ 
+ // @public (undocumented)
+ export const Expectation: Schema.Union<readonly [Schema.Struct<{
+     readonly result: Schema.Codec<Schema.Json, Schema.Json, never, never>;
+ }>, Schema.Struct<{
+-    readonly error: Schema.Literals<("RateLimited" | "OutsideSchedule" | "SignedOut" | "InputInvalid" | "OriginDenied" | "UpstreamChanged" | "OutcomeUnknown" | "DeviceOffline" | "RecordingOff" | "Redirected" | "GrantDenied" | "RecipeRemoved" | "BridgeIncompatible" | "ResultTooLarge" | "DesktopAppNotRunning" | "CaptureUnavailable" | "AccountPaused" | "AccountRequired" | "IntegrationDisabled" | "CapabilityNotGranted" | "CursorExpired" | "ProviderOrderViolation" | "SettingRefused" | "StorageFull" | "StoreLocked" | "NetworkUnavailable" | "SessionChanged" | "SessionUnavailable" | "UnicodeUnavailable" | "CarrierUnavailable" | "StoreRefused" | "Cooldown" | "SettingsConflict" | "SettingHistoryUnavailable")[]>;
++    readonly error: Schema.Literals<("RateLimited" | "OutsideSchedule" | "SignedOut" | "InputInvalid" | "OriginDenied" | "UpstreamChanged" | "OutcomeUnknown" | "DeviceOffline" | "RecordingOff" | "Redirected" | "GrantDenied" | "RecipeRemoved" | "BridgeIncompatible" | "ResultTooLarge" | "DesktopAppNotRunning" | "CaptureUnavailable" | "AccountPaused" | "AccountRequired" | "IntegrationDisabled" | "CapabilityNotGranted" | "CursorExpired" | "ProviderOrderViolation" | "SettingRefused" | "StorageFull" | "StoreLocked" | "NetworkUnavailable" | "SessionChanged" | "SessionUnavailable" | "UnicodeUnavailable" | "CarrierUnavailable" | "StoreRefused" | "NameInUse" | "InvalidConfig" | "ConfigUnreadable" | "ReadOnly" | "InstalledCommandMissing" | "ClientRegistrationChanged" | "ClientRegistrationBusy" | "Cooldown" | "SettingsConflict" | "SettingHistoryUnavailable")[]>;
+ }>]>;
+ 
+ // @public (undocumented)
+@@ -89,7 +89,7 @@ export const ReplayCase: Schema.Struct<{
+     readonly expect: Schema.Union<readonly [Schema.Struct<{
+         readonly result: Schema.Codec<Schema.Json, Schema.Json, never, never>;
+     }>, Schema.Struct<{
+-        readonly error: Schema.Literals<("RateLimited" | "OutsideSchedule" | "SignedOut" | "InputInvalid" | "OriginDenied" | "UpstreamChanged" | "OutcomeUnknown" | "DeviceOffline" | "RecordingOff" | "Redirected" | "GrantDenied" | "RecipeRemoved" | "BridgeIncompatible" | "ResultTooLarge" | "DesktopAppNotRunning" | "CaptureUnavailable" | "AccountPaused" | "AccountRequired" | "IntegrationDisabled" | "CapabilityNotGranted" | "CursorExpired" | "ProviderOrderViolation" | "SettingRefused" | "StorageFull" | "StoreLocked" | "NetworkUnavailable" | "SessionChanged" | "SessionUnavailable" | "UnicodeUnavailable" | "CarrierUnavailable" | "StoreRefused" | "Cooldown" | "SettingsConflict" | "SettingHistoryUnavailable")[]>;
++        readonly error: Schema.Literals<("RateLimited" | "OutsideSchedule" | "SignedOut" | "InputInvalid" | "OriginDenied" | "UpstreamChanged" | "OutcomeUnknown" | "DeviceOffline" | "RecordingOff" | "Redirected" | "GrantDenied" | "RecipeRemoved" | "BridgeIncompatible" | "ResultTooLarge" | "DesktopAppNotRunning" | "CaptureUnavailable" | "AccountPaused" | "AccountRequired" | "IntegrationDisabled" | "CapabilityNotGranted" | "CursorExpired" | "ProviderOrderViolation" | "SettingRefused" | "StorageFull" | "StoreLocked" | "NetworkUnavailable" | "SessionChanged" | "SessionUnavailable" | "UnicodeUnavailable" | "CarrierUnavailable" | "StoreRefused" | "NameInUse" | "InvalidConfig" | "ConfigUnreadable" | "ReadOnly" | "InstalledCommandMissing" | "ClientRegistrationChanged" | "ClientRegistrationBusy" | "Cooldown" | "SettingsConflict" | "SettingHistoryUnavailable")[]>;
+     }>]>;
+     readonly exchanges: Schema.$Array<Schema.Struct<{
+         readonly request: Schema.Struct<{
+@@ -138,7 +138,7 @@ export const ReplayCases: Schema.Struct<{
+         readonly expect: Schema.Union<readonly [Schema.Struct<{
+             readonly result: Schema.Codec<Schema.Json, Schema.Json, never, never>;
+         }>, Schema.Struct<{
+-            readonly error: Schema.Literals<("RateLimited" | "OutsideSchedule" | "SignedOut" | "InputInvalid" | "OriginDenied" | "UpstreamChanged" | "OutcomeUnknown" | "DeviceOffline" | "RecordingOff" | "Redirected" | "GrantDenied" | "RecipeRemoved" | "BridgeIncompatible" | "ResultTooLarge" | "DesktopAppNotRunning" | "CaptureUnavailable" | "AccountPaused" | "AccountRequired" | "IntegrationDisabled" | "CapabilityNotGranted" | "CursorExpired" | "ProviderOrderViolation" | "SettingRefused" | "StorageFull" | "StoreLocked" | "NetworkUnavailable" | "SessionChanged" | "SessionUnavailable" | "UnicodeUnavailable" | "CarrierUnavailable" | "StoreRefused" | "Cooldown" | "SettingsConflict" | "SettingHistoryUnavailable")[]>;
++            readonly error: Schema.Literals<("RateLimited" | "OutsideSchedule" | "SignedOut" | "InputInvalid" | "OriginDenied" | "UpstreamChanged" | "OutcomeUnknown" | "DeviceOffline" | "RecordingOff" | "Redirected" | "GrantDenied" | "RecipeRemoved" | "BridgeIncompatible" | "ResultTooLarge" | "DesktopAppNotRunning" | "CaptureUnavailable" | "AccountPaused" | "AccountRequired" | "IntegrationDisabled" | "CapabilityNotGranted" | "CursorExpired" | "ProviderOrderViolation" | "SettingRefused" | "StorageFull" | "StoreLocked" | "NetworkUnavailable" | "SessionChanged" | "SessionUnavailable" | "UnicodeUnavailable" | "CarrierUnavailable" | "StoreRefused" | "NameInUse" | "InvalidConfig" | "ConfigUnreadable" | "ReadOnly" | "InstalledCommandMissing" | "ClientRegistrationChanged" | "ClientRegistrationBusy" | "Cooldown" | "SettingsConflict" | "SettingHistoryUnavailable")[]>;
+         }>]>;
+         readonly exchanges: Schema.$Array<Schema.Struct<{
+             readonly request: Schema.Struct<{
+diff --git a/scripts/fixtures/api-reports/@ownmcp/format/directory.api.md b/scripts/fixtures/api-reports/@ownmcp/format/directory.api.md
+index 99ef2cc9..5ccf7014 100644
+--- a/scripts/fixtures/api-reports/@ownmcp/format/directory.api.md
++++ b/scripts/fixtures/api-reports/@ownmcp/format/directory.api.md
+@@ -65,7 +65,7 @@ export const checkDirectory: (directory: string) => Effect.Effect<{
+             readonly expect: {
+                 readonly result: Json_2;
+             } | {
+-                readonly error: "RateLimited" | "OutsideSchedule" | "SignedOut" | "InputInvalid" | "OriginDenied" | "UpstreamChanged" | "OutcomeUnknown" | "DeviceOffline" | "RecordingOff" | "Redirected" | "GrantDenied" | "RecipeRemoved" | "BridgeIncompatible" | "ResultTooLarge" | "DesktopAppNotRunning" | "CaptureUnavailable" | "AccountPaused" | "AccountRequired" | "IntegrationDisabled" | "CapabilityNotGranted" | "CursorExpired" | "ProviderOrderViolation" | "SettingRefused" | "StorageFull" | "StoreLocked" | "NetworkUnavailable" | "SessionChanged" | "SessionUnavailable" | "UnicodeUnavailable" | "CarrierUnavailable" | "StoreRefused" | "Cooldown" | "SettingsConflict" | "SettingHistoryUnavailable";
++                readonly error: "RateLimited" | "OutsideSchedule" | "SignedOut" | "InputInvalid" | "OriginDenied" | "UpstreamChanged" | "OutcomeUnknown" | "DeviceOffline" | "RecordingOff" | "Redirected" | "GrantDenied" | "RecipeRemoved" | "BridgeIncompatible" | "ResultTooLarge" | "DesktopAppNotRunning" | "CaptureUnavailable" | "AccountPaused" | "AccountRequired" | "IntegrationDisabled" | "CapabilityNotGranted" | "CursorExpired" | "ProviderOrderViolation" | "SettingRefused" | "StorageFull" | "StoreLocked" | "NetworkUnavailable" | "SessionChanged" | "SessionUnavailable" | "UnicodeUnavailable" | "CarrierUnavailable" | "StoreRefused" | "NameInUse" | "InvalidConfig" | "ConfigUnreadable" | "ReadOnly" | "InstalledCommandMissing" | "ClientRegistrationChanged" | "ClientRegistrationBusy" | "Cooldown" | "SettingsConflict" | "SettingHistoryUnavailable";
+             };
+             readonly continuation?: string;
+             readonly cookies?: {
+diff --git a/scripts/fixtures/api-reports/@ownmcp/protocol/interface.api.md b/scripts/fixtures/api-reports/@ownmcp/protocol/interface.api.md
+index 40089100..a4498c02 100644
+--- a/scripts/fixtures/api-reports/@ownmcp/protocol/interface.api.md
++++ b/scripts/fixtures/api-reports/@ownmcp/protocol/interface.api.md
+@@ -9,10 +9,10 @@ import { Schema } from 'effect';
+ import { YieldableError } from 'effect/Cause';
+ 
+ // @public (undocumented)
+-export const maxPrefaceBytes = 44;
++export const maxPrefaceBytes = 84;
+ 
+ // @public (undocumented)
+-export const preface: (route: Route, profile?: string) => Uint8Array;
++export const preface: (route: Route, profile?: string, installation?: string) => Uint8Array;
+ 
+ // @public (undocumented)
+ export class PrefaceInvalid extends PrefaceInvalid_base {
+@@ -31,6 +31,7 @@ export type Route = typeof Route.Type;
+ export type Routed = {
+     readonly route: Route;
+     readonly profile: string | undefined;
++    readonly installation: string | undefined;
+     readonly readable: ReadableStream<Uint8Array>;
+ };
+ 
+diff --git a/telemetry/schema.json b/telemetry/schema.json
+index 3c5a6dcc..93f0b9c5 100644
+--- a/telemetry/schema.json
++++ b/telemetry/schema.json
+@@ -126,7 +126,14 @@
+         "SessionUnavailable",
+         "UnicodeUnavailable",
+         "CarrierUnavailable",
+-        "StoreRefused"
++        "StoreRefused",
++        "NameInUse",
++        "InvalidConfig",
++        "ConfigUnreadable",
++        "ReadOnly",
++        "InstalledCommandMissing",
++        "ClientRegistrationChanged",
++        "ClientRegistrationBusy"
+       ]
+     },
+     "Calls": {

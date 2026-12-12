@@ -1,7 +1,7 @@
-name: C1 client definitions
+name: C2 client configurator
 on:
   push:
-    branches: [probe/c1-client-definitions]
+    branches: [probe/c2-client-configurator]
 permissions:
   contents: read
 env:
@@ -16,7 +16,7 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
@@ -26,15 +26,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ownmcp/ownmcp
-          ref: 69bb01a523f5f1e9476a899a89f72f81bd626d5f
+          ref: 19c98192
           persist-credentials: false
           path: repo
           fetch-depth: 0
-      - name: Apply the C1 commits
+      - name: Apply the C2 commits
         working-directory: repo
         run: |
-          git -c user.name=probe -c user.email=probe@example.com apply --index ../probe/c1/c1.patch
-          git -c user.name=probe -c user.email=probe@example.com commit -qm "C1 head 19c98192"
+          git -c user.name=probe -c user.email=probe@example.com apply --index ../probe/c2/c2.patch
+          git -c user.name=probe -c user.email=probe@example.com commit -qm "C2 head $(cat ../probe/c2/head)"
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
@@ -57,6 +57,17 @@ jobs:
       - working-directory: repo
         run: bun run check:platform
       - working-directory: repo
+        env:
+          OWNMCP_RECORD_EVIDENCE: "1"
+        run: bun run e2e:connect-client
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-${{ matrix.os }}
+          path: repo/docs/clients/evidence.json
+      - working-directory: repo
+        run: bun run e2e:agent-setup
+      - working-directory: repo
         run: bun run e2e:skeleton
       - working-directory: repo
         run: bun run e2e:front
@@ -71,4 +82,4 @@ jobs:
         working-directory: repo
         env:
           REPO: ${{ github.workspace }}/repo
-        run: python -I ../probe/c1/faults.py
+        run: python -I ../probe/c2/faults.py control journal-not-private
