@@ -1683,15 +1683,16 @@ index 6e19ae99..cdc27c2b 100644
    if (!api.ConvertSidToStringSidW(sid, text)) return undefined;
 diff --git a/apps/engine/test/agent-setup.ts b/apps/engine/test/agent-setup.ts
 new file mode 100644
-index 00000000..b20d7986
+index 00000000..d15689e7
 --- /dev/null
 +++ b/apps/engine/test/agent-setup.ts
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,119 @@
 +import fs from "node:fs";
 +import path from "node:path";
 +import { filesystemOf } from "../src/clients/layer.ts";
 +import { system } from "../src/system.ts";
 +import { version } from "../src/version.ts";
++import { privateOnWindows } from "./configurator-fixture.ts";
 +import { buildEngine, type Environment, isolatedEnvironment, july, open, row, run, scratch, script, startDaemon, verdict } from "./harness.ts";
 +
 +type Reply = { readonly [key: string]: unknown };
@@ -1716,6 +1717,7 @@ index 00000000..b20d7986
 +
 +await script(async () => {
 +  const work = scratch("agent-setup");
++  privateOnWindows(work);
 +  const bin = path.join(work, "Own MCP", "bin");
 +  fs.mkdirSync(bin, { recursive: true });
 +  const engine = await buildEngine(bin);
