@@ -1,0 +1,74 @@
+name: C1 client definitions
+on:
+  push:
+    branches: [probe/c1-client-definitions]
+permissions:
+  contents: read
+env:
+  BUN_PIN: 1.4.5
+defaults:
+  run:
+    shell: bash
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: probe
+      - uses: actions/checkout@v4
+        with:
+          repository: ownmcp/ownmcp
+          ref: 69bb01a523f5f1e9476a899a89f72f81bd626d5f
+          persist-credentials: false
+          path: repo
+          fetch-depth: 0
+      - name: Apply the C1 commits
+        working-directory: repo
+        run: |
+          git -c user.name=probe -c user.email=probe@example.com apply --index ../probe/c1/c1.patch
+          git -c user.name=probe -c user.email=probe@example.com commit -qm "C1 head 2f573b17"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: ${{ env.BUN_PIN }}
+      - working-directory: repo
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build the SQLCipher addon and the ICU library
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - working-directory: repo
+        run: bun run check:desktop
+      - working-directory: repo
+        run: bun run check:platform
+      - working-directory: repo
+        run: bun run e2e:skeleton
+      - working-directory: repo
+        run: bun run e2e:front
+      - working-directory: repo
+        run: bun run e2e:local-boundary
+      - working-directory: repo
+        run: bun run e2e:development
+      - working-directory: repo
+        run: bun run e2e:command
+      - name: Planted faults and control
+        if: always()
+        working-directory: repo
+        env:
+          REPO: ${{ github.workspace }}/repo
+        run: python -I ../probe/c1/faults.py
