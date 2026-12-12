@@ -1,0 +1,53 @@
+name: Windows unreadable Chrome rows
+on:
+  push:
+    branches: [probe/windows-profile-unverifiable]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [scan, fixed]
+    name: ${{ matrix.variant }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: probe
+      - uses: actions/checkout@v4
+        with:
+          repository: ownmcp/ownmcp
+          ref: 565e50580343a816a7cc9e26d2eef8643036153f
+          path: ownmcp
+          persist-credentials: false
+      - run: echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"; echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - working-directory: ownmcp
+        run: bun install --frozen-lockfile --ignore-scripts
+      - working-directory: ownmcp
+        run: bash .github/chrome-stable.sh
+      - if: matrix.variant == 'scan'
+        working-directory: ownmcp
+        run: |
+          cp ../probe/unreadable/scan.ts packages/browser/test/scan.ts
+          bun packages/browser/test/scan.ts
+      - if: matrix.variant == 'fixed'
+        working-directory: ownmcp
+        run: |
+          git apply ../probe/unreadable/fix.patch
+          perl -0pi -e 's/(      const holding = holdersOf\(system, rows, layout.profile\);\n)/$1      if (holding.unreadable.length > 0) console.error(`unreadable \${JSON.stringify({ at: new Date().toISOString(), rows: holding.unreadable.map((row) => ({ pid: row.pid, name: row.name, parent: row.parent, created: row.created })) })}`);\n/' packages/browser/profile.ts
+          grep -n "unreadable " packages/browser/profile.ts
+          bun test --timeout 60000 packages/browser/profile.test.ts
+          for round in 1 2 3 4; do
+            echo "::group::round $round"
+            bun test --timeout 900000 ./packages/browser/test/installed.ts -t "ten stops|twenty starts" || echo "ROUND $round FAILED"
+            echo "::endgroup::"
+          done

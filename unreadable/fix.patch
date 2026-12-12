@@ -1,0 +1,93 @@
+diff --git a/packages/browser/profile.test.ts b/packages/browser/profile.test.ts
+new file mode 100644
+index 00000000..8dc34e56
+--- /dev/null
++++ b/packages/browser/profile.test.ts
+@@ -0,0 +1,40 @@
++import { describe, expect, test } from "bun:test";
++import { Effect, Fiber } from "effect";
++import { TestClock } from "effect/testing";
++import { clearLeftovers } from "./profile.ts";
++import type { Row } from "./processes.ts";
++import { withData } from "./test/support.ts";
++
++const exiting: Row = { pid: 7412, name: "chrome.exe", owner: undefined, parent: 6980, group: undefined, created: "134098602123456789", zombie: false, args: undefined };
++
++const reasonOf = (failure: { readonly _tag: string; readonly reason?: string }) => ({ tag: failure._tag, reason: failure.reason });
++
++const tableOf = (scans: ReadonlyArray<ReadonlyArray<Row>>) => {
++  let scan = 0;
++  return Effect.sync(() => scans[Math.min(scan++, scans.length - 1)] ?? []);
++};
++
++describe("the leftovers check before a start", () => {
++  test("a Chrome row without a command line that is gone on a later scan lets the start proceed", async () => {
++    const cleared = await withData((_data, layout) => Effect.runPromise(clearLeftovers(layout, "win32", tableOf([[exiting], [exiting], []]))));
++    expect(cleared).toBe(0);
++  });
++
++  test("a Chrome row whose command line becomes readable and names the profile stops the start as foreign", async () => {
++    const failure = await withData((_data, layout) =>
++      Effect.runPromise(Effect.flip(clearLeftovers(layout, "win32", tableOf([[exiting], [{ ...exiting, args: ["chrome.exe", `--user-data-dir=${layout.profile}`] }]])))),
++    );
++    expect(reasonOf(failure)).toEqual({ tag: "ProfileHeld", reason: "foreign" });
++  });
++
++  test("a Chrome row without a command line that stays for 5 s stops the start as unverifiable", async () => {
++    const failure = await withData((_data, layout) =>
++      Effect.gen(function* () {
++        const checking = yield* Effect.forkChild(Effect.flip(clearLeftovers(layout, "win32", tableOf([[exiting]]))));
++        yield* TestClock.adjust("5 seconds");
++        return yield* Fiber.join(checking);
++      }).pipe(Effect.provide(TestClock.layer()), Effect.runPromise),
++    );
++    expect(reasonOf(failure)).toEqual({ tag: "ProfileHeld", reason: "unverifiable" });
++  });
++});
+diff --git a/packages/browser/profile.ts b/packages/browser/profile.ts
+index 691e3ee5..6bb47faf 100644
+--- a/packages/browser/profile.ts
++++ b/packages/browser/profile.ts
+@@ -75,6 +75,19 @@ const endProcesses = (system: NodeJS.Platform, recorded: Recorded, rows: Readonl
+ 
+ const holdingNow = (system: NodeJS.Platform, layout: Layout) => Effect.map(processTable(system), (rows) => holdersOf(system, rows, layout.profile));
+ 
++const unreadableWithin = Duration.seconds(5);
++
++const settledHolding = <E>(table: Effect.Effect<ReadonlyArray<Row>, E>, system: NodeJS.Platform, layout: Layout) =>
++  Effect.gen(function* () {
++    const deadline = (yield* Clock.currentTimeMillis) + Duration.toMillis(unreadableWithin);
++    for (;;) {
++      const rows = yield* table;
++      const holding = holdersOf(system, rows, layout.profile);
++      if (holding.unreadable.length === 0 || (yield* Clock.currentTimeMillis) >= deadline) return { rows, ...holding };
++      yield* Effect.sleep(Duration.millis(100));
++    }
++  });
++
+ const lockHolders = (layout: Layout) =>
+   Effect.flatMap(
+     Effect.promise(() => import("./windows.ts")),
+@@ -86,11 +99,10 @@ export const profileReleased = (layout: Layout, system: NodeJS.Platform = proces
+     ? Effect.match(lockHolders(layout), { onFailure: () => false, onSuccess: (holders) => holders.length === 0 })
+     : Effect.match(holdingNow(system, layout), { onFailure: () => false, onSuccess: ({ holders, unreadable }) => holders.length === 0 && unreadable.length === 0 });
+ 
+-export const clearLeftovers = (layout: Layout, system: NodeJS.Platform = process.platform) =>
++export const clearLeftovers = (layout: Layout, system: NodeJS.Platform = process.platform, table = processTable(system)) =>
+   Effect.gen(function* () {
+     const recorded = yield* Effect.map(readRecord(layout), (found) => (found._tag === "Some" ? found.value : undefined));
+-    const rows = yield* processTable(system);
+-    const { holders, unreadable } = holdersOf(system, rows, layout.profile);
++    const { rows, holders, unreadable } = yield* settledHolding(table, system, layout);
+     if (unreadable.length > 0) return yield* new ProfileHeld({ profile: layout.profile, reason: "unverifiable" });
+     const ours = holders.filter(recordedBy(system, recorded, rows));
+     if (ours.length < holders.length) return yield* new ProfileHeld({ profile: layout.profile, reason: "foreign" });
+@@ -98,7 +110,7 @@ export const clearLeftovers = (layout: Layout, system: NodeJS.Platform = process
+       yield* endProcesses(system, recorded, ours);
+       const deadline = (yield* Clock.currentTimeMillis) + Duration.toMillis(settleWithin);
+       for (;;) {
+-        const left = yield* holdingNow(system, layout);
++        const left = holdersOf(system, yield* table, layout.profile);
+         if (left.holders.length === 0 && left.unreadable.length === 0) break;
+         if ((yield* Clock.currentTimeMillis) >= deadline) return yield* new ProfileHeld({ profile: layout.profile, reason: "lingering" });
+         yield* Effect.sleep(Duration.millis(100));
