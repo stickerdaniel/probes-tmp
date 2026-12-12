@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
+        os: [macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:
@@ -52,10 +52,6 @@ jobs:
           bun packages/sqlcipher/build.ts build
           bun packages/icu/build.ts fetch
           bun packages/icu/build.ts build
-      - name: Diagnose the journal on Windows
-        if: runner.os == 'Windows'
-        working-directory: repo
-        run: cp ../probe/c2/diag.ts apps/engine/test/diag.ts && bun apps/engine/test/diag.ts && rm apps/engine/test/diag.ts
       - working-directory: repo
         run: bun run check:desktop
       - working-directory: repo
@@ -86,4 +82,4 @@ jobs:
         working-directory: repo
         env:
           REPO: ${{ github.workspace }}/repo
-        run: python -I ../probe/c2/faults.py control journal-not-private
+        run: python -I ../probe/c2/faults.py control build-comparison-dropped journal-not-private

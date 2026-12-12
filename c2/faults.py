@@ -22,6 +22,10 @@ CC = "bun test --timeout 120000 ./apps/engine/test/connect-client.ts"
 
 faults = {
     "control": ([], CC),
+    "build-comparison-dropped": (
+        [("packages/actions/clients.ts", "      row.build === installed.build &&\n", "")],
+        CC + ' -t "build behind"',
+    ),
     "program-in-claim-key": (
         [
             (JOURNAL, "    PRIMARY KEY (os_user, scope, path, alias)\n", "    PRIMARY KEY (os_user, scope, path, alias, program)\n"),

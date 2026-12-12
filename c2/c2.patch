@@ -562,7 +562,7 @@ index 38bcf28f..42677038 100644
    "schedule off": toolOf(scheduleOff, (request) => Effect.provideContext(handlers["schedule off"](request), services)),
 diff --git a/apps/engine/src/clients/configurator.ts b/apps/engine/src/clients/configurator.ts
 new file mode 100644
-index 00000000..ad50fe58
+index 00000000..279aa77d
 --- /dev/null
 +++ b/apps/engine/src/clients/configurator.ts
 @@ -0,0 +1,245 @@
@@ -583,7 +583,7 @@ index 00000000..ad50fe58
 +  readonly osUser: string;
 +  readonly installation: string;
 +  readonly command: string | undefined;
-+  readonly qualifies: (client: LocalClient, operation: FileOperation, destination: string) => boolean;
++  readonly qualifies: (client: LocalClient, operation: FileOperation, destination: string) => Effect.Effect<boolean>;
 +  readonly reached?: (point: Point) => Effect.Effect<void>;
 +};
 +
@@ -716,7 +716,7 @@ index 00000000..ad50fe58
 +        return yield* settle(id, "existing_file", Effect.succeed(managed(target.path, "existing_file", addStep(client, wanted))));
 +      }
 +      if (!seen.directory) return yield* settle(id, "missing_directory", Effect.succeed(managed(target.path, "missing_directory", addStep(client, wanted))));
-+      if (!settings.qualifies(client, "creation", target.path)) return yield* settle(id, "no_qualified_operation", Effect.succeed(managed(target.path, "no_qualified_operation", addStep(client, wanted))));
++      if (!(yield* settings.qualifies(client, "creation", target.path))) return yield* settle(id, "no_qualified_operation", Effect.succeed(managed(target.path, "no_qualified_operation", addStep(client, wanted))));
 +      return yield* publish(client, planned, id, wanted);
 +    });
 +
@@ -775,7 +775,7 @@ index 00000000..ad50fe58
 +      const bound = receipt.osUser === osUser && receipt.installation === installation && receipt.target === command && seen.fingerprint === receipt.fingerprint;
 +      if (!bound) return yield* settle(id, "changed", Effect.fail<CatalogError>({ _tag: "ClientRegistrationChanged", receipt: receipt.id }));
 +      if (seen.generation !== receipt.generation) return yield* settle(id, "shared_file", Effect.succeed({ ...managed(target.path, "shared_file", removeStep(client)), ...owned }));
-+      if (!settings.qualifies(client, "removal", target.path)) return yield* settle(id, "no_qualified_operation", Effect.succeed({ ...managed(target.path, "no_qualified_operation", removeStep(client)), ...owned }));
++      if (!(yield* settings.qualifies(client, "removal", target.path))) return yield* settle(id, "no_qualified_operation", Effect.succeed({ ...managed(target.path, "no_qualified_operation", removeStep(client)), ...owned }));
 +      return yield* remove(client, target.path, id, receipt);
 +    });
 +
@@ -811,6 +811,19 @@ index 00000000..ad50fe58
 +
 +  return { connect, undo, reconcile };
 +};
+diff --git a/apps/engine/src/clients/detect.ts b/apps/engine/src/clients/detect.ts
+index 090fabac..3b5bf454 100644
+--- a/apps/engine/src/clients/detect.ts
++++ b/apps/engine/src/clients/detect.ts
+@@ -3,7 +3,7 @@ import { Effect, FileSystem, Option } from "effect";
+ import { system } from "../system.ts";
+ import { joinIn, resolve, type Surroundings, surroundingsOf } from "./places.ts";
+ 
+-const placesOf = (on: System, surroundings: Surroundings, signal: Signal): ReadonlyArray<string> => {
++export const placesOf = (on: System, surroundings: Surroundings, signal: Signal): ReadonlyArray<string> => {
+   if (signal.kind === "loginPath") return surroundings.loginPath.map((directory) => joinIn(on)(directory, signal.name));
+   const place = resolve(on, surroundings, signal.at);
+   return place === undefined ? [] : [place];
 diff --git a/apps/engine/src/clients/document.ts b/apps/engine/src/clients/document.ts
 new file mode 100644
 index 00000000..9ac364ac
@@ -1434,23 +1447,25 @@ index 00000000..05bc3c8f
 +  });
 diff --git a/apps/engine/src/clients/layer.ts b/apps/engine/src/clients/layer.ts
 new file mode 100644
-index 00000000..574c9b0f
+index 00000000..524d08ec
 --- /dev/null
 +++ b/apps/engine/src/clients/layer.ts
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,65 @@
 +import fs from "node:fs";
 +import path from "node:path";
-+import { Evidence, fileOperationPassed, type FileOperation, type LocalClient, type System } from "@ownmcp/actions/clients";
-+import { Effect, Layer, Option, Schema } from "effect";
++import { Evidence, type EvidenceRow, fileOperationPassed, type FileOperation, type LocalClient, type Signal, type System } from "@ownmcp/actions/clients";
++import { Duration, Effect, Layer, Option, Schema } from "effect";
++import { ChildProcess, ChildProcessSpawner } from "effect/process";
 +import evidenceDocument from "../../../../docs/clients/evidence.json" with { type: "json" };
 +import { dataDirectory } from "../endpoint.ts";
 +import { commandBeside } from "../status.ts";
 +import { system } from "../system.ts";
 +import { currentUserSid } from "../windows/pipe.ts";
-+import { ClientConfigurator, makeConfigurator } from "./configurator.ts";
++import { ClientConfigurator, makeConfigurator, type Settings } from "./configurator.ts";
++import { placesOf } from "./detect.ts";
 +import { installationIn } from "./installation.ts";
 +import { openJournal } from "./journal.ts";
-+import { surroundingsOf } from "./places.ts";
++import { type Surroundings, surroundingsOf } from "./places.ts";
 +
 +const linuxFilesystems: { readonly [magic: number]: string } = { 0xef53: "ext4", 0x01021994: "tmpfs", 0x9123683e: "btrfs", 0x58465342: "xfs", 0x794c7630: "overlayfs" };
 +
@@ -1458,7 +1473,31 @@ index 00000000..574c9b0f
 +
 +const rows = Schema.decodeUnknownSync(Evidence)(evidenceDocument).rows;
 +
-+export const qualifiedByEvidence = (client: LocalClient, operation: FileOperation, destination: string) => fileOperationPassed(rows, client.id, operation, system, filesystemOf(system, path.dirname(destination)));
++const versionWait = Duration.seconds(5);
++
++const isProgram = (place: string) => fs.statSync(place, { throwIfNoEntry: false })?.isFile() === true;
++
++export const buildOf =
++  (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], on: System, surroundings: Surroundings) =>
++  (client: LocalClient): Effect.Effect<Option.Option<string>> => {
++    const { version } = client;
++    const signals: ReadonlyArray<Signal> = client.systems[on].signals;
++    const program = signals.filter((signal) => signal.kind === "executable" || signal.kind === "loginPath").flatMap((signal) => placesOf(on, surroundings, signal)).find(isProgram);
++    if (version === undefined || program === undefined) return Effect.succeed(Option.none());
++    return spawner.string(ChildProcess.make(program, [...version.args], { stdin: "ignore" })).pipe(
++      Effect.timeout(versionWait),
++      Effect.map((output) => Option.fromUndefinedOr(version.build.exec(output)?.[1])),
++      Effect.orElseSucceed(() => Option.none()),
++    );
++  };
++
++export const qualifiedBy =
++  (evidence: ReadonlyArray<EvidenceRow>, on: System, builds: (client: LocalClient) => Effect.Effect<Option.Option<string>>): Settings["qualifies"] =>
++  (client: LocalClient, operation: FileOperation, destination: string) =>
++    Effect.map(
++      builds(client),
++      Option.match({ onNone: () => false, onSome: (build) => fileOperationPassed(evidence, operation, { client: client.id, build, system: on, filesystem: filesystemOf(on, path.dirname(destination)) }) }),
++    );
 +
 +export const osUserOf = (on: System) => (on === "win32" ? currentUserSid() : `uid:${process.getuid?.() ?? -1}`);
 +
@@ -1470,8 +1509,10 @@ index 00000000..574c9b0f
 +    const installation = yield* installationIn(directory);
 +    const osUser = osUserOf(system);
 +    const journal = yield* openJournal(journalIn(directory), osUser);
++    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
++    const surroundings = surroundingsOf(system, process.env);
 +    return Option.some(
-+      makeConfigurator({ journal, system, surroundings: surroundingsOf(system, process.env), osUser, installation, command: commandBeside(process.execPath).command, qualifies: qualifiedByEvidence }),
++      makeConfigurator({ journal, system, surroundings, osUser, installation, command: commandBeside(process.execPath).command, qualifies: qualifiedBy(rows, system, buildOf(spawner, system, surroundings)) }),
 +    );
 +  }).pipe(Effect.catch((error) => Effect.as(Effect.logWarning(`client configurator unavailable: ${error._tag}`), Option.none()))),
 +);
@@ -1683,10 +1724,10 @@ index 6e19ae99..cdc27c2b 100644
    if (!api.ConvertSidToStringSidW(sid, text)) return undefined;
 diff --git a/apps/engine/test/agent-setup.ts b/apps/engine/test/agent-setup.ts
 new file mode 100644
-index 00000000..d15689e7
+index 00000000..c8c7b18c
 --- /dev/null
 +++ b/apps/engine/test/agent-setup.ts
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,122 @@
 +import fs from "node:fs";
 +import path from "node:path";
 +import { filesystemOf } from "../src/clients/layer.ts";
@@ -1727,7 +1768,10 @@ index 00000000..d15689e7
 +  fs.mkdirSync(codexHome);
 +  const base = isolatedEnvironment();
 +  const data = path.join(work, "local app data");
-+  const env: Environment = { ...base, CODEX_HOME: codexHome, ...(system === "win32" ? { LOCALAPPDATA: data } : {}) };
++  const vendor = path.join(work, "vendor bin");
++  fs.mkdirSync(vendor);
++  fs.writeFileSync(path.join(vendor, "codex"), '#!/bin/sh\necho "codex-cli 0.172.0"\n', { mode: 0o755 });
++  const env: Environment = { ...base, CODEX_HOME: codexHome, ...(system === "win32" ? { LOCALAPPDATA: data } : { PATH: [vendor, base["PATH"] ?? ""].join(path.delimiter) }) };
 +  const projects = [path.join(work, "project one"), path.join(work, "project two")];
 +  for (const project of projects) fs.mkdirSync(project);
 +  const destination = path.join(codexHome, "config.toml");
@@ -1836,7 +1880,7 @@ index 00000000..bc895ada
 +console.log(JSON.stringify(order.kind === "connect" ? await connectIn(where, order.client, { reached }) : await undoIn(where, order.client, { reached })));
 diff --git a/apps/engine/test/configurator-fixture.ts b/apps/engine/test/configurator-fixture.ts
 new file mode 100644
-index 00000000..3d659fcb
+index 00000000..6988d012
 --- /dev/null
 +++ b/apps/engine/test/configurator-fixture.ts
 @@ -0,0 +1,94 @@
@@ -1845,7 +1889,7 @@ index 00000000..3d659fcb
 +import { type LocalClient, localClients, type System } from "@ownmcp/actions/clients";
 +import type { CatalogError } from "@ownmcp/contracts/errors";
 +import { Effect, Result } from "effect";
-+import { type Configurator, makeConfigurator, type Point } from "../src/clients/configurator.ts";
++import { type Configurator, makeConfigurator, type Point, type Settings } from "../src/clients/configurator.ts";
 +import { installationIn } from "../src/clients/installation.ts";
 +import { journalIn, osUserOf } from "../src/clients/layer.ts";
 +import { openJournal } from "../src/clients/journal.ts";
@@ -1899,7 +1943,7 @@ index 00000000..3d659fcb
 +
 +export const prepareDirectory = (where: Root, client: LocalClient) => made(path.dirname(destinationIn(where, client)));
 +
-+export type Options = { readonly qualified?: boolean; readonly reached?: (point: Point) => Effect.Effect<void>; readonly on?: System };
++export type Options = { readonly qualified?: boolean; readonly qualifies?: Settings["qualifies"]; readonly reached?: (point: Point) => Effect.Effect<void>; readonly on?: System };
 +
 +export const configuratorIn = (where: Root, options: Options = {}) =>
 +  Effect.gen(function* () {
@@ -1913,7 +1957,7 @@ index 00000000..3d659fcb
 +      osUser,
 +      installation,
 +      command: where.command,
-+      qualifies: () => options.qualified ?? true,
++      qualifies: options.qualifies ?? (() => Effect.succeed(options.qualified ?? true)),
 +      ...(options.reached === undefined ? {} : { reached: options.reached }),
 +    });
 +  });
@@ -1936,20 +1980,22 @@ index 00000000..3d659fcb
 +export const bytesOf = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : undefined);
 diff --git a/apps/engine/test/connect-client.ts b/apps/engine/test/connect-client.ts
 new file mode 100644
-index 00000000..41bd311a
+index 00000000..3050320a
 --- /dev/null
 +++ b/apps/engine/test/connect-client.ts
-@@ -0,0 +1,583 @@
+@@ -0,0 +1,616 @@
 +import { afterAll, describe, expect, test } from "bun:test";
 +import fs from "node:fs";
 +import path from "node:path";
 +import { type EvidenceRow, type LocalClient, localClients } from "@ownmcp/actions/clients";
 +import type { CatalogError } from "@ownmcp/contracts/errors";
 +import { clientsDocumentFile, evidenceFile, readEvidence, renderClientsDocument } from "../../../packages/actions/clients-document.ts";
++import * as BunServices from "@effect/platform-bun/BunServices";
 +import { Deferred, Effect, Fiber } from "effect";
++import { ChildProcessSpawner } from "effect/process";
 +import type { Configurator, Point } from "../src/clients/configurator.ts";
 +import { journalFiles, openJournal } from "../src/clients/journal.ts";
-+import { filesystemOf, journalIn, osUserOf } from "../src/clients/layer.ts";
++import { buildOf, filesystemOf, journalIn, osUserOf, qualifiedBy } from "../src/clients/layer.ts";
 +import { system } from "../src/system.ts";
 +import { daclOf, othersIn } from "../src/windows/acl.ts";
 +import { currentUserSid } from "../src/windows/pipe.ts";
@@ -2139,6 +2185,37 @@ index 00000000..41bd311a
 +    fs.chmodSync(unreadable, 0o600);
 +    fs.chmodSync(path.dirname(closed), 0o755);
 +    expect({ outcomes: outcomes.map(stateOf), unreadable: bytesOf(unreadable), closed: fs.readdirSync(path.dirname(closed)) }).toEqual({ outcomes: ["ConfigUnreadable", "ReadOnly"], unreadable: "{}", closed: [] });
++  });
++});
++
++describe("the build behind a vacant creation", () => {
++  const spawner = Effect.runSync(
++    Effect.provide(
++      Effect.gen(function* () {
++        return yield* ChildProcessSpawner.ChildProcessSpawner;
++      }),
++      BunServices.layer,
++    ),
++  );
++
++  const connectWith = async (label: string, build: string | undefined) => {
++    const where = rootIn(label, moved);
++    const vendor = path.join(where.root, "vendor bin");
++    fs.mkdirSync(vendor);
++    if (build !== undefined) fs.writeFileSync(path.join(vendor, "codex"), `#!/bin/sh\necho "codex-cli ${build}"\n`, { mode: 0o755 });
++    const surroundings = { ...where.surroundings, loginPath: [vendor] };
++    const destination = destinationIn(where, definition("codex-cli"));
++    const rows: ReadonlyArray<EvidenceRow> = [
++      { client: "codex-cli", class: "observed", observedOn: "2026-12-09", build: "0.172.0", system, filesystem: filesystemOf(system, path.dirname(destination)), observations: { creation: { outcome: "passed" } }, features: {} },
++    ];
++    const outcome = await connectIn({ ...where, surroundings }, "codex-cli", { qualifies: qualifiedBy(rows, system, buildOf(spawner, system, surroundings)) });
++    return { state: stateOf(outcome), reason: field(outcome, "reason") ?? null, written: fs.existsSync(destination) };
++  };
++
++  test.skipIf(!posix)("the Codex CLI build 0.172.0 that its version command reports qualifies on the observed row of 0.172.0, while 0.173.0 and an unreadable build get the documented step and no file", async () => {
++    const seen = { observed: await connectWith("build-observed", "0.172.0"), newer: await connectWith("build-newer", "0.173.0"), unreadable: await connectWith("build-unreadable", undefined) };
++    const step = { state: "client_managed", reason: "no_qualified_operation", written: false };
++    expect(seen).toEqual({ observed: { state: "applied", reason: null, written: true }, newer: step, unreadable: step });
 +  });
 +});
 +
@@ -2546,7 +2623,7 @@ index 833ee46f..adcc309f 100644
  export const july: Era = {
    name: "@modelcontextprotocol/client 2.4.0 pinned to 2026-07-28",
 diff --git a/docs/clients.md b/docs/clients.md
-index 937cff1b..2b4c84a6 100644
+index 937cff1b..c3b0eb8e 100644
 --- a/docs/clients.md
 +++ b/docs/clients.md
 @@ -4,7 +4,9 @@
@@ -2556,11 +2633,26 @@ index 937cff1b..2b4c84a6 100644
 -`<ownmcp>` stands for the absolute path of the installed `ownmcp` command, `<profile>` for a client profile id and `<address>` for the server address. No row below claims a connection result.
 +`<ownmcp>` stands for the absolute path of the installed `ownmcp` command, `<profile>` for a client profile id, `<installation>` for the id of this installation and `<address>` for the server address. No row below claims a connection result.
 +
-+`client connect` creates a missing personal file only where an observed row records a passing `creation` for that program, system and filesystem, and `client undo` removes its own file only where one records a passing `removal`. Everywhere else both return the documented step for the user.
++`client connect` creates a missing personal file only where an observed row records a passing `creation` for that program, its build as its version command reports it, the system and the filesystem, and `client undo` removes its own file only where one records a passing `removal`. Everywhere else both return the documented step for the user.
  
  ## Claude, Desktop app
  
-@@ -32,7 +34,9 @@ Local stdio entry:
+@@ -14,6 +16,14 @@ The dialog offers setup for a surface, operation and route only after a dated pa
+ 
+ Read on Desktop app: unverified. No observed row exists, and nothing here claims support.
+ 
++Evidence from `docs/clients/evidence.json`. A synthetic or vendor-declared row establishes no read. An observation or feature without an entry reads unverified.
++
++| Observed | Class | Build | System | Filesystem | Surface | Channel | Route | Tier | Runtime | Settings | Observations | Features |
++| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
++| 2026-12-12 | synthetic | not recorded | Linux | ext4 | Desktop app | not recorded | localStdio | not recorded | not recorded | fixture | configuration, passed, e2e:connect-client fixture root, no released client<br>creation, passed, e2e:connect-client fixture root, no released client | none |
++| 2026-12-12 | synthetic | not recorded | macOS | unknown | Desktop app | not recorded | localStdio | not recorded | not recorded | fixture | configuration, passed, e2e:connect-client fixture root, no released client<br>creation, passed, e2e:connect-client fixture root, no released client | none |
++| 2026-12-12 | synthetic | not recorded | Windows | unknown | Desktop app | not recorded | localStdio | not recorded | not recorded | fixture | configuration, passed, e2e:connect-client fixture root, no released client<br>creation, passed, e2e:connect-client fixture root, no released client | none |
++
+ The entry is `mcpServers.ownmcp` in JSON.
+ 
+ | System | Personal destination | Installation signals |
+@@ -32,7 +42,9 @@ Local stdio entry:
        "args": [
          "stdio",
          "--client-profile",
@@ -2571,7 +2663,7 @@ index 937cff1b..2b4c84a6 100644
        ]
      }
    }
-@@ -53,9 +57,9 @@ Read on For coding: observed on 2026-07-28 in at least one row. This makes no se
+@@ -53,9 +65,13 @@ Read on For coding: observed on 2026-07-28 in at least one row. This makes no se
  
  Evidence from `docs/clients/evidence.json`. A synthetic or vendor-declared row establishes no read. An observation or feature without an entry reads unverified.
  
@@ -2581,10 +2673,14 @@ index 937cff1b..2b4c84a6 100644
 +| Observed | Class | Build | System | Filesystem | Surface | Channel | Route | Tier | Runtime | Settings | Observations | Features |
 +| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 +| 2026-11-27 | observed | 2.1.331 | not recorded | not recorded | For coding | not recorded | not recorded | not recorded | Agent SDK | not recorded | firstMethod, 2026-07-28 | none |
++| 2026-12-09 | observed | 2.1.332 | Linux | ext4 | For coding | not recorded | localStdio | not recorded | not recorded | personal ~/.claude.json in a fresh home, P3.5 at ownmcp-spikes 4169ec3 | configuration, passed, both homes reported Scope: User config (available in all your projects)<br>attach, passed, both homes reported Connected<br>firstMethod, 2025-11-25, initialize<br>list, passed, tools/list reached the fixture of each home | none |
++| 2026-12-12 | synthetic | not recorded | Linux | ext4 | For coding | not recorded | localStdio | not recorded | not recorded | fixture | configuration, passed, e2e:connect-client fixture root, no released client<br>creation, passed, e2e:connect-client fixture root, no released client | none |
++| 2026-12-12 | synthetic | not recorded | macOS | unknown | For coding | not recorded | localStdio | not recorded | not recorded | fixture | configuration, passed, e2e:connect-client fixture root, no released client<br>creation, passed, e2e:connect-client fixture root, no released client | none |
++| 2026-12-12 | synthetic | not recorded | Windows | unknown | For coding | not recorded | localStdio | not recorded | not recorded | fixture | configuration, passed, e2e:connect-client fixture root, no released client<br>creation, passed, e2e:connect-client fixture root, no released client | none |
  
  The entry is `mcpServers.ownmcp` in JSON.
  
-@@ -76,7 +80,9 @@ Local stdio entry:
+@@ -76,7 +92,9 @@ Local stdio entry:
        "args": [
          "stdio",
          "--client-profile",
@@ -2595,7 +2691,7 @@ index 937cff1b..2b4c84a6 100644
        ]
      }
    }
-@@ -90,14 +96,14 @@ HTTP entry:
+@@ -90,14 +108,14 @@ HTTP entry:
    "mcpServers": {
      "ownmcp": {
        "type": "http",
@@ -2613,7 +2709,7 @@ index 937cff1b..2b4c84a6 100644
  - Remove: `claude mcp remove ownmcp --scope user`
  
  After a write: Start a new Claude Code session, then run /mcp to see OwnMCP.
-@@ -113,9 +119,9 @@ Read on Cursor CLI: not supported until it updates. An observed row opened on an
+@@ -113,9 +131,12 @@ Read on Cursor CLI: not supported until it updates. An observed row opened on an
  
  Evidence from `docs/clients/evidence.json`. A synthetic or vendor-declared row establishes no read. An observation or feature without an entry reads unverified.
  
@@ -2623,10 +2719,13 @@ index 937cff1b..2b4c84a6 100644
 +| Observed | Class | Build | System | Filesystem | Surface | Channel | Route | Tier | Runtime | Settings | Observations | Features |
 +| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 +| 2026-11-27 | observed | 2026.11.19 | not recorded | not recorded | Cursor CLI | not recorded | not recorded | not recorded | not recorded | not recorded | firstMethod, earlier | none |
++| 2026-12-12 | synthetic | not recorded | Linux | ext4 | Code editor | not recorded | localStdio | not recorded | not recorded | fixture | configuration, passed, e2e:connect-client fixture root, no released client<br>creation, passed, e2e:connect-client fixture root, no released client | none |
++| 2026-12-12 | synthetic | not recorded | macOS | unknown | Code editor | not recorded | localStdio | not recorded | not recorded | fixture | configuration, passed, e2e:connect-client fixture root, no released client<br>creation, passed, e2e:connect-client fixture root, no released client | none |
++| 2026-12-12 | synthetic | not recorded | Windows | unknown | Code editor | not recorded | localStdio | not recorded | not recorded | fixture | configuration, passed, e2e:connect-client fixture root, no released client<br>creation, passed, e2e:connect-client fixture root, no released client | none |
  
  The entry is `mcpServers.ownmcp` in JSON.
  
-@@ -135,7 +141,9 @@ Local stdio entry:
+@@ -135,7 +156,9 @@ Local stdio entry:
        "args": [
          "stdio",
          "--client-profile",
@@ -2637,7 +2736,7 @@ index 937cff1b..2b4c84a6 100644
        ]
      }
    }
-@@ -148,7 +156,7 @@ HTTP entry:
+@@ -148,7 +171,7 @@ HTTP entry:
  {
    "mcpServers": {
      "ownmcp": {
@@ -2646,7 +2745,7 @@ index 937cff1b..2b4c84a6 100644
      }
    }
  }
-@@ -168,11 +176,12 @@ Read on Terminal: not supported until it updates. An observed row opened on an e
+@@ -168,11 +191,15 @@ Read on Terminal: not supported until it updates. An observed row opened on an e
  
  Evidence from `docs/clients/evidence.json`. A synthetic or vendor-declared row establishes no read. An observation or feature without an entry reads unverified.
  
@@ -2661,10 +2760,13 @@ index 937cff1b..2b4c84a6 100644
 +| 2026-11-28 | observed | 0.172.0 | not recorded | not recorded | Terminal | stable | deviceHttp | not recorded | not recorded | stock | firstMethod, 2025-06-18, initialize<br>list, failed, zero tools | none |
 +| 2026-11-28 | observed | 0.172.0 | not recorded | not recorded | Terminal | stable | relayHttp | not recorded | not recorded | stock | firstMethod, 2025-06-18, initialize | none |
 +| 2026-12-09 | observed | 0.172.0 | Linux | ext4 | Terminal | not recorded | localStdio | not recorded | not recorded | CODEX_HOME in a fresh home, P3.5 at ownmcp-spikes 4169ec3 | configuration, passed, the vacant config.toml published by link loaded<br>creation, passed, 20 races and three SIGKILL cuts kept one complete file at mode 0600<br>firstMethod, 2025-06-18, initialize<br>fixtureRead, passed, mcpServer/tool/call returned the marker of each home | none |
++| 2026-12-12 | synthetic | not recorded | Linux | ext4 | Terminal | not recorded | localStdio | not recorded | not recorded | fixture | configuration, passed, e2e:connect-client fixture root, no released client<br>creation, passed, e2e:connect-client fixture root, no released client<br>removal, passed, e2e:connect-client fixture root, no released client | none |
++| 2026-12-12 | synthetic | not recorded | macOS | unknown | Terminal | not recorded | localStdio | not recorded | not recorded | fixture | configuration, passed, e2e:connect-client fixture root, no released client<br>creation, passed, e2e:connect-client fixture root, no released client<br>removal, passed, e2e:connect-client fixture root, no released client | none |
++| 2026-12-12 | synthetic | not recorded | Windows | unknown | Terminal | not recorded | localStdio | not recorded | not recorded | fixture | configuration, passed, e2e:connect-client fixture root, no released client<br>creation, passed, e2e:connect-client fixture root, no released client<br>removal, passed, e2e:connect-client fixture root, no released client | none |
  
  The entry is `mcp_servers.ownmcp` in TOML.
  
-@@ -187,18 +196,18 @@ Local stdio entry:
+@@ -187,18 +214,18 @@ Local stdio entry:
  ```toml
  [mcp_servers.ownmcp]
  command = "<ownmcp>"
@@ -2687,7 +2789,22 @@ index 937cff1b..2b4c84a6 100644
  - Remove: `codex mcp remove ownmcp`
  
  After a write: Start a new Codex session.
-@@ -224,14 +233,14 @@ Local stdio entry:
+@@ -211,6 +238,14 @@ The dialog offers no setup. A found program shows that OwnMCP does not work with
+ 
+ Read on ChatGPT desktop app: unverified. No observed row exists, and nothing here claims support.
+ 
++Evidence from `docs/clients/evidence.json`. A synthetic or vendor-declared row establishes no read. An observation or feature without an entry reads unverified.
++
++| Observed | Class | Build | System | Filesystem | Surface | Channel | Route | Tier | Runtime | Settings | Observations | Features |
++| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
++| 2026-12-12 | synthetic | not recorded | Linux | ext4 | ChatGPT desktop app | not recorded | localStdio | not recorded | not recorded | fixture | configuration, passed, e2e:connect-client fixture root, no released client<br>creation, passed, e2e:connect-client fixture root, no released client | none |
++| 2026-12-12 | synthetic | not recorded | macOS | unknown | ChatGPT desktop app | not recorded | localStdio | not recorded | not recorded | fixture | configuration, passed, e2e:connect-client fixture root, no released client<br>creation, passed, e2e:connect-client fixture root, no released client | none |
++| 2026-12-12 | synthetic | not recorded | Windows | unknown | ChatGPT desktop app | not recorded | localStdio | not recorded | not recorded | fixture | configuration, passed, e2e:connect-client fixture root, no released client<br>creation, passed, e2e:connect-client fixture root, no released client | none |
++
+ The entry is `mcp_servers.ownmcp` in TOML.
+ 
+ | System | Personal destination | Installation signals |
+@@ -224,14 +259,14 @@ Local stdio entry:
  ```toml
  [mcp_servers.ownmcp]
  command = "<ownmcp>"
@@ -2704,7 +2821,22 @@ index 937cff1b..2b4c84a6 100644
  ```
  
  The vendor documents no command that adds or removes the entry.
-@@ -259,18 +268,18 @@ Local stdio entry:
+@@ -246,6 +281,14 @@ The dialog offers no setup. A found program shows that OwnMCP does not work with
+ 
+ Read on Terminal: unverified. No observed row exists, and nothing here claims support.
+ 
++Evidence from `docs/clients/evidence.json`. A synthetic or vendor-declared row establishes no read. An observation or feature without an entry reads unverified.
++
++| Observed | Class | Build | System | Filesystem | Surface | Channel | Route | Tier | Runtime | Settings | Observations | Features |
++| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
++| 2026-12-12 | synthetic | not recorded | Linux | ext4 | Terminal | not recorded | localStdio | not recorded | not recorded | fixture | configuration, passed, e2e:connect-client fixture root, no released client<br>creation, passed, e2e:connect-client fixture root, no released client | none |
++| 2026-12-12 | synthetic | not recorded | macOS | unknown | Terminal | not recorded | localStdio | not recorded | not recorded | fixture | configuration, passed, e2e:connect-client fixture root, no released client<br>creation, passed, e2e:connect-client fixture root, no released client | none |
++| 2026-12-12 | synthetic | not recorded | Windows | unknown | Terminal | not recorded | localStdio | not recorded | not recorded | fixture | configuration, passed, e2e:connect-client fixture root, no released client<br>creation, passed, e2e:connect-client fixture root, no released client | none |
++
+ The entry is `mcp_servers.ownmcp` in TOML.
+ 
+ | System | Personal destination | Installation signals |
+@@ -259,18 +302,18 @@ Local stdio entry:
  ```toml
  [mcp_servers.ownmcp]
  command = "<ownmcp>"
@@ -2728,10 +2860,10 @@ index 937cff1b..2b4c84a6 100644
  
  After a write: In grok, open /mcps and press r.
 diff --git a/docs/clients/evidence.json b/docs/clients/evidence.json
-index 7f20644b..33c5de92 100644
+index 7f20644b..2cccd988 100644
 --- a/docs/clients/evidence.json
 +++ b/docs/clients/evidence.json
-@@ -81,6 +81,35 @@
+@@ -81,6 +81,436 @@
          }
        },
        "features": {}
@@ -2764,6 +2896,407 @@ index 7f20644b..33c5de92 100644
 +        }
 +      },
 +      "features": {}
++    },
++    {
++      "client": "claude-code",
++      "class": "observed",
++      "observedOn": "2026-12-09",
++      "build": "2.1.332",
++      "system": "linux",
++      "filesystem": "ext4",
++      "route": "localStdio",
++      "settings": "personal ~/.claude.json in a fresh home, P3.5 at ownmcp-spikes 4169ec3",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "both homes reported Scope: User config (available in all your projects)"
++        },
++        "attach": {
++          "outcome": "passed",
++          "detail": "both homes reported Connected"
++        },
++        "firstMethod": {
++          "revision": "2025-11-25",
++          "detail": "initialize"
++        },
++        "list": {
++          "outcome": "passed",
++          "detail": "tools/list reached the fixture of each home"
++        }
++      },
++      "features": {}
++    },
++    {
++      "client": "claude-desktop",
++      "class": "synthetic",
++      "observedOn": "2026-12-12",
++      "system": "linux",
++      "filesystem": "ext4",
++      "route": "localStdio",
++      "settings": "fixture",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "creation": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        }
++      },
++      "features": {}
++    },
++    {
++      "client": "claude-code",
++      "class": "synthetic",
++      "observedOn": "2026-12-12",
++      "system": "linux",
++      "filesystem": "ext4",
++      "route": "localStdio",
++      "settings": "fixture",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "creation": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        }
++      },
++      "features": {}
++    },
++    {
++      "client": "grok-build",
++      "class": "synthetic",
++      "observedOn": "2026-12-12",
++      "system": "linux",
++      "filesystem": "ext4",
++      "route": "localStdio",
++      "settings": "fixture",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "creation": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        }
++      },
++      "features": {}
++    },
++    {
++      "client": "codex-cli",
++      "class": "synthetic",
++      "observedOn": "2026-12-12",
++      "system": "linux",
++      "filesystem": "ext4",
++      "route": "localStdio",
++      "settings": "fixture",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "creation": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "removal": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        }
++      },
++      "features": {}
++    },
++    {
++      "client": "codex-desktop",
++      "class": "synthetic",
++      "observedOn": "2026-12-12",
++      "system": "linux",
++      "filesystem": "ext4",
++      "route": "localStdio",
++      "settings": "fixture",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "creation": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        }
++      },
++      "features": {}
++    },
++    {
++      "client": "grok-terminal",
++      "class": "synthetic",
++      "observedOn": "2026-12-12",
++      "system": "linux",
++      "filesystem": "ext4",
++      "route": "localStdio",
++      "settings": "fixture",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "creation": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        }
++      },
++      "features": {}
++    },
++    {
++      "client": "claude-desktop",
++      "class": "synthetic",
++      "observedOn": "2026-12-12",
++      "system": "darwin",
++      "filesystem": "unknown",
++      "route": "localStdio",
++      "settings": "fixture",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "creation": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        }
++      },
++      "features": {}
++    },
++    {
++      "client": "claude-code",
++      "class": "synthetic",
++      "observedOn": "2026-12-12",
++      "system": "darwin",
++      "filesystem": "unknown",
++      "route": "localStdio",
++      "settings": "fixture",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "creation": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        }
++      },
++      "features": {}
++    },
++    {
++      "client": "grok-build",
++      "class": "synthetic",
++      "observedOn": "2026-12-12",
++      "system": "darwin",
++      "filesystem": "unknown",
++      "route": "localStdio",
++      "settings": "fixture",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "creation": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        }
++      },
++      "features": {}
++    },
++    {
++      "client": "codex-cli",
++      "class": "synthetic",
++      "observedOn": "2026-12-12",
++      "system": "darwin",
++      "filesystem": "unknown",
++      "route": "localStdio",
++      "settings": "fixture",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "creation": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "removal": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        }
++      },
++      "features": {}
++    },
++    {
++      "client": "codex-desktop",
++      "class": "synthetic",
++      "observedOn": "2026-12-12",
++      "system": "darwin",
++      "filesystem": "unknown",
++      "route": "localStdio",
++      "settings": "fixture",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "creation": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        }
++      },
++      "features": {}
++    },
++    {
++      "client": "grok-terminal",
++      "class": "synthetic",
++      "observedOn": "2026-12-12",
++      "system": "darwin",
++      "filesystem": "unknown",
++      "route": "localStdio",
++      "settings": "fixture",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "creation": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        }
++      },
++      "features": {}
++    },
++    {
++      "client": "claude-desktop",
++      "class": "synthetic",
++      "observedOn": "2026-12-12",
++      "system": "win32",
++      "filesystem": "unknown",
++      "route": "localStdio",
++      "settings": "fixture",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "creation": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        }
++      },
++      "features": {}
++    },
++    {
++      "client": "claude-code",
++      "class": "synthetic",
++      "observedOn": "2026-12-12",
++      "system": "win32",
++      "filesystem": "unknown",
++      "route": "localStdio",
++      "settings": "fixture",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "creation": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        }
++      },
++      "features": {}
++    },
++    {
++      "client": "grok-build",
++      "class": "synthetic",
++      "observedOn": "2026-12-12",
++      "system": "win32",
++      "filesystem": "unknown",
++      "route": "localStdio",
++      "settings": "fixture",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "creation": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        }
++      },
++      "features": {}
++    },
++    {
++      "client": "codex-cli",
++      "class": "synthetic",
++      "observedOn": "2026-12-12",
++      "system": "win32",
++      "filesystem": "unknown",
++      "route": "localStdio",
++      "settings": "fixture",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "creation": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "removal": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        }
++      },
++      "features": {}
++    },
++    {
++      "client": "codex-desktop",
++      "class": "synthetic",
++      "observedOn": "2026-12-12",
++      "system": "win32",
++      "filesystem": "unknown",
++      "route": "localStdio",
++      "settings": "fixture",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "creation": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        }
++      },
++      "features": {}
++    },
++    {
++      "client": "grok-terminal",
++      "class": "synthetic",
++      "observedOn": "2026-12-12",
++      "system": "win32",
++      "filesystem": "unknown",
++      "route": "localStdio",
++      "settings": "fixture",
++      "observations": {
++        "configuration": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        },
++        "creation": {
++          "outcome": "passed",
++          "detail": "e2e:connect-client fixture root, no released client"
++        }
++      },
++      "features": {}
      }
    ]
  }
@@ -2782,7 +3315,7 @@ index 86157a17..374fd03b 100644
      "e2e:front": "bun apps/engine/test/front.ts",
      "e2e:installed": "bun apps/engine/test/installed.ts",
 diff --git a/packages/actions/clients-document.ts b/packages/actions/clients-document.ts
-index 23f5bae1..156e1b96 100644
+index 23f5bae1..89e1d3de 100644
 --- a/packages/actions/clients-document.ts
 +++ b/packages/actions/clients-document.ts
 @@ -1,5 +1,5 @@
@@ -2826,12 +3359,12 @@ index 23f5bae1..156e1b96 100644
 -    "`<ownmcp>` stands for the absolute path of the installed `ownmcp` command, `<profile>` for a client profile id and `<address>` for the server address. No row below claims a connection result.",
 +    "`<ownmcp>` stands for the absolute path of the installed `ownmcp` command, `<profile>` for a client profile id, `<installation>` for the id of this installation and `<address>` for the server address. No row below claims a connection result.",
 +    "",
-+    "`client connect` creates a missing personal file only where an observed row records a passing `creation` for that program, system and filesystem, and `client undo` removes its own file only where one records a passing `removal`. Everywhere else both return the documented step for the user.",
++    "`client connect` creates a missing personal file only where an observed row records a passing `creation` for that program, its build as its version command reports it, the system and the filesystem, and `client undo` removes its own file only where one records a passing `removal`. Everywhere else both return the documented step for the user.",
      "",
      ...clients.flatMap((client) =>
        client.setup === "local"
 diff --git a/packages/actions/clients.test.ts b/packages/actions/clients.test.ts
-index 515c3ad9..3e76e6d0 100644
+index 515c3ad9..c793b5be 100644
 --- a/packages/actions/clients.test.ts
 +++ b/packages/actions/clients.test.ts
 @@ -1,6 +1,6 @@
@@ -2855,7 +3388,7 @@ index 515c3ad9..3e76e6d0 100644
      ]);
    });
  
-@@ -34,18 +34,37 @@ describe("the assistant program definitions", () => {
+@@ -34,18 +34,48 @@ describe("the assistant program definitions", () => {
      expect(checked).toEqual(clients.map(({ id }) => [id, []] as const));
    });
  
@@ -2864,8 +3397,18 @@ index 515c3ad9..3e76e6d0 100644
 +    expect(routes).toEqual(routes.map(([id]) => [id, "https://relay.example/installations/abcdefghijklmnopqrstuvwxyz/mcp"]));
 +  });
 +
-+  test("a file operation qualifies only on an observed row with its passing outcome for that program, system and filesystem", () => {
-+    const passed = (patch: Partial<EvidenceRow>): EvidenceRow => ({ client: "codex-cli", class: "observed", observedOn: "2026-12-09", system: "linux", filesystem: "ext4", observations: { creation: { outcome: "passed" } }, features: {}, ...patch });
++  test("a file operation qualifies only on an observed row with its passing outcome for that program, build, system and filesystem", () => {
++    const passed = (patch: Partial<EvidenceRow>): EvidenceRow => ({
++      client: "codex-cli",
++      class: "observed",
++      observedOn: "2026-12-09",
++      build: "0.172.0",
++      system: "linux",
++      filesystem: "ext4",
++      observations: { creation: { outcome: "passed" } },
++      features: {},
++      ...patch,
++    });
 +    const cases = [
 +      passed({}),
 +      passed({ class: "synthetic" }),
@@ -2874,8 +3417,9 @@ index 515c3ad9..3e76e6d0 100644
 +      passed({ client: "codex-desktop" }),
 +      passed({ observations: { creation: { outcome: "failed" } } }),
 +      passed({ observations: { removal: { outcome: "passed" } } }),
++      passed({ build: "0.173.0" }),
 +    ];
-+    expect(cases.map((row) => fileOperationPassed([row], "codex-cli", "creation", "linux", "ext4"))).toEqual([true, false, false, false, false, false, false]);
++    expect(cases.map((row) => fileOperationPassed([row], "creation", { client: "codex-cli", build: "0.172.0", system: "linux", filesystem: "ext4" }))).toEqual([true, false, false, false, false, false, false, false]);
 +  });
 +
    test("each program has its own id", () => {
@@ -2897,7 +3441,7 @@ index 515c3ad9..3e76e6d0 100644
    });
  });
 diff --git a/packages/actions/clients.ts b/packages/actions/clients.ts
-index a6c7a3cd..d6e9e8bd 100644
+index a6c7a3cd..a6b101b9 100644
 --- a/packages/actions/clients.ts
 +++ b/packages/actions/clients.ts
 @@ -1,3 +1,4 @@
@@ -2916,7 +3460,40 @@ index a6c7a3cd..d6e9e8bd 100644
  
  type Entry = { readonly [name: string]: Schema.Json };
  
-@@ -279,6 +282,8 @@ const unobserved = Schema.optionalKey(Observation);
+@@ -51,6 +54,8 @@ export type Commands = {
+ 
+ export type Group = "device" | "phoneAndWeb";
+ 
++export type Version = { readonly args: ReadonlyArray<string>; readonly build: RegExp };
++
+ type Shown = { readonly id: string; readonly name: string; readonly surface: string; readonly logo: `logos/${string}.svg`; readonly group: Group };
+ 
+ export type LocalClient = Shown & {
+@@ -59,6 +64,7 @@ export type LocalClient = Shown & {
+   readonly format: Format;
+   readonly entries: Entries;
+   readonly commands?: Commands;
++  readonly version?: Version;
+   readonly after: string;
+   readonly systems: { readonly [S in System]: OsSetup<S> };
+ };
+@@ -126,6 +132,7 @@ export const clients = [
+       },
+       remove: ["claude", "mcp", "remove", alias, "--scope", "user"],
+     },
++    version: { args: ["--version"], build: /^(\S+) \(Claude Code\)$/mu },
+     after: "Start a new Claude Code session, then run /mcp to see OwnMCP.",
+     systems: {
+       darwin: {
+@@ -182,6 +189,7 @@ export const clients = [
+       add: { stdio: ({ command, args }) => ["codex", "mcp", "add", alias, "--", command, ...args], http: (url) => ["codex", "mcp", "add", alias, "--url", url] },
+       remove: ["codex", "mcp", "remove", alias],
+     },
++    version: { args: ["--version"], build: /^codex-cli (\S+)$/mu },
+     after: "Start a new Codex session.",
+     systems: {
+       darwin: { signals: [{ kind: "loginPath", name: "codex" }], destination: { at: ["home", ".codex", "config.toml"], override: { variable: "CODEX_HOME", file: "config.toml" } } },
+@@ -279,6 +287,8 @@ const unobserved = Schema.optionalKey(Observation);
  
  const Observations = Schema.Struct({
    configuration: unobserved,
@@ -2925,7 +3502,7 @@ index a6c7a3cd..d6e9e8bd 100644
    attach: unobserved,
    oauthIdentity: unobserved,
    firstMethod: unobserved,
-@@ -304,6 +309,7 @@ export const EvidenceRow = Schema.Struct({
+@@ -304,6 +314,7 @@ export const EvidenceRow = Schema.Struct({
    observedOn: Day,
    build: Schema.optionalKey(Schema.String),
    system: Schema.optionalKey(Schema.Literals(systems)),
@@ -2933,15 +3510,25 @@ index a6c7a3cd..d6e9e8bd 100644
    surface: Schema.optionalKey(Schema.String),
    channel: Schema.optionalKey(Schema.String),
    route: Schema.optionalKey(Schema.Literals(["localStdio", "deviceHttp", "relayHttp", "privateNetwork", "hosted"])),
-@@ -329,3 +335,55 @@ export const verdictOf = (rows: ReadonlyArray<EvidenceRow>): Verdict => {
+@@ -329,3 +340,65 @@ export const verdictOf = (rows: ReadonlyArray<EvidenceRow>): Verdict => {
    if (revisions.includes(protocolRevision)) return "observed";
    return revisions.some((revision) => revision === "earlier" || (revision !== undefined && revision < protocolRevision)) ? "notSupported" : "unverified";
  };
 +
 +export type FileOperation = "creation" | "removal";
 +
-+export const fileOperationPassed = (rows: ReadonlyArray<EvidenceRow>, client: string, operation: FileOperation, system: System, filesystem: string) =>
-+  rows.some((row) => row.class === "observed" && row.client === client && row.system === system && row.filesystem === filesystem && row.observations[operation]?.outcome === "passed");
++export type Installed = { readonly client: string; readonly build: string; readonly system: System; readonly filesystem: string };
++
++export const fileOperationPassed = (rows: ReadonlyArray<EvidenceRow>, operation: FileOperation, installed: Installed) =>
++  rows.some(
++    (row) =>
++      row.class === "observed" &&
++      row.client === installed.client &&
++      row.build === installed.build &&
++      row.system === installed.system &&
++      row.filesystem === installed.filesystem &&
++      row.observations[operation]?.outcome === "passed",
++  );
 +
 +export const ConnectRequest = Schema.Struct({ client: LocalClientId, profile: Schema.optionalKey(ProfileId) });
 +
