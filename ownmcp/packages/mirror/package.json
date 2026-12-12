@@ -1,0 +1,34 @@
+{
+  "name": "@ownmcp/mirror",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Elastic-2.0",
+  "type": "module",
+  "exports": {
+    "./carrier": "./carrier.ts",
+    "./credential": "./credential.ts",
+    "./erase": "./erase.ts",
+    "./fence": "./fence.ts",
+    "./gate": "./gate.ts",
+    "./generation": "./generation.ts",
+    "./lifetime": "./lifetime.ts",
+    "./migrate": "./migrate.ts",
+    "./mirror": "./mirror.ts",
+    "./rotation": "./rotation.ts",
+    "./search": "./search.ts",
+    "./snapshot": "./snapshot.ts",
+    "./storage": "./storage.ts",
+    "./storage-authority": "./storage-authority.ts",
+    "./storage-doctor": "./storage-doctor.ts",
+    "./storage-limit": "./storage-limit.ts",
+    "./storage-reclaim": "./storage-reclaim.ts",
+    "./store": "./store.ts",
+    "./unicode": "./unicode.ts"
+  },
+  "dependencies": {
+    "@ownmcp/contracts": "workspace:*",
+    "@ownmcp/icu": "workspace:*",
+    "@ownmcp/sqlcipher": "workspace:*",
+    "effect": "4.2.0"
+  }
+}

@@ -1,0 +1,151 @@
+import { actions } from "@ownmcp/actions/registry";
+import { layoutIn, resetProfile } from "@ownmcp/browser/profile";
+import { lockOf } from "@ownmcp/mirror/gate";
+import { plainReport, storageReport } from "@ownmcp/mirror/storage-doctor";
+import { Clock, Console, Duration, Effect, Option, Schema } from "effect";
+import { Command, Flag } from "effect/cli";
+import { dataDirectory, type Endpoint, endpoint } from "./endpoint.ts";
+import { engineFence } from "./fence-file.ts";
+import { EndpointForeign, EndpointUnavailable, EndpointUnsafe, EngineNotAnswering, ResetPending } from "./errors.ts";
+import { callerOver } from "./rpc.ts";
+import { dial } from "./transport.ts";
+import { guide, repair, type State } from "./repair.ts";
+import { build, version } from "./version.ts";
+
+const Release = Schema.String.check(Schema.isPattern(/^(?:0|[1-9]\d{0,3})(?:\.(?:0|[1-9]\d{0,3})){2}$/));
+
+const Unobserved = Schema.Literal("unknown");
+
+const common = { format: Schema.Literal("ownmcp-support@1"), doctor_version: Release };
+
+const Support = Schema.Union([
+  Schema.Struct({
+    ...common,
+    engine: Schema.Literal("answering"),
+    engine_version: Release,
+    managed_registration: Schema.Literals(["valid", "invalid", "unknown"]),
+    provider_session: Schema.Literals(["signed_in", "signed_out", "unknown"]),
+    store: Schema.Literals(["ready", "locked", "key_missing", "unknown"]),
+    relay_link: Schema.Literals(["connected", "unreachable", "not_configured", "unknown"]),
+  }),
+  Schema.Struct({
+    ...common,
+    engine: Schema.Literals(["refused", "not_answering", "unknown"]),
+    engine_version: Schema.Null,
+    managed_registration: Unobserved,
+    provider_session: Unobserved,
+    store: Unobserved,
+    relay_link: Unobserved,
+  }),
+]);
+
+export const decodeSupport = Schema.decodeUnknownEffect(Support, { onExcessProperty: "error" });
+
+const encodeSupport = Schema.encodeEffect(Schema.fromJsonString(Support));
+
+export type Observation = { readonly engine: "answering"; readonly release: string } | { readonly engine: Exclude<State, "answering">; readonly cause?: string };
+
+const deadline = Duration.seconds(5);
+
+const isRefusal = Schema.is(Schema.Union([EndpointUnsafe, EndpointForeign]));
+
+const Reply = Schema.Struct({ version: Release });
+
+const silent: Observation = { engine: "not_answering" };
+
+const statusOf = (target: Endpoint) =>
+  Effect.scoped(Effect.flatMap(Effect.acquireRelease(dial(target), (duplex) => Effect.sync(duplex.destroy)), (duplex) => Effect.flatMap(callerOver(duplex, actions), (call) => call("status show", {}))));
+
+const lookupFailed = new EndpointUnavailable({ endpoint: "the engine endpoint", reason: "the lookup failed" });
+
+export const observe = <E extends { readonly _tag: string }, R, F, Q>(resolved: Effect.Effect<Endpoint, E, R>, read: (target: Endpoint) => Effect.Effect<unknown, F, Q>, bound: Duration.Duration = deadline) =>
+  Effect.raceFirst(
+    Effect.as(Effect.sleep(bound), silent),
+    Effect.gen(function* () {
+      const end = (yield* Clock.monotonicTimeNanos) + Duration.toNanosUnsafe(bound);
+      const late = Effect.map(Clock.monotonicTimeNanos, (now) => now >= end);
+      const found = yield* Effect.result(Effect.catchDefect(resolved, () => Effect.fail(lookupFailed)));
+      if (yield* late) return silent;
+      if (found._tag === "Failure") return { engine: isRefusal(found.failure) ? "refused" : "unknown", cause: found.failure._tag } satisfies Observation;
+      const observed = yield* read(found.success).pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(Reply)),
+        Effect.map((reply): Observation => ({ engine: "answering", release: reply.version })),
+        Effect.catchIf(isRefusal, (error) => Effect.succeed<Observation>({ engine: "refused", cause: error._tag })),
+        Effect.orElseSucceed(() => silent),
+      );
+      return (yield* late) ? silent : observed;
+    }),
+  );
+
+export const supportOf = (observation: Observation, platform: string = process.platform) =>
+  decodeSupport({
+    format: "ownmcp-support@1",
+    doctor_version: version,
+    engine: observation.engine,
+    engine_version: observation.engine === "answering" ? observation.release : null,
+    managed_registration: "unknown",
+    provider_session: "unknown",
+    store: observation.engine === "answering" && lockOf(platform) !== undefined ? "locked" : "unknown",
+    relay_link: "unknown",
+  });
+
+const plainState = (observation: Observation) => {
+  if (observation.engine === "answering") return `answering, ${observation.release}`;
+  const state = observation.engine === "not_answering" ? "not answering" : observation.engine;
+  return observation.cause === undefined ? state : `${state}, ${observation.cause}`;
+};
+
+const plain = (observation: Observation) =>
+  Effect.gen(function* () {
+    yield* Console.log(`version: ${version}`);
+    yield* Console.log(`engine: ${plainState(observation)}`);
+    yield* Console.log(`next: ${repair[observation.engine]}`);
+    if (observation.engine !== "answering") yield* Console.error("Run ownmcp-engine doctor --help for the first repair of each state.");
+  });
+
+const json = (observation: Observation) => Effect.flatMap(Effect.flatMap(supportOf(observation), encodeSupport), (line) => Console.log(line));
+
+const help = [`ownmcp-engine ${version} reports whether the engine of the OwnMCP desktop app answers on this device, and the first repair.`, `Build ${build.id} for ${build.target}.`, ...guide(build.target, version)].join("\n  ");
+
+const storage = (asJson: boolean) =>
+  Effect.gen(function* () {
+    const report = yield* storageReport(yield* dataDirectory);
+    yield* asJson ? Console.log(JSON.stringify(report)) : Effect.forEach(plainReport(report), (line) => Console.log(line), { discard: true });
+  });
+
+const browserProfile = Effect.scoped(Effect.gen(function* () {
+  const data = yield* dataDirectory;
+  const layout = layoutIn(data);
+  yield* Console.log(`profile: ${layout.profile}`);
+  const fence = yield* engineFence(data);
+  if (fence._tag !== "Taken") {
+    yield* Console.log("pending: the engine is running or stopping. Quit OwnMCP, then run the reset again.");
+    return yield* new ResetPending();
+  }
+  const reset = yield* Effect.orDie(resetProfile(layout));
+  if (reset._tag === "Pending") {
+    yield* Console.log("pending: a process still holds this profile. Quit OwnMCP and every Chrome on this profile, then run the reset again.");
+    return yield* new ResetPending();
+  }
+  yield* Console.log("cleared: every sign-in held in this profile");
+}));
+
+export const doctor = Command.make(
+  "doctor",
+  {
+    json: Flag.Boolean("json").pipe(Flag.withDefault(false), Flag.withDescription("Prints the report as one line of JSON: the ownmcp-support@1 document, or with --storage the storage report with one record per file.")),
+    reset: Flag.Literals("reset", ["browser-profile"]).pipe(
+      Flag.optional,
+      Flag.withDescription("browser-profile deletes the profile of the Chrome that OwnMCP starts, with every sign-in held there, once the engine and every Chrome on that profile have stopped."),
+    ),
+    storage: Flag.Boolean("storage").pipe(Flag.withDefault(false), Flag.withDescription("Reads the storage of this installation from disk, with the stores closed, and leaves every file unchanged.")),
+  },
+  (flags) =>
+  Effect.gen(function* () {
+    if (Option.isSome(flags.reset)) return yield* browserProfile;
+    if (flags.storage) return yield* storage(flags.json);
+    const observation = yield* observe(endpoint, statusOf);
+    yield* (flags.json ? json : plain)(observation).pipe(Effect.orDie);
+    if (observation.engine !== "answering") return yield* new EngineNotAnswering();
+  }),
+).pipe(Command.withDescription(help));

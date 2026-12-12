@@ -1,0 +1,27 @@
+{
+  "name": "@ownmcp/core",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Elastic-2.0",
+  "type": "module",
+  "exports": {
+    "./attempt": "./attempt.ts",
+    "./catalog": "./catalog.ts",
+    "./describe": "./describe.ts",
+    "./dispatcher": "./dispatcher.ts",
+    "./grant": "./grant.ts",
+    "./limit-store": "./limit-store.ts",
+    "./mirror-answers": "./mirror-answers.ts",
+    "./retry-after": "./retry-after.ts",
+    "./schedule": "./schedule.ts",
+    "./schedule-store": "./schedule-store.ts",
+    "./time": "./time.ts",
+    "./tool": "./tool.ts"
+  },
+  "dependencies": {
+    "@ownmcp/contracts": "workspace:*",
+    "canonicalize": "5.1.0",
+    "clockworktz": "1.0.2",
+    "effect": "4.2.0"
+  }
+}

@@ -1,0 +1,286 @@
+import fs from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { build, engineEntry, executable } from "../build.ts";
+
+export type Outcome = { readonly result: "pass" | "fail" | "open"; readonly observed: string };
+
+export const pass = (observed: string): Outcome => ({ result: "pass", observed });
+export const fail = (observed: string): Outcome => ({ result: "fail", observed });
+export const open = (observed: string): Outcome => ({ result: "open", observed });
+export const verdict = (passed: boolean, observed: string): Outcome => (passed ? pass(observed) : fail(observed));
+
+const outcomes: (Outcome & { readonly row: string })[] = [];
+const stops: (() => Promise<void>)[] = [];
+const startedPids: number[] = [];
+
+const described = (error: unknown) => (error instanceof Error ? (error.stack ?? error.message) : String(error));
+
+export const row = async (name: string, check: () => Promise<Outcome>) => {
+  const started = performance.now();
+  const outcome = await check().catch((error: unknown): Outcome => fail(described(error)));
+  outcomes.push({ row: name, ...outcome });
+  console.log(`${outcome.result.toUpperCase()} ${name} (${Math.round(performance.now() - started)} ms): ${outcome.observed}`);
+};
+
+export const onFinish = (stop: () => Promise<void>) => {
+  stops.push(stop);
+};
+
+export const script = async (body: () => Promise<void>) => {
+  try {
+    await body();
+  } catch (error) {
+    outcomes.push({ row: "the script", ...fail(described(error)) });
+    console.log(`FAIL the script: ${described(error)}`);
+  } finally {
+    for (const stop of stops.splice(0).reverse()) {
+      await stop().catch((error: unknown) => {
+        outcomes.push({ row: "the teardown", ...fail(described(error)) });
+        console.log(`FAIL the teardown: ${described(error)}`);
+      });
+    }
+  }
+  console.log(`teardown ended the processes ${JSON.stringify(startedPids)}`);
+  const count = (result: Outcome["result"]) => outcomes.filter((outcome) => outcome.result === result).length;
+  console.log(`rows: ${outcomes.length}, pass: ${count("pass")}, fail: ${count("fail")}, open: ${count("open")}`);
+  for (const outcome of outcomes.filter((entry) => entry.result === "open")) console.log(`open on ${process.platform}: ${outcome.row}`);
+  process.exit(count("fail") === 0 ? 0 : 1);
+};
+
+export const within = <A>(promise: Promise<A>, ms: number, what: string): Promise<A> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what} took longer than ${ms} ms.`)), ms);
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+};
+
+const heldCodes = new Set(["EBUSY", "EPERM"]);
+
+const isHeld = (error: unknown) => process.platform === "win32" && error instanceof Error && "code" in error && heldCodes.has(String(error.code));
+
+export const removeOnceReleased = async (directory: string, releaseMs = 10_000) => {
+  const deadline = performance.now() + releaseMs;
+  for (;;) {
+    try {
+      fs.rmSync(directory, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      if (!isHeld(error)) throw error;
+      await Bun.sleep(Math.min(20, Math.max(0, deadline - performance.now())));
+      if (performance.now() >= deadline) throw error;
+    }
+  }
+};
+
+export const scratch = (label: string) => {
+  const root = process.platform === "win32" ? tmpdir() : "/tmp";
+  const directory = fs.mkdtempSync(path.join(root, `ownmcp-${label}-`));
+  onFinish(async () => {
+    try {
+      await removeOnceReleased(directory);
+    } catch (error) {
+      throw new Error(`${described(error)}, processes whose executable lies there: ${await holders(directory)}`);
+    }
+  });
+  return directory;
+};
+
+const holders = async (directory: string) =>
+  process.platform === "win32"
+    ? (await run(["powershell.exe", "-NoProfile", "-Command", `Get-Process | Where-Object { $_.Path -like '*\\${path.basename(directory)}\\*' } | ForEach-Object { "$($_.Id) $($_.Path)" }`])).stdout.trim() || "none"
+    : "not listed on this system";
+
+export const engineName = executable("ownmcp-engine");
+
+export const buildEngine = (directory: string, entry = engineEntry) => build(entry, path.join(directory, engineName));
+
+export type Environment = Record<string, string>;
+
+const inherited = (): Environment => Object.fromEntries(Object.entries(process.env).flatMap(([key, value]) => (value === undefined || key === "XDG_DATA_HOME" ? [] : [[key, value]])));
+
+export const isolatedEnvironment = (): Environment => {
+  if (process.platform === "win32") return inherited();
+  const home = scratch("home");
+  fs.chmodSync(home, 0o755);
+  return { ...inherited(), HOME: home };
+};
+
+export const run = async (command: readonly string[], options: { readonly env?: Environment; readonly cwd?: string; readonly stdin?: string; readonly timeoutMs?: number } = {}) => {
+  const started = performance.now();
+  const child = Bun.spawn([...command], { env: options.env ?? inherited(), ...(options.cwd === undefined ? {} : { cwd: options.cwd }), stdin: options.stdin === undefined ? "ignore" : "pipe", stdout: "pipe", stderr: "pipe" });
+  if (options.stdin !== undefined && child.stdin !== undefined) {
+    void child.stdin.write(options.stdin);
+    void child.stdin.end();
+  }
+  const timer = setTimeout(() => child.kill("SIGKILL"), options.timeoutMs ?? 30_000);
+  const [stdout, stderr, exitCode] = await Promise.all([child.stdout.text(), child.stderr.text(), child.exited]).finally(() => clearTimeout(timer));
+  return { stdout, stderr, exitCode, ms: Math.round(performance.now() - started) };
+};
+
+export const engineEndpoint = async (env: Environment) => {
+  const resolved = await run([process.execPath, path.join(import.meta.dir, "endpoint-path.ts")], { env });
+  if (resolved.exitCode !== 0) throw new Error(`The endpoint lookup failed: ${resolved.stderr}`);
+  return resolved.stdout.trim();
+};
+
+export const answering = async (engine: string, env: Environment) => (await run([engine, "doctor"], { env, timeoutMs: 10_000 })).exitCode === 0;
+
+export const until = async (condition: () => Promise<boolean>, ms: number, what: string) => {
+  for (const deadline = Date.now() + ms; Date.now() < deadline; await Bun.sleep(50)) if (await condition()) return;
+  throw new Error(`${what} did not happen within ${ms} ms.`);
+};
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const stopPid = async (pid: number) => {
+  if (!alive(pid)) return;
+  process.kill(pid, "SIGTERM");
+  await until(async () => !alive(pid), 5_000, `The exit of process ${pid}`).catch(async () => {
+    process.kill(pid, "SIGKILL");
+    await until(async () => !alive(pid), 5_000, `The exit of process ${pid} after SIGKILL`);
+  });
+};
+
+export const tracked = (pid: number) => {
+  startedPids.push(pid);
+  onFinish(() => stopPid(pid));
+  return pid;
+};
+
+export const startDaemon = async (engine: string, env: Environment, cwd?: string) => {
+  const child = Bun.spawn([engine, "daemon"], { env, ...(cwd === undefined ? {} : { cwd }), stdin: "ignore", stdout: "ignore", stderr: "pipe" });
+  tracked(child.pid);
+  const logged = child.stderr.pipeThrough(new TextDecoderStream()).getReader();
+  let log = "";
+  const listening = async () => {
+    while (!log.includes("listening on ")) {
+      const read = await logged.read();
+      if (read.done) throw new Error(`The spawned daemon ended before it listened: ${log}`);
+      log += read.value;
+    }
+  };
+  await within(listening(), 10_000, "The spawned daemon's listening line");
+  await until(() => answering(engine, env), 10_000, "The daemon's answer");
+  return { pid: child.pid, stop: () => stopPid(child.pid) };
+};
+
+export type Listing = {
+  readonly tools: readonly { readonly name: string; readonly annotations?: object | undefined; readonly inputSchema?: { readonly required?: readonly string[] | undefined } | undefined; readonly _meta?: object | undefined }[];
+};
+export type CallResult = { readonly [key: string]: unknown; readonly isError?: boolean | undefined; readonly structuredContent?: unknown };
+export type Message = { readonly [key: string]: unknown };
+
+export type Connected = {
+  readonly listTools: () => Promise<Listing>;
+  readonly callTool: (name: string, input: Message) => Promise<CallResult>;
+  readonly readResource: (uri: string) => Promise<{ readonly contents: readonly object[] }>;
+  readonly watchTools: () => Promise<void>;
+  readonly arrival: (method: string) => Promise<Message>;
+  readonly departure: (method: string) => Promise<Message>;
+  readonly inject: (message: Message) => Promise<void>;
+  readonly sent: () => number;
+  readonly close: () => Promise<void>;
+};
+
+export type Launch = { readonly command: string; readonly env: Environment; readonly cwd?: string; readonly stderr?: (text: string) => void };
+
+type Tappable = {
+  send(message: unknown, options?: unknown): Promise<void>;
+  start(): Promise<void>;
+  onmessage?(message: unknown, extra?: unknown): void;
+  readonly stderr: unknown;
+};
+
+export const isMessage = (value: unknown): value is Message => typeof value === "object" && value !== null;
+
+const hasOn = (value: unknown): value is { readonly on: (event: "data", listener: (chunk: Uint8Array) => void) => void } =>
+  typeof value === "object" && value !== null && "on" in value && typeof value.on === "function";
+
+type Waiter = { readonly method: string; readonly resolve: (message: Message) => void };
+
+const settle = (waiting: Waiter[], message: unknown) => {
+  if (!isMessage(message)) return;
+  for (const waiter of waiting.filter((candidate) => candidate.method === message.method)) {
+    waiting.splice(waiting.indexOf(waiter), 1);
+    waiter.resolve(message);
+  }
+};
+
+const tapped = (transport: Tappable, launch: Launch) => {
+  const waiting: Waiter[] = [];
+  const leaving: Waiter[] = [];
+  let sent = 0;
+  const send = transport.send.bind(transport);
+  transport.send = (message, options) => {
+    sent += 1;
+    settle(leaving, message);
+    return send(message, options);
+  };
+  const start = transport.start.bind(transport);
+  transport.start = () => {
+    const handler = transport.onmessage?.bind(transport);
+    transport.onmessage = (message, extra) => {
+      settle(waiting, message);
+      handler?.(message, extra);
+    };
+    return start();
+  };
+  if (hasOn(transport.stderr)) transport.stderr.on("data", (chunk) => launch.stderr?.(new TextDecoder().decode(chunk)));
+  return {
+    arrival: (method: string) => new Promise<Message>((resolve) => waiting.push({ method, resolve })),
+    departure: (method: string) => new Promise<Message>((resolve) => leaving.push({ method, resolve })),
+    inject: (message: Message) => send(message),
+    sent: () => sent,
+  };
+};
+
+export type Era = { readonly name: string; readonly connect: (launch: Launch) => Promise<Connected> };
+
+const clientInfo = { name: "ownmcp-e2e", version: "1.0.0" };
+
+const parameters = (launch: Launch) => ({ command: launch.command, args: ["stdio"], env: launch.env, stderr: "pipe" as const, ...(launch.cwd === undefined ? {} : { cwd: launch.cwd }) });
+
+export const july: Era = {
+  name: "@modelcontextprotocol/client 2.4.0 pinned to 2026-07-28",
+  connect: async (launch) => {
+    const transport = new StdioClientTransport(parameters(launch));
+    const wire = tapped(transport, launch);
+    const client = new Client(clientInfo, { versionNegotiation: { mode: { pin: "2026-07-28" } } });
+    await client.connect(transport);
+    return {
+      listTools: () => client.listTools(),
+      callTool: (tool, input) => client.callTool({ name: tool, arguments: input }),
+      readResource: (uri) => client.readResource({ uri }),
+      watchTools: async () => {
+        await client.listen({ toolsListChanged: true });
+      },
+      arrival: wire.arrival,
+      departure: wire.departure,
+      inject: wire.inject,
+      sent: wire.sent,
+      close: () => client.close(),
+    };
+  },
+};
+
+const requestMeta = {
+  "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+  "io.modelcontextprotocol/clientInfo": clientInfo,
+  "io.modelcontextprotocol/clientCapabilities": {},
+};
+
+export const requestLines = (...requests: readonly (readonly [method: string, params?: Message])[]) =>
+  requests.map(([method, params = {}], index) => `${JSON.stringify({ jsonrpc: "2.0", id: index + 1, method, params: { ...params, _meta: requestMeta } })}\n`).join("");
+
+export const names = (listing: Listing) => listing.tools.map((tool) => tool.name).sort();

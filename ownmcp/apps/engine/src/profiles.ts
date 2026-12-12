@@ -1,0 +1,119 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { type ClientProfile as Profile, ClientProfile } from "@ownmcp/actions/registry";
+import type { CatalogError } from "@ownmcp/contracts/errors";
+import { defaultProfile } from "@ownmcp/contracts/profile";
+import { Grant } from "@ownmcp/contracts/grant";
+import { Context, Data, DateTime, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect";
+
+export type Profiles = {
+  readonly all: Effect.Effect<readonly Profile[]>;
+  readonly find: (id: string) => Effect.Effect<Option.Option<Profile>>;
+  readonly changes: (id: string) => Stream.Stream<Profile>;
+  readonly setGroup: (id: string, desktopControl: boolean) => Effect.Effect<Profile, CatalogError>;
+  readonly used: (id: string, label: Option.Option<string>) => Effect.Effect<void>;
+  readonly grant: (id: string) => Effect.Effect<Grant>;
+  readonly grants: (id: string) => Stream.Stream<Grant>;
+  readonly setGrant: (grant: Grant) => Effect.Effect<Grant, CatalogError>;
+};
+
+type Held = { readonly profiles: readonly Profile[]; readonly grants: readonly Grant[] };
+
+export const closedGrant = (profile: string): Grant => ({ principal: { entry: "stdio", profile }, selection: { kind: "namedAccounts" }, tools: { kind: "all" }, entries: [] });
+
+const settled = (profiles: readonly Profile[], grants: readonly Grant[]): Held => ({
+  profiles,
+  grants: profiles.map((profile) => grants.find((grant) => grant.principal.profile === profile.id) ?? closedGrant(profile.id)),
+});
+
+const initial = settled([{ id: defaultProfile, desktopControl: true }], []);
+
+const closed = settled([{ id: defaultProfile, desktopControl: false }], []);
+
+const Stored = Schema.fromJsonString(Schema.Struct({ profiles: Schema.Array(ClientProfile), grants: Schema.optionalKey(Schema.Array(Grant)) }));
+
+const decodeStored = Schema.decodeUnknownEffect(Stored);
+
+const encodeStored = Schema.encodeEffect(Stored);
+
+const unknownProfile = (id: string): CatalogError => ({ _tag: "InputInvalid", details: [{ origin: "core", text: "No client profile has this name on this device." }, { origin: "caller", text: id }] });
+
+const unsaved: CatalogError = { _tag: "OutcomeUnknown" };
+
+export type Caller = { readonly _tag: "Owner" } | { readonly _tag: "Profile"; readonly profile: string };
+
+export class Principal extends Context.Service<Principal, Caller>()("ownmcp/engine/Principal") {}
+
+export const owner: Caller = { _tag: "Owner" };
+
+export const actingAs = (profile: string): Caller => ({ _tag: "Profile", profile });
+
+const make = (held: SubscriptionRef.SubscriptionRef<Held>, save: (state: Held) => Effect.Effect<void, unknown>): Profiles => {
+  const find = (id: string) => Effect.map(SubscriptionRef.get(held), ({ profiles }) => Option.fromNullishOr(profiles.find((profile) => profile.id === id)));
+  const grantOf = (state: Held, id: string) => state.grants.find((grant) => grant.principal.profile === id);
+  const commit = <A>(id: string, update: (state: Held) => readonly [A, Held] | undefined) =>
+    SubscriptionRef.modifyEffect(held, (state) => {
+      const updated = update(state);
+      if (updated === undefined) return Effect.fail(unknownProfile(id));
+      return Effect.as(Effect.mapError(save(updated[1]), () => unsaved), updated);
+    });
+  const change = (id: string, update: (profile: Profile) => Profile) =>
+    commit(id, (state) => {
+      const current = state.profiles.find((profile) => profile.id === id);
+      if (current === undefined) return undefined;
+      const next = update(current);
+      return [next, { ...state, profiles: state.profiles.map((profile) => (profile.id === id ? next : profile)) }];
+    });
+  return {
+    all: Effect.map(SubscriptionRef.get(held), ({ profiles }) => profiles),
+    find,
+    changes: (id) =>
+      SubscriptionRef.changes(held).pipe(
+        Stream.map(({ profiles }) => profiles.find((profile) => profile.id === id)),
+        Stream.filter((profile): profile is Profile => profile !== undefined),
+        Stream.changesWith((before, after) => before.desktopControl === after.desktopControl),
+      ),
+    setGroup: (id, desktopControl) => change(id, (profile) => ({ ...profile, desktopControl })),
+    used: (id, label) => Effect.flatMap(DateTime.now, (usedAt) => Effect.ignore(change(id, (profile) => ({ ...profile, ...Option.match(label, { onNone: () => ({}), onSome: (named) => ({ label: named }) }), usedAt })))),
+    grant: (id) => Effect.map(SubscriptionRef.get(held), (state) => grantOf(state, id) ?? closedGrant(id)),
+    grants: (id) =>
+      SubscriptionRef.changes(held).pipe(
+        Stream.map((state) => grantOf(state, id)),
+        Stream.filter((grant): grant is Grant => grant !== undefined),
+        Stream.changesWith((before, after) => before === after),
+      ),
+    setGrant: (grant) =>
+      commit(grant.principal.profile, (state) =>
+        grantOf(state, grant.principal.profile) === undefined ? undefined : [grant, { ...state, grants: state.grants.map((held) => (held.principal.profile === grant.principal.profile ? grant : held)) }],
+      ),
+  };
+};
+
+export const Profiles = Context.Reference<Profiles>("ownmcp/engine/Profiles", {
+  defaultValue: () => make(Effect.runSync(SubscriptionRef.make(initial)), () => Effect.void),
+});
+
+class StoreUnread extends Data.TaggedError("StoreUnread")<{ readonly absent: boolean }> {}
+
+const absent = (cause: unknown) => cause instanceof Error && "code" in cause && cause.code === "ENOENT";
+
+const loaded = (file: string) =>
+  Effect.tryPromise({ try: () => fs.readFile(file, "utf8"), catch: (cause) => new StoreUnread({ absent: absent(cause) }) }).pipe(
+    Effect.flatMap((text) => Effect.mapError(decodeStored(text), () => new StoreUnread({ absent: false }))),
+    Effect.map(({ profiles, grants = [] }) => settled(profiles.some((profile) => profile.id === defaultProfile) ? profiles : [...initial.profiles, ...profiles], grants)),
+    Effect.catchTag("StoreUnread", (unread) =>
+      unread.absent ? Effect.succeed(initial) : Effect.as(Effect.logWarning(`The client profiles in ${file} cannot be read, so desktop control starts off for every profile.`), closed),
+    ),
+  );
+
+const saved = (file: string) => (state: Held) =>
+  Effect.flatMap(encodeStored(state), (text) =>
+    Effect.tryPromise(async () => {
+      const staged = `${file}.${process.pid}.tmp`;
+      await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+      await fs.writeFile(staged, text, { mode: 0o600 });
+      await fs.rename(staged, file);
+    }),
+  );
+
+export const layerProfiles = (file: string) => Layer.effect(Profiles)(Effect.map(Effect.flatMap(loaded(file), SubscriptionRef.make), (held) => make(held, saved(file))));

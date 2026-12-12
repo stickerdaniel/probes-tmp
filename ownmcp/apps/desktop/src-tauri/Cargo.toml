@@ -1,0 +1,102 @@
+[package]
+name = "ownmcp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+default-run = "ownmcp"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+ownmcp-control.workspace = true
+ownmcp-supervisor.workspace = true
+ownmcp-trust.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tauri = { workspace = true, features = ["tray-icon"] }
+tauri-plugin-autostart.workspace = true
+tauri-plugin-deep-link.workspace = true
+tauri-plugin-single-instance.workspace = true
+tauri-plugin-updater.workspace = true
+log = { workspace = true, optional = true }
+tokio = { workspace = true, features = ["io-util", "net", "sync"] }
+tough = { workspace = true, features = ["http"] }
+url.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["std", "block2", "NSEvent", "NSApplication", "NSButton", "NSControl", "NSImage", "NSResponder", "NSScreen", "NSStatusBarButton", "NSStatusItem", "NSView", "NSWindow", "objc2-core-foundation", "objc2-quartz-core"] }
+objc2-core-foundation = { workspace = true, features = ["std", "CFCGTypes"] }
+objc2-core-graphics = { workspace = true, features = ["std", "CGColor"] }
+objc2-foundation = { workspace = true, features = ["std", "block2", "NSArray", "NSGeometry", "NSObjCRuntime", "NSProcessInfo", "NSRunLoop", "NSString"] }
+objc2-quartz-core = { workspace = true, features = ["std", "CALayer", "objc2-core-foundation", "objc2-core-graphics"] }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+png = "=0.18.1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Pipes", "Win32_System_Threading"] }
+
+[dev-dependencies]
+tauri = { workspace = true, features = ["test"] }
+tokio = { workspace = true, features = ["time"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-core-graphics = { workspace = true, features = ["std", "CGEvent", "CGEventTypes"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows = { workspace = true, features = ["std", "Win32_Foundation", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant", "Win32_UI_Accessibility"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+png = "=0.18.1"
+zbus = "=5.19.0"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+webview-probe = []
+update-drill = ["dep:log"]
+fixture-root = []
+
+[lints]
+workspace = true
+
+[[test]]
+name = "runtime"
+required-features = ["custom-protocol"]
+
+[[test]]
+name = "owner"
+required-features = ["custom-protocol"]
+
+[[test]]
+name = "grants"
+required-features = ["custom-protocol", "webview-probe"]
+
+[[test]]
+name = "tray"
+required-features = ["custom-protocol", "webview-probe"]
+
+[[test]]
+name = "titlebar"
+required-features = ["custom-protocol", "webview-probe"]
+
+[[test]]
+name = "links"
+required-features = ["custom-protocol", "webview-probe"]
+
+[[test]]
+name = "frames"
+required-features = ["custom-protocol", "webview-probe"]
+
+[[test]]
+name = "sidebar"
+required-features = ["custom-protocol", "webview-probe"]

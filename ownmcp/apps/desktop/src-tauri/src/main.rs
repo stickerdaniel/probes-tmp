@@ -1,0 +1,1301 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+#[cfg(all(feature = "webview-probe", not(debug_assertions)))]
+compile_error!("The WebView probe exists only in debug test builds.");
+
+#[macro_use]
+mod commands;
+mod activity;
+mod bridge;
+#[cfg(feature = "update-drill")]
+mod drill;
+mod links;
+#[cfg(windows)]
+mod pipe;
+#[cfg(feature = "webview-probe")]
+mod probe;
+mod releases;
+mod update;
+
+use bridge::Bridge;
+use links::{Delivery, Links, Place};
+use ownmcp_control::Autostart;
+use ownmcp_supervisor::{Engine, Phase, RestartRefused, Retirement, Status, Supervisor, Timing};
+use std::collections::HashMap;
+use std::io::Write;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+#[cfg(not(target_os = "linux"))]
+use tauri::image::Image;
+use tauri::ipc::{Channel, Invoke, InvokeBody, InvokeResponseBody, Request};
+#[cfg(not(target_os = "linux"))]
+use tauri::menu::IconMenuItem;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::webview::PageLoadEvent;
+use tauri::{AppHandle, Manager, RunEvent, State, Webview, WebviewWindow, WindowEvent, Wry};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_deep_link::DeepLinkExt;
+
+const ENGINE: &str = if cfg!(windows) { "ownmcp-engine.exe" } else { "ownmcp-engine" };
+const WINDOW: &str = "main";
+const BACKGROUND: &str = "--background";
+const FORWARD_DEADLINE: Duration = Duration::from_secs(5);
+
+struct LoginItem(AppHandle);
+
+impl Autostart for LoginItem {
+    fn enabled(&self) -> Result<bool, String> {
+        self.0.autolaunch().is_enabled().map_err(|error| error.to_string())
+    }
+
+    fn set(&self, enabled: bool) -> Result<(), String> {
+        let launch = self.0.autolaunch();
+        if enabled { launch.enable() } else { launch.disable() }.map_err(|error| error.to_string())
+    }
+}
+
+#[derive(Default)]
+struct Shown(AtomicBool);
+
+struct Background(AtomicBool);
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+struct Snapshot {
+    phase: &'static str,
+    since: u64,
+    episode: u32,
+    version: String,
+}
+
+impl Snapshot {
+    fn advanced(&self, phase: Phase, stops: u32, now: u64) -> Snapshot {
+        let phase = phase_name(phase);
+        Snapshot {
+            phase,
+            since: if phase == self.phase { self.since } else { now },
+            episode: stops,
+            version: self.version.clone(),
+        }
+    }
+}
+
+struct Watched {
+    snapshot: Snapshot,
+    listeners: HashMap<u32, Channel<Snapshot>>,
+}
+
+struct Phases {
+    next: AtomicU32,
+    watched: Mutex<Watched>,
+}
+
+impl Phases {
+    fn new(version: String) -> Phases {
+        Phases {
+            next: AtomicU32::new(0),
+            watched: Mutex::new(Watched {
+                snapshot: Snapshot {
+                    phase: phase_name(Phase::Starting),
+                    since: now_millis(),
+                    episode: 0,
+                    version,
+                },
+                listeners: HashMap::new(),
+            }),
+        }
+    }
+
+    fn watched(&self) -> std::sync::MutexGuard<'_, Watched> {
+        self.watched.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn subscribe(&self, listener: Channel<Snapshot>) -> u32 {
+        let mut watched = self.watched();
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        let _ = listener.send(watched.snapshot.clone());
+        watched.listeners.insert(id, listener);
+        id
+    }
+
+    fn observe(&self, status: &Status) {
+        let mut watched = self.watched();
+        let next = watched.snapshot.advanced(status.phase, status.stops, now_millis());
+        if next != watched.snapshot {
+            watched.snapshot = next;
+            for listener in watched.listeners.values() {
+                let _ = listener.send(watched.snapshot.clone());
+            }
+        }
+    }
+}
+
+fn now_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Attempt {
+    generation: u64,
+    deadline: Instant,
+    done: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Check {
+    Focus,
+    Wait,
+    Stop,
+}
+
+fn check(attempt: Option<Attempt>, started: u64, current: u64, now: Instant, visible: bool, minimized: bool) -> Check {
+    match attempt {
+        Some(attempt) if attempt.generation == started && started == current && !attempt.done && now < attempt.deadline => {
+            if visible && !minimized {
+                Check::Focus
+            } else {
+                Check::Wait
+            }
+        }
+        _ => Check::Stop,
+    }
+}
+
+const FOCUS_WITHIN: Duration = Duration::from_secs(2);
+
+#[derive(Default)]
+struct Presence {
+    generation: AtomicU64,
+    attempt: Mutex<Option<Attempt>>,
+}
+
+impl Presence {
+    fn attempt(&self) -> std::sync::MutexGuard<'_, Option<Attempt>> {
+        self.attempt.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+fn engine_program() -> PathBuf {
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|shell| shell.parent().map(|directory| directory.join(ENGINE)));
+    match beside {
+        Some(path) if path.exists() || !cfg!(debug_assertions) => path,
+        _ => PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../engine/dist").join(ENGINE),
+    }
+}
+
+fn label(phase: Phase) -> &'static str {
+    match phase {
+        Phase::Starting => "Engine starting",
+        Phase::Running => "Engine running",
+        Phase::Restarting => "Engine restarting",
+        Phase::Stopped => "The engine stopped",
+        Phase::Paused => "Engine paused",
+        Phase::ShuttingDown | Phase::Ended => "Engine stopping",
+    }
+}
+
+fn phase_name(phase: Phase) -> &'static str {
+    match phase {
+        Phase::Starting => "starting",
+        Phase::Running => "running",
+        Phase::Restarting => "restarting",
+        Phase::Stopped => "stopped",
+        Phase::Paused => "paused",
+        Phase::ShuttingDown | Phase::Ended => "stopping",
+    }
+}
+
+impl activity::Surface for WebviewWindow {
+    fn present(&self, visible: bool) {
+        let _ = if visible { self.show() } else { self.hide() };
+    }
+
+    fn visible(&self) -> Option<bool> {
+        self.is_visible().ok()
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn menu_tracking() -> bool {
+    objc2_foundation::NSRunLoop::currentRunLoop()
+        .currentMode()
+        .is_some_and(|mode| &*mode == unsafe { objc2_app_kit::NSEventTrackingRunLoopMode })
+}
+
+#[cfg(target_os = "macos")]
+fn after_menu_tracking(run: impl Fn() + Send + 'static) {
+    let modes = objc2_foundation::NSArray::from_slice(&[unsafe { objc2_foundation::NSDefaultRunLoopMode }]);
+    let block = block2::RcBlock::new(run);
+    unsafe { objc2_foundation::NSRunLoop::mainRunLoop().performInModes_block(&modes, &block) };
+}
+
+fn present(app: &AppHandle, visible: bool) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        #[cfg(target_os = "macos")]
+        if visible && menu_tracking() {
+            after_menu_tracking(move || present(&handle, true));
+            return;
+        }
+        if let Some(window) = handle.get_webview_window(WINDOW) {
+            let generation = handle.state::<Presence>().generation.fetch_add(1, Ordering::SeqCst) + 1;
+            if visible && window.is_minimized().unwrap_or(false) {
+                let _ = window.unminimize();
+            }
+            activity::turn_on_main_thread(&window, visible);
+            eprintln!("window {}", if visible { "visible" } else { "hidden" });
+            if visible {
+                focus(&handle, generation);
+            }
+        }
+    });
+}
+
+fn focus(app: &AppHandle, generation: u64) {
+    *app.state::<Presence>().attempt() = Some(Attempt {
+        generation,
+        deadline: Instant::now() + FOCUS_WITHIN,
+        done: false,
+    });
+    if attempt_focus(app, generation) != Check::Wait {
+        return;
+    }
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        loop {
+            let (answer, answered) = channel();
+            let main = handle.clone();
+            if handle.run_on_main_thread(move || drop(answer.send(attempt_focus(&main, generation)))).is_err() {
+                return;
+            }
+            match answered.recv_timeout(Duration::from_millis(100)) {
+                Ok(Check::Wait) => std::thread::sleep(Duration::from_millis(25)),
+                _ => return,
+            }
+        }
+    });
+}
+
+fn attempt_focus(app: &AppHandle, started: u64) -> Check {
+    let Some(window) = app.get_webview_window(WINDOW) else {
+        return Check::Stop;
+    };
+    let presence = app.state::<Presence>();
+    let mut attempt = presence.attempt();
+    let minimized = window.is_minimized().unwrap_or(false);
+    let decision = check(
+        *attempt,
+        started,
+        presence.generation.load(Ordering::SeqCst),
+        Instant::now(),
+        window.is_visible().unwrap_or(false),
+        minimized,
+    );
+    #[cfg(target_os = "macos")]
+    let decision = if decision == Check::Focus && menu_tracking() { Check::Wait } else { decision };
+    if decision == Check::Wait && minimized {
+        let _ = window.unminimize();
+    }
+    if decision == Check::Focus {
+        let _ = window.set_focus();
+        if let Some(attempt) = attempt.as_mut() {
+            attempt.done = true;
+        }
+    }
+    decision
+}
+
+fn show(app: &AppHandle) {
+    app.state::<Background>().0.store(false, Ordering::SeqCst);
+    if app.state::<Shown>().0.load(Ordering::SeqCst) {
+        present(app, true);
+    }
+}
+
+fn place(phase: Phase) -> Place {
+    match phase {
+        Phase::Stopped => Place::Settings,
+        Phase::Starting | Phase::Running | Phase::Restarting | Phase::Paused | Phase::ShuttingDown | Phase::Ended => Place::Default,
+    }
+}
+
+fn presents_without_the_place(queued: bool, rendered: bool) -> bool {
+    !queued && rendered
+}
+
+fn go_to(app: &AppHandle, place: Place) {
+    app.state::<Background>().0.store(false, Ordering::SeqCst);
+    let queued = app.state::<Links>().place(place);
+    if presents_without_the_place(queued, app.state::<Shown>().0.load(Ordering::SeqCst)) {
+        present(app, true);
+    }
+}
+
+fn receive(app: &AppHandle, urls: impl IntoIterator<Item = String>) {
+    app.state::<Background>().0.store(false, Ordering::SeqCst);
+    let queued = app.state::<Links>().receive(urls);
+    if !queued && app.state::<Shown>().0.load(Ordering::SeqCst) {
+        present(app, true);
+    }
+}
+
+#[tauri::command]
+fn links(listener: Channel<Delivery>, queue: State<'_, Links>) {
+    queue.listen(listener);
+}
+
+#[tauri::command]
+fn links_applied(subscription: u64, number: u64, queue: State<'_, Links>) {
+    queue.applied(subscription, number);
+}
+
+#[tauri::command]
+fn shown(destination: String, app: AppHandle) {
+    if let Some(window) = app.get_webview_window(WINDOW) {
+        let first = !app.state::<Shown>().0.swap(true, Ordering::SeqCst);
+        let early = if first && window.is_visible().unwrap_or(true) { " while visible" } else { "" };
+        if !app.state::<Background>().0.load(Ordering::SeqCst) {
+            present(&app, true);
+        }
+        eprintln!("shown {destination}{early}");
+    }
+}
+
+#[tauri::command]
+fn phases(listener: Channel<Snapshot>, phases: State<'_, Phases>) -> u32 {
+    phases.subscribe(listener)
+}
+
+#[tauri::command]
+fn phases_close(id: u32, phases: State<'_, Phases>) {
+    phases.watched().listeners.remove(&id);
+}
+
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+struct Refusal {
+    refused: &'static str,
+}
+
+impl From<RestartRefused> for Refusal {
+    fn from(refused: RestartRefused) -> Refusal {
+        Refusal {
+            refused: match refused {
+                RestartRefused::NotStopped => "not_stopped",
+                RestartRefused::Unanswered => "unanswered",
+            },
+        }
+    }
+}
+
+#[tauri::command]
+async fn update_check(updates: State<'_, update::Shell>) -> Result<update::Checked, ()> {
+    Ok(updates.check().await)
+}
+
+#[tauri::command]
+async fn update_apply(attempt: update::AttemptId, version: String, updates: State<'_, update::Shell>) -> Result<update::Applied, ()> {
+    Ok(updates.apply(attempt, &version).await)
+}
+
+#[tauri::command]
+async fn restart(episode: u32, supervisor: State<'_, Supervisor>) -> Result<(), Refusal> {
+    let supervisor = supervisor.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || supervisor.restart_stopped(episode))
+        .await
+        .unwrap_or(Err(RestartRefused::Unanswered))
+        .map_err(Refusal::from)
+}
+
+#[tauri::command]
+async fn rpc_open(incoming: Channel<InvokeResponseBody>, supervisor: State<'_, Supervisor>, bridge: State<'_, Bridge>) -> Result<u32, String> {
+    bridge.open(incoming, supervisor.status().endpoint).await
+}
+
+#[tauri::command]
+fn rpc_send(request: Request<'_>, bridge: State<'_, Bridge>) -> Result<(), String> {
+    let id = request
+        .headers()
+        .get("ownmcp-connection")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse().ok())
+        .ok_or("The request names no connection.")?;
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("The request holds no bytes.".into());
+    };
+    if bridge.send(id, bytes.clone()) {
+        Ok(())
+    } else {
+        Err("The connection is closed.".into())
+    }
+}
+
+#[tauri::command]
+fn rpc_close(id: u32, bridge: State<'_, Bridge>) {
+    bridge.close(id);
+}
+
+#[cfg(target_os = "linux")]
+struct Tray(MenuItem<Wry>);
+
+#[cfg(not(target_os = "linux"))]
+struct Tray(IconMenuItem<Wry>);
+
+#[cfg(not(target_os = "linux"))]
+fn dot(phase: Phase) -> Image<'static> {
+    let png: &[u8] = match (phase, cfg!(target_os = "macos")) {
+        (Phase::Running, true) => include_bytes!("../icons/tray/dot-running@2x.png"),
+        (Phase::Running, false) => include_bytes!("../icons/tray/dot-running.png"),
+        (Phase::Stopped, true) => include_bytes!("../icons/tray/dot-stopped@2x.png"),
+        (Phase::Stopped, false) => include_bytes!("../icons/tray/dot-stopped.png"),
+        (_, true) => include_bytes!("../icons/tray/dot-waiting@2x.png"),
+        (_, false) => include_bytes!("../icons/tray/dot-waiting.png"),
+    };
+    let mut reader = png::Decoder::new(std::io::Cursor::new(png)).read_info().expect("a PNG dot");
+    let mut rgba = vec![0; reader.output_buffer_size().expect("a dot size")];
+    let frame = reader.next_frame(&mut rgba).expect("a decoded dot");
+    Image::new_owned(rgba, frame.width, frame.height)
+}
+
+fn apply(app: &AppHandle) {
+    let (Some(tray), Some(supervisor)) = (app.try_state::<Tray>(), app.try_state::<Supervisor>()) else {
+        return;
+    };
+    let phase = supervisor.status().phase;
+    let _ = tray.0.set_text(label(phase));
+    #[cfg(not(target_os = "linux"))]
+    let _ = tray.0.set_icon(Some(dot(phase)));
+    mark(app, phase == Phase::Stopped);
+}
+
+#[cfg(not(target_os = "macos"))]
+fn mark(app: &AppHandle, stopped: bool) {
+    let Some(tray) = app.tray_by_id("main") else {
+        return;
+    };
+    let _ = tray.set_icon(if stopped {
+        Some(tauri::include_image!("icons/tray/app-stopped.png"))
+    } else {
+        app.default_window_icon().cloned()
+    });
+}
+
+#[cfg(target_os = "macos")]
+fn mark(app: &AppHandle, stopped: bool) {
+    use objc2::MainThreadMarker;
+    use objc2::rc::Retained;
+    use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+    use objc2_core_graphics::CGColor;
+    use objc2_quartz_core::CALayer;
+    const DOT: f64 = 7.0;
+    thread_local! {
+        static MARK: std::cell::OnceCell<Retained<CALayer>> = const { std::cell::OnceCell::new() };
+    }
+    let Some(tray) = app.tray_by_id("main") else {
+        return;
+    };
+    let _ = tray.with_inner_tray_icon(move |inner| {
+        let (Some(main), Some(item)) = (MainThreadMarker::new(), inner.ns_status_item()) else {
+            return;
+        };
+        let Some(button) = item.button(main) else {
+            return;
+        };
+        button.setWantsLayer(true);
+        let Some(layer) = button.layer() else {
+            return;
+        };
+        MARK.with(|cell| {
+            let dot = cell.get_or_init(|| {
+                let dot = CALayer::new();
+                dot.setBackgroundColor(Some(&CGColor::new_srgb(231.0 / 255.0, 0.0, 11.0 / 255.0, 1.0)));
+                dot.setCornerRadius(DOT / 2.0);
+                layer.addSublayer(&dot);
+                dot
+            });
+            let bounds = button.bounds();
+            let icon = button.image().map_or(bounds.size, |image| image.size());
+            let left = (bounds.size.width - icon.width) / 2.0 + icon.width * 15.5 / 16.0 - DOT / 2.0;
+            let top = ((bounds.size.height - icon.height) / 2.0 + icon.height * 2.5 / 16.0 - DOT / 2.0).max(0.0);
+            let y = if button.isFlipped() { top } else { bounds.size.height - top - DOT };
+            dot.setFrame(CGRect::new(CGPoint::new(left, y), CGSize::new(DOT, DOT)));
+            dot.setHidden(!stopped);
+        });
+    });
+}
+
+fn tray(app: &AppHandle) -> tauri::Result<()> {
+    #[cfg(target_os = "linux")]
+    let state = MenuItem::with_id(app, "state", label(Phase::Starting), true, None::<&str>)?;
+    #[cfg(not(target_os = "linux"))]
+    let state = IconMenuItem::with_id(app, "state", label(Phase::Starting), true, Some(dot(Phase::Starting)), None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Open OwnMCP", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, cfg!(target_os = "macos").then_some("CmdOrCtrl+Q"))?;
+    let menu = Menu::with_items(
+        app,
+        &[&state, &PredefinedMenuItem::separator(app)?, &open, &PredefinedMenuItem::separator(app)?, &quit],
+    )?;
+    let mut builder = TrayIconBuilder::with_id("main")
+        .tooltip("OwnMCP")
+        .menu(&menu)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "state" => go_to(app, place(app.state::<Supervisor>().status().phase)),
+            "open" => show(app),
+            "quit" => app.exit(0),
+            _ => {}
+        });
+    if cfg!(target_os = "macos") {
+        builder = builder.icon_templated(tauri::include_image!("icons/tray/trayTemplate@2x.png"));
+    } else if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app)?;
+    app.manage(Tray(state));
+    apply(app);
+    Ok(())
+}
+
+fn private(directory: &std::path::Path) -> std::io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(directory)
+}
+
+#[derive(Default)]
+enum Lease {
+    #[default]
+    Unclaimed,
+    Held {
+        _lock: std::fs::File,
+    },
+    Released,
+}
+
+#[derive(Default)]
+struct Owner(Mutex<Lease>);
+
+impl Owner {
+    fn lease(&self) -> std::sync::MutexGuard<'_, Lease> {
+        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn retire(&self, retirement: &Retirement) {
+        if let Retirement::Retired(_) = retirement {
+            *self.lease() = Lease::Released;
+        }
+    }
+}
+
+fn own<R: tauri::Runtime>(app: &AppHandle<R>) -> std::io::Result<()> {
+    let owner = app.state::<Owner>();
+    let mut lease = owner.lease();
+    if !matches!(*lease, Lease::Unclaimed) {
+        return Ok(());
+    }
+    match claim(&app.path().app_data_dir().map_err(std::io::Error::other)?) {
+        Ok(lock) => {
+            app.state::<Links>().receive(std::env::args().skip(1));
+            *lease = Lease::Held { _lock: lock };
+            Ok(())
+        }
+        Err(Claim::Held) => {
+            eprintln!("OwnerHeld: OwnMCP already runs for this user.");
+            leave(3)
+        }
+        Err(Claim::Failed(error)) => Err(error),
+    }
+}
+
+#[derive(Debug)]
+enum Claim {
+    Held,
+    Failed(std::io::Error),
+}
+
+fn claim(directory: &std::path::Path) -> Result<std::fs::File, Claim> {
+    private(directory).map_err(Claim::Failed)?;
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true).truncate(false).write(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let file = options.open(directory.join("owner.lock")).map_err(Claim::Failed)?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(std::fs::TryLockError::WouldBlock) => Err(Claim::Held),
+        Err(std::fs::TryLockError::Error(error)) => Err(Claim::Failed(error)),
+    }
+}
+
+fn supervise(app: &AppHandle) -> std::io::Result<Supervisor> {
+    let log = app
+        .path()
+        .app_log_dir()
+        .ok()
+        .filter(|directory| private(directory).is_ok())
+        .map(|directory| directory.join("engine.log"));
+    let engine = Engine {
+        program: engine_program(),
+        args: vec!["daemon".into(), "--supervised".into()],
+        envs: Vec::new(),
+        log,
+    };
+    let handle = app.clone();
+    let listener = Arc::new(move |status: &Status| {
+        let main = handle.clone();
+        let _ = handle.run_on_main_thread(move || apply(&main));
+        if let Some(phases) = handle.try_state::<Phases>() {
+            phases.observe(status);
+        }
+    });
+    Supervisor::start(engine, Timing::PRODUCT, Arc::new(LoginItem(app.clone())), listener)
+}
+
+fn bundled(url: &tauri::Url) -> bool {
+    let (scheme, host) = if cfg!(windows) { ("http", "tauri.localhost") } else { ("tauri", "localhost") };
+    url.scheme() == scheme && url.host_str() == Some(host) && url.port().is_none() && url.username().is_empty() && url.password().is_none()
+}
+
+fn navigable(url: &tauri::Url) -> bool {
+    #[cfg(feature = "webview-probe")]
+    if probe::fixture(url) {
+        return true;
+    }
+    bundled(url)
+}
+
+fn release(webview: &Webview) {
+    let phases = webview.state::<Phases>().watched().listeners.drain().count();
+    let connections = webview.state::<Bridge>().retire();
+    let links = webview.state::<Links>().release();
+    reported(phases, connections, links);
+}
+
+macro_rules! handler {
+    ($($command:ident),*) => {
+        tauri::generate_handler![$($command),*]
+    };
+}
+
+fn opening(command: &str, payload: &InvokeBody) -> Option<u32> {
+    let InvokeBody::Json(payload) = payload else {
+        return None;
+    };
+    (command == "rpc_open")
+        .then(|| payload.get("incoming")?.as_str()?.strip_prefix("__CHANNEL__:")?.parse().ok())
+        .flatten()
+}
+
+fn admitting<R: tauri::Runtime>(handler: impl Fn(Invoke<R>) -> bool + Send + Sync + 'static) -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
+    move |invoke| {
+        if let Some(channel) = opening(invoke.message.command(), invoke.message.payload())
+            && !invoke.message.webview_ref().state::<Bridge>().admit(channel)
+        {
+            invoke.resolver.reject("The connection is already opening.");
+            return true;
+        }
+        handler(invoke)
+    }
+}
+
+#[cfg(feature = "webview-probe")]
+fn probed(handler: impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static) -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
+    probe::counted(handler)
+}
+
+#[cfg(not(feature = "webview-probe"))]
+fn probed(handler: impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static) -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
+    handler
+}
+
+#[cfg(feature = "webview-probe")]
+fn reported(phases: usize, connections: usize, links: bool) {
+    eprintln!("released phases {phases} connections {connections} links {}", u8::from(links));
+}
+
+#[cfg(not(feature = "webview-probe"))]
+fn reported(_: usize, _: usize, _: bool) {}
+
+fn leave(code: i32) -> ! {
+    #[cfg(unix)]
+    unsafe {
+        libc::_exit(code)
+    }
+    #[cfg(not(unix))]
+    std::process::exit(code)
+}
+
+fn bound(answered: Receiver<()>) {
+    if answered.recv_timeout(FORWARD_DEADLINE) == Err(RecvTimeoutError::Timeout) {
+        let _ = writeln!(
+            std::io::stderr(),
+            "ForwardFailed: the running instance did not answer within {FORWARD_DEADLINE:?}, the link may not have arrived."
+        );
+        leave(4)
+    }
+}
+
+fn main() {
+    let (answered, answer) = channel();
+    let builder = tauri::Builder::default();
+    #[cfg(feature = "webview-probe")]
+    let builder = builder.plugin(probe::plugin());
+    let app = builder
+        .plugin(
+            tauri::plugin::Builder::<Wry, ()>::new("forward-deadline")
+                .setup(move |_, _| {
+                    std::thread::spawn(move || bound(answer));
+                    Ok(())
+                })
+                .build(),
+        )
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if let Err(error) = own(app) {
+                eprintln!("the desktop app cannot start: {error}");
+                leave(1)
+            }
+            if !args.iter().any(|argument| argument == BACKGROUND) {
+                receive(app, args.into_iter().skip(1));
+            }
+        }))
+        .plugin(
+            tauri::plugin::Builder::<Wry, ()>::new("owner")
+                .setup(move |app, _| {
+                    drop(answered);
+                    Ok(own(app)?)
+                })
+                .build(),
+        )
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![BACKGROUND])))
+        .plugin(
+            tauri::plugin::Builder::<Wry, ()>::new("bundled-navigation")
+                .on_navigation(|_, url| navigable(url))
+                .build(),
+        )
+        .manage(Owner::default())
+        .manage(Links::default())
+        .manage(Shown::default())
+        .manage(Bridge::default())
+        .manage(Background(AtomicBool::new(std::env::args().any(|argument| argument == BACKGROUND))))
+        .invoke_handler(probed(admitting(with_commands!(handler))))
+        .on_page_load(|webview, payload| {
+            if webview.label() == WINDOW && payload.event() == PageLoadEvent::Started {
+                release(webview);
+            }
+        })
+        .setup(|app| {
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            app.manage(Presence::default());
+            app.manage(Phases::new(app.package_info().version.to_string()));
+            let supervisor = supervise(app.handle())?;
+            app.manage(update::shell(app.handle(), supervisor.clone())?);
+            app.manage(supervisor);
+            let resuming = app.handle().clone();
+            tauri::async_runtime::spawn(async move { resuming.state::<update::Shell>().resume().await });
+            #[cfg(feature = "update-drill")]
+            drill::start(app.handle());
+            tray(app.handle())?;
+            let handle = app.handle().clone();
+            app.deep_link()
+                .on_open_url(move |event| receive(&handle, event.urls().into_iter().map(|url| url.to_string())));
+            if cfg!(target_os = "macos")
+                && let Some(urls) = app.deep_link().get_current()?
+            {
+                app.state::<Links>().receive(urls.iter().map(ToString::to_string));
+            }
+            present(app.handle(), false);
+            eprintln!("started");
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                present(window.app_handle(), false);
+            }
+        })
+        .build(tauri::generate_context!());
+    let app = match app {
+        Ok(app) => app,
+        Err(tauri::Error::PluginInitialization(plugin, message)) if plugin == "single-instance" => {
+            eprintln!("ForwardFailed: {message}");
+            leave(4)
+        }
+        Err(error) => panic!("the desktop app cannot start: {error}"),
+    };
+    app.run(|app, event| match event {
+        RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+        RunEvent::Exit => {
+            app.state::<Presence>().generation.fetch_add(1, Ordering::SeqCst);
+            let retirement = app.state::<Supervisor>().shutdown();
+            match retirement {
+                Retirement::Retired(Some(pid)) => eprintln!("engine retired {pid}"),
+                Retirement::Retired(None) => eprintln!("engine retired none"),
+                Retirement::NotRetired(pid) => eprintln!("engine not retired {pid:?}"),
+                Retirement::Unanswered => eprintln!("engine not retired unanswered"),
+            }
+            app.state::<Owner>().retire(&retirement);
+        }
+        _ => {}
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use tauri::ipc::{CallbackFn, InvokeBody, Origin};
+    use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
+    use tauri::webview::InvokeRequest;
+    use tauri::{App, Manager, WebviewWindow, WebviewWindowBuilder, Wry};
+
+    const LOCAL: &str = if cfg!(windows) { "http://tauri.localhost" } else { "tauri://localhost" };
+
+    macro_rules! names {
+        ($($command:ident),*) => {
+            &[$(stringify!($command)),*]
+        };
+    }
+
+    const COMMANDS: &[&str] = with_commands!(names);
+    const DRAG: &str = "plugin:window|start_dragging";
+
+    fn webview(app: &App<MockRuntime>, label: &str) -> WebviewWindow<MockRuntime> {
+        app.get_webview_window(label)
+            .unwrap_or_else(|| WebviewWindowBuilder::new(app, label, Default::default()).build().expect("a webview"))
+    }
+
+    fn reached(webview: &WebviewWindow<MockRuntime>, url: &str, command: &str) -> bool {
+        let request = InvokeRequest {
+            cmd: command.into(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: url.parse().expect("a URL"),
+            body: InvokeBody::default(),
+            headers: Default::default(),
+            invoke_key: INVOKE_KEY.into(),
+        };
+        get_ipc_response(webview, request).is_ok()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_rpc_open_admission_before_a_page_load_leaves_no_connection() {
+        let path = std::env::temp_dir().join(format!("ownmcp-admission-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let _listener = std::os::unix::net::UnixListener::bind(&path).expect("a listener");
+        let app = mock_builder()
+            .manage(crate::Bridge::default())
+            .invoke_handler(crate::admitting(|invoke| {
+                invoke.resolver.resolve(());
+                true
+            }))
+            .build(tauri::generate_context!(test = true))
+            .expect("the app builds");
+        let main = webview(&app, crate::WINDOW);
+        let bridge = app.state::<crate::Bridge>();
+        let admitted = |channel: &str| {
+            let request = InvokeRequest {
+                cmd: "rpc_open".into(),
+                callback: CallbackFn(0),
+                error: CallbackFn(1),
+                url: LOCAL.parse().expect("a URL"),
+                body: InvokeBody::Json(serde_json::json!({ "incoming": channel })),
+                headers: Default::default(),
+                invoke_key: INVOKE_KEY.into(),
+            };
+            get_ipc_response(&main, request).is_ok()
+        };
+        let opened = |channel: &str| {
+            let incoming = channel
+                .parse::<tauri::ipc::JavaScriptChannelId>()
+                .expect("a channel id")
+                .channel_on(main.as_ref().clone());
+            tauri::async_runtime::block_on(bridge.open(incoming, Some(path.to_string_lossy().into_owned()))).map(|_| ())
+        };
+        let reloaded = Err("The view loaded another page.".to_owned());
+        assert_eq!((admitted("__CHANNEL__:7"), opened("__CHANNEL__:7")), (true, Ok(())));
+        let old = admitted("__CHANNEL__:8");
+        bridge.retire();
+        assert_eq!((old, opened("__CHANNEL__:8")), (true, reloaded.clone()));
+        let old = admitted("__CHANNEL__:9");
+        bridge.retire();
+        assert_eq!((old, admitted("__CHANNEL__:9"), opened("__CHANNEL__:9")), (true, false, reloaded));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_log_directory_and_each_directory_created_for_it_are_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let base = std::env::temp_dir().join(format!("ownmcp-private-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("a base directory");
+        let logs = base.join("data/dev.ownmcp.desktop/logs");
+        crate::private(&logs).expect("the log directory");
+        let modes: Vec<u32> = [base.join("data"), base.join("data/dev.ownmcp.desktop"), logs]
+            .iter()
+            .map(|directory| std::fs::metadata(directory).expect("a directory").permissions().mode() & 0o777)
+            .collect();
+        let _ = std::fs::remove_dir_all(&base);
+        assert_eq!(modes, [0o700, 0o700, 0o700]);
+    }
+
+    #[test]
+    fn a_second_claim_is_held_until_the_owner_lets_go() {
+        let directory = std::env::temp_dir().join(format!("ownmcp-owner-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        let owner = crate::claim(&directory).expect("the first claim");
+        let second = crate::claim(&directory).map(|_| ());
+        drop(owner);
+        let third = crate::claim(&directory).map(|_| ());
+        let _ = std::fs::remove_dir_all(&directory);
+        assert!(matches!(second, Err(crate::Claim::Held)), "the second claim was {second:?}");
+        assert!(third.is_ok(), "the claim after the owner was {third:?}");
+    }
+
+    #[test]
+    fn the_owner_lets_go_only_of_a_retired_engine_and_claims_nothing_after() {
+        use ownmcp_supervisor::Retirement;
+        let directory = std::env::temp_dir().join(format!("ownmcp-lease-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        let lock = crate::claim(&directory).expect("the first claim");
+        let owner = crate::Owner(std::sync::Mutex::new(crate::Lease::Held { _lock: lock }));
+        owner.retire(&Retirement::Unanswered);
+        owner.retire(&Retirement::NotRetired(Some(7)));
+        let kept = crate::claim(&directory).map(|_| ());
+        owner.retire(&Retirement::Retired(None));
+        let freed = crate::claim(&directory).map(|_| ());
+        let app = mock_builder()
+            .manage(owner)
+            .manage(crate::Links::default())
+            .build(tauri::generate_context!(test = true))
+            .expect("the app builds");
+        let owned = crate::own(app.handle()).map_err(|error| error.kind());
+        let released = matches!(*app.state::<crate::Owner>().lease(), crate::Lease::Released);
+        let _ = std::fs::remove_dir_all(&directory);
+        assert!(matches!(kept, Err(crate::Claim::Held)), "the claim before the engine retired was {kept:?}");
+        assert!(freed.is_ok(), "the claim after a retired engine was {freed:?}");
+        assert_eq!((owned, released), (Ok(()), true));
+    }
+
+    #[test]
+    fn a_call_reaches_a_handler_only_from_the_bundled_main_webview() {
+        let app = mock_builder()
+            .invoke_handler(|invoke| {
+                invoke.resolver.resolve("reached");
+                true
+            })
+            .build(tauri::generate_context!(test = true))
+            .expect("the app builds");
+        let main = webview(&app, crate::WINDOW);
+        let sibling = webview(&app, "sibling");
+        let reach: Vec<(&str, bool, bool, bool)> = COMMANDS
+            .iter()
+            .map(|command| {
+                (
+                    *command,
+                    reached(&main, LOCAL, command),
+                    reached(&sibling, LOCAL, command),
+                    reached(&main, "https://example.com", command),
+                )
+            })
+            .collect();
+        let expected: Vec<(&str, bool, bool, bool)> = COMMANDS.iter().map(|command| (*command, true, false, false)).collect();
+        assert_eq!(reach, expected);
+    }
+
+    fn granted(command: &str, webview: &str, origin: &Origin) -> bool {
+        let mut context: tauri::Context<Wry> = tauri::generate_context!(test = true);
+        context
+            .runtime_authority_mut()
+            .resolve_access(command, crate::WINDOW, webview, origin)
+            .is_some()
+    }
+
+    #[test]
+    fn only_the_bundled_main_webview_reaches_the_registered_commands_and_the_drag() {
+        let remote = Origin::Remote {
+            url: "https://example.com".parse().expect("a URL"),
+        };
+        let reach: Vec<(&str, bool, bool, bool)> = COMMANDS
+            .iter()
+            .chain([&DRAG])
+            .map(|command| {
+                (
+                    *command,
+                    granted(command, crate::WINDOW, &Origin::Local),
+                    granted(command, "sibling", &Origin::Local),
+                    granted(command, crate::WINDOW, &remote),
+                )
+            })
+            .collect();
+        let expected: Vec<(&str, bool, bool, bool)> = COMMANDS.iter().chain([&DRAG]).map(|command| (*command, true, false, false)).collect();
+        assert_eq!(reach, expected);
+    }
+
+    #[test]
+    fn the_bundled_document_loads_no_frame() {
+        let context: tauri::Context<Wry> = tauri::generate_context!(test = true);
+        let policy = context.config().app.security.csp.as_ref().map(ToString::to_string).unwrap_or_default();
+        assert!(policy.split(';').any(|directive| directive.trim() == "frame-src 'none'"), "{policy}");
+    }
+
+    #[test]
+    fn the_main_webview_navigates_only_within_the_bundled_document() {
+        let urls = [
+            format!("{LOCAL}/"),
+            format!("{LOCAL}/assistants/default"),
+            "https://example.com/".to_string(),
+            "http://localhost:1420/".to_string(),
+            format!("{}:8080/", LOCAL),
+            "data:text/html,<p>x</p>".to_string(),
+            "file:///etc/hosts".to_string(),
+            LOCAL.replace("://", "://:secret@"),
+        ];
+        let allowed: Vec<bool> = urls.iter().map(|url| crate::bundled(&url.parse().expect("a URL"))).collect();
+        assert_eq!(allowed, [true, true, false, false, false, false, false, false]);
+    }
+
+    #[test]
+    fn the_capability_grants_exactly_the_registered_commands_and_the_drag() {
+        let capability: serde_json::Value = serde_json::from_str(include_str!("../capabilities/main.json")).expect("the capability");
+        let mut granted: Vec<String> = capability["permissions"]
+            .as_array()
+            .expect("the permissions")
+            .iter()
+            .map(|permission| permission.as_str().map_or_else(|| permission.to_string(), str::to_string))
+            .collect();
+        let mut registered: Vec<String> = COMMANDS
+            .iter()
+            .map(|command| format!("allow-{}", command.replace('_', "-")))
+            .chain(["core:window:allow-start-dragging".to_owned()])
+            .collect();
+        granted.sort();
+        registered.sort();
+        assert_eq!(granted, registered);
+    }
+
+    #[test]
+    fn the_main_webview_reaches_no_command_outside_the_inventory() {
+        let outside = [
+            "plugin:window|show",
+            "plugin:window|internal_toggle_maximize",
+            "plugin:window|toggle_maximize",
+            "plugin:window|start_resize_dragging",
+            "plugin:window|set_position",
+            "plugin:window|set_size",
+            "plugin:window|minimize",
+            "plugin:window|close",
+            "plugin:event|listen",
+            "plugin:deep-link|get_current",
+            "plugin:autostart|enable",
+            "quit",
+        ];
+        let reached: Vec<&str> = outside.into_iter().filter(|command| granted(command, crate::WINDOW, &Origin::Local)).collect();
+        assert_eq!(reached, Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_focus_check_focuses_only_a_visible_window_that_is_not_minimized_within_its_attempt() {
+        use crate::{Attempt, Check, check};
+        let now = std::time::Instant::now();
+        let live = Attempt {
+            generation: 3,
+            deadline: now + std::time::Duration::from_secs(1),
+            done: false,
+        };
+        let cases = [
+            (Some(live), 3, 3, true, false, Check::Focus),
+            (Some(live), 3, 3, true, true, Check::Wait),
+            (Some(live), 3, 3, false, false, Check::Wait),
+            (Some(live), 3, 4, true, false, Check::Stop),
+            (Some(Attempt { generation: 4, ..live }), 3, 4, true, false, Check::Stop),
+            (Some(Attempt { done: true, ..live }), 3, 3, true, false, Check::Stop),
+            (Some(Attempt { deadline: now, ..live }), 3, 3, true, false, Check::Stop),
+            (None, 3, 3, true, false, Check::Stop),
+        ];
+        for (attempt, started, current, visible, minimized, expected) in cases {
+            assert_eq!(
+                check(attempt, started, current, now, visible, minimized),
+                expected,
+                "{attempt:?} started {started} current {current} visible {visible} minimized {minimized}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_stopped_engine_opens_the_settings() {
+        use crate::{Phase, Place, place};
+        let phases = [
+            Phase::Starting,
+            Phase::Running,
+            Phase::Restarting,
+            Phase::Stopped,
+            Phase::Paused,
+            Phase::ShuttingDown,
+            Phase::Ended,
+        ];
+        assert_eq!(
+            phases.map(place),
+            [
+                Place::Default,
+                Place::Default,
+                Place::Default,
+                Place::Settings,
+                Place::Default,
+                Place::Default,
+                Place::Default
+            ]
+        );
+    }
+
+    fn status(phase: crate::Phase, stops: u32) -> ownmcp_supervisor::Status {
+        ownmcp_supervisor::Status {
+            phase,
+            engine: None,
+            endpoint: None,
+            retiring: None,
+            spawns: 0,
+            crashes: 0,
+            refused_restarts: 0,
+            failed_stops: 0,
+            stops,
+        }
+    }
+
+    fn recording() -> (tauri::ipc::Channel<crate::Snapshot>, std::sync::Arc<std::sync::Mutex<Vec<serde_json::Value>>>) {
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let record = seen.clone();
+        let channel = tauri::ipc::Channel::new(move |body| {
+            if let tauri::ipc::InvokeResponseBody::Json(text) = body {
+                let value = serde_json::from_str(&text).expect("a snapshot");
+                record.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(value);
+            }
+            Ok(())
+        });
+        (channel, seen)
+    }
+
+    #[test]
+    fn a_subscription_after_a_stop_gets_the_stop_with_its_time() {
+        let phases = crate::Phases::new("1.2.3".into());
+        phases.observe(&status(crate::Phase::Stopped, 1));
+        let stopped_at = phases.watched().snapshot.since;
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let (channel, seen) = recording();
+        phases.subscribe(channel);
+        let seen = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        assert_eq!(
+            seen,
+            [serde_json::json!({ "phase": "stopped", "since": stopped_at, "episode": 1, "version": "1.2.3" })]
+        );
+    }
+
+    #[test]
+    fn a_subscription_racing_transitions_gets_every_snapshot_from_its_first_one_on_in_order() {
+        let phases = std::sync::Arc::new(crate::Phases::new("1.2.3".into()));
+        let publisher = phases.clone();
+        let publishing = std::thread::spawn(move || {
+            for stops in 1..=200 {
+                publisher.observe(&status(crate::Phase::Stopped, stops));
+                publisher.observe(&status(crate::Phase::Starting, stops));
+            }
+        });
+        let subscriptions: Vec<_> = (0..50)
+            .map(|_| {
+                let (channel, seen) = recording();
+                phases.subscribe(channel);
+                seen
+            })
+            .collect();
+        publishing.join().expect("the publisher ends");
+        let order = |value: &serde_json::Value| {
+            let episode = value["episode"].as_u64().expect("an episode");
+            match value["phase"].as_str() {
+                Some("stopped") => 2 * episode - 1,
+                Some("starting") => 2 * episode,
+                other => panic!("another phase {other:?}"),
+            }
+        };
+        for seen in subscriptions {
+            let seen = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let orders: Vec<u64> = seen.iter().map(order).collect();
+            let first = orders[0];
+            assert_eq!(orders, (first..=400).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn a_full_queue_brings_a_rendered_window_forward_and_leaves_a_cold_one_to_its_first_view() {
+        let cases = [(true, true), (true, false), (false, true), (false, false)];
+        assert_eq!(
+            cases.map(|(queued, rendered)| crate::presents_without_the_place(queued, rendered)),
+            [false, false, true, false]
+        );
+    }
+
+    #[test]
+    fn a_snapshot_keeps_its_start_time_until_the_phase_name_changes() {
+        use crate::{Phase, Snapshot};
+        let running = Snapshot {
+            phase: "running",
+            since: 10,
+            episode: 0,
+            version: "1.2.3".into(),
+        };
+        let still = running.advanced(Phase::Running, 0, 20);
+        let stopped = still.advanced(Phase::Stopped, 1, 30);
+        let again = stopped.advanced(Phase::Stopped, 1, 40);
+        let ending = again.advanced(Phase::ShuttingDown, 1, 50).advanced(Phase::Ended, 1, 60);
+        assert_eq!((still.since, stopped.since, again.since, ending.since), (10, 30, 30, 50));
+        assert_eq!(
+            again,
+            Snapshot {
+                phase: "stopped",
+                since: 30,
+                episode: 1,
+                version: "1.2.3".into()
+            }
+        );
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn the_state_entry_shows_a_green_red_or_grey_dot_of_one_size() {
+        use crate::Phase;
+        let (size, diameter) = if cfg!(target_os = "macos") { (36, 12) } else { (16, 6) };
+        let green = [0x00, 0x82, 0x36];
+        let red = [0xE7, 0x00, 0x0B];
+        let grey = [0x6E, 0x6D, 0x78];
+        let phases = [
+            (Phase::Starting, grey),
+            (Phase::Running, green),
+            (Phase::Restarting, grey),
+            (Phase::Stopped, red),
+            (Phase::Paused, grey),
+            (Phase::ShuttingDown, grey),
+            (Phase::Ended, grey),
+        ];
+        for (phase, colour) in phases {
+            let image = crate::dot(phase);
+            let pixel = |x: u32, y: u32| {
+                let at = ((y * image.width() + x) * 4) as usize;
+                image.rgba()[at..at + 4].to_vec()
+            };
+            let middle = size / 2;
+            let covered = (0..size).filter(|x| pixel(*x, middle)[3] >= 128).count();
+            assert_eq!(
+                (image.width(), pixel(middle, middle)[..3].to_vec(), covered),
+                (size, colour.to_vec(), diameter),
+                "{phase:?}"
+            );
+        }
+    }
+}
