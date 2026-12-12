@@ -1590,14 +1590,26 @@ index cfc24b3f..c2f0ebce 100644
    if (forwarded === "lost") return yield* new EndpointUnavailable({ endpoint: target.path, reason: "the engine closed the connection before the session ended" });
 diff --git a/apps/engine/src/windows/acl.ts b/apps/engine/src/windows/acl.ts
 new file mode 100644
-index 00000000..1b13de89
+index 00000000..6d4ba949
 --- /dev/null
 +++ b/apps/engine/src/windows/acl.ts
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,36 @@
 +import { flags, win32 } from "./ffi.ts";
-+import { cell, readWide, wide } from "./pipe.ts";
++import { cell, readWide, sidText, wide } from "./pipe.ts";
 +
-+const trusted = new Set(["SY", "BA", "OW", "CO", "S-1-5-18", "S-1-5-32-544"]);
++const trusted = new Set(["S-1-5-18", "S-1-5-32-544", "S-1-3-0", "S-1-3-4"]);
++
++const fullSid = (trustee: string) => {
++  if (trustee.startsWith("S-")) return trustee;
++  const api = win32();
++  const sid = new BigUint64Array(1);
++  if (!api.ConvertStringSidToSidW(wide(trustee), sid)) return trustee;
++  try {
++    return sidText(cell(sid)) ?? trustee;
++  } finally {
++    api.LocalFree(cell(sid));
++  }
++};
 +
 +export const daclOf = (file: string) => {
 +  const api = win32();
@@ -1617,13 +1629,16 @@ index 00000000..1b13de89
 +};
 +
 +export const othersIn = (sddl: string, user: string) =>
-+  [...sddl.matchAll(/\(([^;)]*);[^;)]*;[^;)]*;[^;)]*;[^;)]*;([^;)]*)\)/gu)].flatMap(([, type, sid]) => ((type === "A" || type === "OA") && sid !== undefined && !trusted.has(sid) && sid !== user ? [sid] : []));
++  [...sddl.matchAll(/\(([^;)]*);[^;)]*;[^;)]*;[^;)]*;[^;)]*;([^;)]*)\)/gu)].flatMap(([, type, sid]) => ((type === "A" || type === "OA") && sid !== undefined && !trusted.has(fullSid(sid)) && fullSid(sid) !== user ? [sid] : []));
 diff --git a/apps/engine/src/windows/ffi.ts b/apps/engine/src/windows/ffi.ts
-index f87a1956..4cd88327 100644
+index f87a1956..02d91c00 100644
 --- a/apps/engine/src/windows/ffi.ts
 +++ b/apps/engine/src/windows/ffi.ts
-@@ -29,6 +29,8 @@ const open = () => {
+@@ -27,8 +27,11 @@ const open = () => {
+     OpenProcessToken: { args: [u64, u32, ptr], returns: i32 },
+     GetTokenInformation: { args: [u64, i32, ptr, u32, ptr], returns: i32 },
      ConvertSidToStringSidW: { args: [u64, ptr], returns: i32 },
++    ConvertStringSidToSidW: { args: [ptr, ptr], returns: i32 },
      GetSecurityInfo: { args: [u64, i32, u32, ptr, ptr, ptr, ptr, ptr], returns: u32 },
      ConvertStringSecurityDescriptorToSecurityDescriptorW: { args: [ptr, u32, ptr, ptr], returns: i32 },
 +    GetNamedSecurityInfoW: { args: [ptr, u32, u32, ptr, ptr, ptr, ptr, ptr], returns: u32 },
@@ -1631,7 +1646,7 @@ index f87a1956..4cd88327 100644
    });
    return { ...kernel32.symbols, ...advapi32.symbols };
  };
-@@ -53,6 +55,7 @@ export const flags = {
+@@ -53,6 +56,7 @@ export const flags = {
    tokenUser: 1,
    fileObject: 1,
    ownerSecurityInformation: 1,
@@ -1640,10 +1655,10 @@ index f87a1956..4cd88327 100644
    stdOutputHandle: 0xffff_fff5,
    pipeNowait: 0x0000_0001,
 diff --git a/apps/engine/src/windows/pipe.ts b/apps/engine/src/windows/pipe.ts
-index 6e19ae99..06ab4457 100644
+index 6e19ae99..cdc27c2b 100644
 --- a/apps/engine/src/windows/pipe.ts
 +++ b/apps/engine/src/windows/pipe.ts
-@@ -11,11 +11,11 @@ type Completion = { readonly ok: true; readonly bytes: number } | { readonly ok:
+@@ -11,18 +11,18 @@ type Completion = { readonly ok: true; readonly bytes: number } | { readonly ok:
  const pollInterval = 5;
  const bufferSize = 64 * 1024;
  
@@ -1658,6 +1673,14 @@ index 6e19ae99..06ab4457 100644
    const length = win32().lstrlenW(address);
    const text = new Uint16Array(length);
    win32().RtlMoveMemory(text, address, BigInt(length * 2));
+   return new TextDecoder("utf-16le").decode(text);
+ };
+ 
+-const sidText = (sid: bigint) => {
++export const sidText = (sid: bigint) => {
+   const api = win32();
+   const text = new BigUint64Array(1);
+   if (!api.ConvertSidToStringSidW(sid, text)) return undefined;
 diff --git a/apps/engine/test/agent-setup.ts b/apps/engine/test/agent-setup.ts
 new file mode 100644
 index 00000000..b20d7986
