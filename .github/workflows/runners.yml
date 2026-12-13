@@ -1,18 +1,54 @@
 name: runners
 on:
   workflow_dispatch:
-permissions:
-  contents: read
+permissions: {}
 jobs:
-  info:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15]
-    runs-on: ${{ matrix.os }}
+  owner:
+    runs-on: windows-2025
     timeout-minutes: 5
     steps:
-      - shell: bash
+      - shell: python
         run: |
-          uname -a
-          echo "$RUNNER_OS $RUNNER_ARCH $ImageOS $ImageVersion"
+          import os, subprocess, tempfile
+          from pathlib import Path
+          system = Path(os.environ['SystemRoot']) / 'System32'
+          shell = system / 'WindowsPowerShell/v1.0'
+          ps = [shell/'powershell.exe', '-NoLogo', '-NoProfile', '-NonInteractive', '-Command']
+          inspect = r'''$ErrorActionPreference = 'Stop'
+          $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+          foreach ($file in @($env:SOSIE_ROOT, (Split-Path $pwd.Path), $pwd.Path, '.\sosie.exe', '.\.sosie.zip')) {
+              if ((Get-Acl -LiteralPath $file).GetOwner([Security.Principal.SecurityIdentifier]) -ne $sid) { exit 1 }
+          }
+          exit 0'''
+          details = r'''$ErrorActionPreference = 'Stop'
+          $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+          $sid = $id.User
+          $admins = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+          Write-Output ('default owner user={0} admins={1}' -f ($sid -eq $id.Owner), ($admins -eq $id.Owner))
+          foreach ($file in @($env:SOSIE_ROOT, (Split-Path $pwd.Path), $pwd.Path, '.\sosie.exe', '.\.sosie.zip')) {
+              $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($file)
+              if ([IO.Directory]::Exists($path)) { $acl = [IO.Directory]::GetAccessControl($path) }
+              else { $acl = [IO.File]::GetAccessControl($path) }
+              $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier])
+              Write-Output ('owner user={0} admins={1}' -f ($owner -eq $sid), ($owner -eq $admins))
+              try {
+                  $fromCmdlet = (Get-Acl -LiteralPath $file).GetOwner([Security.Principal.SecurityIdentifier])
+                  Write-Output ('Get-Acl agrees={0}' -f ($fromCmdlet -eq $owner))
+              } catch { Write-Output ('Get-Acl error: ' + $_.FullyQualifiedErrorId) }
+              if ($owner -ne $sid) {
+                  $acl.SetOwner($sid)
+                  if ([IO.Directory]::Exists($path)) { [IO.Directory]::SetAccessControl($path,$acl) }
+                  else { [IO.File]::SetAccessControl($path,$acl) }
+              }
+          }
+          exit 0'''
+          for parent in [Path.cwd(), Path(os.environ['LOCALAPPDATA'])]:
+              with tempfile.TemporaryDirectory(dir=parent, prefix='owner with spaces ') as tmp:
+                  folder = Path(tmp)/'sosie/latest'
+                  folder.mkdir(parents=True)
+                  for name in ['sosie.exe','.sosie.zip']:
+                      (folder/name).write_bytes(b'fixture')
+                  env = dict(SystemRoot=str(system.parent), WINDIR=str(system.parent), PATH=str(system), PSModulePath=str(shell/'Modules'), PROCESSOR_ARCHITECTURE='AMD64', PSModuleAnalysisCachePath='NUL', SOSIE_ROOT=tmp, TEMP=str(folder), TMP=str(folder))
+                  for label,script in [('before',inspect), ('details',details), ('after',inspect)]:
+                      result = subprocess.run([*ps,script], cwd=folder, env=env, capture_output=True, text=True, timeout=45)
+                      print('workspace' if parent == Path.cwd() else 'local',label,result.returncode,result.stdout,result.stderr[:350],flush=True)
