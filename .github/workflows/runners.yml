@@ -5,7 +5,7 @@ permissions: {}
 jobs:
   version:
     runs-on: windows-2025
-    timeout-minutes: 4
+    timeout-minutes: 5
     steps:
       - shell: python
         run: |
@@ -32,6 +32,7 @@ jobs:
           $dir = $env:SOSIE_INSTALL_DIR
           $candidate = [IO.Path]::Combine($dir, '.sosie-d7b9d801bc0e42c0a3edd98354ac357f.exe')
           $version = '9.9.0'
+          [IO.File]::WriteAllText([IO.Path]::Combine($dir, 'ready'), "PS=$v")
           $watch = [Diagnostics.Stopwatch]::StartNew()
           try {
               $output = @(& $candidate --version)
@@ -43,12 +44,17 @@ jobs:
               }
               $summary = 'PS={0} PATHEXT=[{1}] returned_ms={2} LASTEXITCODE={3} count={4} exact={5} accepted={6}' -f $v,$env:PATHEXT,$ms,$code,$output.Count,($output[0] -ceq "sosie $version"),$ok
               [IO.File]::WriteAllText([IO.Path]::Combine($dir, 'result'), $summary)
+          } catch {
+              [IO.File]::WriteAllText([IO.Path]::Combine($dir, 'result'), 'error ' + $_.Exception.GetType().Name)
+              exit 2
           } finally {
-              Remove-Item -LiteralPath $candidate -Force -ErrorAction SilentlyContinue
+              try { [IO.File]::Delete($candidate); $removed = 'ok' }
+              catch { $removed = $_.Exception.GetBaseException().HResult -band 65535 }
+              [IO.File]::WriteAllText([IO.Path]::Combine($dir, 'deleted'), [string]$removed)
           }
           if (!$ok) { exit 1 }
           exit 0'''
-          with tempfile.TemporaryDirectory(prefix='update with spaces ') as tmp:
+          with tempfile.TemporaryDirectory(dir=Path.cwd(), prefix='update with spaces ') as tmp:
               root = Path(tmp)
               folder = root/'sosie/latest/.sosie-update-6860/latest'
               folder.mkdir(parents=True)
@@ -59,6 +65,8 @@ jobs:
               pid = folder/'started'
               result = folder/'result'
               base = dict(SystemRoot=str(system.parent), WINDIR=str(system.parent), PATH=str(system), PSModulePath=str(shell/'Modules'), PROCESSOR_ARCHITECTURE='AMD64', PSModuleAnalysisCachePath='NUL', TEMP=str(folder), TMP=str(folder), TMPDIR=str(folder), SOSIE_INSTALL_DIR=str(folder))
+              ready = folder/'ready'
+              deleted = folder/'deleted'
               for label, ext in [('original',None), ('fixed','.EXE'), ('control','.CMD'), ('nonzero','.EXE')]:
                   env = base.copy()
                   if ext: env['PATHEXT'] = ext
@@ -67,15 +75,41 @@ jobs:
                   start = time.monotonic()
                   proc = subprocess.Popen([*ps,script], cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                   handle = None
-                  while time.monotonic()-start < 8:
-                      if pid.exists() and len(fields := pid.read_text().split()) == 2:
-                          try:
-                              handle = win.OpenProcess(0x100000 | 0x1000, False, int(fields[0]))
-                          except OSError as error:
-                              print('MEASURE', label, 'open_error',error.winerror, flush=True)
-                          break
+                  seen = set()
+                  def log(*items):
+                      print('MEASURE', label, round(1000*(time.monotonic()-start)), *items, flush=True)
+                  def observe():
+                      global handle
+                      for path in [ready, pid, result, deleted]:
+                          if path in seen or not path.exists(): continue
+                          value = path.read_text()
+                          if not value: continue
+                          if path == pid:
+                              fields = value.split()
+                              if len(fields) != 2: continue
+                              try:
+                                  handle = win.OpenProcess(0x100000 | 0x1000, False, int(fields[0]))
+                              except OSError as error:
+                                  log('open_error', error.winerror)
+                              log('version_arg',fields[1])
+                          else:
+                              log(path.name, value)
+                          seen.add(path)
+                  log('shell_started')
+                  while time.monotonic()-start < 60 and proc.poll() is None:
+                      observe()
                       time.sleep(.01)
-                  rc = proc.wait(timeout=20)
+                  if proc.poll() is None:
+                      log('shell_timeout')
+                      proc.kill()
+                  rc = proc.wait(timeout=5)
+                  observe()
+                  if pid not in seen and exe.exists():
+                      log('waiting_for_child_marker')
+                      deadline = time.monotonic()+4
+                      while pid not in seen and time.monotonic() < deadline:
+                          observe()
+                          time.sleep(.01)
                   alive = handle is not None and win.WaitForSingleObject(handle,0) == win.WAIT_TIMEOUT
                   removed = not exe.exists()
                   deletion = 'unneeded'
@@ -85,13 +119,12 @@ jobs:
                           deletion = 'ok'
                       except OSError as error:
                           deletion = error.winerror
-                  print('MEASURE',label,result.read_text() if result.exists() else 'no result','shell_exit',rc,'version_arg',fields[1] if handle else 'unknown','alive_at_shell_exit',alive,'removed',removed,'unlink',deletion,flush=True)
+                  log('shell_exit',rc,'alive_at_shell_exit',alive,'removed',removed,'unlink',deletion)
                   if handle is not None:
                       assert win.WaitForSingleObject(handle,10000) == win.WAIT_OBJECT_0
-                      print('MEASURE',label,'child_exit',win.GetExitCodeProcess(handle),'elapsed_ms',round(1000*(time.monotonic()-start)),flush=True)
+                      log('child_exit',win.GetExitCodeProcess(handle))
                       win.CloseHandle(handle)
                   out,err = proc.communicate(timeout=5)
                   if exe.exists(): exe.unlink()
-                  print('MEASURE',label,'after_exit_clean',not exe.exists(),'shell_stdout_bytes',len(out),'shell_stderr_bytes',len(err),flush=True)
-                  pid.unlink(missing_ok=True)
-                  result.unlink(missing_ok=True)
+                  log('after_exit_clean',not exe.exists(),'shell_stdout_bytes',len(out),'shell_stderr_bytes',len(err))
+                  for path in [ready,pid,result,deleted]: path.unlink(missing_ok=True)
