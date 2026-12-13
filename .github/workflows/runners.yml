@@ -3,61 +3,95 @@ on:
   workflow_dispatch:
 permissions: {}
 jobs:
-  startup:
+  version:
     runs-on: windows-2025
-    timeout-minutes: 8
+    timeout-minutes: 4
     steps:
       - shell: python
         run: |
-          import os, subprocess, tempfile, time
+          import _winapi as win
+          import os, shutil, subprocess, tempfile, time
           from pathlib import Path
           system = Path(os.environ['SystemRoot']) / 'System32'
           shell = system / 'WindowsPowerShell/v1.0'
           ps = [shell/'powershell.exe', '-NoLogo', '-NoProfile', '-NonInteractive', '-Command']
-          with tempfile.TemporaryDirectory(prefix='owner with spaces ') as tmp:
-              folder = Path(tmp)
-              base = dict(SystemRoot=str(system.parent), WINDIR=str(system.parent), PATH=str(system), PSModulePath=str(shell/'Modules'), PROCESSOR_ARCHITECTURE='AMD64', PSModuleAnalysisCachePath='NUL', TEMP=tmp, TMP=tmp)
-              original = r'''$ErrorActionPreference = 'Stop'
-              $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
-              foreach ($file in @($env:SOSIE_ROOT, (Split-Path $pwd.Path), $pwd.Path, '.\sosie.exe', '.\.sosie.zip')) {
-                  if ((Get-Acl -LiteralPath $file).GetOwner([Security.Principal.SecurityIdentifier]) -ne $sid) { exit 1 }
+          source = r'''
+          use std::{env, fs, process, thread, time};
+          fn main() {
+              let dir = env::current_exe().unwrap().parent().unwrap().to_owned();
+              let version = env::args_os().skip(1).collect::<Vec<_>>() == ["--version"];
+              fs::write(dir.join("started"), format!("{} {}", process::id(), version)).unwrap();
+              if version { println!("sosie 9.9.0"); }
+              thread::sleep(time::Duration::from_millis(2500));
+              if !version { process::exit(8); }
+              if dir.join("fail").exists() { process::exit(1); }
+          }'''
+          script = r'''$ErrorActionPreference = 'Stop'
+          $v = $PSVersionTable.PSVersion
+          if ($v.Major -ne 5 -or $v.Minor -ne 1 -or $PSVersionTable.PSEdition -ne 'Desktop') { exit 9 }
+          $dir = $env:SOSIE_INSTALL_DIR
+          $candidate = [IO.Path]::Combine($dir, '.sosie-d7b9d801bc0e42c0a3edd98354ac357f.exe')
+          $version = '9.9.0'
+          $watch = [Diagnostics.Stopwatch]::StartNew()
+          try {
+              $output = @(& $candidate --version)
+              $ms = $watch.ElapsedMilliseconds
+              $code = if ($null -eq $LASTEXITCODE) { 'null' } else { $LASTEXITCODE }
+              $ok = $true
+              if ($LASTEXITCODE -ne 0 -or $output.Count -ne 1 -or $output[0] -cne "sosie $version") {
+                  $ok = $false
               }
-              exit 0'''
-              direct = r'''$ErrorActionPreference = 'Stop'
-              $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
-              $dir = $pwd.Path
-              foreach ($path in @($env:SOSIE_ROOT, [IO.Path]::GetDirectoryName($dir), $dir, "$dir\sosie.exe", "$dir\.sosie.zip")) {
-                  $acl = if ([IO.Directory]::Exists($path)) { [IO.Directory]::GetAccessControl($path) } else { [IO.File]::GetAccessControl($path) }
-                  if ($acl.GetOwner([Security.Principal.SecurityIdentifier]) -ne $sid) { exit 1 }
-              }
-              exit 0'''
-              folder = Path(tmp)/'sosie/latest'
+              $summary = 'PS={0} PATHEXT=[{1}] returned_ms={2} LASTEXITCODE={3} count={4} exact={5} accepted={6}' -f $v,$env:PATHEXT,$ms,$code,$output.Count,($output[0] -ceq "sosie $version"),$ok
+              [IO.File]::WriteAllText([IO.Path]::Combine($dir, 'result'), $summary)
+          } finally {
+              Remove-Item -LiteralPath $candidate -Force -ErrorAction SilentlyContinue
+          }
+          if (!$ok) { exit 1 }
+          exit 0'''
+          with tempfile.TemporaryDirectory(prefix='update with spaces ') as tmp:
+              root = Path(tmp)
+              folder = root/'sosie/latest/.sosie-update-6860/latest'
               folder.mkdir(parents=True)
-              base['SOSIE_ROOT']=tmp
-              for name in ['sosie.exe','.sosie.zip']:
-                  (folder/name).write_bytes(b'fixture')
-              prepare = r'''$ErrorActionPreference = 'Stop'
-              $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
-              foreach ($file in @($pwd.Path, (Split-Path $pwd.Path), $env:SOSIE_ROOT, "$pwd\sosie.exe", "$pwd\.sosie.zip")) {
-                  $acl = Get-Acl -LiteralPath $file
-                  $acl.SetOwner($sid)
-                  Set-Acl -LiteralPath $file -AclObject $acl
-              }
-              exit 0'''
-              def measure(label,cmd,env):
-                  start=time.monotonic()
-                  r=subprocess.run([*ps,cmd],cwd=folder,env=env,capture_output=True,text=True,timeout=55)
-                  print('MEASURE',label,r.returncode,round(time.monotonic()-start,2),r.stderr[:120],flush=True)
-              def selected(*keys): return {k:os.environ[k] for k in keys if k in os.environ}
-              standard = selected('SystemRoot','WINDIR','PATH','TEMP','TMP','USERPROFILE','LOCALAPPDATA','APPDATA','COMPUTERNAME','USERDOMAIN','USERNAME','COMSPEC','OS','PATHEXT','PROGRAMFILES','PROGRAMDATA','HOMEDRIVE','HOMEPATH','PROCESSOR_ARCHITECTURE')|dict(SOSIE_ROOT=tmp)
-              measure('prepare',prepare,standard)
-              measure('standard',original,standard)
-              measure('empty','exit 0',base)
-              measure('direct',direct,base)
-              measure('cmdlets',original,base)
-              measure('hostname',original,base|selected('COMPUTERNAME'))
-              measure('identity',original,base|selected('COMPUTERNAME','USERNAME','USERDOMAIN'))
-              measure('system',original,base|selected('COMSPEC','OS','PROGRAMFILES','PROGRAMDATA','PATHEXT'))
-              measure('no-cache',original,{k:v for k,v in base.items() if k != 'PSModuleAnalysisCachePath'})
-              measure('modules',original,{k:v for k,v in base.items() if k != 'PSModulePath'})
-              measure('cmdlets-again',original,base)
+              (root/'fixture.rs').write_text(source)
+              print('MEASURE', subprocess.check_output(['rustc','--version'], text=True).strip(), flush=True)
+              subprocess.run(['rustc','-O','fixture.rs'], cwd=root, check=True, capture_output=True, timeout=45)
+              exe = folder/'.sosie-d7b9d801bc0e42c0a3edd98354ac357f.exe'
+              pid = folder/'started'
+              result = folder/'result'
+              base = dict(SystemRoot=str(system.parent), WINDIR=str(system.parent), PATH=str(system), PSModulePath=str(shell/'Modules'), PROCESSOR_ARCHITECTURE='AMD64', PSModuleAnalysisCachePath='NUL', TEMP=str(folder), TMP=str(folder), TMPDIR=str(folder), SOSIE_INSTALL_DIR=str(folder))
+              for label, ext in [('original',None), ('fixed','.EXE'), ('control','.CMD'), ('nonzero','.EXE')]:
+                  env = base.copy()
+                  if ext: env['PATHEXT'] = ext
+                  if label == 'nonzero': (folder/'fail').touch()
+                  shutil.copyfile(root/'fixture.exe', exe)
+                  start = time.monotonic()
+                  proc = subprocess.Popen([*ps,script], cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                  handle = None
+                  while time.monotonic()-start < 8:
+                      if pid.exists() and len(fields := pid.read_text().split()) == 2:
+                          try:
+                              handle = win.OpenProcess(0x100000 | 0x1000, False, int(fields[0]))
+                          except OSError as error:
+                              print('MEASURE', label, 'open_error',error.winerror, flush=True)
+                          break
+                      time.sleep(.01)
+                  rc = proc.wait(timeout=20)
+                  alive = handle is not None and win.WaitForSingleObject(handle,0) == win.WAIT_TIMEOUT
+                  removed = not exe.exists()
+                  deletion = 'unneeded'
+                  if not removed:
+                      try:
+                          exe.unlink()
+                          deletion = 'ok'
+                      except OSError as error:
+                          deletion = error.winerror
+                  print('MEASURE',label,result.read_text() if result.exists() else 'no result','shell_exit',rc,'version_arg',fields[1] if handle else 'unknown','alive_at_shell_exit',alive,'removed',removed,'unlink',deletion,flush=True)
+                  if handle is not None:
+                      assert win.WaitForSingleObject(handle,10000) == win.WAIT_OBJECT_0
+                      print('MEASURE',label,'child_exit',win.GetExitCodeProcess(handle),'elapsed_ms',round(1000*(time.monotonic()-start)),flush=True)
+                      win.CloseHandle(handle)
+                  out,err = proc.communicate(timeout=5)
+                  if exe.exists(): exe.unlink()
+                  print('MEASURE',label,'after_exit_clean',not exe.exists(),'shell_stdout_bytes',len(out),'shell_stderr_bytes',len(err),flush=True)
+                  pid.unlink(missing_ok=True)
+                  result.unlink(missing_ok=True)
