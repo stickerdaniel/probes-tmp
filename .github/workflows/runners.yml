@@ -17,17 +17,47 @@ jobs:
           with tempfile.TemporaryDirectory(prefix='owner with spaces ') as tmp:
               folder = Path(tmp)
               base = dict(SystemRoot=str(system.parent), WINDIR=str(system.parent), PATH=str(system), PSModulePath=str(shell/'Modules'), PROCESSOR_ARCHITECTURE='AMD64', PSModuleAnalysisCachePath='NUL', TEMP=tmp, TMP=tmp)
-              profile = dict(USERPROFILE=tmp, APPDATA=tmp, LOCALAPPDATA=tmp)
-              cache = dict(PSModuleAnalysisCachePath=str(folder/'analysis'))
-              envs = [('original',{}), ('profile',profile), ('cache',cache), ('both',profile|cache), ('home',dict(USERPROFILE=tmp)), ('local',dict(LOCALAPPDATA=tmp)), ('path',dict(PATH=str(system)+';'+str(shell),PATHEXT='.COM;.EXE;.BAT;.CMD')), ('app',dict(APPDATA=tmp))]
-              for label,extra in envs:
+              original = r'''$ErrorActionPreference = 'Stop'
+              $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+              foreach ($file in @($env:SOSIE_ROOT, (Split-Path $pwd.Path), $pwd.Path, '.\sosie.exe', '.\.sosie.zip')) {
+                  if ((Get-Acl -LiteralPath $file).GetOwner([Security.Principal.SecurityIdentifier]) -ne $sid) { exit 1 }
+              }
+              exit 0'''
+              direct = r'''$ErrorActionPreference = 'Stop'
+              $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+              $dir = $pwd.Path
+              foreach ($path in @($env:SOSIE_ROOT, [IO.Path]::GetDirectoryName($dir), $dir, "$dir\sosie.exe", "$dir\.sosie.zip")) {
+                  $acl = if ([IO.Directory]::Exists($path)) { [IO.Directory]::GetAccessControl($path) } else { [IO.File]::GetAccessControl($path) }
+                  if ($acl.GetOwner([Security.Principal.SecurityIdentifier]) -ne $sid) { exit 1 }
+              }
+              exit 0'''
+              folder = Path(tmp)/'sosie/latest'
+              folder.mkdir(parents=True)
+              base['SOSIE_ROOT']=tmp
+              for name in ['sosie.exe','.sosie.zip']:
+                  (folder/name).write_bytes(b'fixture')
+              prepare = r'''$ErrorActionPreference = 'Stop'
+              $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+              foreach ($file in @($pwd.Path, (Split-Path $pwd.Path), $env:SOSIE_ROOT, "$pwd\sosie.exe", "$pwd\.sosie.zip")) {
+                  $acl = Get-Acl -LiteralPath $file
+                  $acl.SetOwner($sid)
+                  Set-Acl -LiteralPath $file -AclObject $acl
+              }
+              exit 0'''
+              def measure(label,cmd,env):
                   start=time.monotonic()
-                  cmd = '''$ErrorActionPreference = 'Stop'
-                  $acl = Get-Acl -LiteralPath $pwd.Path
-                  $id = [Security.Principal.WindowsIdentity]::GetCurrent().User
-                  $acl.SetOwner($id)
-                  [IO.Directory]::SetAccessControl($pwd.Path, $acl)
-                  if ((Get-Acl -LiteralPath $pwd.Path).GetOwner([Security.Principal.SecurityIdentifier]) -ne $id) { exit 1 }
-                  exit 0'''
-                  r=subprocess.run([*ps,cmd],cwd=folder,env=base|extra,capture_output=True,text=True,timeout=50)
+                  r=subprocess.run([*ps,cmd],cwd=folder,env=env,capture_output=True,text=True,timeout=55)
                   print('MEASURE',label,r.returncode,round(time.monotonic()-start,2),r.stderr[:120],flush=True)
+              def selected(*keys): return {k:os.environ[k] for k in keys if k in os.environ}
+              standard = selected('SystemRoot','WINDIR','PATH','TEMP','TMP','USERPROFILE','LOCALAPPDATA','APPDATA','COMPUTERNAME','USERDOMAIN','USERNAME','COMSPEC','OS','PATHEXT','PROGRAMFILES','PROGRAMDATA','HOMEDRIVE','HOMEPATH','PROCESSOR_ARCHITECTURE')|dict(SOSIE_ROOT=tmp)
+              measure('prepare',prepare,standard)
+              measure('standard',original,standard)
+              measure('empty','exit 0',base)
+              measure('direct',direct,base)
+              measure('cmdlets',original,base)
+              measure('hostname',original,base|selected('COMPUTERNAME'))
+              measure('identity',original,base|selected('COMPUTERNAME','USERNAME','USERDOMAIN'))
+              measure('system',original,base|selected('COMSPEC','OS','PROGRAMFILES','PROGRAMDATA','PATHEXT'))
+              measure('no-cache',original,{k:v for k,v in base.items() if k != 'PSModuleAnalysisCachePath'})
+              measure('modules',original,{k:v for k,v in base.items() if k != 'PSModulePath'})
+              measure('cmdlets-again',original,base)
