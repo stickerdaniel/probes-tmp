@@ -8,6 +8,9 @@ MUTATIONS = {
     "no-repair": [(windows, "))) -NoPath\",", ")))\",")],
     "no-cleanup": [(windows, "    let _ = fs::remove_file(path.with_file_name(BACKUP));\n", "")],
     "no-installer-cleanup": [("site/static/install.ps1", "    try { [IO.File]::Delete((Join-Path $dir '.sosie.old.exe')) } catch {}\n", "")],
+    "keep-pin": [(windows, "$env:SOSIE_VERSION = $null; ", "")],
+    "keep-url": [(windows, "$env:SOSIE_RELEASES_URL = $null; ", "")],
+    "no-quote": [(windows, "        dir.replace('\\'', \"''\")\n", "        dir\n")],
 }
 for name, old, new in MUTATIONS.get(sys.argv[1], []):
     path = Path(name)
