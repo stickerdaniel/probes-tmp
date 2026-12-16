@@ -3,128 +3,74 @@ on:
   workflow_dispatch:
 permissions: {}
 jobs:
-  version:
+  live:
     runs-on: windows-2025
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       - shell: python
         run: |
-          import _winapi as win
-          import os, shutil, subprocess, tempfile, time
+          import os, shutil, subprocess as sp, tempfile
           from pathlib import Path
-          system = Path(os.environ['SystemRoot']) / 'System32'
-          shell = system / 'WindowsPowerShell/v1.0'
-          ps = [shell/'powershell.exe', '-NoLogo', '-NoProfile', '-NonInteractive', '-Command']
-          source = r'''
-          use std::{env, fs, process, thread, time};
-          fn main() {
-              let dir = env::current_exe().unwrap().parent().unwrap().to_owned();
-              let version = env::args_os().skip(1).collect::<Vec<_>>() == ["--version"];
-              fs::write(dir.join("started"), format!("{} {}", process::id(), version)).unwrap();
-              if version { println!("sosie 9.9.0"); }
-              thread::sleep(time::Duration::from_millis(2500));
-              if !version { process::exit(8); }
-              if dir.join("fail").exists() { process::exit(1); }
-          }'''
-          script = r'''$ErrorActionPreference = 'Stop'
-          $v = $PSVersionTable.PSVersion
-          if ($v.Major -ne 5 -or $v.Minor -ne 1 -or $PSVersionTable.PSEdition -ne 'Desktop') { exit 9 }
-          $dir = $env:SOSIE_INSTALL_DIR
-          $candidate = [IO.Path]::Combine($dir, '.sosie-d7b9d801bc0e42c0a3edd98354ac357f.exe')
-          $version = '9.9.0'
-          [IO.File]::WriteAllText([IO.Path]::Combine($dir, 'ready'), "PS=$v")
-          $watch = [Diagnostics.Stopwatch]::StartNew()
-          try {
-              $output = @(& $candidate --version)
-              $ms = $watch.ElapsedMilliseconds
-              $code = if ($null -eq $LASTEXITCODE) { 'null' } else { $LASTEXITCODE }
-              $ok = $true
-              if ($LASTEXITCODE -ne 0 -or $output.Count -ne 1 -or $output[0] -cne "sosie $version") {
-                  $ok = $false
-              }
-              $summary = 'PS={0} PATHEXT=[{1}] returned_ms={2} LASTEXITCODE={3} count={4} exact={5} accepted={6}' -f $v,$env:PATHEXT,$ms,$code,$output.Count,($output[0] -ceq "sosie $version"),$ok
-              [IO.File]::WriteAllText([IO.Path]::Combine($dir, 'result'), $summary)
-          } catch {
-              [IO.File]::WriteAllText([IO.Path]::Combine($dir, 'result'), 'error ' + $_.Exception.GetType().Name)
-              exit 2
-          } finally {
-              try { [IO.File]::Delete($candidate); $removed = 'ok' }
-              catch { $removed = $_.Exception.GetBaseException().HResult -band 65535 }
-              [IO.File]::WriteAllText([IO.Path]::Combine($dir, 'deleted'), [string]$removed)
-          }
-          if (!$ok) { exit 1 }
-          exit 0'''
-          with tempfile.TemporaryDirectory(dir=Path.cwd(), prefix='update with spaces ') as tmp:
+          with tempfile.TemporaryDirectory(prefix='live check ') as tmp:
               root = Path(tmp)
-              folder = root/'sosie/latest/.sosie-update-6860/latest'
-              folder.mkdir(parents=True)
-              (root/'fixture.rs').write_text(source)
-              print('MEASURE', subprocess.check_output(['rustc','--version'], text=True).strip(), flush=True)
-              subprocess.run(['rustc','-O','fixture.rs'], cwd=root, check=True, capture_output=True, timeout=45)
-              exe = folder/'.sosie-d7b9d801bc0e42c0a3edd98354ac357f.exe'
-              pid = folder/'started'
-              result = folder/'result'
-              base = dict(SystemRoot=str(system.parent), WINDIR=str(system.parent), PATH=str(system), PSModulePath=str(shell/'Modules'), PROCESSOR_ARCHITECTURE='AMD64', PSModuleAnalysisCachePath='NUL', TEMP=str(folder), TMP=str(folder), TMPDIR=str(folder), SOSIE_INSTALL_DIR=str(folder))
-              ready = folder/'ready'
-              deleted = folder/'deleted'
-              for label, ext in [('original',None), ('fixed','.EXE'), ('control','.CMD'), ('nonzero','.EXE')]:
-                  env = base.copy()
-                  if ext: env['PATHEXT'] = ext
-                  if label == 'nonzero': (folder/'fail').touch()
-                  shutil.copyfile(root/'fixture.exe', exe)
-                  start = time.monotonic()
-                  proc = subprocess.Popen([*ps,script], cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-                  handle = None
-                  seen = set()
-                  def log(*items):
-                      print('MEASURE', label, round(1000*(time.monotonic()-start)), *items, flush=True)
-                  def observe():
-                      global handle
-                      for path in [ready, pid, result, deleted]:
-                          if path in seen or not path.exists(): continue
-                          value = path.read_text()
-                          if not value: continue
-                          if path == pid:
-                              fields = value.split()
-                              if len(fields) != 2: continue
-                              try:
-                                  handle = win.OpenProcess(0x100000 | 0x1000, False, int(fields[0]))
-                              except OSError as error:
-                                  log('open_error', error.winerror)
-                              log('version_arg',fields[1])
-                          else:
-                              log(path.name, value)
-                          seen.add(path)
-                  log('shell_started')
-                  while time.monotonic()-start < 60 and proc.poll() is None:
-                      observe()
-                      time.sleep(.01)
-                  if proc.poll() is None:
-                      log('shell_timeout')
-                      proc.kill()
-                  rc = proc.wait(timeout=5)
-                  observe()
-                  if pid not in seen and exe.exists():
-                      log('waiting_for_child_marker')
-                      deadline = time.monotonic()+4
-                      while pid not in seen and time.monotonic() < deadline:
-                          observe()
-                          time.sleep(.01)
-                  alive = handle is not None and win.WaitForSingleObject(handle,0) == win.WAIT_TIMEOUT
-                  removed = not exe.exists()
-                  deletion = 'unneeded'
-                  if not removed:
-                      try:
-                          exe.unlink()
-                          deletion = 'ok'
-                      except OSError as error:
-                          deletion = error.winerror
-                  log('shell_exit',rc,'alive_at_shell_exit',alive,'removed',removed,'unlink',deletion)
-                  if handle is not None:
-                      assert win.WaitForSingleObject(handle,10000) == win.WAIT_OBJECT_0
-                      log('child_exit',win.GetExitCodeProcess(handle))
-                      win.CloseHandle(handle)
-                  out,err = proc.communicate(timeout=5)
-                  if exe.exists(): exe.unlink()
-                  log('after_exit_clean',not exe.exists(),'shell_stdout_bytes',len(out),'shell_stderr_bytes',len(err))
-                  for path in [ready,pid,result,deleted]: path.unlink(missing_ok=True)
+              os.chdir(root)
+              os.environ['CARGO_TARGET_DIR'] = str(root/'target')
+              sp.run(['rustup','toolchain','install','1.99.1','--profile','minimal'],check=True,timeout=150)
+              rust = ['rustc','+1.99.1']
+              print('MEASURE',sp.check_output([*rust,'--version'],text=True).strip())
+              code = r'''
+              #![forbid(unsafe_code)]
+              use std::{env,fs,process::{self,Command},os::windows::fs::OpenOptionsExt};
+              fn main(){
+                  let live=env::current_exe().unwrap();
+                  let mode=env::args().nth(1).unwrap_or_default();
+                  let put=|src:&str| fs::rename(src,&live).map_err(|e|e.raw_os_error());
+                  let run=||Command::new(&live).output().map(|o|String::from_utf8(o.stdout).unwrap()).map_err(|e|e.raw_os_error());
+                  match mode.as_str(){
+                      "direct"=>println!("MEASURE direct={:?} next={:?}",put("new.exe"),run()),
+                      "aside"|"interrupt"|"rollback"=>{
+                          let moved=fs::rename(&live,"past.exe");
+                          println!("MEASURE {mode} moved={moved:?} during={:?}",run());
+                          if mode=="interrupt" {process::exit(81)}
+                          if mode=="rollback" {
+                              let _hold=fs::OpenOptions::new().read(true).share_mode(1).open("new.exe").unwrap();
+                              println!("MEASURE blocked={:?} restore={:?} next={:?}",put("new.exe"),put("past.exe"),run());
+                          } else {
+                              println!("MEASURE publish={:?} next={:?} cleanup={:?}",put("new.exe"),run(),fs::remove_file("past.exe"));
+                          }
+                      }
+                      "replace"|"backup"=>{
+                          let arg=if mode=="backup" {"$pwd.Path+'\\past.exe'"} else {"[NullString]::Value"};
+                          let script=format!(r#"$ErrorActionPreference='Stop'
+                          try {{ [IO.File]::Replace(($pwd.Path+'\new.exe'),($pwd.Path+'\live.exe'),({arg})); 'ok' }}
+                          catch {{ $_.Exception.GetBaseException().HResult -band 65535 }}"#);
+                          let out=Command::new("powershell.exe").args(["-NoProfile","-NonInteractive","-Command",&script]).output().unwrap();
+                          println!("MEASURE {mode} rc={} output={} next={:?} backup={}",out.status,String::from_utf8_lossy(&out.stdout).trim(),run(),std::path::Path::new("past.exe").exists());
+                      }
+                      "records"=>{
+                          fs::write("state","old").unwrap();
+                          for share in [1,7] {
+                              fs::write("ready","new").unwrap();
+                              let file=fs::OpenOptions::new().read(true).share_mode(share).open("state").unwrap();
+                              let swap=fs::rename("ready","state");
+                              println!("MEASURE record share={share} swap={swap:?} held={} current={}",std::io::read_to_string(file).unwrap(),fs::read_to_string("state").unwrap());
+                          }
+                          let _pin=fs::OpenOptions::new().read(true).share_mode(1).open("new.exe").unwrap();
+                          let out=Command::new(env::current_dir().unwrap().join("new.exe")).output().unwrap();
+                          println!("MEASURE pinned spawn={} retire={:?}",String::from_utf8_lossy(&out.stdout),fs::rename("new.exe","past.exe"));
+                      }
+                      _=>print!("old")
+                  }
+              }'''
+              Path('old.rs').write_text(code)
+              Path('next.rs').write_text('fn main(){print!("new")}')
+              for name in ['old','next']:
+                  sp.run([*rust,'--edition=2021','-O',name+'.rs'],check=True,timeout=60)
+              for mode in ['direct','aside','interrupt','rollback','replace','backup','records']:
+                  work=root/mode
+                  work.mkdir()
+                  live=work/'live.exe'
+                  shutil.copyfile('old.exe',live)
+                  shutil.copyfile('next.exe',work/'new.exe')
+                  p=sp.run([live,mode],cwd=work,timeout=45)
+                  print('MEASURE',mode,'exit',p.returncode,'after',sp.check_output([live],cwd=work,text=True) if live.exists() else 'ABSENT',flush=True)
