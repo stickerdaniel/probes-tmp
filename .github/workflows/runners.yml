@@ -46,7 +46,7 @@ jobs:
                           let out=Command::new("powershell.exe").args(["-NoProfile","-NonInteractive","-Command",&script]).output().unwrap();
                           println!("MEASURE {mode} rc={} output={} next={:?} backup={}",out.status,String::from_utf8_lossy(&out.stdout).trim(),run(),std::path::Path::new("past.exe").exists());
                       }
-                      "watch"=> {
+                      "watch"|"saved"=> {
                           use std::{sync::{Arc,atomic::{AtomicBool, Ordering}},thread};
                           let done=Arc::new(AtomicBool::new(false));
                           let observed=done.clone();
@@ -68,24 +68,25 @@ jobs:
                               }
                               (counts,first)
                           });
-                          let out=Command::new("powershell.exe").args(["-NoProfile","-NonInteractive","-Command",r#"
+                          let out=Command::new("powershell.exe").env("KEEP", &mode).args(["-NoProfile","-NonInteractive","-Command",r#"
                           $ErrorActionPreference='Stop'
                           $dir=$pwd.Path
                           $dest=$dir+'\live.exe'
                           $orig=$dir+'\new.exe'
                           $tmp=$dir+'\temp.exe'
                           $n=0
-                          for ($i=0; $i -lt 120; $i++) {
+                          for ($i=0; $i -lt 1; $i++) {
                               [IO.File]::Copy($orig,$tmp)
                               try {
-                                  [IO.File]::Replace($tmp,$dest,[NullString]::Value)
+                                  if ($env:KEEP -eq 'saved') { [IO.File]::Replace($tmp,$dest,($dir+'\past.exe')) }
+                                  else { [IO.File]::Replace($tmp,$dest,[NullString]::Value) }
                                   $n++
                               } catch { $_.Exception.GetBaseException().HResult -band 65535; break }
                           }
                           "ok=$n"
                           "#]).output().unwrap();
                           done.store(true, Ordering::Release);
-                          println!("MEASURE watch present/missing/other,first_launch={:?} replace={:?}",watch.join().unwrap(),String::from_utf8_lossy(&out.stdout).trim());
+                          println!("MEASURE {mode} present/missing/other,first_launch={:?} replace={:?}",watch.join().unwrap(),String::from_utf8_lossy(&out.stdout).trim());
                       }
                       "records"=>{
                           fs::write("state","old").unwrap();
@@ -106,53 +107,12 @@ jobs:
               Path('next.rs').write_text('fn main(){print!("new")}')
               for name in ['old','next']:
                   sp.run([*rust,'--edition=2021','-O',name+'.rs'],check=True,timeout=60)
-              for mode in ['direct','aside','interrupt','rollback','replace','backup','records','watch']:
-                  work=root/mode
+              for index, mode in enumerate(['watch','saved']*5):
+                  work=root/(mode+str(index))
                   work.mkdir()
                   live=work/'live.exe'
                   shutil.copyfile('old.exe',live)
                   shutil.copyfile('next.exe',work/'new.exe')
-                  p=sp.run([live,mode],cwd=work,timeout=45)
-                  print('MEASURE',mode,'exit',p.returncode,'after',sp.check_output([live],cwd=work,text=True) if live.exists() else 'ABSENT',flush=True)
-              old=root/'old.exe'
-              new=root/'next.exe'
-              code=r"""
-              $ErrorActionPreference='Stop'
-              $dir=$pwd.Path
-              $a="$dir\A.exe"
-              $b="$dir\B.exe"
-              $dest="$dir\public.exe"
-              $slot="$dir\slot.exe"
-              $stage="$dir\stage.exe"
-              $state="$dir\record"
-              function ImageHash($path) { (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash }
-              function Selected {
-                  if (!(Test-Path -LiteralPath $state)) { return (& $dest) }
-                  $record=[IO.File]::ReadAllLines($state)
-                  if ($record[0] -cne (ImageHash $dest) -or $record[1] -cne (ImageHash $slot)) { return 'mismatch' }
-                  return (& $slot)
-              }
-              function Install($source) {
-                  [IO.File]::Copy($source,$stage)
-                  $reuse=(ImageHash $dest) -ceq (ImageHash $stage)
-                  $version=if ($reuse) { Selected } else { & $stage }
-                  if ($version -cne (& $source)) { [IO.File]::Delete($stage); return 'refused' }
-                  if (!$reuse) { [IO.File]::Replace($stage,$dest,[NullString]::Value) }
-                  return 'ok'
-              }
-              [IO.File]::Copy($a,$dest)
-              [IO.File]::Copy($b,$slot)
-              $first=& fsutil.exe file queryfileid $dest
-              [IO.File]::WriteAllLines($state,[string[]]@((ImageHash $dest),(ImageHash $slot)))
-              "MEASURE initial=$(Selected) same_A=$(Install $a) install_B=$(Install $b) after_B=$(Selected) pin_A=$(Install $a) after_A=$(Selected)"
-              $last=& fsutil.exe file queryfileid $dest
-              "MEASURE shell=$($PSVersionTable.PSVersion) generation_changed=$($first -ne $last)"
-              [IO.File]::Delete($state)
-              "MEASURE after_record_loss=$(Selected)"
-              """
-              for shell in ['powershell.exe','pwsh.exe']:
-                  wd=root/('work-'+shell)
-                  wd.mkdir()
-                  shutil.copyfile(old,wd/'A.exe')
-                  shutil.copyfile(new,wd/'B.exe')
-                  sp.run([shutil.which(shell),'-NoProfile','-NonInteractive','-Command',code],cwd=wd,timeout=60,check=True)
+                  sp.run([live,mode],cwd=work,timeout=45,check=True)
+                  assert sp.check_output([live],cwd=work,text=True)=='new'
+                  assert (work/'past.exe').exists()==(mode=='saved')
