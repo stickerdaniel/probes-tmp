@@ -4,54 +4,171 @@ on:
 permissions:
   contents: read
 jobs:
-  update:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - case: head
-            src: sosie-head
-            marker: ""
-          - case: base
-            src: sosie-base
-            marker: "Access is denied. (os error 5)"
-          - case: no-restore
-            src: sosie-head
-            marker: "FileNotFoundError"
-          - case: restore-ok
-            src: sosie-head
-            marker: "AssertionError: (('update',), 0,"
-          - case: no-repair
-            src: sosie-head
-            marker: "assert repair in result.stderr"
-          - case: no-cleanup
-            src: sosie-head
-            marker: "assert not outdated().exists()"
-          - case: no-installer-cleanup
-            src: sosie-head
-            marker: "not outdated().exists()"
-    name: update (${{ matrix.case }})
+  review-publish:
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: sosie-head
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Update test
-        shell: bash
+      - name: Probe native update and rollback
         env:
-          CASE: ${{ matrix.case }}
-          SRC: ${{ matrix.src }}
-          MARKER: ${{ matrix.marker }}
+          CARGO_PROFILE_DEV_OPT_LEVEL: '0'
+          CARGO_PROFILE_DEV_DEBUG: '0'
         run: |
-          cd "$SRC"
-          python ../mutate.py "$CASE"
-          rustc -vV
-          set +e
-          cargo test -p sosie-cli --release --locked --test update > ../test.log 2>&1
-          code=$?
-          set -e
-          grep -v -E '^\s+(Compiling|Downloaded|Downloading)' ../test.log | tail -n 60
-          echo "Z MEASURE case=$CASE exit=$code"
-          if [ "$CASE" = head ]; then exit "$code"; fi
-          test "$code" -ne 0
-          grep -F -- "$MARKER" ../test.log
-          echo "Z MEASURE case=$CASE failed as planted"
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("crates/sosie-cli/tests/update/verify.py")
+          s = p.read_text()
+          marker = '    install(default)\n    reader, writer = os.pipe()'
+          insert = r'''
+              if windows:
+                  import ctypes
+                  from ctypes import wintypes
+                  from contextlib import contextmanager
+
+                  kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+                  open_shared = kernel.CreateFileW
+                  open_shared.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                                          wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+                  open_shared.restype = wintypes.HANDLE
+                  close = kernel.CloseHandle
+                  close.argtypes = [wintypes.HANDLE]
+                  close.restype = wintypes.BOOL
+
+                  @contextmanager
+                  def deny_delete(path):
+                      handle = open_shared(str(path), 0, 3, None, 3, 0, None)
+                      if handle == wintypes.HANDLE(-1).value:
+                          raise ctypes.WinError(ctypes.get_last_error())
+                      try:
+                          yield
+                      finally:
+                          assert close(handle)
+
+                  for name in ("image", "cache"):
+                      install(default)
+                      with deny_delete(exe if name == "image" else cache):
+                          result = rejected(1, upgrade)
+                      assert not outdated().exists()
+                      assert ("Restored the original cache" in result.stderr) == (name == "image"), result
+                      print("Z MEASURE", f"locked-{name}:", result.returncode, result.stderr.strip(), flush=True)
+
+                  install(default)
+                  outdated().mkdir()
+                  marker = outdated() / "keep.txt"
+                  marker.write_text("keep")
+                  result = rejected(1, upgrade)
+                  assert "remains from an earlier update" in result.stderr and marker.read_text() == "keep"
+                  shutil.rmtree(outdated())
+                  print("Z MEASURE backup directory blocked publication, pair and contents unchanged", flush=True)
+
+                  install(default)
+                  shutil.copyfile(previous, outdated())
+                  suspended = subprocess.Popen([outdated(), "--version"], env=env, cwd=root, creationflags=4)
+                  try:
+                      result = rejected(1, upgrade)
+                      assert "remains from an earlier update" in result.stderr and outdated().read_bytes() == previous.read_bytes()
+                      release = old
+                      verify(old, [lookup, sums(old)])
+                      assert outdated().exists()
+                      reinstall()
+                      assert outdated().exists()
+                      requests.clear()
+                      print("Z MEASURE mapped backup blocked upgrade, warm update and installer succeeded", flush=True)
+                  finally:
+                      suspended.kill()
+                      suspended.wait(10)
+                      release = latest
+                  verify(latest, upgrade)
+                  assert outdated().read_bytes() == previous.read_bytes()
+                  verify(latest, [lookup, sums(latest)])
+                  assert not outdated().exists()
+                  print("Z MEASURE closed backup recycled on upgrade and removed on warm retry", flush=True)
+
+                  for fault in ("restore-existing", "restore-race"):
+                      install(default)
+                      env["SOSIE_TEST_FAULT"] = fault
+                      try:
+                          result = invoke("update", status=1)
+                      finally:
+                          del env["SOSIE_TEST_FAULT"]
+                      image = "candidate" if exe.read_bytes() == current.read_bytes() else "original"
+                      print("Z MEASURE", fault, "at public path:", image, "backup:", outdated().exists(),
+                            "repair:", "in PowerShell:" in result.stderr, flush=True)
+                      assert (image, outdated().exists()) == (("candidate", True) if fault == "restore-existing" else ("original", False))
+                      if outdated().exists():
+                          outdated().unlink()
+                      requests.clear()
+          '''
+          assert s.count(marker) == 1
+          p.write_text(s.replace(marker, insert + "\n" + marker))
+          p = Path("crates/sosie-cli/tests/update/fixture.rs")
+          s = p.read_text()
+          marker = '    if (from.ends_with(Path::new("latest").join(super::EXE))'
+          insert = r'''
+              if fault == "restore-existing" && from.ends_with(Path::new("latest").join(super::EXE)) {
+                  fs::copy(from, to)?;
+              }
+              if fault == "restore-race" && from.ends_with(".sosie.old.exe") {
+                  let candidate = fs::read_dir(to.parent().unwrap())?
+                      .filter_map(Result::ok)
+                      .find(|entry| entry.file_name().to_string_lossy().starts_with(".sosie-update-"))
+                      .unwrap().path().join("latest").join(super::EXE);
+                  fs::copy(candidate, to)?;
+              }
+          '''
+          assert s.count(marker) == 1
+          p.write_text(s.replace(marker, insert + marker))
+          PY
+          cargo test -p sosie-cli --locked --test update -- --nocapture
+  review-installer:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Probe repair in both PowerShell versions
+        shell: bash
+        working-directory: sosie-head
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("site/tests/windows-install.mjs")
+          s = p.read_text()
+          marker = '    await t.test(`${shell} verifies fresh metadata'
+          test = r'''
+              await t.test(`${shell} repairs the missing executable and cleans its backup`, async () => {
+                const { bin, exe, env, home } = setup();
+                const dir = join(bin, "repair ' directory");
+                mkdirSync(dir, { recursive: true });
+                const repaired = join(dir, "sosie.exe");
+                const backup = join(dir, ".sosie.old.exe");
+                writeFileSync(backup, oldExe);
+                location = `${releases}/tag/v${current}`;
+                const file = join(home, "repair.ps1");
+                const raw = readFileSync(new URL("../../crates/sosie-cli/src/update/windows.rs", import.meta.url), "utf8");
+                const literal = raw.match(/in PowerShell: (\$env:SOSIE_INSTALL_DIR = '.+ -NoPath)"/)[1];
+                const command = literal.replace("{}", dir.replaceAll("'", "''"))
+                  .replace("https://sosie.page/install.ps1", `${origin}/install.ps1`);
+                writeFileSync(file, "$ErrorActionPreference = 'Stop'\n" + command);
+                assert.ok(success(await run(shell, file, { ...env, SOSIE_VERSION: old })).includes(`sosie ${old}`));
+                assert.deepEqual(readFileSync(repaired), oldExe);
+                assert.equal(existsSync(backup), false);
+                console.log(`Z MEASURE ${shell} repaired to inherited pin ${old}`);
+                requests.length = 0;
+                rmSync(repaired);
+                writeFileSync(backup, oldExe);
+                assert.ok(success(await run(shell, file, env)).includes(`sosie ${current}`));
+                assert.deepEqual(requests, ["/install.ps1", latest, sums(current), download(current)]);
+                assert.deepEqual(readFileSync(repaired), newExe);
+                assert.equal(existsSync(backup), false);
+                assert.equal(existsSync(exe), false);
+                console.log(`Z MEASURE ${shell} latest repair and cleanup passed with a quote in the path`);
+              });
+          '''
+          assert s.count(marker) == 1
+          p.write_text(s.replace(marker, test + marker))
+          PY
+          node --test site/tests/windows-install.mjs
