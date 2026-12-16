@@ -1,0 +1,33 @@
+[package]
+name = "sosie-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Command line for sosie: GitHub surfaces and metric bar charts as WebP or PNG."
+
+[[bin]]
+name = "sosie"
+path = "src/main.rs"
+
+[[test]]
+name = "resolve_process"
+harness = false
+
+[[test]]
+name = "update"
+harness = false
+
+[dependencies]
+sosie-core = { path = "../sosie-core" }
+sosie-resolve = { path = "../sosie-resolve" }
+sosie-resolve-net = { path = "../sosie-resolve-net" }
+serde_json = "1"
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.31", features = ["user"] }
+
+[target.'cfg(windows)'.dependencies]
+winapi-util = "0.1"
+winsafe = { version = "0.0.19", features = ["shell"] }

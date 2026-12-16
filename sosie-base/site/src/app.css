@@ -1,0 +1,278 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@font-face {
+  font-family: "Sosie Sans";
+  src: url("./lib/fonts/sosie-sans-ascii-wdth-normal.woff2") format("woff2");
+  font-weight: 400 700;
+  font-stretch: 100% 112%;
+  font-display: swap;
+  unicode-range: U+0020-007E, U+2026;
+}
+
+@font-face {
+  font-family: "Sosie Sans";
+  src: url("./lib/fonts/sosie-sans-latin1-wdth-normal.woff2") format("woff2");
+  font-weight: 400 700;
+  font-stretch: 100% 112%;
+  font-display: swap;
+  unicode-range: U+00A0-00FF;
+}
+
+@font-face {
+  font-family: "Sosie Sans";
+  src: url("./lib/fonts/sosie-sans-arrow-wdth-normal.woff2") format("woff2");
+  font-weight: 400 700;
+  font-stretch: 100% 112%;
+  font-display: swap;
+  unicode-range: U+2192;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("./lib/fonts/jetbrains-mono-command-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+  unicode-range: U+0020, U+0024, U+002D-003A, U+0041-005A, U+0061-007A, U+007C;
+}
+
+@font-face {
+  font-family: "Sosie Sans Fallback";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans-Regular"), local("Arimo"), local("Arimo-Regular");
+  font-weight: 100 599;
+  size-adjust: 105.5%;
+  ascent-override: 103.32%;
+  descent-override: 30.33%;
+  line-gap-override: 0%;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+2026, U+2192;
+}
+
+@font-face {
+  font-family: "Sosie Sans Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold"), local("Arimo Bold"), local("Arimo-Bold");
+  font-weight: 600 900;
+  size-adjust: 107%;
+  ascent-override: 101.87%;
+  descent-override: 29.91%;
+  line-gap-override: 0%;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+2026, U+2192;
+}
+
+@font-face {
+  font-family: "JetBrains Mono Fallback";
+  src: local("Menlo Regular"), local("Menlo-Regular"), local("DejaVu Sans Mono"), local("DejaVuSansMono"), local("Liberation Mono"), local("LiberationMono-Regular"), local("Cousine"), local("Cousine-Regular");
+  ascent-override: 102%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+2026;
+}
+
+:root,
+[data-render-theme="light"] {
+  --site-inset: #f6f8fa;
+  --site-raised: #ffffff;
+  --site-hairline: #1f23281a;
+  --site-guide: #1f232833;
+  --site-dot-line: #1f232857;
+  --site-dot: #1f23281a;
+  --site-string: #0a3069;
+  --site-shadow-card: 0 1px 0 1px #1f23280a, 0 1px 3px #1f232814;
+  --site-shadow-mini: 0 1px 0 #1f23281a;
+  --site-attention-muted: #fff8c5;
+  --site-selection-bg: #c9dfff;
+}
+
+:root.dark,
+[data-render-theme="dark"] {
+  --site-inset: #010409;
+  --site-raised: #212830;
+  --site-hairline: #f0f6fc1a;
+  --site-guide: #f0f6fc33;
+  --site-dot-line: #f0f6fc57;
+  --site-dot: #f0f6fc12;
+  --site-string: #a5d6ff;
+  --site-shadow-card: 0 2px 0 1px #0104098c;
+  --site-shadow-mini: 0 1px 0 1px #01040973;
+  --site-attention-muted: #bb800926;
+  --site-selection-bg: #284976;
+}
+
+@theme inline {
+  --font-sans: "Sosie Sans", "Sosie Sans Fallback", var(--primer-font-stack);
+  --font-critical: "Sosie Sans Critical", "Sosie Sans", "Sosie Sans Fallback", var(--primer-font-stack);
+  --font-mono: "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --color-canvas: var(--bgColor-default);
+  --color-canvas-muted: var(--bgColor-muted);
+  --color-inset: var(--site-inset);
+  --color-raised: var(--site-raised);
+  --color-hairline: var(--site-hairline);
+  --color-guide: var(--site-guide);
+  --color-dot-line: var(--site-dot-line);
+  --color-dot: var(--site-dot);
+  --color-string: var(--site-string);
+  --color-fg: var(--fgColor-default);
+  --color-fg-muted: var(--fgColor-muted);
+  --color-accent: var(--fgColor-accent);
+  --color-success: var(--fgColor-success);
+  --color-danger: var(--fgColor-danger);
+  --color-attention: var(--fgColor-attention);
+  --color-accent-muted: var(--bgColor-accent-muted);
+  --color-danger-muted: var(--bgColor-danger-muted);
+  --color-attention-muted: var(--site-attention-muted);
+  --color-green: var(--bgColor-success-emphasis);
+  --color-line: var(--borderColor-default);
+  --color-line-muted: var(--borderColor-muted);
+  --shadow-card: var(--site-shadow-card);
+  --shadow-mini: var(--site-shadow-mini);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-size: 15px;
+    line-height: 1.6;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-stretch: 112%;
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  @media (forced-colors: none) {
+    ::selection {
+      background-color: var(--site-selection-bg);
+      color: var(--color-fg);
+    }
+
+    img::selection {
+      background-color: color-mix(in srgb, var(--site-selection-bg) 12%, transparent);
+    }
+  }
+}
+
+@utility guide-v {
+  --period: var(--guide-period, 10px);
+  width: 1px;
+  background: repeating-linear-gradient(transparent 0 calc(var(--period) * 0.2), var(--color-guide) 0 calc(var(--period) * 0.7), transparent 0 var(--period));
+}
+
+@utility guide-h {
+  height: 1px;
+  background: linear-gradient(90deg, var(--color-guide) 50%, transparent 0) 0 0 / 10px 1px;
+}
+
+@utility dot-grid {
+  background-image: radial-gradient(var(--color-dot) 1px, transparent 1px);
+  background-size: 16px 16px;
+  background-position: 8px 8px;
+}
+
+@utility tile {
+  @apply flex h-full flex-col overflow-hidden rounded-[20px] border border-hairline bg-canvas shadow-card;
+}
+
+@utility tile-art {
+  @apply dot-grid relative flex justify-center overflow-hidden;
+}
+
+@utility tile-full {
+  @apply p-[22px] min-[900px]:px-7 min-[900px]:pt-9 min-[900px]:pb-[34px];
+}
+
+@utility tile-crop {
+  @apply h-[236px] items-start px-[22px] pt-[22px] after:absolute after:inset-x-0 after:bottom-0 after:h-16 after:bg-linear-to-b after:from-transparent after:to-canvas after:to-90%;
+}
+
+@utility tile-caption {
+  @apply flex-1 border-t border-hairline bg-canvas-muted px-[18px] pt-[15px] pb-[18px];
+
+  & h3 {
+    @apply text-base leading-[1.3] font-[620] tracking-[-0.01em];
+  }
+
+  & p {
+    @apply mt-1 text-sm leading-normal text-fg-muted;
+  }
+}
+
+@utility install-tab {
+  @apply cursor-pointer rounded-full px-[11px] py-1.5 max-[360px]:px-2 text-[13px] leading-[1.2] font-[550] text-fg-muted hover:text-fg data-[state=active]:bg-hairline data-[state=active]:text-fg;
+}
+
+@utility install-pane {
+  @apply w-0 min-w-full overflow-x-auto rounded-l-xl [scrollbar-width:none] data-more:not-focus-visible:mask-r-from-[calc(100%-40px)];
+}
+
+@utility install-code {
+  @apply w-max min-w-full py-[13px] pr-3 pl-4 font-mono text-[13px] leading-normal font-medium whitespace-pre text-fg;
+}
+
+@utility render {
+  @apply block h-auto max-w-full;
+}
+
+@utility render-wait {
+  @media (scripting: none) {
+    display: none;
+  }
+}
+
+@utility render-toggle {
+  @apply h-[26px] cursor-pointer rounded-md px-3 text-[13px] leading-[1.2] font-[550] text-fg-muted data-[state=on]:bg-raised data-[state=on]:text-fg data-[state=on]:shadow-mini;
+}
+
+@utility render-download {
+  @apply inline-flex h-8 items-center gap-2 rounded-[7px] border border-line px-3 text-[13px] leading-none font-semibold tracking-[0.01em] whitespace-nowrap text-fg;
+}
+
+@utility demo-chip {
+  @apply h-7 shrink-0 cursor-pointer rounded-full border border-line-muted bg-canvas px-[11px] text-[12.5px] leading-none font-[550] whitespace-nowrap text-fg hover:bg-hairline focus-visible:-outline-offset-2 disabled:cursor-default;
+}
+
+@utility demo-render {
+  @apply inline-flex h-[34px] cursor-pointer disabled:cursor-default items-center rounded-lg bg-fg px-[13px] text-[13.5px] leading-none font-semibold whitespace-nowrap text-canvas shadow-mini;
+}
+
+@utility demo-banner {
+  @apply flex items-center gap-2.5 border-b border-hairline px-3 py-2.5 text-[13px] leading-[1.4] text-fg;
+}
+
+@utility auth-ghost {
+  @apply cursor-pointer px-0.5 text-[13px] font-semibold whitespace-nowrap text-accent disabled:cursor-default disabled:opacity-60;
+}
+
+@utility auth-link {
+  @apply font-semibold text-accent underline underline-offset-2;
+}
+
+@utility icon-line {
+  @apply shrink-0 fill-none stroke-current stroke-[1.5];
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@utility icon-fill {
+  @apply shrink-0 fill-current;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}

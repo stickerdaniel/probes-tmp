@@ -1,118 +1,57 @@
 name: runners
 on:
   workflow_dispatch:
-permissions: {}
+permissions:
+  contents: read
 jobs:
-  live:
+  update:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - case: head
+            src: sosie-head
+            marker: ""
+          - case: base
+            src: sosie-base
+            marker: "Access is denied. (os error 5)"
+          - case: no-restore
+            src: sosie-head
+            marker: "FileNotFoundError"
+          - case: restore-ok
+            src: sosie-head
+            marker: "AssertionError: (('update',), 0,"
+          - case: no-repair
+            src: sosie-head
+            marker: "assert repair in result.stderr"
+          - case: no-cleanup
+            src: sosie-head
+            marker: "assert not outdated().exists()"
+          - case: no-installer-cleanup
+            src: sosie-head
+            marker: "not outdated().exists()"
+    name: update (${{ matrix.case }})
     runs-on: windows-2025
-    timeout-minutes: 7
+    timeout-minutes: 45
     steps:
-      - shell: python
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Update test
+        shell: bash
+        env:
+          CASE: ${{ matrix.case }}
+          SRC: ${{ matrix.src }}
+          MARKER: ${{ matrix.marker }}
         run: |
-          import contextlib, os, shutil, subprocess as sp, tempfile
-          from pathlib import Path
-          with tempfile.TemporaryDirectory(prefix='live check ') as tmp, contextlib.chdir(tmp):
-              root = Path(tmp)
-              os.environ['CARGO_TARGET_DIR'] = str(root/'target')
-              sp.run(['rustup','toolchain','install','1.99.1','--profile','minimal'],check=True,timeout=150)
-              rust = ['rustc','+1.99.1']
-              print('MEASURE',sp.check_output([*rust,'--version'],text=True).strip())
-              code = r'''
-              #![forbid(unsafe_code)]
-              use std::{env,fs,process::{self,Command},os::windows::fs::OpenOptionsExt};
-              fn main(){
-                  let live=env::current_exe().unwrap();
-                  let mode=env::args().nth(1).unwrap_or_default();
-                  let put=|src:&str| fs::rename(src,&live).map_err(|e|e.raw_os_error());
-                  let run=||Command::new(&live).output().map(|o|String::from_utf8(o.stdout).unwrap()).map_err(|e|e.raw_os_error());
-                  match mode.as_str(){
-                      "direct"=>println!("MEASURE direct={:?} next={:?}",put("new.exe"),run()),
-                      "aside"|"interrupt"|"rollback"=>{
-                          let moved=fs::rename(&live,"past.exe");
-                          println!("MEASURE {mode} moved={moved:?} during={:?}",run());
-                          if mode=="interrupt" {process::exit(81)}
-                          if mode=="rollback" {
-                              let _hold=fs::OpenOptions::new().read(true).share_mode(1).open("new.exe").unwrap();
-                              println!("MEASURE blocked={:?} restore={:?} next={:?}",put("new.exe"),put("past.exe"),run());
-                          } else {
-                              println!("MEASURE publish={:?} next={:?} cleanup={:?}",put("new.exe"),run(),fs::remove_file("past.exe"));
-                          }
-                      }
-                      "replace"|"backup"=>{
-                          let arg=if mode=="backup" {"$pwd.Path+'\\past.exe'"} else {"[NullString]::Value"};
-                          let script=format!(r#"$ErrorActionPreference='Stop'
-                          try {{ [IO.File]::Replace(($pwd.Path+'\new.exe'),($pwd.Path+'\live.exe'),({arg})); 'ok' }}
-                          catch {{ $_.Exception.GetBaseException().HResult -band 65535 }}"#);
-                          let out=Command::new("powershell.exe").args(["-NoProfile","-NonInteractive","-Command",&script]).output().unwrap();
-                          println!("MEASURE {mode} rc={} output={} next={:?} backup={}",out.status,String::from_utf8_lossy(&out.stdout).trim(),run(),std::path::Path::new("past.exe").exists());
-                      }
-                      "watch"|"saved"=> {
-                          use std::{sync::{Arc,atomic::{AtomicBool, Ordering}},thread};
-                          let done=Arc::new(AtomicBool::new(false));
-                          let observed=done.clone();
-                          let watch=thread::spawn(move||{
-                              let mut counts=[0u64;3];
-                              let mut first=None;
-                              let stop=std::time::Instant::now()+std::time::Duration::from_secs(40);
-                              while !observed.load(Ordering::Acquire) && std::time::Instant::now()<stop {
-                                  match fs::metadata(&live) {
-                                      Ok(_)=>counts[0]+=1,
-                                      Err(e) if e.raw_os_error()==Some(2)=>{
-                                          counts[1]+=1;
-                                          if first.is_none(){
-                                              first=Some(Command::new(&live).output().map(|o|String::from_utf8(o.stdout).unwrap()).map_err(|e|e.raw_os_error()));
-                                          }
-                                      }
-                                      Err(_)=>counts[2]+=1
-                                  }
-                              }
-                              (counts,first)
-                          });
-                          let out=Command::new("powershell.exe").env("KEEP", &mode).args(["-NoProfile","-NonInteractive","-Command",r#"
-                          $ErrorActionPreference='Stop'
-                          $dir=$pwd.Path
-                          $dest=$dir+'\live.exe'
-                          $orig=$dir+'\new.exe'
-                          $tmp=$dir+'\temp.exe'
-                          $n=0
-                          for ($i=0; $i -lt 1; $i++) {
-                              [IO.File]::Copy($orig,$tmp)
-                              try {
-                                  if ($env:KEEP -eq 'saved') { [IO.File]::Replace($tmp,$dest,($dir+'\past.exe')) }
-                                  else { [IO.File]::Replace($tmp,$dest,[NullString]::Value) }
-                                  $n++
-                              } catch { $_.Exception.GetBaseException().HResult -band 65535; break }
-                          }
-                          "ok=$n"
-                          "#]).output().unwrap();
-                          done.store(true, Ordering::Release);
-                          println!("MEASURE {mode} present/missing/other,first_launch={:?} replace={:?}",watch.join().unwrap(),String::from_utf8_lossy(&out.stdout).trim());
-                      }
-                      "records"=>{
-                          fs::write("state","old").unwrap();
-                          for share in [1,7] {
-                              fs::write("ready","new").unwrap();
-                              let file=fs::OpenOptions::new().read(true).share_mode(share).open("state").unwrap();
-                              let swap=fs::rename("ready","state");
-                              println!("MEASURE record share={share} swap={swap:?} held={} current={}",std::io::read_to_string(file).unwrap(),fs::read_to_string("state").unwrap());
-                          }
-                          let _pin=fs::OpenOptions::new().read(true).share_mode(1).open("new.exe").unwrap();
-                          let out=Command::new(env::current_dir().unwrap().join("new.exe")).output().unwrap();
-                          println!("MEASURE pinned spawn={} retire={:?}",String::from_utf8_lossy(&out.stdout),fs::rename("new.exe","past.exe"));
-                      }
-                      _=>print!("old")
-                  }
-              }'''
-              Path('old.rs').write_text(code)
-              Path('next.rs').write_text('fn main(){print!("new")}')
-              for name in ['old','next']:
-                  sp.run([*rust,'--edition=2021','-O',name+'.rs'],check=True,timeout=60)
-              for index, mode in enumerate(['watch','saved']*5):
-                  work=root/(mode+str(index))
-                  work.mkdir()
-                  live=work/'live.exe'
-                  shutil.copyfile('old.exe',live)
-                  shutil.copyfile('next.exe',work/'new.exe')
-                  sp.run([live,mode],cwd=work,timeout=45,check=True)
-                  assert sp.check_output([live],cwd=work,text=True)=='new'
-                  assert (work/'past.exe').exists()==(mode=='saved')
+          cd "$SRC"
+          python ../mutate.py "$CASE"
+          rustc -vV
+          set +e
+          cargo test -p sosie-cli --release --locked --test update > ../test.log 2>&1
+          code=$?
+          set -e
+          grep -v -E '^\s+(Compiling|Downloaded|Downloading)' ../test.log | tail -n 60
+          echo "Z MEASURE case=$CASE exit=$code"
+          if [ "$CASE" = head ]; then exit "$code"; fi
+          test "$code" -ne 0
+          grep -F -- "$MARKER" ../test.log
+          echo "Z MEASURE case=$CASE failed as planted"

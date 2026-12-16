@@ -1,0 +1,647 @@
+// Adapted from xeet (github.com/rauchg/xeet) at 095ba15, Apache-2.0; changes are listed in NOTICE.
+
+mod coverage;
+mod emoji;
+mod encode;
+mod glyph;
+mod images;
+mod png_stream;
+mod shapes;
+
+use crate::color::Rgba;
+use crate::display::{DisplayList, GlyphPos, Item, Radii, Rect, Shape};
+use crate::fonts::{FaceId, Fonts};
+use crate::limits::{LimitError, Limits};
+pub use encode::{encode, encode_png, EncodeError, Format, WEBP_MAX_SIDE};
+pub(crate) use glyph::intercept;
+pub use images::{decode as decode_image, decode_media, media_cost, mip, Bitmap, ImageError};
+pub(crate) use images::{media_info, mip_size, MediaInfo};
+use std::fmt;
+use tiny_skia::{FillRule, Path, PathBuilder};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pixmap {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+impl Pixmap {
+    pub fn pixel(&self, x: u32, y: u32) -> Option<Rgba> {
+        if x >= self.width || y >= self.height {
+            return None;
+        }
+        let i = (y as usize * self.width as usize + x as usize) * 4;
+        let p = &self.rgba[i..i + 4];
+        Some(Rgba {
+            r: p[0],
+            g: p[1],
+            b: p[2],
+            a: p[3],
+        })
+    }
+
+    pub fn to_png(&self) -> Vec<u8> {
+        encode_png(self)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RenderError {
+    Limit(LimitError),
+    TranslucentBackground,
+}
+
+impl fmt::Display for RenderError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            RenderError::Limit(e) => e.fmt(f),
+            RenderError::TranslucentBackground => {
+                write!(f, "the surface background must be opaque")
+            }
+        }
+    }
+}
+
+impl std::error::Error for RenderError {}
+
+impl From<LimitError> for RenderError {
+    fn from(e: LimitError) -> Self {
+        RenderError::Limit(e)
+    }
+}
+
+pub fn rasterize(
+    fonts: &Fonts,
+    list: &DisplayList,
+    dpr: f32,
+    limits: &Limits,
+) -> Result<Pixmap, RenderError> {
+    let (width, height, bytes) = limits.output(list.width, list.height, dpr)?;
+    let bg = list.background;
+    if bg.a != 255 {
+        return Err(RenderError::TranslucentBackground);
+    }
+    let mut rgba = vec![0u8; bytes];
+    for px in rgba.as_chunks_mut::<4>().0 {
+        px.copy_from_slice(&[bg.r, bg.g, bg.b, 255]);
+    }
+    let mut r = Renderer {
+        pm: Pixmap {
+            width,
+            height,
+            rgba,
+        },
+        dpr,
+        fonts,
+        clip: Clip::new((width, height), None, dpr),
+    };
+    for item in &list.items {
+        r.item(item);
+    }
+    Ok(r.pm)
+}
+
+pub fn rasterize_png(
+    fonts: &Fonts,
+    list: &DisplayList,
+    dpr: f32,
+    limits: &Limits,
+) -> Result<Vec<u8>, RenderError> {
+    rasterize(fonts, list, dpr, limits).map(|p| encode_png(&p))
+}
+
+struct Region {
+    left: f32,
+    top: f32,
+    w: u32,
+    h: u32,
+}
+
+struct Renderer<'a> {
+    pm: Pixmap,
+    dpr: f32,
+    fonts: &'a Fonts,
+    clip: Clip,
+}
+
+#[derive(Clone, Copy)]
+struct Clip([i64; 4]);
+
+impl Clip {
+    fn new((width, height): (u32, u32), rect: Option<Rect>, d: f32) -> Self {
+        let (w, h) = (i64::from(width), i64::from(height));
+        Self(match rect {
+            None => [0, 0, w, h],
+            Some(r) => [
+                ((r.x * d).round() as i64).max(0),
+                ((r.y * d).round() as i64).max(0),
+                (((r.x + r.w) * d).round() as i64).min(w),
+                (((r.y + r.h) * d).round() as i64).min(h),
+            ],
+        })
+    }
+
+    fn visible(
+        self,
+        left: i64,
+        w: u32,
+        top: i64,
+        h: u32,
+    ) -> (std::ops::Range<i64>, std::ops::Range<i64>) {
+        let [x0, y0, x1, y1] = self.0;
+        (
+            visible(left - x0, w, x1 - x0),
+            visible(top - y0, h, y1 - y0),
+        )
+    }
+
+    fn emoji_visible(
+        self,
+        face: &crate::fonts::Face,
+        size: f32,
+        dpr: f32,
+        (base_x, base_y): (f32, f32),
+        g: &GlyphPos,
+        advance: f32,
+    ) -> bool {
+        let x = base_x + g.x * dpr;
+        let y = base_y + g.y * dpr;
+        if let Some(s) = emoji::sprite(face, g.id, size * dpr, x, y) {
+            let (xs, mut ys) = self.visible(s.left as i64, s.w, s.top as i64, s.h);
+            return ys.any(|row| {
+                xs.clone()
+                    .any(|col| s.data[(row * i64::from(s.w) + col) as usize * 4 + 3] != 0)
+            });
+        }
+        let [left, top, right, bottom] = self.0;
+        let (ascent, descent) = face.rounded_metrics(size, dpr > 1.0);
+        let x = glyph::quantize(x);
+        let y = y.round();
+        x.max(left as f32) < (x + advance * dpr).min(right as f32)
+            && (y - ascent * dpr).max(top as f32) < (y + descent * dpr).min(bottom as f32)
+    }
+
+    fn has_ink(self, b: &glyph::Bitmap, left: i64, top: i64, color: Rgba) -> bool {
+        let (xs, mut ys) = self.visible(left, b.w, top, b.h);
+        let lut = glyph::gamma_table(color);
+        !xs.is_empty()
+            && ys.any(|y| {
+                xs.clone().any(|x| {
+                    let raw = b.data[(y * i64::from(b.w) + x) as usize];
+                    coverage_alpha(raw, color.a, Some(lut)) != 0
+                })
+            })
+    }
+}
+
+fn coverage_alpha(raw: u8, alpha: u8, lut: Option<&[u8; 256]>) -> u32 {
+    let cv = lut.map_or(raw, |t| t[raw as usize]);
+    (u32::from(alpha) * u32::from(cv) + 127) / 255
+}
+
+fn positioned_glyph(
+    face: &crate::fonts::Face,
+    size: f32,
+    base_x: f32,
+    base_y: f32,
+    dpr: f32,
+    g: &GlyphPos,
+) -> Option<(std::sync::Arc<glyph::Bitmap>, i64, i64)> {
+    if size > 1024.0 || !g.x.is_finite() || !g.y.is_finite() {
+        return None;
+    }
+    let xq = glyph::quantize(base_x + g.x * dpr);
+    let yq = (base_y + g.y * dpr).round();
+    let b = glyph::bitmap(face, g.id, size, xq)?;
+    let left = (xq.floor() as i64).saturating_add(b.left as i64);
+    let top = (yq as i64).saturating_add(b.top as i64);
+    Some((b, left, top))
+}
+
+pub(crate) fn visible_notdef(
+    fonts: &Fonts,
+    items: &[Item],
+    dpr: f32,
+    canvas: (u32, u32),
+) -> Vec<char> {
+    let mut clip = Clip::new(canvas, None, dpr);
+    let mut drawn = Vec::new();
+    for item in items {
+        match item {
+            Item::ClipText { rect } => clip = Clip::new(canvas, *rect, dpr),
+            Item::Glyphs {
+                face,
+                size,
+                color,
+                x,
+                baseline,
+                glyphs,
+                notdef,
+            } if !notdef.is_empty() && color.a != 0 => {
+                let face = fonts.expect(*face);
+                let base_x = x * dpr;
+                let base_y = (baseline * dpr).round();
+                for group in notdef.chunk_by(|a, b| a.glyph == b.glyph) {
+                    let n = group[0];
+                    let g = &glyphs[n.glyph];
+                    let visible = if face.is_emoji() {
+                        clip.emoji_visible(face, *size, dpr, (base_x, base_y), g, n.advance)
+                    } else {
+                        positioned_glyph(face, floor64(size * dpr), base_x, base_y, dpr, g)
+                            .is_some_and(|(b, left, top)| clip.has_ink(&b, left, top, *color))
+                    };
+                    if visible {
+                        drawn.extend(group.iter().map(|n| n.ch));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    drawn
+}
+
+fn floor64(v: f32) -> f32 {
+    (v * 64.0).floor() / 64.0
+}
+
+fn scale_shape(s: &Shape, dpr: f32) -> Shape {
+    Shape {
+        rect: shapes::scale_rect(s.rect, dpr),
+        radii: s.radii.map(|v| v * dpr),
+    }
+}
+
+impl Renderer<'_> {
+    fn item(&mut self, item: &Item) {
+        match item {
+            Item::Fill { shape, color } => {
+                if let Some(p) = shapes::path(&scale_shape(shape, self.dpr)) {
+                    self.fill(&p, *color, FillRule::Winding);
+                }
+            }
+            Item::ClippedFill { shape, clip, color } => {
+                let d = self.dpr;
+                if let (Some(p), Some(c)) = (
+                    shapes::path(&scale_shape(shape, d)),
+                    shapes::path(&scale_shape(clip, d)),
+                ) {
+                    self.clipped_fill(&p, &c, FillRule::Winding, *color, |_, _| true);
+                }
+            }
+            Item::Border {
+                shape,
+                width,
+                color,
+            } => self.border(shape, *width, *color),
+            Item::OpenLeftBorder {
+                rect,
+                right_radius,
+                clip,
+                width,
+                color,
+            } => self.open_left_border(*rect, *right_radius, clip, *width, *color),
+            Item::Polygons { polygons, color } => {
+                if let Some(p) = shapes::polygons(polygons, self.dpr) {
+                    self.fill(&p, *color, FillRule::Winding);
+                }
+            }
+            Item::Hatch {
+                shape,
+                clip,
+                color,
+                stripe,
+                period,
+            } => self.hatch(shape, clip, *color, *stripe, *period),
+            Item::Glyphs {
+                face,
+                size,
+                color,
+                x,
+                baseline,
+                glyphs,
+                ..
+            } => self.glyphs(*face, *size, *color, *x, *baseline, glyphs),
+            Item::ClipText { rect } => {
+                self.clip = Clip::new((self.pm.width, self.pm.height), *rect, self.dpr);
+            }
+            Item::TextBackground {
+                x0,
+                x1,
+                baseline,
+                ascent,
+                descent,
+                padding_y,
+                radii,
+                color,
+            } => {
+                let d = self.dpr;
+                let base = (baseline * d).round();
+                let pad = floor64(padding_y * d);
+                let (l, r) = ((x0 * d).round(), (x1 * d).round());
+                let (t, b) = (
+                    (base - ascent * d - pad).ceil(),
+                    (base + descent * d + pad).floor(),
+                );
+                let shape = Shape {
+                    rect: Rect {
+                        x: l,
+                        y: t,
+                        w: r - l,
+                        h: b - t,
+                    },
+                    radii: radii.map(|v| v * d),
+                };
+                if let Some(p) = shapes::path(&shape) {
+                    self.fill(&p, *color, FillRule::Winding);
+                }
+            }
+            Item::Image { rect, clip, bitmap } => self.image(*rect, clip, bitmap),
+        }
+    }
+
+    fn image(&mut self, rect: Rect, clip: &Shape, bitmap: &Bitmap) {
+        let d = self.dpr;
+        let dev = shapes::scale_rect(rect, d);
+        if !(dev.w > 0.0 && dev.h > 0.0) || bitmap.width == 0 || bitmap.height == 0 {
+            return;
+        }
+        let Some(clip) = shapes::path(&scale_shape(clip, d)) else {
+            return;
+        };
+        let Some(r) = self.region(&clip) else {
+            return;
+        };
+        let Some(cov) = coverage::mask_small(&clip, r.w, r.h, FillRule::Winding, r.left, r.top)
+        else {
+            return;
+        };
+        let (sx, sy) = (bitmap.width as f32 / dev.w, bitmap.height as f32 / dev.h);
+        let pw = self.pm.width as i64;
+        let (xs, ys) = self.clip.visible(r.left as i64, r.w, r.top as i64, r.h);
+        for y in ys {
+            let py = r.top as i64 + y;
+            let fy = (py as f32 + 0.5 - dev.y) * sy - 0.5;
+            if py as f32 + 0.5 < dev.y || py as f32 + 0.5 > dev.y + dev.h {
+                continue;
+            }
+            for x in xs.clone() {
+                let px = r.left as i64 + x;
+                if px as f32 + 0.5 < dev.x || px as f32 + 0.5 > dev.x + dev.w {
+                    continue;
+                }
+                let c = cov[(y * r.w as i64 + x) as usize] as u32;
+                if c == 0 {
+                    continue;
+                }
+                let fx = (px as f32 + 0.5 - dev.x) * sx - 0.5;
+                let s = images::sample(bitmap, fx, fy);
+                let a = (s[3] * c + 127) / 255;
+                let i = ((py * pw + px) * 4) as usize;
+                let inv = 255 - a;
+                for (dst, &channel) in self.pm.rgba[i..i + 3].iter_mut().zip(&s[..3]) {
+                    let src = (channel * c + 127) / 255;
+                    *dst = (src + (*dst as u32 * inv + 127) / 255).min(255) as u8;
+                }
+            }
+        }
+    }
+
+    fn border(&mut self, shape: &Shape, width: f32, color: Rgba) {
+        if !width.is_finite() || width <= 0.0 {
+            return;
+        }
+        let outer = scale_shape(shape, self.dpr);
+        let bw = width * self.dpr;
+        let rect = outer.rect;
+        let fitted = shapes::scale_radii(rect.w, rect.h, outer.radii);
+        let inner = Shape {
+            rect: Rect {
+                x: rect.x + bw,
+                y: rect.y + bw,
+                w: rect.w - 2.0 * bw,
+                h: rect.h - 2.0 * bw,
+            },
+            radii: fitted.map(|v| (v - bw).max(0.0)),
+        };
+        let Some(o) = shapes::path(&outer) else {
+            return;
+        };
+        let mut pb = PathBuilder::new();
+        pb.push_path(&o);
+        if let Some(i) = shapes::path(&inner) {
+            pb.push_path(&i);
+        }
+        if let Some(ring) = pb.finish() {
+            self.fill(&ring, color, FillRule::EvenOdd);
+        }
+    }
+
+    fn open_left_border(
+        &mut self,
+        rect: Rect,
+        right_radius: f32,
+        clip: &Shape,
+        width: f32,
+        color: Rgba,
+    ) {
+        if !width.is_finite() || width <= 0.0 {
+            return;
+        }
+        let d = self.dpr;
+        let outer = shapes::scale_rect(rect, d);
+        let r = right_radius * d;
+        let fitted = shapes::scale_radii(outer.w, outer.h, Radii::corners(0.0, r, r, 0.0));
+        let (Some(ring), Some(c)) = (
+            shapes::open_left_ring(outer, fitted.tr, fitted.br, width * d),
+            shapes::path(&scale_shape(clip, d)),
+        ) else {
+            return;
+        };
+        self.clipped_fill(&ring, &c, FillRule::Winding, color, |_, _| true);
+    }
+
+    fn hatch(&mut self, shape: &Shape, clip: &Shape, color: Rgba, stripe: f32, period: f32) {
+        let valid = |v: f32| v.is_finite() && v > 0.0;
+        if !valid(stripe) || !valid(period) {
+            return;
+        }
+        let d = self.dpr;
+        let (Some(p), Some(c)) = (
+            shapes::path(&scale_shape(shape, d)),
+            shapes::path(&scale_shape(clip, d)),
+        ) else {
+            return;
+        };
+        let (x0, y0) = (shape.rect.x * d, shape.rect.y * d);
+        self.clipped_fill(&p, &c, FillRule::Winding, color, |x, y| {
+            let along = (x + 0.5 - x0 + (y + 0.5 - y0)) / d * std::f32::consts::FRAC_1_SQRT_2;
+            along - (along / period).floor() * period < stripe
+        });
+    }
+
+    fn region(&self, path: &Path) -> Option<Region> {
+        let b = path.bounds();
+        let visible = b.right() > 0.0
+            && b.bottom() > 0.0
+            && b.left() < self.pm.width as f32
+            && b.top() < self.pm.height as f32;
+        if !visible {
+            return None;
+        }
+        let left = b.left().floor().max(0.0);
+        let top = b.top().floor().max(0.0);
+        let w = (b.right().ceil().min(self.pm.width as f32) - left).max(0.0) as u32;
+        let h = (b.bottom().ceil().min(self.pm.height as f32) - top).max(0.0) as u32;
+        (w > 0 && h > 0).then_some(Region { left, top, w, h })
+    }
+
+    fn fill(&mut self, path: &Path, color: Rgba, rule: FillRule) {
+        if color.a == 0 {
+            return;
+        }
+        let Some(r) = self.region(path) else {
+            return;
+        };
+        if let Some(cov) = coverage::mask_small(path, r.w, r.h, rule, r.left, r.top) {
+            self.blit(&cov, r.w, r.h, r.left as i64, r.top as i64, color, None);
+        }
+    }
+
+    fn clipped_fill(
+        &mut self,
+        path: &Path,
+        clip: &Path,
+        rule: FillRule,
+        color: Rgba,
+        paints: impl Fn(f32, f32) -> bool,
+    ) {
+        if color.a == 0 {
+            return;
+        }
+        let Some(r) = self.region(path) else {
+            return;
+        };
+        let (Some(mut cov), Some(clip)) = (
+            coverage::mask_small(path, r.w, r.h, rule, r.left, r.top),
+            coverage::mask_small(clip, r.w, r.h, FillRule::Winding, r.left, r.top),
+        ) else {
+            return;
+        };
+        for (i, (a, b)) in cov.iter_mut().zip(clip).enumerate() {
+            let (x, y) = ((i as u32 % r.w) as f32, (i as u32 / r.w) as f32);
+            *a = if paints(r.left + x, r.top + y) {
+                ((*a as u32 * b as u32 + 127) / 255) as u8
+            } else {
+                0
+            };
+        }
+        self.blit(&cov, r.w, r.h, r.left as i64, r.top as i64, color, None);
+    }
+
+    fn glyphs(
+        &mut self,
+        face: FaceId,
+        size: f32,
+        color: Rgba,
+        x: f32,
+        baseline: f32,
+        glyphs: &[GlyphPos],
+    ) {
+        if !size.is_finite()
+            || size <= 0.0
+            || !x.is_finite()
+            || !baseline.is_finite()
+            || color.a == 0
+        {
+            return;
+        }
+        let Some(f) = self.fonts.face(face) else {
+            return;
+        };
+        let d = self.dpr;
+        let base_x = x * d;
+        let base_y = (baseline * d).round();
+        if f.is_emoji() {
+            let size_dev = size * d;
+            for g in glyphs {
+                if let Some(s) =
+                    emoji::sprite(f, g.id, size_dev, base_x + g.x * d, base_y + g.y * d)
+                {
+                    self.blit_premul(&s.data, s.w, s.h, s.left as i64, s.top as i64);
+                }
+            }
+            return;
+        }
+        let size_dev = floor64(size * d);
+        let lut = glyph::gamma_table(color);
+        for g in glyphs {
+            let Some((b, left, top)) = positioned_glyph(f, size_dev, base_x, base_y, d, g) else {
+                continue;
+            };
+            self.blit(&b.data, b.w, b.h, left, top, color, Some(lut));
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn blit(
+        &mut self,
+        cov: &[u8],
+        w: u32,
+        h: u32,
+        left: i64,
+        top: i64,
+        c: Rgba,
+        lut: Option<&[u8; 256]>,
+    ) {
+        let (xs, ys) = self.clip.visible(left, w, top, h);
+        let pw = self.pm.width as i64;
+        for y in ys {
+            let py = top + y;
+            for x in xs.clone() {
+                let px = left + x;
+                let raw = cov[(y * w as i64 + x) as usize];
+                let a = coverage_alpha(raw, c.a, lut);
+                if a == 0 {
+                    continue;
+                }
+                let i = ((py * pw + px) * 4) as usize;
+                let inv = 255 - a;
+                for (k, s) in [c.r, c.g, c.b].into_iter().enumerate() {
+                    let d = self.pm.rgba[i + k] as u32;
+                    self.pm.rgba[i + k] = ((s as u32 * a + d * inv + 127) / 255).min(255) as u8;
+                }
+            }
+        }
+    }
+
+    fn blit_premul(&mut self, src: &[u8], w: u32, h: u32, left: i64, top: i64) {
+        let pw = self.pm.width as i64;
+        let (xs, ys) = self.clip.visible(left, w, top, h);
+        for y in ys {
+            let py = top + y;
+            for x in xs.clone() {
+                let px = left + x;
+                let s = ((y * w as i64 + x) * 4) as usize;
+                let a = src[s + 3] as u32;
+                if a == 0 {
+                    continue;
+                }
+                let i = ((py * pw + px) * 4) as usize;
+                let inv = 255 - a;
+                for k in 0..3 {
+                    let d = self.pm.rgba[i + k] as u32;
+                    self.pm.rgba[i + k] =
+                        (src[s + k] as u32 + (d * inv + 127) / 255).min(255) as u8;
+                }
+            }
+        }
+    }
+}
+
+fn visible(origin: i64, len: u32, extent: i64) -> std::ops::Range<i64> {
+    let start = origin.saturating_neg().clamp(0, len as i64);
+    let end = extent.saturating_sub(origin).clamp(0, len as i64);
+    start..end.max(start)
+}

@@ -1,0 +1,113 @@
+# sosie
+
+GitHub comments as images, without a browser.
+
+[![release](https://img.shields.io/github/v/release/stickerdaniel/sosie?sort=semver)](https://github.com/stickerdaniel/sosie/releases/latest)
+[![ci](https://github.com/stickerdaniel/sosie/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/stickerdaniel/sosie/actions/workflows/ci.yml?query=branch%3Amain)
+[![license Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
+sosie draws issue comments, review threads and whole reviews the way github.com draws them. One binary does it, with no Chromium and no screenshots. An agent can send you a draft image and post after your OK.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/banner/banner-dark.webp">
+    <img src="docs/banner/banner-light.webp" width="100%" alt="An issue comment, a pull request comment and a review comment, each drawn by sosie">
+  </picture>
+</p>
+
+## Install
+
+[Check for the latest stable release before each automated run](docs/install.md#before-each-run).
+
+Interactive installs:
+
+On macOS and Linux:
+
+```sh
+curl -fsSL https://sosie.page/install | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://sosie.page/install.ps1 | iex
+```
+
+Archives for each platform are on the [releases page](https://github.com/stickerdaniel/sosie/releases/latest). Checksums, a manual install and a build from source: [docs/install.md](docs/install.md).
+
+## Quick start
+
+Draw the sample comment in [`examples/comment`](examples/comment). `render` needs no token and no network, so only the download goes online.
+
+In a POSIX shell:
+
+```sh
+curl -fsSL https://github.com/stickerdaniel/sosie/raw/main/examples/comment/resolved.json \
+  | sosie render - comment
+```
+
+In PowerShell:
+
+```powershell
+$fixture = "https://github.com/stickerdaniel/sosie/raw/main/examples/comment/resolved.json"
+$sample = New-TemporaryFile -ErrorAction Stop
+try {
+    Invoke-WebRequest -UseBasicParsing -Uri $fixture -OutFile $sample.FullName -ErrorAction Stop
+    sosie render $sample.FullName comment
+    if ($LASTEXITCODE -ne 0) { throw "sosie render exited with $LASTEXITCODE" }
+} catch {
+    throw
+} finally {
+    Remove-Item -LiteralPath $sample.FullName
+}
+```
+
+`render` writes `comment-light.webp` and `comment-dark.webp`.
+
+`resolve` reads GitHub with a token in `GH_TOKEN`. With the GitHub CLI signed in, in a POSIX shell:
+
+```sh
+export GH_TOKEN=$(gh auth token)
+```
+
+Draw a posted review comment from its link:
+
+```sh
+sosie resolve \
+  "https://github.com/stickerdaniel/sosie-canary/pull/14#discussion_r4767159498" \
+  thread.json
+sosie render thread.json thread --width 1011
+```
+
+`render` writes `thread-light.webp` and `thread-dark.webp`.
+
+To see a comment before you post it, save it as `spec.json`, with your repository and issue number in place of `owner/name` and `1`:
+
+```json
+{
+  "repo": "owner/name",
+  "issue": 1,
+  "body": "Looks good to me :rocket:",
+  "preview": { "author_association": "OWNER" }
+}
+```
+
+```sh
+sosie resolve spec.json comment.json
+sosie render comment.json comment
+```
+
+## Commands
+
+| Command | Does |
+| --- | --- |
+| `sosie resolve <link> <resolved.json>` | Gets GitHub's HTML for a link or spec.json |
+| `sosie render <resolved.json> <out-prefix>` | Draws the light and dark image, offline |
+| `sosie chart <metrics.json> <out-prefix>` | Draws before and after numbers as bars |
+| `sosie explain <resolved.json>` | Prints the layout and its warnings as JSON |
+
+`sosie <command> --help` lists the options and exit codes. [`examples`](examples) holds a sample input for each command.
+
+## License
+
+[Apache-2.0](LICENSE)

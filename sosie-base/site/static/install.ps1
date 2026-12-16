@@ -1,0 +1,165 @@
+param([switch]$NoPath)
+
+& {
+  $ErrorActionPreference = 'Stop'
+  $ProgressPreference = 'SilentlyContinue'
+  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+
+  $releases = if ($env:SOSIE_RELEASES_URL) { $env:SOSIE_RELEASES_URL.TrimEnd('/') } else { 'https://github.com/stickerdaniel/sosie/releases' }
+  $dir = if ($env:SOSIE_INSTALL_DIR) { $env:SOSIE_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'sosie\bin' }
+  $arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+  if ($arch -notin 'AMD64', 'ARM64') {
+    throw "sosie install: sosie has no build for the $arch CPU. See https://github.com/stickerdaniel/sosie/blob/main/docs/install.md#build-from-source"
+  }
+
+  function Get-LatestVersion {
+    $request = [Net.WebRequest]::Create("$releases/latest")
+    $request.AllowAutoRedirect = $false
+    $response = $request.GetResponse()
+    try {
+      $location = $response.Headers['Location']
+      $path = ([uri]$releases).AbsolutePath
+      if ([int]$response.StatusCode -in 301, 302, 303, 307, 308 -and
+          $location -cmatch '\A(.*)tag/v([0-9]+\.[0-9]+\.[0-9]+)\z' -and
+          $Matches[1] -cin "$releases/", "$path/", '') {
+        return $Matches[2]
+      }
+      throw "sosie install: $releases/latest names no stable release"
+    } finally {
+      $response.Close()
+    }
+  }
+
+  function Test-RegularFile($path) {
+    try {
+      $attributes = [IO.File]::GetAttributes($path)
+    } catch [IO.FileNotFoundException] {
+      return $false
+    }
+    if ($attributes -band [IO.FileAttributes]'Directory, ReparsePoint, Device' -or
+        (Get-Item -LiteralPath $path -Force).LinkType -eq 'HardLink') {
+      throw "sosie install: expected a regular file at $path"
+    }
+    return $true
+  }
+
+  function Open-InstallLock($path) {
+    $wait = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+      try {
+        return [IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'None')
+      } catch [IO.IOException] {
+        if ($wait.Elapsed.TotalSeconds -ge 60) {
+          throw "sosie install: $dir is busy. Retry after the other installer finishes."
+        }
+        Start-Sleep -Milliseconds 100
+      }
+    }
+  }
+
+  function Get-Sha256($path) {
+    $hash = [Security.Cryptography.SHA256]::Create()
+    $stream = $null
+    try {
+      $stream = [IO.File]::OpenRead($path)
+      return [BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-', '')
+    } finally {
+      if ($stream) { $stream.Dispose() }
+      $hash.Dispose()
+    }
+  }
+
+  function Publish-File($source, $destination) {
+    if ([IO.File]::Exists($destination)) {
+      [IO.File]::Replace($source, $destination, [NullString]::Value)
+    } else {
+      [IO.File]::Move($source, $destination)
+    }
+  }
+
+  $dir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($dir)
+  $installed = Join-Path $dir 'sosie.exe'
+  $cache = Join-Path $dir '.sosie.zip'
+  $stage = Join-Path $dir ('.sosie-' + [guid]::NewGuid().ToString('N'))
+  $snapshot = "$stage.zip"
+  $exe = "$stage.exe"
+  $sums = "$stage.txt"
+  [IO.Directory]::CreateDirectory($dir) | Out-Null
+  $lock = Open-InstallLock (Join-Path $dir '.sosie.lock')
+  try {
+    $hasExe = Test-RegularFile $installed
+    $hasCache = Test-RegularFile $cache
+    if ($env:SOSIE_CACHE_ONLY -eq '1' -and !$env:SOSIE_VERSION) { throw "sosie install: cache verification needs SOSIE_VERSION" }
+    $version = if ($env:SOSIE_VERSION) { $env:SOSIE_VERSION -replace '^v', '' } else { Get-LatestVersion }
+    if ($version -notmatch '\A[0-9][0-9A-Za-z.+-]*\z') {
+      throw "sosie install: `"$version`" is no sosie version"
+    }
+
+    $name = "sosie-$version-win32-x64"
+    $archive = "$name.zip"
+    $base = "$releases/download/v$version"
+    Invoke-WebRequest -UseBasicParsing -Uri "$base/SHA256SUMS" -OutFile $sums
+    $entries = @([IO.File]::ReadAllLines($sums) | Where-Object { ($_ -split '\s+', 3)[1] -cin $archive, "*$archive" })
+    if ($entries.Count -ne 1 -or $entries[0] -cnotmatch '\A([0-9a-fA-F]{64})\s+\S+\z') {
+      throw "sosie install: expected one SHA-256 for $archive in SHA256SUMS"
+    }
+    $want = $Matches[1]
+
+    if ($hasCache) { [IO.File]::Copy($cache, $snapshot) }
+    $download = -not $hasCache -or (Get-Sha256 $snapshot) -ne $want
+    if ($download) {
+      if ($env:SOSIE_CACHE_ONLY -eq '1') { throw "sosie install: the cached archive does not match $archive" }
+      Write-Host "sosie install: downloading $archive"
+      Invoke-WebRequest -UseBasicParsing -Uri "$base/$archive" -OutFile $snapshot
+      $got = Get-Sha256 $snapshot
+      if ($got -ne $want) {
+        throw "sosie install: $archive has SHA-256 $got, SHA256SUMS lists $want"
+      }
+    }
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead($snapshot)
+    try {
+      $programs = @($zip.Entries | Where-Object { $_.FullName -ceq "$name/sosie.exe" })
+      if ($programs.Count -ne 1) { throw "sosie install: expected one $name/sosie.exe in $archive" }
+      [IO.Compression.ZipFileExtensions]::ExtractToFile($programs[0], $exe)
+    } finally {
+      $zip.Dispose()
+    }
+
+    $reuse = $hasExe -and (Get-Sha256 $installed) -eq (Get-Sha256 $exe)
+    $candidate = if ($reuse) { $installed } else { $exe }
+    $output = @(& $candidate --version)
+    if ($LASTEXITCODE -ne 0 -or $output.Count -ne 1 -or $output[0] -cne "sosie $version") {
+      throw "sosie install: expected $archive to report sosie $version"
+    }
+
+    if ($download) { Publish-File $snapshot $cache }
+    if (-not $reuse) { Publish-File $exe $installed }
+  } finally {
+    Remove-Item -LiteralPath $snapshot, $exe, $sums -Force -ErrorAction SilentlyContinue
+    $lock.Dispose()
+  }
+
+  if ($reuse) { Write-Host "sosie install: verified $installed" }
+  else { Write-Host "sosie install: installed $installed" }
+  Write-Output "sosie $version"
+  if ($NoPath) { return }
+  try {
+    if (($env:Path -split ';') -notcontains $dir) { $env:Path = "$dir;$env:Path" }
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+    try {
+      $user = $key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+      $entries = @("$user" -split ';' | Where-Object { $_ })
+      if ($entries -notcontains $dir) {
+        $key.SetValue('Path', ((@($dir) + $entries) -join ';'), [Microsoft.Win32.RegistryValueKind]::ExpandString)
+        [Environment]::SetEnvironmentVariable('SOSIE_INSTALL_PATH_CHANGED', [NullString]::Value, 'User')
+        Write-Host "sosie install: added $dir to your user PATH; open a new terminal to use sosie"
+      }
+    } finally {
+      $key.Close()
+    }
+  } catch {
+    Write-Warning -WarningAction Continue "sosie install: could not update your user PATH. Run $installed directly."
+  }
+}

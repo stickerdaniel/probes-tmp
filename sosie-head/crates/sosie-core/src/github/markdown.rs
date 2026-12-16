@@ -1,0 +1,4483 @@
+use super::checkbox;
+use super::code::{self, CodeRow, RowKind, Suggestion};
+use super::html::{self, Node, NodeId, Tree};
+use super::markup::{self, Expect, Root};
+use super::media::{Fetched, Media};
+use super::octicon;
+use super::rules::{self, Alert, DiffPalette, Palette};
+use super::skip_ink;
+use super::warning::WarningCode;
+use crate::chart::Theme;
+use crate::color::Rgba;
+use crate::display::{DisplayList, Item, Radii, Rect, Shape};
+use crate::fonts::{FamilyList, Fonts};
+use crate::limits::{LimitError, Limits, MAX_ATOM_PX};
+use crate::paint::{decode_image, decode_media, media_info, mip, Bitmap, ImageError, MediaInfo};
+use crate::text::{
+    layout_with_text_nodes, Advances, Direction, Inline, InlineBackground, InlineBox, LayoutError,
+    OverflowWrap, Paragraph, TextLayout, TextStyle, WhiteSpace, WordBreak,
+};
+use std::borrow::Cow;
+use std::collections::{BTreeSet, HashMap};
+use std::fmt;
+use std::sync::{Arc, OnceLock};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    Posted,
+    MarkdownEndpoint,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Surface {
+    #[default]
+    Issue,
+    PullRequest,
+    PullRequestDescription,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Options {
+    pub width: f32,
+    pub dpr: f32,
+    pub font_scale: f32,
+    pub page_y: f32,
+    pub theme: Theme,
+    pub limits: Limits,
+    pub origin: Origin,
+    pub surface: Surface,
+    pub media: Media,
+    pub linked: bool,
+}
+
+impl Options {
+    pub(super) fn canvas(
+        &self,
+        fonts: &Fonts,
+        width: f32,
+        height: f32,
+    ) -> Result<Option<(u32, u32)>, LimitError> {
+        if fonts.is_preflight() {
+            self.limits.dpr(self.dpr)?;
+            return Ok(None);
+        }
+        let (w, h, _) = self.limits.output(width, height, self.dpr)?;
+        Ok(Some((w, h)))
+    }
+
+    pub fn new(width: f32, theme: Theme) -> Options {
+        Options {
+            width,
+            dpr: 2.0,
+            font_scale: 1.0,
+            page_y: 0.0,
+            theme,
+            limits: Limits::default(),
+            origin: Origin::Posted,
+            surface: Surface::Issue,
+            media: Media::default(),
+            linked: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum MarkdownError {
+    Limit(LimitError),
+    Layout(LayoutError),
+}
+
+impl MarkdownError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            MarkdownError::Limit(e) => e.code(),
+            MarkdownError::Layout(_) => "font-size-out-of-range",
+        }
+    }
+}
+
+impl fmt::Display for MarkdownError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            MarkdownError::Limit(e) => write!(f, "{}: {e}", e.code()),
+            MarkdownError::Layout(e) => write!(f, "{}: {e}", self.code()),
+        }
+    }
+}
+
+impl std::error::Error for MarkdownError {}
+
+impl From<LimitError> for MarkdownError {
+    fn from(e: LimitError) -> Self {
+        MarkdownError::Limit(e)
+    }
+}
+
+impl From<LayoutError> for MarkdownError {
+    fn from(e: LayoutError) -> Self {
+        MarkdownError::Layout(e)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Warning {
+    pub code: WarningCode,
+    pub element: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Dispatch {
+    Drawn,
+    Consumed { parent: String },
+    Fallback(WarningCode),
+    Hidden,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Outcome {
+    pub element: String,
+    pub dispatch: Dispatch,
+    pub losses: Vec<WarningCode>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Report {
+    pub width: f32,
+    pub height: f32,
+    pub warnings: Vec<Warning>,
+    pub clipped_lines: usize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BlockBox {
+    pub tag: &'static str,
+    pub rect: Rect,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct LineBox {
+    pub text: String,
+    pub x: f32,
+    pub width: f32,
+}
+
+pub(crate) fn line_boxes(laid: &TextLayout, x: f32) -> Vec<LineBox> {
+    laid.lines
+        .iter()
+        .map(|l| {
+            let start = l.range.start;
+            let text: String = laid
+                .line_text(l)
+                .char_indices()
+                .filter(|&(i, _)| !l.boxes.iter().any(|b| b.at == start + i))
+                .map(|(_, c)| c)
+                .collect();
+            (l, text)
+        })
+        .filter(|(_, text)| !text.trim_end_matches(['\n', '\r']).is_empty())
+        .map(|(l, text)| {
+            let a = l
+                .segments
+                .iter()
+                .map(|s| s.x0)
+                .fold(f32::INFINITY, f32::min);
+            LineBox {
+                text,
+                x: if a.is_finite() { x + a } else { x },
+                width: l.ink_width,
+            }
+        })
+        .collect()
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextLines {
+    pub tag: &'static str,
+    pub lines: Vec<LineBox>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Checkbox {
+    pub rect: Rect,
+    pub checked: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Geometry {
+    pub blocks: Vec<BlockBox>,
+    pub texts: Vec<TextLines>,
+    pub checkboxes: Vec<Checkbox>,
+    pub images: Vec<Rect>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rendered {
+    pub list: DisplayList,
+    pub report: Report,
+    pub geometry: Geometry,
+    pub outcomes: Vec<Outcome>,
+    pub media: MediaSpent,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MediaSpent {
+    pub retained: u64,
+    pub decoded: u64,
+}
+
+pub fn render_markdown(
+    fonts: &Fonts,
+    body_html: &str,
+    opts: &Options,
+) -> Result<Rendered, MarkdownError> {
+    render_markdown_with(fonts, body_html, opts, &[])
+}
+
+pub fn render_markdown_with(
+    fonts: &Fonts,
+    body_html: &str,
+    opts: &Options,
+    suggestions: &[Suggestion],
+) -> Result<Rendered, MarkdownError> {
+    let limits = &opts.limits;
+    limits.html(body_html)?;
+    for row in suggestions.iter().flat_map(|s| &s.rows) {
+        limits.html(&row.html)?;
+    }
+    limits.surface(opts.width, opts.font_scale)?;
+    limits.page_y(opts.page_y)?;
+    opts.canvas(fonts, opts.width, 1.0)?;
+    let tree = html::parse(body_html, limits.max_nesting).map_err(|depth| LimitError::Nesting {
+        depth,
+        max: limits.max_nesting,
+    })?;
+    let (pal, diff) = match opts.theme {
+        Theme::Light => (&rules::LIGHT, &rules::DIFF_LIGHT),
+        Theme::Dark => (&rules::DARK, &rules::DIFF_DARK),
+    };
+    let lift = (opts.page_y * opts.dpr).round() / opts.dpr;
+    let mut engine = Engine {
+        diff,
+        suggestions,
+        next_suggestion: 0,
+        max_depth: limits.max_nesting,
+        fonts,
+        tree: &tree,
+        pal,
+        scale: opts.font_scale,
+        dpr: opts.dpr,
+        lift,
+        sans: FamilyList::parse(rules::SANS),
+        mono: FamilyList::parse(rules::MONO),
+        emoji: FamilyList::parse(rules::EMOJI_FAMILY),
+        items: Vec::new(),
+        under: Vec::new(),
+        batches: 0,
+        warnings: BTreeSet::new(),
+        clipped: 0,
+        table_clip_right: None,
+        geometry: Geometry::default(),
+        waiting: Vec::new(),
+        markers: Vec::new(),
+        endpoint: opts.origin == Origin::MarkdownEndpoint,
+        outcomes: vec![None; tree.node_count()],
+        theme: opts.theme,
+        surface: opts.surface,
+        task_handles: opts.surface == Surface::PullRequestDescription
+            && tree
+                .elements()
+                .filter(|&id| tree.has_class(id, "task-list-item-checkbox"))
+                .nth(1)
+                .is_some(),
+        media: &opts.media,
+        limits,
+        spent: MediaSpent::default(),
+        headers: HashMap::new(),
+        drawn: HashMap::new(),
+        reservations: Reservations::default(),
+        hidden: false,
+    };
+    for row in suggestions.iter().flat_map(|s| &s.rows) {
+        let found = markup::check(&row.html, Root::Row, limits.max_nesting).map_err(|depth| {
+            LimitError::Nesting {
+                depth,
+                max: limits.max_nesting,
+            }
+        })?;
+        engine.warnings.extend(found);
+    }
+    let root = Ctx::root(pal, opts.font_scale);
+    let origin = opts.page_y - lift;
+    let mut flow = Flow::new(origin);
+    engine.children(Tree::ROOT, &root, 0.0, opts.width, &mut flow, Edges::Root)?;
+    let end = flow.y + flow.margin;
+    engine.resolve_waiting(end);
+    let outcomes = engine.settle();
+    for b in &mut engine.geometry.blocks {
+        b.rect.y -= origin;
+    }
+    for c in &mut engine.geometry.checkboxes {
+        c.rect.y -= origin;
+    }
+    for r in &mut engine.geometry.images {
+        r.y -= origin;
+    }
+    let height = (end - origin).max(1.0 / opts.dpr);
+    let canvas = opts.canvas(fonts, opts.width, height)?;
+    let mut warnings = std::mem::take(&mut engine.warnings).into_iter().collect();
+    engine.geometry.blocks.retain(|b| b.tag != ALERT_TAG);
+    let geometry = std::mem::take(&mut engine.geometry);
+    let clipped_lines = engine.clipped;
+    let media = engine.spent;
+    let mut list = DisplayList::new(opts.width, height, pal.background);
+    list.items = engine.merge();
+    report_notdef(&mut warnings, &list.items, fonts, opts.dpr, canvas);
+    Ok(Rendered {
+        list,
+        report: Report {
+            width: opts.width,
+            height,
+            warnings,
+            clipped_lines,
+        },
+        geometry,
+        outcomes,
+        media,
+    })
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Font {
+    Sans,
+    Mono,
+    Emoji,
+}
+
+#[derive(Clone, Copy)]
+enum LineHeight {
+    Factor(f32),
+    Px(f32),
+}
+
+#[derive(Clone)]
+struct Ctx {
+    font: Font,
+    size: f32,
+    line_height: LineHeight,
+    weight: u16,
+    italic: bool,
+    color: Rgba,
+    ws: WhiteSpace,
+    tab: u32,
+    background: Option<InlineBackground>,
+    decorations: Decorations,
+    shift: f32,
+    lists: Vec<ListKind>,
+    in_task_label: bool,
+    syntax: Vec<&'static str>,
+    block: &'static str,
+    avail: f32,
+    align: Align,
+    cell: Option<CellPass>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum ListKind {
+    Ordered,
+    Unordered,
+}
+
+impl Ctx {
+    fn root(pal: &Palette, scale: f32) -> Ctx {
+        let size = rules::BASE_SIZE * scale;
+        Ctx {
+            font: Font::Sans,
+            size,
+            line_height: LineHeight::Factor(rules::BASE_LINE_HEIGHT),
+            weight: 400,
+            italic: false,
+            color: pal.fg,
+            ws: WhiteSpace::Normal,
+            tab: 8,
+            background: None,
+            decorations: Decorations::default(),
+            shift: 0.0,
+            lists: Vec::new(),
+            in_task_label: false,
+            syntax: Vec::new(),
+            block: "div",
+            avail: f32::INFINITY,
+            align: Align::Left,
+            cell: None,
+        }
+    }
+
+    fn line_px(&self) -> f32 {
+        match self.line_height {
+            LineHeight::Factor(f) => floor64(round64(self.size) * f),
+            LineHeight::Px(px) => px,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Line {
+    color: Rgba,
+    size: f32,
+    ascent: f32,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Decorations {
+    underline: Option<Underline>,
+    strike: Option<Line>,
+    code_strike: Option<Line>,
+}
+
+#[derive(Clone, Copy)]
+struct Deco {
+    decorations: Decorations,
+    shift: f32,
+}
+
+const BROKEN_IMAGE_ICON: f32 = 16.0;
+
+struct Picture {
+    at: usize,
+    bitmap: Arc<Bitmap>,
+    frame: Frame,
+    cell: Option<CellPicture>,
+}
+
+struct CellPicture {
+    id: NodeId,
+    natural: (u32, u32),
+}
+
+#[derive(Clone, Copy, Default)]
+struct Frame {
+    radius: f32,
+    background: Option<Rgba>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Shown {
+    Drawn,
+    Broken,
+    Absent,
+}
+
+#[derive(Default)]
+struct Para {
+    inlines: Vec<Inline>,
+    pending_text: Option<usize>,
+    text_before_empty_code: Vec<usize>,
+    deco: Vec<Deco>,
+    checks: Vec<(usize, bool)>,
+    images: Vec<Picture>,
+}
+
+impl Para {
+    fn is_blank(&self) -> bool {
+        self.inlines.iter().all(|i| match i {
+            Inline::Text { text, style } => {
+                style.white_space == WhiteSpace::Normal
+                    && text.chars().all(|c| matches!(c, ' ' | '\t' | '\n' | '\r'))
+            }
+            Inline::Box(_) => false,
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
+enum CellPass {
+    Minimum,
+    Validate { table_width: f32 },
+    Measure { table_width: f32 },
+    Paint { table_width: f32 },
+}
+
+struct Flow {
+    y: f32,
+    margin: f32,
+    float_bottom: f32,
+}
+
+impl Flow {
+    fn new(y: f32) -> Self {
+        Self {
+            y,
+            margin: 0.0,
+            float_bottom: y,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Edges {
+    Root,
+    Quote,
+    List,
+    Plain,
+}
+
+struct Spec {
+    tag: &'static str,
+    margin_top: f32,
+    margin_bottom: f32,
+    padding: [f32; 4],
+    border_left: Option<(f32, Rgba)>,
+    border_bottom: Option<(f32, Rgba)>,
+    background: Option<(Rgba, f32)>,
+    min_height: f32,
+    marker: Option<usize>,
+}
+
+impl Spec {
+    fn new(tag: &'static str) -> Spec {
+        Spec {
+            tag,
+            margin_top: 0.0,
+            margin_bottom: 0.0,
+            padding: [0.0; 4],
+            border_left: None,
+            border_bottom: None,
+            background: None,
+            min_height: 0.0,
+            marker: None,
+        }
+    }
+}
+
+struct Marker {
+    kind: ListKind,
+    depth: usize,
+    number: i64,
+    x: f32,
+    color: Rgba,
+    size: f32,
+}
+
+struct Engine<'a> {
+    diff: &'a DiffPalette,
+    suggestions: &'a [Suggestion],
+    next_suggestion: usize,
+    max_depth: usize,
+    fonts: &'a Fonts,
+    tree: &'a Tree,
+    pal: &'a Palette,
+    scale: f32,
+    dpr: f32,
+    lift: f32,
+    sans: FamilyList,
+    mono: FamilyList,
+    emoji: FamilyList,
+    items: Vec<Item>,
+    under: Vec<(usize, usize, Item)>,
+    batches: usize,
+    warnings: BTreeSet<Warning>,
+    clipped: usize,
+    table_clip_right: Option<f32>,
+    geometry: Geometry,
+    waiting: Vec<usize>,
+    markers: Vec<Marker>,
+    endpoint: bool,
+    outcomes: Vec<Option<Dispatch>>,
+    theme: Theme,
+    surface: Surface,
+    task_handles: bool,
+    media: &'a Media,
+    limits: &'a Limits,
+    spent: MediaSpent,
+    headers: HashMap<&'a str, Result<MediaInfo, Failed>>,
+    drawn: HashMap<(&'a str, u32, u32), Option<Arc<Bitmap>>>,
+    reservations: Reservations<'a>,
+    hidden: bool,
+}
+
+#[derive(Default)]
+struct Reservations<'a> {
+    pictures: std::collections::HashSet<(&'a str, u32, u32)>,
+    bytes: MediaSpent,
+}
+
+#[derive(Clone, Copy)]
+enum Failed {
+    Broken,
+    Absent,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Base {
+    Plain,
+    Mixed,
+    Ordered,
+}
+
+struct Level {
+    row: f32,
+    right: f32,
+    depth: usize,
+}
+
+pub(crate) struct SyntaxLook {
+    pub color: Rgba,
+    pub weight: Option<u16>,
+    pub italic: bool,
+    pub background: Option<Rgba>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Underline {
+    pub color: Rgba,
+    pub auto: bool,
+}
+
+impl Underline {
+    pub(crate) fn gap(self, size: f32, scale: f32) -> f32 {
+        if self.auto {
+            (size / 20.0).ceil().max(1.0)
+        } else {
+            (rules::UNDERLINE_OFFSET * scale).round()
+        }
+    }
+}
+
+const INK_SKIP_INSET: f32 = 0.5;
+const INK_SKIP_MAX_DILATION: f32 = 13.0;
+
+pub(crate) fn underline_pieces(
+    fonts: &Fonts,
+    line: &crate::text::Line,
+    inline: usize,
+    x: f32,
+    (x0, x1): (f32, f32),
+    (offset, thickness): (f32, f32),
+) -> Vec<(f32, f32)> {
+    let band = (offset + INK_SKIP_INSET, offset + thickness - INK_SKIP_INSET);
+    let dilation = thickness.min(INK_SKIP_MAX_DILATION);
+    let mut holes: Vec<(f32, f32)> = line
+        .glyphs(inline)
+        .filter(|&(.., c)| skip_ink::skips_ink(c))
+        .filter_map(|(face, size, g, _)| {
+            let band = (band.0 - g.y, band.1 - g.y);
+            let (a, b) = crate::paint::intercept(fonts.face(face)?, g.id, size, band)?;
+            Some((x + g.x + a - dilation, x + g.x + b + dilation))
+        })
+        .collect();
+    holes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut pieces = Vec::new();
+    let mut from = x0;
+    for (a, b) in holes {
+        if a > from && from < x1 {
+            pieces.push((from, a.min(x1)));
+        }
+        from = from.max(b);
+    }
+    if from < x1 {
+        pieces.push((from, x1));
+    }
+    pieces
+}
+
+pub(crate) fn line_thickness(size: f32) -> f32 {
+    (size / 10.0).floor().max(1.0)
+}
+
+pub(crate) fn syntax_class(pal: &Palette, class: &str) -> &'static str {
+    match class {
+        "pl-s1" => "pl-s1",
+        "pl-pse" => "pl-pse",
+        _ => pal
+            .syntax
+            .iter()
+            .find(|s| s.class == class)
+            .map_or("pl-other", |s| s.class),
+    }
+}
+
+pub(crate) fn effective_class<'a>(stack: &[&'a str]) -> (&'a str, bool) {
+    let Some((&last, outer)) = stack.split_last() else {
+        return ("", false);
+    };
+    let inside_string = outer.contains(&"pl-s");
+    let inside_escape = outer
+        .iter()
+        .position(|&s| s == "pl-s")
+        .is_some_and(|i| outer[i..].contains(&"pl-pse"));
+    let inside_regexp = outer.contains(&"pl-sr");
+    let inside_heading = outer.contains(&"pl-mh");
+    let (class, bold) = match last {
+        "pl-v" if inside_string => ("pl-c1", false),
+        "pl-en" if inside_heading => ("pl-mh", false),
+        "pl-s1" if inside_escape => ("pl-s", false),
+        "pl-s1" if inside_string => ("pl-smi", false),
+        "pl-cce" if inside_regexp => ("pl-sr", true),
+        other => (other, false),
+    };
+    (class, bold || inside_heading)
+}
+
+pub(crate) fn syntax_look(pal: &Palette, stack: &[&str]) -> Option<SyntaxLook> {
+    let (class, bold) = effective_class(stack);
+    let rule = pal.syntax.iter().find(|s| s.class == class)?;
+    Some(SyntaxLook {
+        color: rule.color,
+        weight: if bold {
+            Some(700)
+        } else {
+            (rule.weight != 400).then_some(rule.weight)
+        },
+        italic: rule.italic,
+        background: rule.background,
+    })
+}
+
+pub(crate) fn syntax_underline(pal: &Palette, stack: &[&str]) -> Option<Underline> {
+    (1..=stack.len()).rev().find_map(|end| {
+        let (class, _) = effective_class(&stack[..end]);
+        let rule = pal.syntax.iter().find(|s| s.class == class)?;
+        rule.underline.then_some(Underline {
+            color: rule.color,
+            auto: true,
+        })
+    })
+}
+
+pub(crate) struct CodeInlines {
+    pub inlines: Vec<Inline>,
+    pub underlines: Vec<Option<Underline>>,
+}
+
+pub(crate) fn merge_marks(items: &mut Vec<Item>, start: usize) {
+    let tail: Vec<Item> = items.drain(start..).collect();
+    for item in tail {
+        if let (
+            Some(Item::TextBackground {
+                x1: prev_x1,
+                baseline: prev_baseline,
+                radii: prev_radii,
+                color: prev_color,
+                ..
+            }),
+            Item::TextBackground {
+                x0,
+                x1,
+                baseline,
+                radii,
+                color,
+                ..
+            },
+        ) = (items.last_mut(), &item)
+        {
+            if *radii != Radii::default()
+                && prev_radii == radii
+                && prev_color == color
+                && prev_baseline == baseline
+                && (*prev_x1 - x0).abs() <= 1.0 / 64.0
+            {
+                *prev_x1 = *x1;
+                continue;
+            }
+        }
+        items.push(item);
+    }
+}
+
+pub(crate) fn code_inlines(
+    pal: &Palette,
+    html: &str,
+    base: &TextStyle,
+    word: Rgba,
+    radius: f32,
+    max_depth: usize,
+) -> Result<CodeInlines, LimitError> {
+    let runs = code::runs(html, max_depth).map_err(|depth| LimitError::Nesting {
+        depth,
+        max: max_depth,
+    })?;
+    let mut out = Vec::new();
+    let mut underlines = Vec::new();
+    for run in runs {
+        let mut style = base.clone();
+        let stack: Vec<&str> = run.syntax.iter().map(|c| syntax_class(pal, c)).collect();
+        underlines.push(syntax_underline(pal, &stack));
+        if let Some(look) = syntax_look(pal, &stack) {
+            style.color = look.color;
+            if let Some(w) = look.weight {
+                style.weight = w;
+            }
+            style.italic |= look.italic;
+            style.background = look.background.map(|color| InlineBackground {
+                padding_x: 0.0,
+                padding_y: 0.0,
+                radius: 0.0,
+                color,
+            });
+        }
+        if run.mark {
+            style.color = base.color;
+            style.background = Some(InlineBackground {
+                padding_x: 0.0,
+                padding_y: 0.0,
+                radius,
+                color: word,
+            });
+        }
+        out.push(Inline::Text {
+            text: run.text,
+            style,
+        });
+    }
+    if out.is_empty() {
+        out.push(Inline::Text {
+            text: String::new(),
+            style: base.clone(),
+        });
+        underlines.push(None);
+    }
+    Ok(CodeInlines {
+        inlines: out,
+        underlines,
+    })
+}
+
+const SUGGESTION_MARGIN: f32 = 8.0;
+const SUGGESTION_HEADER_SIZE: f32 = 12.0;
+const SUGGESTION_HEADER_LINE: f32 = 15.0;
+const SUGGESTION_HEADER_PADDING: f32 = 8.0;
+const SUGGESTION_CODE_SIZE: f32 = 12.0;
+const SUGGESTION_CODE_LINE: f32 = 18.0;
+const SUGGESTION_TAB: u32 = 8;
+const SUGGESTION_NUMBER_WIDTH: f32 = 50.0;
+const SUGGESTION_CODE_PADDING: [f32; 4] = [4.0, 8.0, 4.0, 22.0];
+const SUGGESTION_NUMBER_PADDING_RIGHT: f32 = 8.0;
+const SUGGESTION_MARKER_X: f32 = 8.0;
+const SUGGESTION_RADIUS: f32 = 6.0;
+const SUGGESTION_MARK_RADIUS: f32 = 3.0;
+const PERMALINK_MARGIN: f32 = 8.0;
+const PERMALINK_SIZE: f32 = 12.0;
+const PERMALINK_LINE_HEIGHT: f32 = 1.25;
+const PERMALINK_HEADER_PADDING: [f32; 2] = [8.0, 16.0];
+const PERMALINK_RADIUS: f32 = 6.0;
+const PERMALINK_CODE_LINE: f32 = 20.0;
+const PERMALINK_CELL_PADDING: f32 = 16.0;
+const PERMALINK_NUMBER_WIDTH: f32 = 50.0;
+const PERMALINK_SHA_SIZE: f64 = 0.9;
+const PERMALINK_TAB: u32 = 8;
+
+const TASK_MIXED_INDENT: f32 = 5.0;
+const REORDER_TASK_OVERHANG: f32 = 15.0;
+const REORDER_HANDLE_HEIGHT: f32 = 24.0;
+const REORDER_TASK_PADDING: [f32; 4] = [2.0, 15.0, 2.0, 42.0];
+const REORDER_ITEM_INDENT: f32 = 24.0;
+
+const ALERT_TAG: &str = "div.markdown-alert";
+const ALERT_PADDING: [f32; 4] = [8.0, 16.0, 8.0, 16.0];
+const ALERT_MARGIN: f32 = 16.0;
+const ALERT_TITLE_WEIGHT: u16 = 500;
+const ALERT_TITLE_LINE_HEIGHT: f32 = 1.0;
+const ALERT_ICON: f32 = 16.0;
+const ALERT_ICON_GAP: f32 = 8.0;
+const OCTICON_BOX: f32 = 16.0;
+const MUTED: &str = "var(--bgcolor-muted)";
+
+const DEFAULT_SUMMARY: &str = "Details";
+const DISCLOSURE_SIDE: f32 = 0.66;
+const DISCLOSURE_GAP: f32 = 0.4;
+const DISCLOSURE_CLOSED: [[f32; 2]; 3] = [[0.0, 0.0], [0.86, 0.5], [0.0, 1.0]];
+const DISCLOSURE_OPEN: [[f32; 2]; 3] = [[0.0, 0.07], [0.5, 0.93], [1.0, 0.07]];
+
+fn floor64(v: f32) -> f32 {
+    (v * 64.0).floor() / 64.0
+}
+
+fn round64(v: f32) -> f32 {
+    (v * 64.0).round() / 64.0
+}
+
+impl<'a> Engine<'a> {
+    fn snap(&self, y: f32) -> f32 {
+        (y + self.lift + 0.5).floor() - self.lift
+    }
+
+    fn snapped(&self, r: Rect) -> Rect {
+        let (x, y) = (r.x.round(), self.snap(r.y));
+        Rect {
+            x,
+            y,
+            w: (r.x + r.w).round() - x,
+            h: self.snap(r.y + r.h) - y,
+        }
+    }
+
+    fn is_block(&self, id: NodeId) -> bool {
+        self.tree.name(id).is_some_and(markup::is_block)
+    }
+
+    fn warn(&mut self, id: NodeId, code: WarningCode) {
+        let name = self.tree.name(id).unwrap_or("#text");
+        let class = self
+            .tree
+            .attr(id, "class")
+            .and_then(|c| c.split_ascii_whitespace().next())
+            .filter(|_| name == "div" || name == "section");
+        let element = match class {
+            Some(c) => format!("{name}.{c}"),
+            None => name.to_string(),
+        };
+        self.warnings.insert(Warning { code, element });
+    }
+
+    fn record(&mut self, id: NodeId, dispatch: Dispatch) {
+        if let Some(slot @ None) = self.outcomes.get_mut(id) {
+            *slot = Some(dispatch);
+        }
+    }
+
+    fn descendants(&self, id: NodeId) -> Vec<NodeId> {
+        let mut out = Vec::new();
+        let mut stack: Vec<NodeId> = self.tree.children(id).to_vec();
+        while let Some(k) = stack.pop() {
+            if self.tree.name(k).is_some() {
+                out.push(k);
+                stack.extend(self.tree.children(k));
+            }
+        }
+        out
+    }
+
+    fn consume(&mut self, id: NodeId, parent: NodeId) {
+        let parent = markup::element_key(self.tree, parent);
+        for k in std::iter::once(id).chain(self.descendants(id)) {
+            self.record(
+                k,
+                Dispatch::Consumed {
+                    parent: parent.clone(),
+                },
+            );
+        }
+    }
+
+    fn flatten(&mut self, id: NodeId, code: WarningCode) {
+        self.warn(id, code);
+        self.record(id, Dispatch::Fallback(code));
+        for k in self.descendants(id) {
+            if !self.tree.name(k).is_some_and(markup::drawn_tag) {
+                self.warn(k, code);
+            }
+            self.record(k, Dispatch::Fallback(code));
+        }
+    }
+
+    fn settle(&mut self) -> Vec<Outcome> {
+        let tree = self.tree;
+        let rtl = markup::directions(tree);
+        let mut out = Vec::new();
+        for id in tree.elements() {
+            let mut dispatch = match self.outcomes[id].take() {
+                Some(Dispatch::Hidden) => {
+                    out.push(Outcome {
+                        element: markup::element_key(tree, id),
+                        dispatch: Dispatch::Hidden,
+                        losses: Vec::new(),
+                    });
+                    continue;
+                }
+                Some(d) => d,
+                None => {
+                    self.warn(id, WarningCode::UnknownElement);
+                    Dispatch::Fallback(WarningCode::UnknownElement)
+                }
+            };
+            let decision = markup::decide(&markup::signature(tree, id, Root::Markdown, rtl[id]));
+            if let (Some(Expect::Fallback(code)), Dispatch::Drawn) = (decision.expect, &dispatch) {
+                self.warn(id, code);
+                dispatch = Dispatch::Fallback(code);
+            }
+            let losses = decision.losses.iter().map(|w| w.code).collect();
+            self.warnings.extend(decision.losses);
+            out.push(Outcome {
+                element: decision.key,
+                dispatch,
+                losses,
+            });
+        }
+        out
+    }
+
+    fn resolve(&mut self, flow: &mut Flow) -> f32 {
+        let top = flow.y + flow.margin;
+        flow.y = top;
+        flow.margin = 0.0;
+        self.resolve_waiting(top);
+        top
+    }
+
+    fn resolve_waiting(&mut self, top: f32) {
+        for i in self.waiting.drain(..) {
+            self.geometry.blocks[i].rect.y = top;
+        }
+    }
+
+    fn children(
+        &mut self,
+        id: NodeId,
+        ctx: &Ctx,
+        x: f32,
+        w: f32,
+        flow: &mut Flow,
+        edges: Edges,
+    ) -> Result<(), MarkdownError> {
+        let ctx = &Ctx {
+            avail: w,
+            ..ctx.clone()
+        };
+        let mut kids: Vec<NodeId> = self.tree.children(id).to_vec();
+        if self.tree.name(id) == Some("details") {
+            let summary = self.tree.summary(id);
+            kids.retain(|&k| Some(k) != summary);
+            self.summary(id, summary, ctx, x, w, flow)?;
+            if self.tree.attr(id, "open").is_none() {
+                if matches!(ctx.cell, Some(CellPass::Measure { .. })) {
+                    return Ok(());
+                }
+                return self.hidden(id, &kids, ctx, x, w, flow.y + flow.margin);
+            }
+        }
+        self.flow(id, &kids, ctx, x, w, flow, edges)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn flow(
+        &mut self,
+        id: NodeId,
+        kids: &[NodeId],
+        ctx: &Ctx,
+        x: f32,
+        w: f32,
+        flow: &mut Flow,
+        edges: Edges,
+    ) -> Result<(), MarkdownError> {
+        let elements: Vec<NodeId> = kids
+            .iter()
+            .copied()
+            .filter(|&k| matches!(self.tree.node(k), Node::Element { .. }))
+            .collect();
+        let first = elements.first().copied();
+        let last = elements.last().copied();
+        let mut prev_li = false;
+        let mut number = self
+            .tree
+            .attr(id, "start")
+            .and_then(|s| s.trim().parse::<i64>().ok())
+            .unwrap_or(1);
+        let mut para = Para::default();
+        for &k in kids {
+            if self.tree.has_class(k, "zeroclipboard-container") {
+                self.consume(k, id);
+                continue;
+            }
+            if self.is_block(k) {
+                self.paragraph(std::mem::take(&mut para), ctx, x, w, flow)?;
+                let zero_top = matches!(edges, Edges::Root | Edges::Quote) && Some(k) == first;
+                let zero_bottom = matches!(edges, Edges::Root | Edges::Quote) && Some(k) == last;
+                let is_li = self.tree.name(k) == Some("li");
+                self.block(
+                    k,
+                    ctx,
+                    x,
+                    w,
+                    flow,
+                    (zero_top, zero_bottom),
+                    (is_li && prev_li, number),
+                )?;
+                if is_li {
+                    number = number.saturating_add(1);
+                }
+                prev_li = is_li;
+            } else {
+                self.inline(k, ctx, &mut para);
+            }
+        }
+        self.paragraph(para, ctx, x, w, flow)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn block(
+        &mut self,
+        id: NodeId,
+        parent: &Ctx,
+        mut x: f32,
+        mut w: f32,
+        flow: &mut Flow,
+        (zero_top, zero_bottom): (bool, bool),
+        (after_li, number): (bool, i64),
+    ) -> Result<(), MarkdownError> {
+        let name = self.tree.name(id).unwrap_or("div");
+        let s = self.scale;
+        let reorder = self.surface == Surface::PullRequestDescription;
+        let mut ctx = parent.clone();
+        let mut spec = Spec::new("div");
+        let mut edges = Edges::Plain;
+        let in_list = !parent.lists.is_empty();
+        if parent.cell.is_some() && !self.cell_block(id) {
+            self.fallback(id, &ctx, x, w, flow)?;
+            if zero_bottom {
+                flow.margin = 0.0;
+            }
+            return Ok(());
+        }
+        match name {
+            "p" => {
+                let alert = self.tree.parent(id).and_then(|p| self.alert(p));
+                if let Some(alert) =
+                    alert.filter(|_| self.tree.has_class(id, "markdown-alert-title"))
+                {
+                    return self.alert_title(id, &ctx, x, w, flow, zero_bottom, alert);
+                }
+                spec.tag = "p";
+                spec.margin_bottom = rules::PARAGRAPH_MARGIN * s;
+                if self.parent_name(id) == Some("li") {
+                    spec.margin_top = rules::LIST_PARAGRAPH_MARGIN_TOP * s;
+                }
+            }
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                let level = (name.as_bytes()[1] - b'1') as usize;
+                let r = &rules::HEADINGS[level];
+                spec.tag = HEADING_TAGS[level];
+                spec.margin_top = rules::HEADING_MARGIN_TOP * s;
+                spec.margin_bottom = r.margin_bottom * s;
+                let size = r.size * s;
+                spec.padding[2] = floor64((r.padding_bottom_em * f64::from(size)) as f32);
+                if r.border_bottom > 0.0 {
+                    spec.border_bottom = Some((r.border_bottom * s, self.pal.heading_border));
+                }
+                ctx.size = size;
+                ctx.line_height = LineHeight::Factor(r.line_height / r.size);
+                ctx.weight = r.weight;
+                if level == 5 {
+                    ctx.color = self.pal.h6;
+                }
+            }
+            "ul" | "ol"
+                if self.surface == Surface::Issue
+                    && self.tree.has_class(id, "contains-task-list") =>
+            {
+                return self.task_list(id, &ctx, x, w, flow, zero_bottom);
+            }
+            "ul" | "ol" => {
+                spec.tag = if name == "ul" { "ul" } else { "ol" };
+                if !reorder {
+                    spec.padding[3] = rules::LIST_INDENT * s;
+                }
+                if !in_list {
+                    spec.margin_bottom = rules::LIST_MARGIN * s;
+                }
+                ctx.lists.push(if name == "ul" {
+                    ListKind::Unordered
+                } else {
+                    ListKind::Ordered
+                });
+                edges = Edges::List;
+            }
+            "li" => {
+                spec.tag = "li";
+                let task = self.is_task(id);
+                if after_li {
+                    let tasks = task && self.previous_element(id).is_some_and(|p| self.is_task(p));
+                    spec.margin_top = match (tasks, reorder) {
+                        (true, true) => 0.0,
+                        (true, false) => rules::TASK_NATIVE_GAP * s,
+                        (false, _) => rules::LIST_ITEM_GAP * ctx.size,
+                    };
+                }
+                match (reorder, task) {
+                    (true, true) => {
+                        x -= REORDER_TASK_OVERHANG * s;
+                        w += 2.0 * REORDER_TASK_OVERHANG * s;
+                        spec.padding = REORDER_TASK_PADDING.map(|v| v * s);
+                    }
+                    (true, false) => {
+                        x += REORDER_ITEM_INDENT * s;
+                        w -= REORDER_ITEM_INDENT * s;
+                    }
+                    (false, _) => {}
+                }
+            }
+            "blockquote" => {
+                spec.tag = "blockquote";
+                spec.margin_bottom = rules::QUOTE_MARGIN * s;
+                spec.padding[1] = rules::QUOTE_PADDING_X * s;
+                spec.padding[3] = rules::QUOTE_PADDING_X * s;
+                spec.border_left = Some((rules::QUOTE_BORDER * s, self.pal.quote_border));
+                ctx.color = self.pal.muted;
+                edges = Edges::Quote;
+            }
+            "hr" => {
+                spec.tag = "hr";
+                spec.margin_top = rules::HR_MARGIN * s;
+                spec.margin_bottom = rules::HR_MARGIN * s;
+                spec.background = Some((self.pal.hr, 0.0));
+                spec.min_height = rules::HR_HEIGHT * s;
+            }
+            "pre" if self.endpoint && self.tree.attr(id, "lang") == Some("suggestion") => {
+                if let Some(sug) = self.suggestions.get(self.next_suggestion) {
+                    self.next_suggestion += 1;
+                    for k in std::iter::once(id).chain(self.descendants(id)) {
+                        self.record(k, Dispatch::Drawn);
+                    }
+                    return self.suggestion(&sug.rows, &ctx, x, w, flow, (zero_top, zero_bottom));
+                }
+                self.warn(id, WarningCode::SuggestionUnresolved);
+                self.record(id, Dispatch::Fallback(WarningCode::SuggestionUnresolved));
+                return self.pre(id, &ctx, x, w, flow, Pre::Bare { zero_bottom });
+            }
+            "div" if self.tree.has_class(id, "Box") => {
+                return self.permalink(id, &ctx, x, w, flow, (zero_top, zero_bottom));
+            }
+            "div" if self.tree.has_class(id, "js-suggested-changes-blob") => {
+                self.record(id, Dispatch::Drawn);
+                let parent = markup::element_key(self.tree, id);
+                for k in self.descendants(id) {
+                    self.record(
+                        k,
+                        Dispatch::Consumed {
+                            parent: parent.clone(),
+                        },
+                    );
+                }
+                let sug = code::parse_blob(self.tree, id);
+                return self.suggestion(&sug.rows, &ctx, x, w, flow, (zero_top, zero_bottom));
+            }
+            "pre" => {
+                let kind = if self
+                    .tree
+                    .parent(id)
+                    .is_some_and(|p| self.tree.has_class(p, "highlight"))
+                {
+                    Pre::Highlighted
+                } else if self.endpoint
+                    && self
+                        .tree
+                        .children(id)
+                        .iter()
+                        .filter_map(|&k| self.tree.name(k))
+                        .eq(["code"])
+                {
+                    Pre::Wrapped
+                } else {
+                    Pre::Bare { zero_bottom }
+                };
+                return self.pre(id, &ctx, x, w, flow, kind);
+            }
+            "div" if self.tree.has_class(id, "markdown-alert") => {
+                let Some(alert) = self.alert(id) else {
+                    return self.fallback(id, &ctx, x, w, flow);
+                };
+                spec.tag = ALERT_TAG;
+                spec.margin_bottom = ALERT_MARGIN * s;
+                spec.padding = ALERT_PADDING.map(|v| v * s);
+                spec.border_left = Some((rules::QUOTE_BORDER * s, alert.border));
+                edges = Edges::Quote;
+            }
+            "div" if self.tree.has_class(id, "highlight") => {
+                spec.tag = "div";
+                spec.margin_bottom = rules::HIGHLIGHT_MARGIN * s;
+            }
+            "div" if self.tree.has_class(id, "snippet-clipboard-content") => {
+                for &k in self.tree.children(id) {
+                    if self.tree.name(k) == Some("pre") {
+                        self.record(id, Dispatch::Drawn);
+                        return self.pre(k, &ctx, x, w, flow, Pre::Wrapped);
+                    }
+                }
+                return self.fallback(id, &ctx, x, w, flow);
+            }
+            "markdown-accessiblity-table" => {
+                self.record(id, Dispatch::Drawn);
+                return self.children(id, &ctx, x, w, flow, Edges::Plain);
+            }
+            "details" => {
+                spec.tag = "details";
+                spec.margin_bottom = rules::PARAGRAPH_MARGIN * s;
+            }
+            "table" => return self.table(id, &ctx, x, w, flow, zero_bottom),
+            _ => {
+                return self.fallback(id, &ctx, x, w, flow);
+            }
+        }
+        self.record(id, Dispatch::Drawn);
+        if zero_top {
+            spec.margin_top = 0.0;
+        }
+        if zero_bottom {
+            spec.margin_bottom = 0.0;
+        }
+        let marker = (name == "li" && !self.is_task(id)).then(|| Marker {
+            kind: *parent.lists.last().unwrap_or(&ListKind::Unordered),
+            depth: parent.lists.len(),
+            number,
+            x,
+            color: ctx.color,
+            size: ctx.size,
+        });
+        let pending = self.markers.len();
+        if let Some(m) = marker {
+            spec.marker = Some(pending);
+            self.markers.push(m);
+        }
+        ctx.block = spec.tag;
+        self.boxed(id, &ctx, x, w, flow, spec, edges)?;
+        self.markers.truncate(pending);
+        Ok(())
+    }
+
+    fn cell_block(&self, id: NodeId) -> bool {
+        match self.tree.name(id) {
+            Some("p" | "pre" | "details") => true,
+            Some("li") => matches!(self.parent_name(id), Some("ul" | "ol")),
+            Some("ul" | "ol") if self.is_task_list(id) => self.flat_tasks(id),
+            Some("ul" | "ol") => true,
+            Some("div") => self.code_wrapper(id),
+            _ => false,
+        }
+    }
+
+    fn code_wrapper(&self, id: NodeId) -> bool {
+        self.tree.has_class(id, "highlight") || self.tree.has_class(id, "snippet-clipboard-content")
+    }
+
+    fn flat_tasks(&self, id: NodeId) -> bool {
+        self.tree.name(id) == Some("ul")
+            && self.elements(id).into_iter().all(|li| {
+                self.is_task(li)
+                    && self.checkbox_of(li).is_some()
+                    && !self.elements(li).into_iter().any(|k| self.is_block(k))
+            })
+    }
+
+    fn alert(&self, id: NodeId) -> Option<&'a Alert> {
+        if !self.tree.has_class(id, "markdown-alert") {
+            return None;
+        }
+        self.pal
+            .alerts
+            .iter()
+            .find(|a| self.tree.has_class(id, a.class))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn alert_title(
+        &mut self,
+        id: NodeId,
+        parent: &Ctx,
+        x: f32,
+        w: f32,
+        flow: &mut Flow,
+        zero_bottom: bool,
+        alert: &Alert,
+    ) -> Result<(), MarkdownError> {
+        let s = self.scale;
+        let mut ctx = parent.clone();
+        ctx.color = alert.title;
+        ctx.weight = ALERT_TITLE_WEIGHT;
+        ctx.line_height = LineHeight::Factor(ALERT_TITLE_LINE_HEIGHT);
+        ctx.block = "p";
+        self.record(id, Dispatch::Drawn);
+        let mut para = Para::default();
+        for &k in self.tree.children(id) {
+            if self.tree.name(k) == Some("svg") {
+                self.consume(k, id);
+            } else {
+                self.inline(k, &ctx, &mut para);
+            }
+        }
+        let icon = ALERT_ICON * s;
+        let text_x = (ALERT_ICON + ALERT_ICON_GAP) * s;
+        let laid = self.lay(&para, &ctx, (w - text_x).max(0.0), OverflowWrap::Anywhere)?;
+        let top = self.resolve(flow);
+        let index = self.open_box("p", x, w, top);
+        let height = laid.height.max(icon);
+        let polygons = octicon::polygons(
+            alert.icon,
+            icon / OCTICON_BOX,
+            x,
+            self.snap(top + (height - icon) / 2.0),
+        );
+        self.items.push(Item::Polygons {
+            polygons,
+            color: alert.title,
+        });
+        let text_top = top + (height - laid.height) / 2.0;
+        self.marker_at(&laid, text_top, &ctx);
+        self.paint(&laid, &para, x + text_x, text_top);
+        self.record_lines("p", &laid, x + text_x);
+        self.geometry.blocks[index].rect.h = height;
+        flow.y = top + height;
+        flow.margin = if zero_bottom {
+            0.0
+        } else {
+            rules::PARAGRAPH_MARGIN * s
+        };
+        Ok(())
+    }
+
+    fn summary_content(
+        &mut self,
+        summary: Option<NodeId>,
+        parent: &Ctx,
+        w: f32,
+    ) -> Result<(Para, Vec<InlineHeading>), MarkdownError> {
+        let ctx = Ctx {
+            block: "summary",
+            ..parent.clone()
+        };
+        let side = floor64(DISCLOSURE_SIDE * ctx.size);
+        let mut para = Para::default();
+        para.inlines.push(Inline::Box(InlineBox {
+            width: 0.0,
+            height: 0.0,
+            margin_left: 0.0,
+            margin_right: side + floor64(DISCLOSURE_GAP * ctx.size),
+            margin_bottom: 0.0,
+            rise: 0.0,
+        }));
+        para.deco.push(Deco {
+            decorations: Decorations::default(),
+            shift: 0.0,
+        });
+        let mut headings = Vec::new();
+        match summary {
+            Some(id) => {
+                self.record(id, Dispatch::Drawn);
+                for &k in self.tree.children(id) {
+                    match self
+                        .tree
+                        .name(k)
+                        .and_then(|n| HEADING_TAGS.iter().position(|&h| h == n))
+                    {
+                        Some(level) => {
+                            headings.push(self.inline_heading(k, level, &ctx, w, &mut para)?)
+                        }
+                        None => self.inline(k, &ctx, &mut para),
+                    }
+                }
+            }
+            None => self.text(DEFAULT_SUMMARY, &ctx, &mut para),
+        }
+        for inline in &mut para.inlines[1..] {
+            match inline {
+                Inline::Text { text, style } if style.white_space == WhiteSpace::Normal => {
+                    *text = text.trim_start_matches([' ', '\t', '\n', '\r']).to_string();
+                    if !text.is_empty() {
+                        break;
+                    }
+                }
+                _ => break,
+            }
+        }
+        Ok((para, headings))
+    }
+
+    fn summary(
+        &mut self,
+        details: NodeId,
+        summary: Option<NodeId>,
+        ctx: &Ctx,
+        x: f32,
+        w: f32,
+        flow: &mut Flow,
+    ) -> Result<(), MarkdownError> {
+        let (para, headings) = self.summary_content(summary, ctx, w)?;
+        let mut laid = self.lay(&para, ctx, w, OverflowWrap::Anywhere)?;
+        align_lines(&mut laid, ctx.align, w);
+        let top = self.resolve(flow);
+        let index = self.open_box("summary", x, w, top);
+        self.marker_at(&laid, top, ctx);
+        self.paint(&laid, &para, x, top);
+        if let Some(line) = laid.lines.first() {
+            let shape = if self.tree.attr(details, "open").is_some() {
+                DISCLOSURE_OPEN
+            } else {
+                DISCLOSURE_CLOSED
+            };
+            let baseline = self.snap(top + line.top) + line.baseline - line.top;
+            let side = floor64(DISCLOSURE_SIDE * ctx.size);
+            let marker_x = x + line.boxes.first().map_or(0.0, |b| b.x);
+            self.items.push(Item::Polygons {
+                polygons: vec![shape
+                    .iter()
+                    .map(|[u, v]| [marker_x + u * side, baseline - side + v * side])
+                    .collect()],
+                color: ctx.color,
+            });
+        }
+        self.record_lines("summary", &laid, x);
+        for mut heading in headings {
+            let Some(placed) = laid
+                .lines
+                .iter()
+                .flat_map(|l| &l.boxes)
+                .find(|b| b.inline == heading.at)
+            else {
+                continue;
+            };
+            let (hx, hy) = (x + placed.x, top + placed.y + heading.margin_top);
+            let index = self.open_box(heading.tag, hx, placed.width, hy);
+            align_lines(&mut heading.laid, ctx.align, placed.width);
+            self.paint(&heading.laid, &heading.para, hx, hy);
+            self.record_lines("summary", &heading.laid, hx);
+            self.geometry.blocks[index].rect.h = heading.laid.height;
+        }
+        self.geometry.blocks[index].rect.h = laid.height;
+        flow.y = top + laid.height;
+        Ok(())
+    }
+
+    fn inline_heading(
+        &mut self,
+        id: NodeId,
+        level: usize,
+        parent: &Ctx,
+        w: f32,
+        para: &mut Para,
+    ) -> Result<InlineHeading, MarkdownError> {
+        self.record(id, Dispatch::Drawn);
+        let s = self.scale;
+        let r = &rules::HEADINGS[level];
+        let ctx = Ctx {
+            block: HEADING_TAGS[level],
+            size: r.size * s,
+            line_height: LineHeight::Factor(r.line_height / r.size),
+            weight: r.weight,
+            color: if level == 5 {
+                self.pal.h6
+            } else {
+                parent.color
+            },
+            ..parent.clone()
+        };
+        let mut inner = Para::default();
+        for &k in self.tree.children(id) {
+            self.inline(k, &ctx, &mut inner);
+        }
+        let laid = self.lay(&inner, &ctx, w, OverflowWrap::Anywhere)?;
+        let width = widest(&self.lay(&inner, &ctx, 1.0e6, OverflowWrap::Normal)?).min(w);
+        let below = laid.height - laid.lines.last().map_or(laid.height, |l| l.baseline);
+        let margin_top = rules::HEADING_MARGIN_TOP * s;
+        let at = para.inlines.len();
+        para.inlines.push(Inline::Box(InlineBox {
+            width,
+            height: margin_top + laid.height,
+            margin_left: 0.0,
+            margin_right: 0.0,
+            margin_bottom: r.margin_bottom * s,
+            rise: -below,
+        }));
+        para.deco.push(Deco {
+            decorations: Decorations::default(),
+            shift: 0.0,
+        });
+        Ok(InlineHeading {
+            at,
+            tag: HEADING_TAGS[level],
+            margin_top,
+            laid,
+            para: inner,
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn hidden(
+        &mut self,
+        details: NodeId,
+        kids: &[NodeId],
+        ctx: &Ctx,
+        x: f32,
+        w: f32,
+        top: f32,
+    ) -> Result<(), MarkdownError> {
+        for &k in kids {
+            for e in std::iter::once(k).chain(self.descendants(k)) {
+                self.record(e, Dispatch::Hidden);
+            }
+        }
+        let items = self.items.len();
+        let under = self.under.len();
+        let checkboxes = self.geometry.checkboxes.len();
+        let warnings = self.warnings.clone();
+        let clipped = self.clipped;
+        let markers = std::mem::take(&mut self.markers);
+        let waiting = std::mem::take(&mut self.waiting);
+        let hidden = std::mem::replace(&mut self.hidden, true);
+        let mut flow = Flow::new(top);
+        let result = self.flow(details, kids, ctx, x, w, &mut flow, Edges::Plain);
+        self.resolve_waiting(flow.y + flow.margin);
+        self.hidden = hidden;
+        self.waiting = waiting;
+        self.markers = markers;
+        self.clipped = clipped;
+        self.warnings = warnings;
+        self.geometry.checkboxes.truncate(checkboxes);
+        self.under.truncate(under);
+        self.items.truncate(items);
+        result
+    }
+
+    fn parent_name(&self, id: NodeId) -> Option<&'a str> {
+        self.tree.parent(id).and_then(|p| self.tree.name(p))
+    }
+
+    fn underlay(&mut self, at: usize, items: Vec<Item>) {
+        self.batches += 1;
+        let batch = self.batches;
+        self.under.extend(items.into_iter().map(|i| (at, batch, i)));
+    }
+
+    fn merge(self) -> Vec<Item> {
+        let mut under = self.under;
+        under.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+        let mut out = Vec::with_capacity(self.items.len() + under.len());
+        let mut pending = under.into_iter().peekable();
+        for (i, item) in self.items.into_iter().enumerate() {
+            while let Some((_, _, u)) = pending.next_if(|(at, _, _)| *at <= i) {
+                out.push(u);
+            }
+            out.push(item);
+        }
+        out.extend(pending.map(|(_, _, u)| u));
+        out
+    }
+
+    fn open_box(&mut self, tag: &'static str, x: f32, w: f32, y: f32) -> usize {
+        self.geometry.blocks.push(BlockBox {
+            tag,
+            rect: Rect { x, y, w, h: 0.0 },
+        });
+        self.geometry.blocks.len() - 1
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn boxed(
+        &mut self,
+        id: NodeId,
+        ctx: &Ctx,
+        x: f32,
+        w: f32,
+        flow: &mut Flow,
+        spec: Spec,
+        edges: Edges,
+    ) -> Result<(), MarkdownError> {
+        flow.margin = flow.margin.max(spec.margin_top);
+        let index = self.open_box(spec.tag, x, w, f32::NAN);
+        let paint_at = self.items.len();
+        let [pt, pr, pb, pl] = spec.padding;
+        let bl = spec.border_left.map_or(0.0, |b| b.0);
+        let bb = spec.border_bottom.map_or(0.0, |b| b.0);
+        let top_edge = pt > 0.0 || spec.min_height > 0.0;
+        let top = if top_edge {
+            let t = self.resolve(flow);
+            self.geometry.blocks[index].rect.y = t;
+            flow.y += pt;
+            if ctx.cell.is_some() && self.task_handles && self.is_task(id) {
+                flow.float_bottom = flow
+                    .float_bottom
+                    .max(flow.y + REORDER_HANDLE_HEIGHT * self.scale);
+            }
+            Some(t)
+        } else {
+            self.waiting.push(index);
+            None
+        };
+        if spec.min_height > 0.0 {
+            flow.y += spec.min_height;
+        } else {
+            self.children(id, ctx, x + bl + pl, w - bl - pl - pr, flow, edges)?;
+        }
+        if spec.marker.is_some_and(|i| self.markers.len() > i) {
+            self.strut(index, ctx, w - bl - pl - pr, flow)?;
+        }
+        let top = top.unwrap_or_else(|| self.geometry.blocks[index].rect.y);
+        let bottom_edge = pb > 0.0 || bb > 0.0;
+        let (top, bottom) = if top.is_nan() && !bottom_edge {
+            let t = flow.y + flow.margin;
+            (t, t)
+        } else if bottom_edge || top.is_nan() {
+            let t = if top.is_nan() {
+                self.resolve(flow)
+            } else {
+                flow.y += flow.margin;
+                flow.margin = 0.0;
+                top
+            };
+            flow.y += pb + bb;
+            (t, flow.y)
+        } else {
+            (top, flow.y)
+        };
+        flow.margin = flow.margin.max(spec.margin_bottom);
+        self.waiting.retain(|&i| i != index);
+        self.geometry.blocks[index].rect.y = top;
+        self.geometry.blocks[index].rect.h = bottom - top;
+        let rect = self.snapped(Rect {
+            x,
+            y: top,
+            w,
+            h: bottom - top,
+        });
+        let mut under = Vec::new();
+        if let Some((color, radius)) = spec.background {
+            under.push(Item::Fill {
+                shape: Shape {
+                    rect,
+                    radii: Radii::all(radius),
+                },
+                color,
+            });
+        }
+        if let Some((width, color)) = spec.border_left {
+            under.push(Item::Fill {
+                shape: Shape {
+                    rect: Rect { w: width, ..rect },
+                    radii: Radii::default(),
+                },
+                color,
+            });
+        }
+        if let Some((width, color)) = spec.border_bottom {
+            under.push(Item::Fill {
+                shape: Shape {
+                    rect: Rect {
+                        y: rect.y + rect.h - width,
+                        h: width,
+                        ..rect
+                    },
+                    radii: Radii::default(),
+                },
+                color,
+            });
+        }
+        self.underlay(paint_at, under);
+        Ok(())
+    }
+
+    fn fallback(
+        &mut self,
+        id: NodeId,
+        ctx: &Ctx,
+        x: f32,
+        w: f32,
+        flow: &mut Flow,
+    ) -> Result<(), MarkdownError> {
+        self.flatten(id, WarningCode::UnsupportedElement);
+        let text = self.tree.text_content(id);
+        let mut para = Para::default();
+        self.text(&text, ctx, &mut para);
+        self.paragraph(para, ctx, x, w, flow)?;
+        flow.margin = flow.margin.max(rules::PARAGRAPH_MARGIN * self.scale);
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn pre(
+        &mut self,
+        id: NodeId,
+        parent: &Ctx,
+        x: f32,
+        w: f32,
+        flow: &mut Flow,
+        kind: Pre,
+    ) -> Result<(), MarkdownError> {
+        let s = self.scale;
+        self.record(id, Dispatch::Drawn);
+        let top = self.resolve(flow);
+        let index = self.open_box("pre", x, w, top);
+        let paint_at = self.items.len();
+        let pad = rules::PRE_PADDING * s;
+        let (ctx, para) = self.pre_text(id, parent);
+        let inner = (w - 2.0 * pad).max(0.0);
+        let mut laid = self.lay(&para, &ctx, inner, OverflowWrap::Normal)?;
+        align_lines(&mut laid, ctx.align, inner);
+        let text_height = laid.height;
+        let min_height = match kind {
+            Pre::Highlighted => rules::PRE_MIN_HEIGHT * s,
+            Pre::Wrapped | Pre::Bare { .. } => 0.0,
+        };
+        let height = (text_height + 2.0 * pad).max(min_height);
+        let rect = Rect {
+            x,
+            y: top,
+            w,
+            h: height,
+        };
+        let limit = rect.x + rect.w;
+        let clipped = laid
+            .lines
+            .iter()
+            .filter(|l| l.segments.iter().any(|g| x + pad + g.x1 > limit + 0.01))
+            .count();
+        self.marker_at(&laid, top + pad, &ctx);
+        self.items.push(Item::ClipText { rect: Some(rect) });
+        let start = self.items.len();
+        self.paint(&laid, &para, x + pad, top + pad);
+        if clipped > 0 {
+            for item in &mut self.items[start..] {
+                *item = clip_fill(item.clone(), rect);
+            }
+        }
+        self.items.push(Item::ClipText { rect: None });
+        self.record_lines("pre", &laid, x + pad);
+        self.underlay(
+            paint_at,
+            vec![Item::Fill {
+                shape: Shape {
+                    rect: self.snapped(rect),
+                    radii: Radii::all(rules::PRE_RADIUS * s),
+                },
+                color: self.pal.bg_muted,
+            }],
+        );
+        if clipped > 0 {
+            self.clipped += clipped;
+            self.warn_clipped("pre");
+        }
+        self.geometry.blocks[index].rect.h = height;
+        let margin = rules::PARAGRAPH_MARGIN * s;
+        (flow.y, flow.margin) = match kind {
+            Pre::Highlighted | Pre::Bare { zero_bottom: true } => (top + height, 0.0),
+            Pre::Wrapped => (top + height + margin, 0.0),
+            Pre::Bare { zero_bottom: false } => (top + height, margin),
+        };
+        Ok(())
+    }
+
+    fn pre_text(&mut self, id: NodeId, parent: &Ctx) -> (Ctx, Para) {
+        let mut ctx = parent.clone();
+        ctx.font = Font::Mono;
+        ctx.size = rules::PRE_SIZE * parent.size;
+        ctx.line_height = LineHeight::Factor(rules::PRE_LINE_HEIGHT);
+        ctx.ws = WhiteSpace::Pre;
+        ctx.tab = rules::PRE_TAB;
+        ctx.color = self.pal.fg;
+        ctx.syntax.clear();
+        ctx.block = "pre";
+        let mut para = Para::default();
+        for &k in self.tree.children(id) {
+            self.inline_pre(k, &ctx, &mut para);
+        }
+        (ctx, para)
+    }
+
+    fn warn_clipped(&mut self, element: &str) {
+        self.warnings.insert(Warning {
+            code: WarningCode::OverflowClipped,
+            element: element.to_string(),
+        });
+    }
+
+    fn table_rows(&mut self, id: NodeId) -> Vec<(NodeId, bool)> {
+        let mut rows = Vec::new();
+        for &k in self.tree.children(id) {
+            match self.tree.name(k) {
+                Some("thead" | "tbody" | "tfoot") => {
+                    self.record(k, Dispatch::Drawn);
+                    let mut nth = 0;
+                    for &r in self.tree.children(k) {
+                        match self.tree.name(r) {
+                            Some("tr") => {
+                                nth += 1;
+                                self.record(r, Dispatch::Drawn);
+                                rows.push((r, nth % 2 == 0));
+                            }
+                            Some(_) => {
+                                nth += 1;
+                                self.flatten(r, WarningCode::UnsupportedElement);
+                            }
+                            None => {}
+                        }
+                    }
+                }
+                Some("tr") => {
+                    self.record(k, Dispatch::Drawn);
+                    rows.push((k, false));
+                }
+                Some(_) => self.flatten(k, WarningCode::UnsupportedElement),
+                None => {}
+            }
+        }
+        rows
+    }
+
+    fn cell_para(&mut self, id: NodeId, ctx: &Ctx) -> Para {
+        let mut para = Para::default();
+        for &k in self.tree.children(id) {
+            self.inline(k, ctx, &mut para);
+        }
+        para
+    }
+
+    fn para_width(&self, para: &Para, ctx: &Ctx, width: f32) -> Result<f32, MarkdownError> {
+        Ok(widest(&self.lay(para, ctx, width, OverflowWrap::Normal)?))
+    }
+
+    fn para_widths(&self, para: &Para, ctx: &Ctx) -> Result<(f32, f32), MarkdownError> {
+        Ok((
+            self.para_width(para, ctx, 0.0)?,
+            self.para_width(para, ctx, 1.0e6)?,
+        ))
+    }
+
+    fn summary_widths(
+        &mut self,
+        summary: Option<NodeId>,
+        ctx: &Ctx,
+    ) -> Result<(f32, f32), MarkdownError> {
+        let (mut title, headings) = self.summary_content(summary, ctx, 1.0e6)?;
+        let max = self.para_width(&title, ctx, 1.0e6)?;
+        for heading in headings {
+            if let Inline::Box(b) = &mut title.inlines[heading.at] {
+                b.width = self.para_width(&heading.para, ctx, 0.0)?;
+            }
+        }
+        Ok((self.para_width(&title, ctx, 0.0)?, max))
+    }
+
+    fn flow_widths(&mut self, id: NodeId, ctx: &Ctx) -> Result<(f32, f32), MarkdownError> {
+        let s = self.scale;
+        let reorder = self.surface == Surface::PullRequestDescription;
+        let mut out = (0.0_f32, 0.0_f32);
+        let mut summary = None;
+        if self.tree.name(id) == Some("details") {
+            summary = self.tree.summary(id);
+            out = self.summary_widths(summary, ctx)?;
+            if self.tree.attr(id, "open").is_none() {
+                return Ok(out);
+            }
+        }
+        let mut para = Para::default();
+        for &k in self.tree.children(id) {
+            if Some(k) == summary || self.tree.has_class(k, "zeroclipboard-container") {
+                continue;
+            }
+            if !self.is_block(k) {
+                self.inline(k, ctx, &mut para);
+                continue;
+            }
+            let run = std::mem::take(&mut para);
+            let mut widths = vec![if run.is_blank() {
+                (0.0, 0.0)
+            } else {
+                self.para_widths(&run, ctx)?
+            }];
+            let block = self.tree.name(k).filter(|_| self.cell_block(k));
+            let measure_tasks =
+                self.surface == Surface::Issue && block == Some("ul") && self.is_task_list(k);
+            let indent = match block {
+                Some("ul" | "ol") if !reorder && !measure_tasks => rules::LIST_INDENT * s,
+                Some("li") if reorder && self.is_task(k) => {
+                    (REORDER_TASK_PADDING[3] + REORDER_TASK_PADDING[1]
+                        - 2.0 * REORDER_TASK_OVERHANG)
+                        * s
+                }
+                Some("li") if reorder => REORDER_ITEM_INDENT * s,
+                _ => 0.0,
+            };
+            widths.push(match block {
+                Some("ul") if measure_tasks => self.task_widths(k, ctx)?,
+                Some("pre") => {
+                    let w = self.pre_width(k, ctx)?;
+                    (w, w)
+                }
+                Some(_) => self.flow_widths(k, ctx)?,
+                None => {
+                    let mut text = Para::default();
+                    let t = self.tree.text_content(k);
+                    self.text(&t, ctx, &mut text);
+                    self.para_widths(&text, ctx)?
+                }
+            });
+            widths[1].0 += indent;
+            widths[1].1 += indent;
+            for (lo, hi) in widths {
+                out = (out.0.max(lo), out.1.max(hi));
+            }
+        }
+        if !para.is_blank() {
+            let (lo, hi) = self.para_widths(&para, ctx)?;
+            out = (out.0.max(lo), out.1.max(hi));
+        }
+        Ok(out)
+    }
+
+    fn task_widths(&mut self, id: NodeId, ctx: &Ctx) -> Result<(f32, f32), MarkdownError> {
+        let row = (rules::TASK_ROW_SHIFT
+            + rules::TASK_HANDLE
+            + rules::TASK_HANDLE_GAP
+            + rules::TASK_CHECKBOX
+            + rules::TASK_TEXT_GAP
+            - rules::TASK_ROW_OVERHANG
+            + rules::TASK_ACTIONS
+            + rules::TASK_ACTIONS_GAP)
+            * self.scale;
+        let mut c = ctx.clone();
+        c.line_height = LineHeight::Px(rules::TASK_TEXT_LINE_HEIGHT * self.scale);
+        let mut out = (0.0_f32, 0.0_f32);
+        for li in self.elements(id) {
+            let para = self.task_text(li, &c);
+            let (lo, hi) = self.para_widths(&para, &c)?;
+            out = (out.0.max(lo + row), out.1.max(hi + row));
+        }
+        Ok(out)
+    }
+
+    fn pre_width(&mut self, id: NodeId, parent: &Ctx) -> Result<f32, MarkdownError> {
+        let (ctx, para) = self.pre_text(id, parent);
+        let laid = self.lay(&para, &ctx, 1.0e6, OverflowWrap::Normal)?;
+        let text = laid.lines.iter().map(|l| l.advance).fold(0.0_f32, f32::max);
+        Ok(text + 2.0 * rules::PRE_PADDING * self.scale)
+    }
+
+    fn cell_blocks(
+        &mut self,
+        id: NodeId,
+        ctx: &Ctx,
+        x: f32,
+        w: f32,
+        y: f32,
+    ) -> Result<f32, MarkdownError> {
+        let outer = std::mem::take(&mut self.markers);
+        let first = self.geometry.blocks.len();
+        let mut flow = Flow::new(y);
+        let edges = if ctx.block == "th" {
+            Edges::Plain
+        } else {
+            Edges::Root
+        };
+        let laid = self.children(id, ctx, x, w, &mut flow, edges);
+        self.markers = outer;
+        let end = self.geometry.blocks[first..]
+            .iter()
+            .map(|b| b.rect.y + b.rect.h)
+            .fold((flow.y + flow.margin).max(flow.float_bottom), f32::max);
+        laid.map(|()| end - y)
+    }
+
+    fn mark(&self) -> Mark {
+        Mark {
+            items: self.items.len(),
+            under: self.under.len(),
+            blocks: self.geometry.blocks.len(),
+            texts: self.geometry.texts.len(),
+            checkboxes: self.geometry.checkboxes.len(),
+            images: self.geometry.images.len(),
+            waiting: self.waiting.len(),
+            clipped: self.clipped,
+            next_suggestion: self.next_suggestion,
+        }
+    }
+
+    fn rewind(&mut self, m: Mark) {
+        self.items.truncate(m.items);
+        self.under.truncate(m.under);
+        self.geometry.blocks.truncate(m.blocks);
+        self.geometry.texts.truncate(m.texts);
+        self.geometry.checkboxes.truncate(m.checkboxes);
+        self.geometry.images.truncate(m.images);
+        self.waiting.truncate(m.waiting);
+        self.clipped = m.clipped;
+        self.next_suggestion = m.next_suggestion;
+    }
+
+    fn cell_align(&self, id: NodeId, header: bool) -> Align {
+        let declared = self
+            .tree
+            .attr(id, "style")
+            .and_then(|style| {
+                markup::declarations(style)
+                    .into_iter()
+                    .find_map(|(prop, value)| (prop == "text-align").then_some(value))
+            })
+            .or_else(|| {
+                self.tree
+                    .attr(id, "align")
+                    .map(|v| v.trim().to_ascii_lowercase())
+            });
+        match declared.as_deref() {
+            Some("center") => Align::Center,
+            Some("right" | "end") => Align::Right,
+            Some("left" | "start" | "justify") => Align::Left,
+            _ if header => Align::Center,
+            _ => Align::Left,
+        }
+    }
+
+    fn cell_context(&self, id: NodeId, parent: &Ctx, pass: CellPass) -> Ctx {
+        let header = self.tree.name(id) == Some("th");
+        let mut ctx = parent.clone();
+        ctx.block = if header { "th" } else { "td" };
+        ctx.cell = Some(pass);
+        if header {
+            ctx.weight = rules::TABLE_HEADER_WEIGHT;
+        }
+        ctx.align = self.cell_align(id, header);
+        ctx
+    }
+
+    fn picture_widths(
+        &mut self,
+        rows: &[(NodeId, bool)],
+        parent: &Ctx,
+        width: f32,
+        pass: CellPass,
+    ) -> Result<Vec<f32>, MarkdownError> {
+        let mut widths = Vec::new();
+        let tree = self.tree;
+        for &(row, _) in rows {
+            let cells = tree
+                .children(row)
+                .iter()
+                .copied()
+                .filter(|&id| matches!(tree.name(id), Some("td" | "th")));
+            for (j, id) in cells.enumerate() {
+                if j == widths.len() {
+                    widths.push(width);
+                }
+                let ctx = self.cell_context(id, parent, pass);
+                let (min, _) = self.flow_widths(id, &ctx)?;
+                widths[j] = widths[j].max(units(min) as f32 / 64.0);
+            }
+        }
+        Ok(widths)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn table(
+        &mut self,
+        id: NodeId,
+        parent: &Ctx,
+        x: f32,
+        w: f32,
+        flow: &mut Flow,
+        zero_bottom: bool,
+    ) -> Result<(), MarkdownError> {
+        let s = self.scale;
+        let pad_y = rules::TABLE_CELL_PADDING_Y * s;
+        let pad_x = rules::TABLE_CELL_PADDING_X * s;
+        let border = rules::TABLE_BORDER * s;
+        self.record(id, Dispatch::Drawn);
+        let source = self.table_rows(id);
+        let nodes = self.descendants(id);
+        let mut bounds = Vec::new();
+        if nodes.iter().any(|&k| self.tree.name(k) == Some("picture")) {
+            bounds = self.picture_widths(&source, parent, w, CellPass::Minimum)?;
+            if bounds.iter().any(|&width| width > w)
+                && nodes.iter().any(|&k| {
+                    self.tree.name(k) == Some("img") && self.parent_name(k) != Some("picture")
+                })
+            {
+                bounds =
+                    self.picture_widths(&source, parent, w, CellPass::Validate { table_width: w })?;
+                self.reservations = Reservations::default();
+            }
+        }
+        let bitmap_width = |j: usize| bounds.get(j).copied().unwrap_or(w);
+        let mut rows: Vec<Row> = Vec::new();
+        for (row, stripe) in source {
+            let mut cells = Vec::new();
+            for &c in self.tree.children(row) {
+                match self.tree.name(c) {
+                    Some("th" | "td") => {}
+                    Some(_) => {
+                        self.flatten(c, WarningCode::UnsupportedElement);
+                        continue;
+                    }
+                    None => continue,
+                }
+                self.record(c, Dispatch::Drawn);
+                let table_width = bitmap_width(cells.len());
+                let ctx = self.cell_context(c, parent, CellPass::Paint { table_width });
+                let blocks = self.tree.children(c).iter().any(|&k| self.is_block(k));
+                let (content, (min, max)) = if blocks {
+                    (Content::Blocks(c), self.flow_widths(c, &ctx)?)
+                } else {
+                    let para = self.cell_para(c, &ctx);
+                    let widths = self.para_widths(&para, &ctx)?;
+                    (Content::Text(para), widths)
+                };
+                cells.push(Cell {
+                    min: units(min),
+                    max: units(max),
+                    tag: ctx.block,
+                    ctx,
+                    content,
+                });
+            }
+            rows.push(Row { stripe, cells });
+        }
+        let columns = rows.iter().map(|r| r.cells.len()).max().unwrap_or(0);
+        let frame = units(2.0 * pad_x + border);
+        let mut min = vec![0_i64; columns];
+        let mut max = vec![0_i64; columns];
+        for row in &rows {
+            for (j, cell) in row.cells.iter().enumerate() {
+                min[j] = min[j].max(cell.min + frame);
+                max[j] = max[j].max(cell.max + frame);
+            }
+        }
+        for j in 0..columns {
+            max[j] = max[j].max(min[j]);
+        }
+        let outer = units(border);
+        let avail = (w * 64.0).floor() as i64;
+        let widths = column_widths(&min, &max, avail - outer);
+        let inner: i64 = widths.iter().sum();
+        let table_w = (inner + outer) as f32 / 64.0;
+        let block_w = table_w.min(w);
+        let mut top = self.resolve(flow);
+        let index = self.open_box("table", x, block_w, top);
+        let paint_at = self.items.len();
+        let mut lefts = Vec::with_capacity(columns + 1);
+        let mut at = 0_i64;
+        lefts.push(x);
+        for &c in &widths {
+            at += c;
+            lefts.push(x + at as f32 / 64.0);
+        }
+        let mut y = top + border / 2.0;
+        let mut row_tops = vec![top];
+        let mut texts = Vec::new();
+        let mut row_boxes = Vec::new();
+        let cell_width = |j: usize| ((widths[j] - frame) as f32 / 64.0).max(0.0);
+        for row in &rows {
+            let mut laid_cells = Vec::new();
+            let mut content = 0.0_f32;
+            for (j, cell) in row.cells.iter().enumerate() {
+                let cw = cell_width(j);
+                let cx = lefts[j] + border + pad_x;
+                let (placed, h) = match &cell.content {
+                    Content::Text(para) => {
+                        let mut laid = self.lay(para, &cell.ctx, cw, OverflowWrap::Anywhere)?;
+                        align_lines(&mut laid, cell.ctx.align, cw);
+                        let h = if laid.lines.is_empty() {
+                            0.0
+                        } else {
+                            laid.height
+                        };
+                        (Placed::Text(laid, para), h)
+                    }
+                    &Content::Blocks(id) => {
+                        let mark = self.mark();
+                        let ctx = Ctx {
+                            cell: Some(CellPass::Measure {
+                                table_width: bitmap_width(j),
+                            }),
+                            ..cell.ctx.clone()
+                        };
+                        let h = self.cell_blocks(id, &ctx, cx, cw, 0.0)?;
+                        self.rewind(mark);
+                        (Placed::Blocks(id, cw), h)
+                    }
+                };
+                content = content.max(h);
+                laid_cells.push((placed, cx, h));
+            }
+            let row_h = content + 2.0 * pad_y + border;
+            row_boxes.push((y, row_h, row.stripe));
+            for (placed, cx, h) in laid_cells {
+                let cy = y + border / 2.0 + pad_y + floor64((content - h) / 2.0);
+                texts.push((placed, cx, cy));
+            }
+            y += row_h;
+            row_tops.push(y - border / 2.0);
+        }
+        let drop = match row_boxes.first() {
+            Some(&(ry, rh, _)) if !self.markers.is_empty() => {
+                top + self.marker_ascent(parent)? - (ry + rh - pad_y - border / 2.0)
+            }
+            _ => 0.0,
+        };
+        if drop > 0.0 {
+            top += drop;
+            y += drop;
+            row_tops.iter_mut().for_each(|t| *t += drop);
+            row_boxes.iter_mut().for_each(|b| b.0 += drop);
+            texts.iter_mut().for_each(|t| t.2 += drop);
+            self.geometry.blocks[index].rect.y = top;
+        }
+        let height = y + border / 2.0 - top;
+        let mut under = Vec::new();
+        for &(ry, rh, stripe) in &row_boxes {
+            under.push(Item::Fill {
+                shape: Shape {
+                    rect: self.snapped(Rect {
+                        x: x + border / 2.0,
+                        y: ry,
+                        w: table_w - border,
+                        h: rh,
+                    }),
+                    radii: Radii::default(),
+                },
+                color: if stripe {
+                    self.pal.table_stripe
+                } else {
+                    self.pal.background
+                },
+            });
+        }
+        if !rows.is_empty() {
+            for &ry in &row_tops {
+                under.push(self.rule_fill(Rect {
+                    x,
+                    y: ry,
+                    w: table_w,
+                    h: border,
+                }));
+            }
+            for &lx in &lefts {
+                under.push(self.rule_fill(Rect {
+                    x: lx,
+                    y: top,
+                    w: border,
+                    h: height,
+                }));
+            }
+        }
+        let clip = (inner + outer > avail).then_some(Rect {
+            x,
+            y: top,
+            w,
+            h: height,
+        });
+        if let Some(c) = clip {
+            under = under.into_iter().map(|i| clip_fill(i, c)).collect();
+        }
+        if let Some(&(ry, rh, _)) = row_boxes.first() {
+            if !self.markers.is_empty() {
+                self.marker_on_baseline(parent, ry + rh - pad_y - border / 2.0);
+            }
+        }
+        let start = self.items.len();
+        let nested = self.under.len();
+        if let Some(c) = clip {
+            self.items.push(Item::ClipText { rect: Some(c) });
+        }
+        let cells: Vec<&Cell> = rows.iter().flat_map(|r| &r.cells).collect();
+        self.table_clip_right = clip.map(|c| c.x + c.w);
+        for ((placed, cx, cy), cell) in texts.into_iter().zip(cells) {
+            match placed {
+                Placed::Text(laid, para) => {
+                    self.paint(&laid, para, cx, cy);
+                    self.record_lines(cell.tag, &laid, cx);
+                }
+                Placed::Blocks(id, cw) => {
+                    self.cell_blocks(id, &cell.ctx, cx, cw, cy)?;
+                }
+            }
+        }
+        self.table_clip_right = None;
+        if let Some(c) = clip {
+            for item in &mut self.items[start + 1..] {
+                if let Item::ClipText { rect } = item {
+                    *rect = Some(rect.map_or(c, |r| overlap(r, c)));
+                }
+            }
+            self.items.push(Item::ClipText { rect: None });
+            for item in &mut self.items[start..] {
+                *item = clip_fill(item.clone(), c);
+            }
+            for entry in &mut self.under[nested..] {
+                entry.2 = clip_fill(entry.2.clone(), c);
+            }
+            self.warn_clipped("table");
+        }
+        self.underlay(paint_at, under);
+        self.geometry.blocks[index].rect.h = height;
+        flow.y = top + height;
+        flow.margin = if zero_bottom {
+            0.0
+        } else {
+            rules::TABLE_MARGIN * s
+        };
+        Ok(())
+    }
+
+    fn marker_ascent(&self, ctx: &Ctx) -> Result<f32, MarkdownError> {
+        let mut ascent = 0.0_f32;
+        for m in &self.markers {
+            let mut c = ctx.clone();
+            c.size = m.size;
+            c.font = Font::Sans;
+            c.weight = 400;
+            c.italic = false;
+            c.ws = WhiteSpace::Pre;
+            let para = Para {
+                inlines: vec![Inline::Text {
+                    text: " ".to_string(),
+                    style: self.style(&c),
+                }],
+                deco: vec![Deco {
+                    decorations: Decorations::default(),
+                    shift: 0.0,
+                }],
+                ..Para::default()
+            };
+            let laid = self.lay(&para, &c, 1.0e6, OverflowWrap::Normal)?;
+            if let Some(line) = laid.lines.first() {
+                ascent = ascent.max(line.baseline - line.top + self.marker_raise(ctx, m.size));
+            }
+        }
+        Ok(ascent)
+    }
+
+    fn marker_raise(&self, ctx: &Ctx, size: f32) -> f32 {
+        self.fonts
+            .face(self.fonts_primary(Font::Sans, ctx))
+            .map_or(0.0, |f| {
+                f.rounded_metrics(size, false).0 - f.rounded_metrics(size, self.dpr > 1.0).0
+            })
+    }
+
+    fn marker_on_baseline(&mut self, ctx: &Ctx, baseline: f32) {
+        for m in std::mem::take(&mut self.markers) {
+            let raise = self.marker_raise(ctx, m.size);
+            self.draw_marker(m, baseline, self.snap(baseline) - raise, ctx);
+        }
+    }
+
+    fn rule_fill(&self, r: Rect) -> Item {
+        let snapped = self.snapped(r);
+        Item::Fill {
+            shape: Shape {
+                rect: Rect {
+                    w: r.w.round().max(1.0),
+                    h: r.h.round().max(1.0),
+                    ..snapped
+                },
+                radii: Radii::default(),
+            },
+            color: self.pal.table_border,
+        }
+    }
+
+    fn code_para(&self, row: &CodeRow, ctx: &Ctx, word: Rgba) -> Result<Para, LimitError> {
+        let CodeInlines {
+            inlines,
+            underlines,
+        } = code_inlines(
+            self.pal,
+            &row.html,
+            &self.style(ctx),
+            word,
+            SUGGESTION_MARK_RADIUS * self.scale,
+            self.max_depth,
+        )?;
+        let deco = underlines
+            .into_iter()
+            .map(|underline| Deco {
+                decorations: Decorations {
+                    underline,
+                    ..Decorations::default()
+                },
+                shift: 0.0,
+            })
+            .collect();
+        Ok(Para {
+            inlines,
+            deco,
+            ..Para::default()
+        })
+    }
+
+    fn suggestion(
+        &mut self,
+        rows: &[CodeRow],
+        parent: &Ctx,
+        x: f32,
+        w: f32,
+        flow: &mut Flow,
+        (zero_top, zero_bottom): (bool, bool),
+    ) -> Result<(), MarkdownError> {
+        let s = self.scale;
+        if !zero_top {
+            flow.margin = flow.margin.max(SUGGESTION_MARGIN * s);
+        }
+        let top = self.resolve(flow);
+        let index = self.open_box("suggestion", x, w, top);
+        let paint_at = self.items.len();
+        let mut under = Vec::new();
+        let mut head = parent.clone();
+        head.font = Font::Sans;
+        head.size = SUGGESTION_HEADER_SIZE * s;
+        head.line_height = LineHeight::Factor(SUGGESTION_HEADER_LINE / SUGGESTION_HEADER_SIZE);
+        head.weight = 400;
+        head.italic = false;
+        head.color = self.diff.muted;
+        head.ws = WhiteSpace::Normal;
+        head.syntax.clear();
+        head.background = None;
+        head.block = "div";
+        let mut label = Para::default();
+        self.text("Suggested change", &head, &mut label);
+        let pad = SUGGESTION_HEADER_PADDING * s;
+        let laid = self.lay(
+            &label,
+            &head,
+            (w - 2.0 - 2.0 * pad).max(0.0),
+            OverflowWrap::Anywhere,
+        )?;
+        self.paint(&laid, &label, x + 1.0 + pad, top + 1.0 + pad);
+        let header_h = laid.height + 2.0 * pad;
+        let mut y = top + 1.0 + header_h;
+        under.push(Item::Fill {
+            shape: Shape {
+                rect: self.snapped(Rect {
+                    x: x + 1.0,
+                    y,
+                    w: w - 2.0,
+                    h: 1.0,
+                }),
+                radii: Radii::default(),
+            },
+            color: self.diff.border,
+        });
+        y += 1.0;
+        let mut ctx = parent.clone();
+        ctx.font = Font::Mono;
+        ctx.size = SUGGESTION_CODE_SIZE * s;
+        ctx.line_height = LineHeight::Factor(SUGGESTION_CODE_LINE / SUGGESTION_CODE_SIZE);
+        ctx.weight = 400;
+        ctx.italic = false;
+        ctx.color = self.diff.fg;
+        ctx.ws = WhiteSpace::PreWrap;
+        ctx.tab = SUGGESTION_TAB;
+        ctx.syntax.clear();
+        ctx.background = None;
+        ctx.decorations = Decorations::default();
+        ctx.block = "td";
+        let num_w = SUGGESTION_NUMBER_WIDTH * s;
+        let [cpt, cpr, cpb, cpl] = SUGGESTION_CODE_PADDING.map(|v| v * s);
+        let npr = SUGGESTION_NUMBER_PADDING_RIGHT * s;
+        let inner_x = x + 1.0;
+        let inner_w = w - 2.0;
+        let code_x = inner_x + num_w;
+        let code_w = (inner_w - num_w).max(0.0);
+        let last = rows.len().saturating_sub(1);
+        for (k, row) in rows.iter().enumerate() {
+            let (line_bg, num_bg, word, marker) = match row.kind {
+                RowKind::Deletion => (
+                    self.diff.deletion_line,
+                    self.diff.deletion_num,
+                    self.diff.deletion_word,
+                    "-",
+                ),
+                _ => (
+                    self.diff.addition_line,
+                    self.diff.addition_num,
+                    self.diff.addition_word,
+                    "+",
+                ),
+            };
+            let para = self.code_para(row, &ctx, word)?;
+            let laid = self.lay(
+                &para,
+                &ctx,
+                (code_w - cpl - cpr).max(0.0),
+                OverflowWrap::Anywhere,
+            )?;
+            let text_h = laid.height.max(ctx.line_px());
+            let row_h = cpt + text_h + cpb;
+            let radius = if k == last {
+                SUGGESTION_RADIUS * s - 1.0
+            } else {
+                0.0
+            };
+            under.push(Item::Fill {
+                shape: Shape {
+                    rect: self.snapped(Rect {
+                        x: inner_x,
+                        y,
+                        w: num_w,
+                        h: row_h,
+                    }),
+                    radii: Radii::corners(0.0, 0.0, 0.0, radius),
+                },
+                color: num_bg,
+            });
+            under.push(Item::Fill {
+                shape: Shape {
+                    rect: self.snapped(Rect {
+                        x: code_x,
+                        y,
+                        w: code_w,
+                        h: row_h,
+                    }),
+                    radii: Radii::corners(0.0, 0.0, radius, 0.0),
+                },
+                color: line_bg,
+            });
+            if let Some(n) = row.number {
+                let mut num = Para::default();
+                self.text(&n.to_string(), &ctx, &mut num);
+                let nl = self.lay(&num, &ctx, num_w, OverflowWrap::Normal)?;
+                let nw = nl.lines.first().map_or(0.0, |l| l.advance);
+                self.paint(&nl, &num, code_x - npr - nw, y + cpt);
+            }
+            let mut mark = Para::default();
+            self.text(marker, &ctx, &mut mark);
+            let ml = self.lay(&mark, &ctx, cpl, OverflowWrap::Normal)?;
+            self.paint(&ml, &mark, code_x + SUGGESTION_MARKER_X * s, y + cpt);
+            self.paint_with(&laid, &para, code_x + cpl, y + cpt, true);
+            self.record_lines("td", &laid, code_x + cpl);
+            y += row_h;
+        }
+        let height = y + 1.0 - top;
+        let rect = Rect {
+            x,
+            y: top,
+            w,
+            h: height,
+        };
+        under.push(Item::Border {
+            shape: Shape {
+                rect: self.snapped(rect),
+                radii: Radii::all(SUGGESTION_RADIUS * s),
+            },
+            width: 1.0,
+            color: self.diff.border,
+        });
+        self.underlay(paint_at, under);
+        self.geometry.blocks[index].rect.h = height;
+        flow.y = top + height;
+        flow.margin = if zero_bottom {
+            0.0
+        } else {
+            SUGGESTION_MARGIN * s
+        };
+        Ok(())
+    }
+
+    fn child_with_class(&self, id: NodeId, class: &str) -> Option<NodeId> {
+        self.tree
+            .children(id)
+            .iter()
+            .copied()
+            .find(|&k| self.tree.has_class(k, class))
+    }
+
+    fn permalink(
+        &mut self,
+        id: NodeId,
+        parent: &Ctx,
+        x: f32,
+        w: f32,
+        flow: &mut Flow,
+        (zero_top, zero_bottom): (bool, bool),
+    ) -> Result<(), MarkdownError> {
+        let header = self.child_with_class(id, "Box-header");
+        let body = self.child_with_class(id, "Box-body");
+        let (Some(header), Some(body)) = (header, body) else {
+            return self.fallback(id, parent, x, w, flow);
+        };
+        let lines: Vec<NodeId> = self
+            .tree
+            .children(header)
+            .iter()
+            .copied()
+            .filter(|&k| self.tree.name(k) == Some("p"))
+            .collect();
+        let rows = code::parse_blob(self.tree, body).rows;
+        if lines.is_empty() || rows.is_empty() {
+            return self.fallback(id, parent, x, w, flow);
+        }
+        let s = self.scale;
+        if !zero_top {
+            flow.margin = flow.margin.max(PERMALINK_MARGIN * s);
+        }
+        let top = self.resolve(flow);
+        let index = self.open_box("div.Box", x, w, top);
+        let paint_at = self.items.len();
+        self.record(id, Dispatch::Drawn);
+        let mut head = parent.clone();
+        head.font = Font::Sans;
+        head.size = PERMALINK_SIZE * s;
+        head.line_height = LineHeight::Factor(PERMALINK_LINE_HEIGHT);
+        head.weight = 400;
+        head.italic = false;
+        head.color = self.pal.fg;
+        head.ws = WhiteSpace::Normal;
+        head.syntax.clear();
+        head.background = None;
+        head.decorations = Decorations::default();
+        head.shift = 0.0;
+        head.block = "p";
+        let [pad_y, pad_x] = PERMALINK_HEADER_PADDING.map(|v| v * s);
+        let text_x = x + 1.0 + pad_x;
+        let text_w = (w - 2.0 - 2.0 * pad_x).max(0.0);
+        let mut y = top + 1.0 + pad_y;
+        for p in lines {
+            self.record(p, Dispatch::Drawn);
+            let mut c = head.clone();
+            if self.tree.has_class(p, "text-bold") {
+                c.weight = rules::STRONG_WEIGHT;
+            }
+            if self.tree.has_class(p, "color-fg-muted") {
+                c.color = self.pal.muted;
+            }
+            let mut para = Para::default();
+            for &k in self.tree.children(p) {
+                self.inline(k, &c, &mut para);
+            }
+            let laid = self.lay(&para, &c, text_w, OverflowWrap::Anywhere)?;
+            self.marker_at(&laid, y, &c);
+            self.paint(&laid, &para, text_x, y);
+            self.record_lines("p", &laid, text_x);
+            y += laid.height;
+        }
+        let header_h = y + pad_y + 1.0 - top;
+        let mut under = vec![
+            Item::Fill {
+                shape: Shape {
+                    rect: self.snapped(Rect {
+                        x,
+                        y: top,
+                        w,
+                        h: header_h,
+                    }),
+                    radii: Radii::corners(PERMALINK_RADIUS * s, PERMALINK_RADIUS * s, 0.0, 0.0),
+                },
+                color: self.pal.bg_muted,
+            },
+            Item::Fill {
+                shape: Shape {
+                    rect: self.snapped(Rect {
+                        x,
+                        y: top + header_h - 1.0,
+                        w,
+                        h: 1.0,
+                    }),
+                    radii: Radii::default(),
+                },
+                color: self.diff.border,
+            },
+        ];
+        let mut code = parent.clone();
+        code.font = Font::Mono;
+        code.size = PERMALINK_SIZE * s;
+        code.line_height = LineHeight::Factor(PERMALINK_CODE_LINE / PERMALINK_SIZE);
+        code.weight = 400;
+        code.italic = false;
+        code.color = self.pal.fg;
+        code.ws = WhiteSpace::Pre;
+        code.tab = PERMALINK_TAB;
+        code.syntax.clear();
+        code.background = None;
+        code.decorations = Decorations::default();
+        code.shift = 0.0;
+        code.block = "td";
+        let mut numbers = Vec::new();
+        for row in &rows {
+            let mut num = Para::default();
+            if let Some(n) = row.number {
+                let mut c = code.clone();
+                c.color = self.pal.muted;
+                self.text(&n.to_string(), &c, &mut num);
+            }
+            let laid = self.lay(&num, &code, f32::MAX, OverflowWrap::Normal)?;
+            numbers.push((num, laid));
+        }
+        let cell = PERMALINK_CELL_PADDING * s;
+        let widest = numbers
+            .iter()
+            .filter_map(|(_, l)| l.lines.first().map(|l| l.advance))
+            .fold(0.0, f32::max);
+        let num_w = (PERMALINK_NUMBER_WIDTH * s).max(widest + 2.0 * cell);
+        let table = Rect {
+            x: x + 1.0,
+            y: top + header_h,
+            w: (w - 2.0).max(0.0),
+            h: rows.len() as f32 * PERMALINK_CODE_LINE * s,
+        };
+        let code_x = table.x + num_w + cell;
+        let limit = table.x + table.w;
+        let mut clipped = 0;
+        let mut y = table.y;
+        for (row, (num, nl)) in rows.iter().zip(numbers) {
+            let nw = nl.lines.first().map_or(0.0, |l| l.advance);
+            self.paint(&nl, &num, table.x + num_w - cell - nw, y);
+            self.record_lines("td.blob-num", &nl, table.x + num_w - cell - nw);
+            let para = self.code_para(row, &code, self.pal.fg)?;
+            let laid = self.lay(&para, &code, f32::MAX, OverflowWrap::Normal)?;
+            if laid
+                .lines
+                .iter()
+                .any(|l| l.segments.iter().any(|g| code_x + g.x1 > limit + 0.01))
+            {
+                clipped += 1;
+            }
+            self.items.push(Item::ClipText { rect: Some(table) });
+            let start = self.items.len();
+            self.paint_with(&laid, &para, code_x, y, true);
+            for item in &mut self.items[start..] {
+                *item = clip_fill(item.clone(), table);
+            }
+            self.items.push(Item::ClipText { rect: None });
+            self.record_lines("td", &laid, code_x);
+            y += PERMALINK_CODE_LINE * s;
+        }
+        let flush = self.surface == Surface::Issue && self.tree.parent(id) == Some(Tree::ROOT);
+        let height = if flush {
+            let bottom = Radii::corners(0.0, 0.0, PERMALINK_RADIUS * s, PERMALINK_RADIUS * s);
+            for (h, color) in [
+                (table.h + 1.0, self.diff.border),
+                (table.h, self.pal.background),
+            ] {
+                under.push(Item::Fill {
+                    shape: Shape {
+                        rect: self.snapped(Rect { h, ..table }),
+                        radii: bottom,
+                    },
+                    color,
+                });
+            }
+            y + 2.0 - top
+        } else {
+            y + 1.0 - top
+        };
+        under.push(Item::Border {
+            shape: Shape {
+                rect: self.snapped(Rect {
+                    x,
+                    y: top,
+                    w,
+                    h: height,
+                }),
+                radii: Radii::all(PERMALINK_RADIUS * s),
+            },
+            width: 1.0,
+            color: self.diff.border,
+        });
+        self.underlay(paint_at, under);
+        let key = markup::element_key(self.tree, id);
+        for k in self.descendants(id) {
+            let drawn = ["blob-num", "blob-code-inner"]
+                .iter()
+                .any(|c| self.tree.has_class(k, c));
+            self.record(
+                k,
+                if drawn {
+                    Dispatch::Drawn
+                } else {
+                    Dispatch::Consumed {
+                        parent: key.clone(),
+                    }
+                },
+            );
+        }
+        if clipped > 0 {
+            self.clipped += clipped;
+            self.warn_clipped("table");
+        }
+        self.geometry.blocks[index].rect.h = height;
+        flow.y = top + height;
+        flow.margin = if zero_bottom {
+            0.0
+        } else {
+            PERMALINK_MARGIN * s
+        };
+        Ok(())
+    }
+
+    fn inline_pre(&mut self, id: NodeId, ctx: &Ctx, para: &mut Para) {
+        match self.tree.node(id) {
+            Node::Text(t) => {
+                let t = t.clone();
+                self.text(&t, ctx, para);
+            }
+            Node::Element { .. } => {
+                if matches!(self.tree.name(id), Some("span" | "code")) {
+                    self.record(id, Dispatch::Drawn);
+                } else {
+                    self.warn(id, WarningCode::UnsupportedElement);
+                    self.record(id, Dispatch::Fallback(WarningCode::UnsupportedElement));
+                }
+                let mut c = ctx.clone();
+                if let Some(class) = self.tree.attr(id, "class") {
+                    for cl in class.split_ascii_whitespace() {
+                        if cl.starts_with("pl-") {
+                            c.syntax.push(self.syntax_name(cl));
+                        }
+                    }
+                }
+                self.apply_syntax(&mut c);
+                for &k in self.tree.children(id) {
+                    self.inline_pre(k, &c, para);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn syntax_name(&self, class: &str) -> &'static str {
+        syntax_class(self.pal, class)
+    }
+
+    fn apply_syntax(&self, c: &mut Ctx) {
+        if let Some(look) = syntax_look(self.pal, &c.syntax) {
+            c.color = look.color;
+            if let Some(w) = look.weight {
+                c.weight = w;
+            }
+            if look.italic {
+                c.italic = true;
+            }
+            c.background = look.background.map(|color| InlineBackground {
+                padding_x: 0.0,
+                padding_y: 0.0,
+                radius: 0.0,
+                color,
+            });
+        }
+        if let Some(underline) = syntax_underline(self.pal, &c.syntax) {
+            c.decorations.underline = Some(underline);
+        }
+    }
+
+    fn text(&mut self, t: &str, ctx: &Ctx, para: &mut Para) {
+        para.inlines.push(Inline::Text {
+            text: t.to_string(),
+            style: self.style(ctx),
+        });
+        para.deco.push(Deco {
+            decorations: ctx.decorations,
+            shift: ctx.shift,
+        });
+    }
+
+    fn line(&self, ctx: &Ctx) -> Line {
+        let style = self.style(ctx);
+        let face = self
+            .fonts
+            .expect(self.fonts.primary(&style.family, ctx.weight, ctx.italic));
+        Line {
+            color: ctx.color,
+            size: ctx.size,
+            ascent: face.rounded_metrics(ctx.size, self.dpr > 1.0).0,
+        }
+    }
+
+    fn within(&self, id: NodeId, tag: &str) -> bool {
+        std::iter::successors(self.tree.parent(id), |&p| self.tree.parent(p))
+            .any(|p| self.tree.name(p) == Some(tag))
+    }
+
+    fn style(&self, ctx: &Ctx) -> TextStyle {
+        TextStyle {
+            family: match ctx.font {
+                Font::Sans => self.sans.clone(),
+                Font::Mono => self.mono.clone(),
+                Font::Emoji => self.emoji.clone(),
+            },
+            size: ctx.size,
+            line_height: ctx.line_px(),
+            weight: ctx.weight,
+            italic: ctx.italic,
+            color: ctx.color,
+            white_space: ctx.ws,
+            tab_size: ctx.tab,
+            background: ctx.background,
+        }
+    }
+
+    fn inline(&mut self, id: NodeId, ctx: &Ctx, para: &mut Para) {
+        match self.tree.node(id) {
+            Node::Text(t) => {
+                para.pending_text = Some(para.inlines.len());
+                self.text(t, ctx, para);
+            }
+            Node::Element { name, .. } => {
+                self.inline_element(id, name, ctx, para);
+                para.pending_text = None;
+            }
+            _ => {}
+        }
+    }
+
+    fn inline_element(&mut self, id: NodeId, name: &str, ctx: &Ctx, para: &mut Para) {
+        let mut c = ctx.clone();
+        if matches!(
+            name,
+            "strong"
+                | "b"
+                | "em"
+                | "i"
+                | "del"
+                | "s"
+                | "strike"
+                | "code"
+                | "tt"
+                | "a"
+                | "g-emoji"
+                | "br"
+                | "span"
+        ) {
+            self.record(id, Dispatch::Drawn);
+        }
+        match name {
+            "strong" | "b" => c.weight = rules::STRONG_WEIGHT,
+            "em" | "i" => c.italic = true,
+            "del" | "s" | "strike" => c.decorations.strike = Some(self.line(ctx)),
+            "code" | "tt" => {
+                let (size, padding_x, padding_y) = if HEADING_TAGS.contains(&ctx.block) {
+                    (
+                        rules::HEADING_CODE_SIZE,
+                        rules::HEADING_CODE_PADDING_X,
+                        rules::HEADING_CODE_PADDING_Y,
+                    )
+                } else {
+                    (
+                        rules::CODE_SIZE,
+                        rules::CODE_PADDING_X,
+                        rules::CODE_PADDING_Y,
+                    )
+                };
+                c.font = Font::Mono;
+                c.size = ctx.size * size;
+                c.ws = WhiteSpace::BreakSpaces;
+                c.tab = rules::CODE_TAB;
+                c.background = Some(InlineBackground {
+                    padding_x: c.size * padding_x,
+                    padding_y: c.size * padding_y,
+                    radius: rules::CODE_RADIUS * self.scale,
+                    color: self.pal.code_background,
+                });
+                for k in self.descendants(id) {
+                    if self.tree.name(k) == Some("span") {
+                        self.record(k, Dispatch::Drawn);
+                    } else {
+                        self.warn(k, WarningCode::UnsupportedElement);
+                        self.record(k, Dispatch::Fallback(WarningCode::UnsupportedElement));
+                    }
+                }
+                if name == "code"
+                    && matches!(self.parent_name(id), Some("del" | "s" | "strike"))
+                    && self.within(id, "del")
+                {
+                    c.decorations.code_strike = Some(self.line(&c));
+                }
+                let t = self.tree.text_content(id);
+                if let Some(index) = para
+                    .pending_text
+                    .filter(|&i| t.is_empty() && i + 1 == para.inlines.len())
+                {
+                    para.text_before_empty_code.push(index);
+                }
+                self.text(&t, &c, para);
+                return;
+            }
+            "a" => {
+                c.color = self.pal.accent;
+                if self.tree.has_class(id, "user-mention") {
+                    c.color = ctx.color;
+                    c.weight = rules::MENTION_WEIGHT;
+                }
+                if self.tree.has_class(id, "commit-link") {
+                    c.weight = 400;
+                }
+                if self.tree.has_class(id, "commit-tease-sha") {
+                    c.color = self.pal.fg;
+                    c.font = Font::Mono;
+                    c.size = (f64::from(ctx.size) * PERMALINK_SHA_SIZE) as f32;
+                }
+                c.decorations.underline = Some(Underline {
+                    color: c.color,
+                    auto: false,
+                });
+            }
+            "g-emoji" => {
+                c.font = Font::Emoji;
+                c.size = ctx.size * rules::EMOJI_SIZE;
+                c.line_height = LineHeight::Factor(1.0);
+                c.shift = ctx.shift - rules::EMOJI_VERTICAL_ALIGN * c.size;
+                c.decorations = Decorations::default();
+            }
+            "br" => {
+                let mut b = ctx.clone();
+                b.ws = WhiteSpace::Pre;
+                b.background = None;
+                self.text("\n", &b, para);
+                return;
+            }
+            "span" => {}
+            "input" if self.surface != Surface::Issue && self.is_checkbox(id) => {
+                self.record(id, Dispatch::Drawn);
+                let side = rules::TASK_NATIVE_CHECKBOX * self.scale;
+                let margin_bottom = rules::TASK_NATIVE_MARGIN_BOTTOM * ctx.size;
+                let style = self.style(ctx);
+                let face =
+                    self.fonts
+                        .expect(self.fonts.primary(&style.family, ctx.weight, ctx.italic));
+                let half_x = (face.x_height * ctx.size / face.upem * 32.0).round() / 64.0;
+                let shift = (side + margin_bottom) / 2.0 - half_x;
+                para.checks
+                    .push((para.inlines.len(), self.tree.attr(id, "checked").is_some()));
+                para.inlines.push(Inline::Box(InlineBox {
+                    width: side,
+                    height: side,
+                    margin_left: rules::TASK_NATIVE_MARGIN_LEFT * ctx.size,
+                    margin_right: rules::TASK_NATIVE_MARGIN_RIGHT * ctx.size,
+                    margin_bottom,
+                    rise: margin_bottom - shift,
+                }));
+                para.deco.push(Deco {
+                    decorations: Decorations::default(),
+                    shift: 0.0,
+                });
+                return;
+            }
+            "img" => {
+                let shown = self.image(id, ctx, para);
+                if shown != Shown::Drawn {
+                    self.flatten(id, WarningCode::MissingMedia);
+                    if shown == Shown::Broken {
+                        self.icon(&c, para);
+                    }
+                    let t = self.tree.text_content(id);
+                    self.text(&t, &c, para);
+                }
+                return;
+            }
+            "themed-picture" | "picture" => {
+                let img = self
+                    .descendants(id)
+                    .into_iter()
+                    .rev()
+                    .find(|&k| self.tree.name(k) == Some("img"));
+                let shown = img.map_or(Shown::Absent, |img| self.image(img, ctx, para));
+                if shown != Shown::Drawn {
+                    self.flatten(id, WarningCode::MissingMedia);
+                    if shown == Shown::Broken {
+                        self.icon(&c, para);
+                    }
+                    let t = self.tree.text_content(id);
+                    if !t.is_empty() {
+                        self.text(&t, &c, para);
+                    }
+                    return;
+                }
+                if !matches!(
+                    ctx.cell,
+                    Some(CellPass::Minimum | CellPass::Validate { .. })
+                ) {
+                    for k in self.descendants(id) {
+                        self.record(k, Dispatch::Drawn);
+                    }
+                    self.record(id, Dispatch::Drawn);
+                }
+                return;
+            }
+            _ => {
+                let media = matches!(name, "img" | "picture");
+                self.flatten(
+                    id,
+                    if media {
+                        WarningCode::MissingMedia
+                    } else {
+                        WarningCode::UnsupportedElement
+                    },
+                );
+                let t = self.tree.text_content(id);
+                if !t.is_empty() || !self.tree.children(id).is_empty() {
+                    self.text(&t, &c, para);
+                }
+                return;
+            }
+        }
+        for &k in self.tree.children(id) {
+            if self.is_block(k) {
+                self.flatten(k, WarningCode::UnsupportedElement);
+                let t = self.tree.text_content(k);
+                self.text(&t, &c, para);
+            } else {
+                self.inline(k, &c, para);
+            }
+        }
+    }
+
+    fn source(&self, img: NodeId) -> Option<&'a str> {
+        let tree = self.tree;
+        let want = match self.theme {
+            Theme::Light => "(prefers-color-scheme: light)",
+            Theme::Dark => "(prefers-color-scheme: dark)",
+        };
+        tree.parent(img)
+            .filter(|&p| tree.name(p) == Some("picture"))
+            .and_then(|p| {
+                tree.children(p).iter().copied().find(|&k| {
+                    tree.name(k) == Some("source")
+                        && tree.attr(k, "media").map(str::trim) == Some(want)
+                })
+            })
+            .and_then(|k| tree.attr(k, "srcset"))
+            .and_then(|s| s.split_ascii_whitespace().next())
+            .or_else(|| tree.attr(img, "src"))
+    }
+
+    fn image_size(&self, id: NodeId, avail: f32, natural: (u32, u32)) -> (f32, f32) {
+        let tree = self.tree;
+        let length = |name: &str| {
+            tree.attr(id, name)
+                .and_then(|v| v.trim().parse::<f32>().ok())
+                .filter(|v| v.is_finite() && *v >= 0.0)
+        };
+        let style = markup::declarations(tree.attr(id, "style").unwrap_or_default());
+        let decl = |prop: &str| {
+            style
+                .iter()
+                .find(|(p, _)| p == prop)
+                .map(|(_, v)| v.as_str())
+        };
+        let max_height = decl("max-height")
+            .and_then(|v| v.strip_suffix("px"))
+            .and_then(|v| v.trim().parse::<f32>().ok())
+            .map(|v| v * self.scale);
+        let (across, down) = decl("aspect-ratio")
+            .and_then(markup::ratio)
+            .unwrap_or((f64::from(natural.0), f64::from(natural.1)));
+        let ratio = (across / down) as f32;
+        let scaled = |length: f32, to: f64, from: f64| {
+            ((f64::from(length) * to / from * 64.0).floor() / 64.0) as f32
+        };
+        let width = length("width").map(|v| v * self.scale);
+        let height = length("height")
+            .filter(|_| decl("height") != Some("auto"))
+            .map(|v| v * self.scale);
+        let (mut w, mut h) = match (width, height) {
+            (Some(w), Some(h)) => (w, h),
+            (Some(w), None) => (w, scaled(w, down, across)),
+            (None, Some(h)) => (h * ratio, h),
+            (None, None) => (natural.0 as f32 * self.scale, natural.1 as f32 * self.scale),
+        };
+        let picture = self.parent_name(id) == Some("picture");
+        if (picture || decl("max-width") == Some("100%")) && w > avail {
+            w = avail;
+            if height.is_none() {
+                h = scaled(w, down, across);
+                if picture && width.is_none() {
+                    w = scaled(h, across, down);
+                }
+            }
+        }
+        if let Some(m) = max_height.filter(|&m| h > m) {
+            h = m;
+            if width.is_none() {
+                w = h * ratio;
+            }
+        }
+        (w, h)
+    }
+
+    fn broken(&self, id: NodeId) -> Shown {
+        if self.tree.attr(id, "width").is_some() || self.tree.attr(id, "height").is_some() {
+            Shown::Absent
+        } else {
+            Shown::Broken
+        }
+    }
+
+    fn icon(&mut self, ctx: &Ctx, para: &mut Para) {
+        static ICON: OnceLock<Arc<Bitmap>> = OnceLock::new();
+        let bitmap = ICON.get_or_init(|| {
+            let png = include_bytes!("../../../../assets/chromium/broken-image.png");
+            Arc::new(decode_image(png, &Limits::default()).expect("the broken-image icon decodes"))
+        });
+        let side = BROKEN_IMAGE_ICON * self.scale;
+        let style = self.style(ctx);
+        let face = self
+            .fonts
+            .expect(self.fonts.primary(&style.family, ctx.weight, ctx.italic));
+        let (ascent, descent) = face.rounded_metrics(ctx.size, self.dpr > 1.0);
+        let above = ascent + ((ctx.line_px() - ascent - descent) / 2.0).floor();
+        para.images.push(Picture {
+            at: para.inlines.len(),
+            bitmap: bitmap.clone(),
+            frame: Frame::default(),
+            cell: None,
+        });
+        para.inlines.push(Inline::Box(InlineBox {
+            width: side,
+            height: side,
+            rise: above - side,
+            ..InlineBox::default()
+        }));
+        para.deco.push(Deco {
+            decorations: Decorations::default(),
+            shift: 0.0,
+        });
+    }
+
+    fn frame(&self, id: NodeId) -> Frame {
+        let style = markup::declarations(self.tree.attr(id, "style").unwrap_or_default());
+        let decl = |prop: &str| {
+            style
+                .iter()
+                .find(|(p, _)| p == prop)
+                .map(|(_, v)| v.as_str())
+        };
+        Frame {
+            radius: decl("border-radius")
+                .and_then(|v| v.strip_suffix("px"))
+                .and_then(|v| v.trim().parse::<f32>().ok())
+                .map_or(0.0, |r| r * self.scale),
+            background: (decl("background-color") == Some(MUTED)).then_some(self.pal.bg_muted),
+        }
+    }
+
+    fn image(&mut self, id: NodeId, ctx: &Ctx, para: &mut Para) -> Shown {
+        if self.hidden {
+            return Shown::Absent;
+        }
+        let media = self.media;
+        let Some(url) = self.source(id) else {
+            return Shown::Absent;
+        };
+        let bytes = match media.get(url) {
+            Some(Fetched::Loaded(bytes)) => bytes,
+            Some(Fetched::Broken) => return self.broken(id),
+            None => return Shown::Absent,
+        };
+        let failed = |e: ImageError| match e {
+            ImageError::Corrupt(_) => Failed::Broken,
+            ImageError::Unsupported if !is_svg(bytes) => Failed::Broken,
+            _ => Failed::Absent,
+        };
+        let header = self
+            .headers
+            .entry(url)
+            .or_insert_with(|| media_info(bytes, self.limits).map_err(failed));
+        let MediaInfo {
+            size: natural,
+            cost,
+        } = match *header {
+            Ok(info) => info,
+            Err(Failed::Broken) => return self.broken(id),
+            Err(Failed::Absent) => return Shown::Absent,
+        };
+        let cell = (ctx.cell.is_some() && self.parent_name(id) == Some("picture"))
+            .then_some(CellPicture { id, natural });
+        let avail = if cell.is_some() {
+            f32::INFINITY
+        } else {
+            ctx.avail
+        };
+        let (w, h) = self.image_size(id, avail, natural);
+        if !(w * self.dpr <= MAX_ATOM_PX && h * self.dpr <= MAX_ATOM_PX) {
+            return Shown::Absent;
+        }
+        let (bw, bh) = match ctx.cell {
+            Some(CellPass::Minimum) => {
+                para.inlines.push(Inline::Box(InlineBox {
+                    width: if cell.is_some() { 0.0 } else { w },
+                    ..InlineBox::default()
+                }));
+                return Shown::Drawn;
+            }
+            Some(
+                CellPass::Validate { table_width }
+                | CellPass::Measure { table_width }
+                | CellPass::Paint { table_width },
+            ) if cell.is_some() => self.image_size(id, table_width, natural),
+            _ => (w, h),
+        };
+        let target = (
+            (bw * self.dpr).round() as u32,
+            (bh * self.dpr).round() as u32,
+        );
+        let (width, height) = crate::paint::mip_size(natural, target);
+        let at = (url, width, height);
+        if matches!(ctx.cell, Some(CellPass::Validate { .. })) {
+            let reserved = &mut self.reservations;
+            let retained = u64::from(width) * u64::from(height) * 4;
+            if cell.is_some() {
+                if !self.drawn.contains_key(&at)
+                    && self.spent.decoded + reserved.bytes.decoded + cost
+                        <= self.limits.max_media_decoded
+                    && self.spent.retained + reserved.bytes.retained + retained
+                        <= self.limits.max_media_retained
+                    && reserved.pictures.insert(at)
+                {
+                    reserved.bytes.decoded += cost;
+                    reserved.bytes.retained += retained;
+                }
+                para.inlines.push(Inline::Box(InlineBox::default()));
+                return Shown::Drawn;
+            }
+            if reserved.pictures.remove(&at) {
+                reserved.bytes.decoded -= cost;
+                reserved.bytes.retained -= retained;
+            }
+        }
+        let bitmap = match self.drawn.get(&at) {
+            Some(Some(bitmap)) => bitmap.clone(),
+            Some(None) => return Shown::Absent,
+            None => {
+                let spent = self.spent.decoded.saturating_add(cost);
+                if spent > self.limits.max_media_decoded - self.reservations.bytes.decoded {
+                    return Shown::Absent;
+                }
+                self.spent.decoded = spent;
+                let full = match decode_media(bytes, self.limits).map_err(failed) {
+                    Ok(bitmap) => bitmap,
+                    Err(error) => {
+                        self.headers.insert(url, Err(error));
+                        return match error {
+                            Failed::Broken => self.broken(id),
+                            Failed::Absent => Shown::Absent,
+                        };
+                    }
+                };
+                let bitmap = mip(full, target.0, target.1);
+                let retained = self.spent.retained + bitmap.premultiplied.len() as u64;
+                if retained > self.limits.max_media_retained - self.reservations.bytes.retained {
+                    self.drawn.insert(at, None);
+                    return Shown::Absent;
+                }
+                self.spent.retained = retained;
+                let bitmap = Arc::new(bitmap);
+                self.drawn.insert(at, Some(bitmap.clone()));
+                bitmap
+            }
+        };
+        self.record(id, Dispatch::Drawn);
+        let rise = if self.tree.has_class(id, "emoji") {
+            let style = self.style(ctx);
+            let face = self
+                .fonts
+                .expect(self.fonts.primary(&style.family, ctx.weight, ctx.italic));
+            face.rounded_metrics(ctx.size, self.dpr > 1.0).0 - h
+        } else {
+            0.0
+        };
+        para.images.push(Picture {
+            at: para.inlines.len(),
+            bitmap,
+            frame: self.frame(id),
+            cell,
+        });
+        para.inlines.push(Inline::Box(InlineBox {
+            width: w,
+            height: h,
+            rise,
+            ..InlineBox::default()
+        }));
+        para.deco.push(Deco {
+            decorations: Decorations::default(),
+            shift: 0.0,
+        });
+        Shown::Drawn
+    }
+
+    fn lay(
+        &self,
+        para: &Para,
+        ctx: &Ctx,
+        width: f32,
+        wrap: OverflowWrap,
+    ) -> Result<TextLayout, MarkdownError> {
+        let strut = self.style(&Ctx {
+            background: None,
+            ..ctx.clone()
+        });
+        let p = Paragraph {
+            width,
+            strut,
+            overflow_wrap: wrap,
+            word_break: WordBreak::Normal,
+            direction: Direction::Ltr,
+            dpr: self.dpr,
+            advances: Advances::FreeType,
+        };
+        let mut inlines = Cow::Borrowed(para.inlines.as_slice());
+        for picture in &para.images {
+            let Some(cell) = &picture.cell else { continue };
+            let Inline::Box(mut b) = inlines[picture.at] else {
+                continue;
+            };
+            if b.width > width {
+                (b.width, b.height) = self.image_size(cell.id, width, cell.natural);
+                inlines.to_mut()[picture.at] = Inline::Box(b);
+            }
+        }
+        Ok(layout_with_text_nodes(
+            self.fonts,
+            &p,
+            &inlines,
+            &para.text_before_empty_code,
+        )?)
+    }
+
+    fn paragraph(
+        &mut self,
+        para: Para,
+        ctx: &Ctx,
+        x: f32,
+        w: f32,
+        flow: &mut Flow,
+    ) -> Result<(), MarkdownError> {
+        if para.inlines.is_empty() || para.is_blank() {
+            return Ok(());
+        }
+        let mut laid = self.lay(&para, ctx, w, OverflowWrap::Anywhere)?;
+        if laid.lines.is_empty() {
+            return Ok(());
+        }
+        align_lines(&mut laid, ctx.align, w);
+        let top = self.resolve(flow);
+        self.marker_at(&laid, top, ctx);
+        self.paint(&laid, &para, x, top);
+        self.record_lines(ctx.block, &laid, x);
+        flow.y = top + laid.height;
+        Ok(())
+    }
+
+    fn record_lines(&mut self, tag: &'static str, laid: &TextLayout, x: f32) {
+        if let Some(right) = self.table_clip_right {
+            self.clipped += laid
+                .lines
+                .iter()
+                .filter(|l| l.segments.iter().any(|g| x + g.x1 > right + 0.01))
+                .count();
+        }
+        let lines = line_boxes(laid, x);
+        if !lines.is_empty() {
+            self.geometry.texts.push(TextLines { tag, lines });
+        }
+    }
+
+    fn paint(&mut self, laid: &TextLayout, para: &Para, x: f32, y: f32) {
+        self.paint_with(laid, para, x, y, false);
+    }
+
+    fn paint_with(&mut self, laid: &TextLayout, para: &Para, x: f32, y: f32, marks: bool) {
+        let mut list = DisplayList::new(0.0, 0.0, Rgba::TRANSPARENT);
+        laid.paint_snapped(
+            &mut list,
+            x,
+            y,
+            |i| para.deco.get(i).map_or(0.0, |d| d.shift),
+            |v| self.snap(v),
+        );
+        if marks {
+            merge_marks(&mut list.items, 0);
+        }
+        for item in list.items {
+            let item = match item {
+                Item::TextBackground {
+                    x0,
+                    x1,
+                    baseline,
+                    ascent,
+                    descent,
+                    padding_y,
+                    radii,
+                    color,
+                } => {
+                    let pad = floor64(padding_y);
+                    let top = baseline - ascent - pad;
+                    Item::Fill {
+                        shape: Shape {
+                            rect: self.snapped(Rect {
+                                x: x0,
+                                y: top,
+                                w: x1 - x0,
+                                h: baseline + descent + pad - top,
+                            }),
+                            radii,
+                        },
+                        color,
+                    }
+                }
+                other => other,
+            };
+            self.items.push(item);
+        }
+        for line in &laid.lines {
+            for b in &line.boxes {
+                if let Some(picture) = para.images.iter().find(|p| p.at == b.inline) {
+                    self.geometry.images.push(Rect {
+                        x: x + b.x,
+                        y: y + b.y,
+                        w: b.width,
+                        h: b.height,
+                    });
+                    let rect = self.snapped(Rect {
+                        x: x + b.x,
+                        y: y + b.y,
+                        w: b.width,
+                        h: b.height,
+                    });
+                    let shape = Shape {
+                        rect,
+                        radii: Radii::all(picture.frame.radius),
+                    };
+                    if let Some(color) = picture.frame.background {
+                        self.items.push(Item::Fill { shape, color });
+                    }
+                    self.items.push(Item::Image {
+                        rect,
+                        clip: shape,
+                        bitmap: picture.bitmap.clone(),
+                    });
+                    continue;
+                }
+                let Some(&(_, checked)) = para.checks.iter().find(|c| c.0 == b.inline) else {
+                    continue;
+                };
+                let rect = Rect {
+                    x: x + b.x,
+                    y: y + b.y,
+                    w: b.width,
+                    h: b.height,
+                };
+                let painted = Rect {
+                    x: self.device(rect.x),
+                    y: self.snap(rect.y),
+                    ..rect
+                };
+                self.items
+                    .extend(checkbox::native(painted, checked, self.theme));
+                self.geometry.checkboxes.push(Checkbox { rect, checked });
+            }
+            let baseline = y + line.baseline;
+            for seg in &line.segments {
+                let Some(d) = para.deco.get(seg.inline) else {
+                    continue;
+                };
+                let Decorations {
+                    underline,
+                    strike,
+                    code_strike,
+                } = d.decorations;
+                if underline.is_none() && strike.is_none() && code_strike.is_none() {
+                    continue;
+                }
+                let Inline::Text { style, .. } = &para.inlines[seg.inline] else {
+                    continue;
+                };
+                let face = self.fonts.face(seg.face);
+                let Some(face) = face else { continue };
+                let ascent = face.rounded_metrics(style.size, self.dpr > 1.0).0;
+                let origin = self.snap(baseline + seg.parent) - seg.parent;
+                let text_top = origin - ascent;
+                let underline = underline.map(|u| {
+                    (
+                        u,
+                        self.snap(text_top + (ascent + u.gap(style.size, self.scale))),
+                    )
+                });
+                if let Some((u, top)) = underline {
+                    let thickness = line_thickness(style.size);
+                    for (a, b) in underline_pieces(
+                        self.fonts,
+                        line,
+                        seg.inline,
+                        x,
+                        (x + seg.x0, x + seg.x1),
+                        (
+                            u.gap(style.size, self.scale) + baseline - origin,
+                            style.size / 10.0,
+                        ),
+                    ) {
+                        self.items.push(Item::Fill {
+                            shape: Shape {
+                                rect: Rect {
+                                    x: a,
+                                    y: top,
+                                    w: b - a,
+                                    h: thickness,
+                                },
+                                radii: Radii::default(),
+                            },
+                            color: u.color,
+                        });
+                    }
+                }
+                let mut fill = |l: Line, top: f32| {
+                    self.items.push(Item::Fill {
+                        shape: Shape {
+                            rect: Rect {
+                                x: x + seg.x0,
+                                y: top,
+                                w: seg.x1 - seg.x0,
+                                h: line_thickness(l.size),
+                            },
+                            radii: Radii::default(),
+                        },
+                        color: l.color,
+                    });
+                };
+                let text_top_page =
+                    (baseline + seg.parent + self.lift + 0.5).floor() - seg.parent - ascent;
+                for l in [strike, code_strike].into_iter().flatten() {
+                    let offset = 2.0 * l.ascent / 3.0 - (l.size / 10.0).max(1.0) / 2.0;
+                    fill(l, (text_top_page + offset + 0.5).floor() - self.lift);
+                }
+            }
+        }
+    }
+
+    fn strut(
+        &mut self,
+        index: usize,
+        ctx: &Ctx,
+        w: f32,
+        flow: &mut Flow,
+    ) -> Result<(), MarkdownError> {
+        let mut c = ctx.clone();
+        c.ws = WhiteSpace::Pre;
+        c.background = None;
+        let para = Para {
+            inlines: vec![Inline::Text {
+                text: " ".to_string(),
+                style: self.style(&c),
+            }],
+            deco: vec![Deco {
+                decorations: Decorations::default(),
+                shift: 0.0,
+            }],
+            ..Para::default()
+        };
+        let laid = self.lay(&para, &c, w, OverflowWrap::Anywhere)?;
+        let resolved = self.geometry.blocks[index].rect.y;
+        let top = if resolved.is_nan() {
+            self.resolve(flow)
+        } else {
+            resolved
+        };
+        self.marker_at(&laid, top, &c);
+        flow.y = flow.y.max(top + laid.height);
+        Ok(())
+    }
+
+    fn marker_at(&mut self, laid: &TextLayout, top: f32, ctx: &Ctx) {
+        let Some(line) = laid.lines.first() else {
+            return;
+        };
+        let baseline = top + line.baseline;
+        let snapped = self.snap(top + line.top) + line.baseline - line.top;
+        for m in std::mem::take(&mut self.markers) {
+            self.draw_marker(m, baseline, snapped, ctx);
+        }
+    }
+
+    fn draw_marker(&mut self, m: Marker, baseline: f32, snapped: f32, ctx: &Ctx) {
+        let content_x = m.x;
+        match m.kind {
+            ListKind::Unordered => {
+                let face = self.fonts.face(self.fonts_primary(Font::Sans, ctx));
+                let Some(face) = face else { return };
+                let ascent = face.rounded_metrics(m.size, self.dpr > 1.0).0 as i32;
+                let offset = ascent * 2 / 3;
+                let bullet = ((offset + 1) / 2) as f32;
+                let rect = self.snapped(Rect {
+                    x: content_x - (offset + 7) as f32,
+                    y: snapped - ascent as f32 + (3 * (ascent - offset) / 2) as f32,
+                    w: bullet,
+                    h: bullet,
+                });
+                let item = match m.depth {
+                    0 | 1 => Item::Fill {
+                        shape: Shape {
+                            rect,
+                            radii: Radii::all(rect.w / 2.0),
+                        },
+                        color: m.color,
+                    },
+                    2 => Item::Border {
+                        shape: Shape {
+                            rect: Rect {
+                                x: rect.x - 0.5,
+                                y: rect.y - 0.5,
+                                w: rect.w + 1.0,
+                                h: rect.h + 1.0,
+                            },
+                            radii: Radii::all((rect.w + 1.0) / 2.0),
+                        },
+                        width: 1.0,
+                        color: m.color,
+                    },
+                    _ => Item::Fill {
+                        shape: Shape {
+                            rect,
+                            radii: Radii::default(),
+                        },
+                        color: m.color,
+                    },
+                };
+                self.items.push(item);
+            }
+            ListKind::Ordered => {
+                let label = match m.depth {
+                    0 | 1 => format!("{}. ", m.number),
+                    2 => format!("{}. ", roman(m.number)),
+                    _ => format!("{}. ", alpha(m.number)),
+                };
+                let mut c = ctx.clone();
+                c.size = m.size;
+                c.color = m.color;
+                c.weight = 400;
+                c.italic = false;
+                c.font = Font::Sans;
+                c.ws = WhiteSpace::Pre;
+                c.background = None;
+                let para = Para {
+                    inlines: vec![Inline::Text {
+                        text: label,
+                        style: self.style(&c),
+                    }],
+                    deco: vec![Deco {
+                        decorations: Decorations::default(),
+                        shift: 0.0,
+                    }],
+                    ..Para::default()
+                };
+                if let Ok(text) = self.lay(&para, &c, 10_000.0, OverflowWrap::Normal) {
+                    if let Some(l) = text.lines.first() {
+                        let width = l.advance;
+                        let lx = content_x - width;
+                        let ly = baseline - l.baseline;
+                        self.paint(&text, &para, lx, ly);
+                    }
+                }
+            }
+        }
+    }
+
+    fn device(&self, v: f32) -> f32 {
+        (v * self.dpr).round() / self.dpr
+    }
+
+    fn elements(&self, id: NodeId) -> Vec<NodeId> {
+        self.tree
+            .children(id)
+            .iter()
+            .copied()
+            .filter(|&k| self.tree.name(k).is_some())
+            .collect()
+    }
+
+    fn previous_element(&self, id: NodeId) -> Option<NodeId> {
+        let parent = self.tree.parent(id)?;
+        let kids = self.elements(parent);
+        let at = kids.iter().position(|&k| k == id)?;
+        at.checked_sub(1).map(|i| kids[i])
+    }
+
+    fn is_task(&self, id: NodeId) -> bool {
+        self.tree.name(id) == Some("li") && self.tree.has_class(id, "task-list-item")
+    }
+
+    fn is_task_list(&self, id: NodeId) -> bool {
+        matches!(self.tree.name(id), Some("ul" | "ol"))
+            && self.tree.has_class(id, "contains-task-list")
+    }
+
+    fn is_checkbox(&self, id: NodeId) -> bool {
+        let first = |p: NodeId| self.elements(p).first() == Some(&id);
+        self.tree.name(id) == Some("input")
+            && self.tree.has_class(id, "task-list-item-checkbox")
+            && self.tree.attr(id, "type") == Some("checkbox")
+            && self.tree.parent(id).is_some_and(|p| {
+                first(p)
+                    && (self.is_task(p)
+                        || (self.tree.name(p) == Some("p")
+                            && self.tree.parent(p).is_some_and(|li| {
+                                self.is_task(li) && self.elements(li).first() == Some(&p)
+                            })))
+            })
+    }
+
+    fn checkbox_of(&self, li: NodeId) -> Option<NodeId> {
+        let first = *self.elements(li).first()?;
+        if self.is_checkbox(first) {
+            return Some(first);
+        }
+        let inner = *self.elements(first).first()?;
+        self.is_checkbox(inner).then_some(inner)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn task_list(
+        &mut self,
+        id: NodeId,
+        parent: &Ctx,
+        x: f32,
+        w: f32,
+        flow: &mut Flow,
+        zero_bottom: bool,
+    ) -> Result<(), MarkdownError> {
+        let s = self.scale;
+        let ordered = self.tree.name(id) == Some("ol");
+        let items = self.elements(id);
+        let base = if ordered {
+            Base::Ordered
+        } else if items.iter().any(|&li| !self.is_task(li)) {
+            Base::Mixed
+        } else {
+            Base::Plain
+        };
+        let indent = match base {
+            Base::Plain => 0.0,
+            Base::Mixed => TASK_MIXED_INDENT * s + rules::LIST_INDENT * s,
+            Base::Ordered => rules::LIST_INDENT * s,
+        };
+        let first_gap = if items.first().is_some_and(|&li| self.is_task(li)) {
+            rules::TASK_ROW_GAP * s
+        } else {
+            rules::TASK_CONTAINER_TOP * s
+        };
+        flow.margin = flow.margin.max(first_gap);
+        let top = self.resolve(flow);
+        let tag = if ordered { "ol" } else { "ul" };
+        let index = self.open_box(tag, x, w, top);
+        self.record(id, Dispatch::Drawn);
+        let mut ctx = parent.clone();
+        ctx.lists.push(if ordered {
+            ListKind::Ordered
+        } else {
+            ListKind::Unordered
+        });
+        let level = Level {
+            row: x + indent + rules::TASK_ROW_SHIFT * s,
+            right: x
+                + w
+                + (rules::TASK_ROW_OVERHANG - rules::TASK_ACTIONS - rules::TASK_ACTIONS_GAP) * s,
+            depth: 0,
+        };
+        let mut y = top;
+        let mut prev_li = None;
+        for li in items {
+            y = self.task_item(li, &ctx, &level, base, x + w, y, &mut prev_li)?;
+        }
+        self.geometry.blocks[index].rect.h = y - top;
+        flow.y = y;
+        flow.margin = if zero_bottom || !parent.lists.is_empty() {
+            0.0
+        } else {
+            rules::LIST_MARGIN * s
+        };
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn task_item(
+        &mut self,
+        li: NodeId,
+        ctx: &Ctx,
+        level: &Level,
+        base: Base,
+        edge: f32,
+        y: f32,
+        prev_li: &mut Option<bool>,
+    ) -> Result<f32, MarkdownError> {
+        let s = self.scale;
+        self.record(li, Dispatch::Drawn);
+        let nested: Vec<NodeId> = self
+            .elements(li)
+            .into_iter()
+            .filter(|&k| self.is_task_list(k))
+            .collect();
+        let Some(input) = self.checkbox_of(li) else {
+            return self.task_bullet(li, ctx, level, (base, edge), y, prev_li, nested);
+        };
+        let as_li =
+            !ctx.in_task_label && (level.depth > 0 || base == Base::Mixed || !nested.is_empty());
+        let gap = match *prev_li {
+            None => 0.0,
+            Some(true) if as_li => rules::LIST_ITEM_GAP * ctx.size,
+            Some(_) => rules::TASK_ROW_GAP * s,
+        };
+        *prev_li = Some(as_li);
+        let top = y + gap;
+        let pull = if base == Base::Mixed && level.depth == 0 {
+            rules::LIST_INDENT * s
+        } else {
+            0.0
+        };
+        let check_x = level.row - pull + (rules::TASK_HANDLE + rules::TASK_HANDLE_GAP) * s;
+        let text_x = check_x + (rules::TASK_CHECKBOX + rules::TASK_TEXT_GAP) * s;
+        let reserve = if level.depth > 0 {
+            rules::TASK_ACTIONS_GAP * s
+        } else {
+            0.0
+        };
+        let width = (level.right - reserve - text_x).max(0.0);
+        self.record(
+            input,
+            if ctx.in_task_label {
+                Dispatch::Hidden
+            } else {
+                Dispatch::Drawn
+            },
+        );
+        let mut c = ctx.clone();
+        c.in_task_label = true;
+        c.line_height = LineHeight::Px(rules::TASK_TEXT_LINE_HEIGHT * s);
+        let pad = rules::TASK_TEXT_PADDING * s;
+        let row = self.open_box("task", check_x, level.right - check_x, top);
+        let nested_row = level.row
+            + (rules::TASK_NESTED_INDENT + rules::LIST_INDENT + rules::TASK_ROW_SHIFT) * s;
+        let inner = (nested_row, level.depth + 1);
+        let mut text_y = top + pad;
+        let loose = self.tree.parent(input) != Some(li);
+        if loose
+            || (ctx.in_task_label && !nested.is_empty())
+            || self.elements(li).into_iter().any(|k| self.is_task_block(k))
+        {
+            let mut flow = Flow::new(text_y);
+            let mut run = c.clone();
+            run.block = "task";
+            let mut para = Para::default();
+            for k in self.tree.children(li).to_vec() {
+                if !self.is_block(k) {
+                    if self.is_checkbox(k) {
+                        self.record(k, Dispatch::Drawn);
+                    } else {
+                        self.inline(k, &run, &mut para);
+                    }
+                    continue;
+                }
+                self.task_run(std::mem::take(&mut para), &run, (text_x, width), &mut flow)?;
+                if self.is_task_block(k) {
+                    self.block(k, &c, text_x, width, &mut flow, (false, false), (false, 1))?;
+                    continue;
+                }
+                if self.is_task_list(k) {
+                    if ctx.in_task_label {
+                        let gap = rules::TASK_ROW_GAP * s;
+                        flow.margin = flow.margin.max(pad + gap);
+                        let start = self.resolve(&mut flow);
+                        flow.y =
+                            self.task_nested(&[k], ctx, inner, (base, edge), start - gap)? - pad;
+                    }
+                    continue;
+                }
+                if self.tree.name(k) != Some("p") {
+                    self.flatten(k, WarningCode::UnsupportedElement);
+                    let mut text = Para::default();
+                    let t = self.tree.text_content(k);
+                    self.text(&t, &run, &mut text);
+                    self.task_run(text, &run, (text_x, width), &mut flow)?;
+                    continue;
+                }
+                self.record(k, Dispatch::Drawn);
+                c.block = "p";
+                let para = self.task_text(k, &c);
+                let laid = self.lay(&para, &c, width, OverflowWrap::Anywhere)?;
+                let top = if laid.height == 0.0 {
+                    flow.y + flow.margin
+                } else {
+                    self.resolve(&mut flow)
+                };
+                let at = self.open_box("p", text_x, width, top);
+                self.geometry.blocks[at].rect.h = laid.height;
+                self.paint(&laid, &para, text_x, top);
+                self.record_lines("p", &laid, text_x);
+                if laid.height > 0.0 {
+                    flow.y = top + laid.height;
+                }
+                flow.margin = flow.margin.max(rules::PARAGRAPH_MARGIN * s);
+            }
+            self.task_run(para, &run, (text_x, width), &mut flow)?;
+            text_y = flow.y + flow.margin;
+        } else {
+            c.block = "task";
+            let para = self.task_text(li, &c);
+            let mut laid = self.lay(&para, &c, width, OverflowWrap::Anywhere)?;
+            align_lines(&mut laid, c.align, width);
+            self.paint(&laid, &para, text_x, text_y);
+            self.record_lines("task", &laid, text_x);
+            text_y += laid.height;
+        }
+        let height = (text_y + pad - top).max(rules::TASK_ACTIONS * s);
+        self.geometry.blocks[row].rect.h = height;
+        if ctx.in_task_label {
+            return Ok(top + height);
+        }
+        let side = rules::TASK_CHECKBOX * s;
+        let rect = Rect {
+            x: self.device(check_x),
+            y: self.snap(top + rules::TASK_CHECKBOX_TOP * s),
+            w: side,
+            h: side,
+        };
+        let checked = self.tree.attr(input, "checked").is_some();
+        self.items.extend(checkbox::primer(rect, checked, self.pal));
+        self.geometry.checkboxes.push(Checkbox { rect, checked });
+        self.task_nested(&nested, ctx, inner, (base, edge), top + height)
+    }
+
+    fn task_nested(
+        &mut self,
+        lists: &[NodeId],
+        ctx: &Ctx,
+        (row, depth): (f32, usize),
+        (base, edge): (Base, f32),
+        mut bottom: f32,
+    ) -> Result<f32, MarkdownError> {
+        let s = self.scale;
+        let inner = Level {
+            row,
+            right: edge + (rules::TASK_ROW_OVERHANG - rules::TASK_ACTIONS) * s,
+            depth,
+        };
+        for &list in lists {
+            self.record(list, Dispatch::Drawn);
+            let mut prev = None;
+            let mut cursor = bottom + rules::TASK_ROW_GAP * s;
+            for k in self.elements(list) {
+                cursor = self.task_item(k, ctx, &inner, base, edge, cursor, &mut prev)?;
+            }
+            bottom = cursor;
+        }
+        Ok(bottom)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn task_bullet(
+        &mut self,
+        li: NodeId,
+        ctx: &Ctx,
+        level: &Level,
+        (base, edge): (Base, f32),
+        y: f32,
+        prev_li: &mut Option<bool>,
+        nested: Vec<NodeId>,
+    ) -> Result<f32, MarkdownError> {
+        let s = self.scale;
+        let gap = match *prev_li {
+            Some(true) => rules::LIST_ITEM_GAP * ctx.size,
+            _ => 0.0,
+        };
+        *prev_li = Some(true);
+        let top = y + gap;
+        let x = level.row - rules::TASK_ROW_SHIFT * s;
+        let width = (edge + (rules::TASK_ROW_OVERHANG - rules::TASK_BULLET_END) * s - x).max(0.0);
+        let mut c = ctx.clone();
+        c.block = "li";
+        let at = self.open_box("li", x, edge - x, top);
+        let para = self.task_text(li, &c);
+        let laid = self.lay(&para, &c, width, OverflowWrap::Anywhere)?;
+        self.markers.push(Marker {
+            kind: ListKind::Unordered,
+            depth: level.depth + 1,
+            number: 0,
+            x,
+            color: c.color,
+            size: c.size,
+        });
+        self.marker_at(&laid, top, &c);
+        self.paint(&laid, &para, x, top);
+        self.record_lines("li", &laid, x);
+        let bottom = self.task_nested(
+            &nested,
+            ctx,
+            (level.row, level.depth + 1),
+            (base, edge),
+            top + laid.height,
+        )?;
+        self.geometry.blocks[at].rect.h = bottom - top;
+        Ok(bottom)
+    }
+
+    fn is_task_block(&self, id: NodeId) -> bool {
+        matches!(self.tree.name(id), Some("details" | "blockquote"))
+            || (self.tree.name(id) == Some("div") && self.tree.has_class(id, "Box"))
+    }
+
+    fn task_run(
+        &mut self,
+        para: Para,
+        ctx: &Ctx,
+        (x, width): (f32, f32),
+        flow: &mut Flow,
+    ) -> Result<(), MarkdownError> {
+        if para.is_blank() {
+            return Ok(());
+        }
+        let laid = self.lay(&para, ctx, width, OverflowWrap::Anywhere)?;
+        let top = self.resolve(flow);
+        self.paint(&laid, &para, x, top);
+        self.record_lines("task", &laid, x);
+        flow.y = top + laid.height;
+        Ok(())
+    }
+
+    fn task_text(&mut self, node: NodeId, ctx: &Ctx) -> Para {
+        let mut para = Para::default();
+        for &k in self.tree.children(node) {
+            if self.is_checkbox(k) {
+                self.record(k, Dispatch::Drawn);
+            } else if self.is_task_list(k) || (self.tree.name(k) == Some("p") && self.is_task(node))
+            {
+                continue;
+            } else if self.is_block(k) {
+                self.flatten(k, WarningCode::UnsupportedElement);
+                let t = self.tree.text_content(k);
+                self.text(&t, ctx, &mut para);
+            } else {
+                self.inline(k, ctx, &mut para);
+            }
+        }
+        para
+    }
+
+    fn fonts_primary(&self, font: Font, ctx: &Ctx) -> u16 {
+        let style = self.style(&Ctx {
+            font,
+            ..ctx.clone()
+        });
+        self.fonts.primary(&style.family, 400, false)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Align {
+    Left,
+    Center,
+    Right,
+}
+
+fn align_lines(laid: &mut TextLayout, align: Align, w: f32) {
+    for i in 0..laid.lines.len() {
+        let used = laid.lines[i].advance;
+        let dx = match align {
+            Align::Left => 0.0,
+            Align::Center => floor64(((w - used) / 2.0).max(0.0)),
+            Align::Right => (w - used).max(0.0),
+        };
+        if dx != 0.0 {
+            laid.shift_line(i, dx);
+        }
+    }
+}
+
+enum Content {
+    Text(Para),
+    Blocks(NodeId),
+}
+
+struct Cell {
+    min: i64,
+    max: i64,
+    tag: &'static str,
+    ctx: Ctx,
+    content: Content,
+}
+
+enum Placed<'c> {
+    Text(TextLayout, &'c Para),
+    Blocks(NodeId, f32),
+}
+
+struct Mark {
+    items: usize,
+    under: usize,
+    blocks: usize,
+    texts: usize,
+    checkboxes: usize,
+    images: usize,
+    waiting: usize,
+    clipped: usize,
+    next_suggestion: usize,
+}
+
+struct Row {
+    stripe: bool,
+    cells: Vec<Cell>,
+}
+
+fn units(v: f32) -> i64 {
+    (v * 64.0).ceil() as i64
+}
+
+fn column_widths(min: &[i64], max: &[i64], target: i64) -> Vec<i64> {
+    let total_min: i64 = min.iter().sum();
+    let total_max: i64 = max.iter().sum();
+    if target >= total_max {
+        return max.to_vec();
+    }
+    if target <= total_min {
+        return min.to_vec();
+    }
+    let distributable = target - total_min;
+    let growth = total_max - total_min;
+    let mut out: Vec<i64> = min
+        .iter()
+        .zip(max)
+        .map(|(&lo, &hi)| lo + distributable * (hi - lo) / growth)
+        .collect();
+    let rest = target - out.iter().sum::<i64>();
+    if let Some(last) = out.last_mut() {
+        *last += rest;
+    }
+    out
+}
+
+fn overlap(a: Rect, b: Rect) -> Rect {
+    let (x, y) = (a.x.max(b.x), a.y.max(b.y));
+    Rect {
+        x,
+        y,
+        w: ((a.x + a.w).min(b.x + b.w) - x).max(0.0),
+        h: ((a.y + a.h).min(b.y + b.h) - y).max(0.0),
+    }
+}
+
+fn clip_fill(item: Item, clip: Rect) -> Item {
+    match item {
+        Item::Fill { shape, color } => Item::ClippedFill {
+            shape,
+            clip: Shape {
+                rect: clip,
+                radii: Radii::default(),
+            },
+            color,
+        },
+        other => other,
+    }
+}
+
+fn widest(laid: &TextLayout) -> f32 {
+    laid.lines.iter().map(|l| l.advance).fold(0.0, f32::max)
+}
+
+struct InlineHeading {
+    at: usize,
+    tag: &'static str,
+    margin_top: f32,
+    laid: TextLayout,
+    para: Para,
+}
+
+#[derive(Clone, Copy)]
+enum Pre {
+    Highlighted,
+    Wrapped,
+    Bare { zero_bottom: bool },
+}
+
+const HEADING_TAGS: [&str; 6] = ["h1", "h2", "h3", "h4", "h5", "h6"];
+fn roman(n: i64) -> String {
+    if !(1..4000).contains(&n) {
+        return n.to_string();
+    }
+    let table = [
+        (1000, "m"),
+        (900, "cm"),
+        (500, "d"),
+        (400, "cd"),
+        (100, "c"),
+        (90, "xc"),
+        (50, "l"),
+        (40, "xl"),
+        (10, "x"),
+        (9, "ix"),
+        (5, "v"),
+        (4, "iv"),
+        (1, "i"),
+    ];
+    let mut n = n;
+    let mut out = String::new();
+    for (v, s) in table {
+        while n >= v {
+            out.push_str(s);
+            n -= v;
+        }
+    }
+    out
+}
+
+fn alpha(n: i64) -> String {
+    if n < 1 {
+        return n.to_string();
+    }
+    let mut n = n;
+    let mut out = Vec::new();
+    while n > 0 {
+        n -= 1;
+        out.push(b'a' + (n % 26) as u8);
+        n /= 26;
+    }
+    out.reverse();
+    String::from_utf8(out).unwrap_or_default()
+}
+
+fn is_svg(bytes: &[u8]) -> bool {
+    let mut rest = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    loop {
+        rest = rest.trim_ascii_start();
+        let end = |close: &[u8]| {
+            rest.windows(close.len())
+                .position(|w| w == close)
+                .map(|i| i + close.len())
+        };
+        let skip = if rest.starts_with(b"<?") {
+            end(b"?>")
+        } else if rest.starts_with(b"<!--") {
+            end(b"-->")
+        } else if rest.starts_with(b"<!") {
+            end(b">")
+        } else {
+            return rest.len() > 4
+                && rest[..4].eq_ignore_ascii_case(b"<svg")
+                && matches!(rest[4], b'>' | b'/' | b' ' | b'\t' | b'\n' | b'\r');
+        };
+        match skip {
+            Some(n) => rest = &rest[n..],
+            None => return false,
+        }
+    }
+}
+
+const APPLE_LOGO: char = '\u{F8FF}';
+
+pub(crate) fn report_notdef(
+    warnings: &mut Vec<Warning>,
+    items: &[Item],
+    fonts: &Fonts,
+    dpr: f32,
+    canvas: Option<(u32, u32)>,
+) {
+    use icu_properties::props::{GeneralCategory, Script};
+    use icu_properties::{CodePointMapData, PropertyNamesLong};
+    let Some(canvas) = canvas else { return };
+    let category = CodePointMapData::<GeneralCategory>::new();
+    let script = CodePointMapData::<Script>::new();
+    let names = PropertyNamesLong::<Script>::new();
+    let mut counts: std::collections::BTreeMap<&str, usize> = Default::default();
+    for c in crate::paint::visible_notdef(fonts, items, dpr, canvas) {
+        let boxed_on_github = match category.get(c) {
+            GeneralCategory::Unassigned => true,
+            GeneralCategory::PrivateUse => c != APPLE_LOGO,
+            _ => false,
+        };
+        if boxed_on_github {
+            continue;
+        }
+        *counts
+            .entry(names.get(script.get(c)).unwrap_or("Unknown"))
+            .or_default() += 1;
+    }
+    warnings.retain(|w| w.code != WarningCode::GlyphMissing);
+    warnings.extend(counts.into_iter().map(|(name, n)| Warning {
+        code: WarningCode::GlyphMissing,
+        element: format!(
+            "{}, {n} character{}",
+            name.replace('_', " "),
+            if n == 1 { "" } else { "s" }
+        ),
+    }));
+    warnings.sort();
+    warnings.dedup();
+}

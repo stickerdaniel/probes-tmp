@@ -1,0 +1,345 @@
+use sosie_core::github::Options;
+use sosie_core::{Fonts, Item, Limits, Theme};
+use sosie_resolve::media::{MEDIA_STOP_BYTES, MEDIA_WAVE};
+use sosie_resolve::model::{
+    Author, Event, Html, Image, MarkdownSurface, Origin, ReviewSurface, Thread, MAX_INPUT_BYTES,
+};
+use sosie_resolve::{
+    draw, with_media, Fetch, FetchError, NoCache, Rate, Request, Resolved, Response,
+};
+use std::cell::RefCell;
+
+const CAMO: &str = "https://camo.githubusercontent.com/";
+const SIGNED: &str = "https://private-user-images.githubusercontent.com/1/2-a.png";
+const PNG: &[u8] = include_bytes!("../../../tests/fixtures/github/media/c99f7efe6f3babb7552a6772e514452b678d3f82d9f49230e0940802e92817b5.png");
+
+struct Fake {
+    seen: RefCell<Vec<String>>,
+    answer: fn(&str) -> Result<Response, FetchError>,
+}
+
+impl Fake {
+    fn new(answer: fn(&str) -> Result<Response, FetchError>) -> Fake {
+        Fake {
+            seen: RefCell::new(Vec::new()),
+            answer,
+        }
+    }
+}
+
+impl Fetch for Fake {
+    fn fetch(&self, request: &Request) -> Result<Response, FetchError> {
+        self.seen.borrow_mut().push(request.url.clone());
+        (self.answer)(&request.url)
+    }
+}
+
+fn ok(body: &[u8]) -> Result<Response, FetchError> {
+    Ok(Response {
+        status: 200,
+        body: body.to_vec(),
+        rate: Rate::default(),
+    })
+}
+
+fn png(_: &str) -> Result<Response, FetchError> {
+    ok(PNG)
+}
+
+fn img(src: &str) -> String {
+    format!("<p><a href=\"{src}\"><img src=\"{src}\" alt=\"a\" style=\"max-width: 100%;\"></a></p>")
+}
+
+fn markdown(html: String) -> Resolved {
+    Resolved::Markdown(MarkdownSurface {
+        page: None,
+        body: Html {
+            html,
+            origin: Origin::Posted,
+        },
+        resolve: None,
+        media: Default::default(),
+    })
+}
+
+fn review(body: String, threads: &[String]) -> Resolved {
+    let html = |html: &String| Html {
+        html: html.clone(),
+        origin: Origin::Posted,
+    };
+    Resolved::Review(ReviewSurface {
+        reactions: Default::default(),
+        event: Event::Comment,
+        author: Author {
+            login: "octo".to_string(),
+            avatar: None,
+            badges: Vec::new(),
+        },
+        reviewer_is_author: false,
+        created_at: "2026-12-01T00:00:00Z".to_string(),
+        now: "2026-12-02T00:00:00Z".to_string(),
+        body: Some(html(&body)),
+        threads: threads
+            .iter()
+            .map(|t| Thread {
+                reactions: Default::default(),
+                path: "a.rs".to_string(),
+                label: None,
+                collapsed: false,
+                rows: Vec::new(),
+                range: None,
+                body: html(t),
+                suggestions: Vec::new(),
+                replies: Vec::new(),
+                edited: false,
+            })
+            .collect(),
+        linked: false,
+        resolve: None,
+        media: Default::default(),
+        edited: false,
+    })
+}
+
+#[test]
+fn a_review_fetches_each_image_once_and_keeps_no_token() {
+    let fetch = Fake::new(png);
+    let resolved = review(
+        img(&format!("{SIGNED}?jwt=eyJ.first.token")),
+        &[
+            img(&format!("{SIGNED}?jwt=eyJ.second.token")),
+            img(&format!("{CAMO}b")),
+        ],
+    );
+    let out = with_media(resolved, &fetch, &NoCache);
+    assert_eq!(
+        *fetch.seen.borrow(),
+        [format!("{SIGNED}?jwt=eyJ.first.token"), format!("{CAMO}b")]
+    );
+    let keys: Vec<&String> = out.images().keys().collect();
+    assert_eq!(keys, [&format!("{CAMO}b"), &SIGNED.to_string()]);
+    let json = out.to_json();
+    assert!(!json.contains("eyJ.first.token") && !json.contains("eyJ.second.token"));
+    assert_eq!(Resolved::parse(json.as_bytes()).unwrap(), out);
+}
+
+#[test]
+fn a_body_with_104_images_loads_every_one() {
+    let fetch = Fake::new(png);
+    let html: String = (0..104).map(|i| img(&format!("{CAMO}{i}"))).collect();
+    let out = with_media(markdown(html), &fetch, &NoCache);
+    assert_eq!(fetch.seen.borrow().len(), 104);
+    assert_eq!(out.images().len(), 104);
+    assert!(out
+        .images()
+        .values()
+        .all(|i| matches!(i, Image::Loaded { .. })));
+}
+
+#[test]
+fn the_257th_image_is_not_requested() {
+    let fetch = Fake::new(png);
+    let html: String = (0..257).map(|i| img(&format!("{CAMO}{i}"))).collect();
+    let out = with_media(markdown(html), &fetch, &NoCache);
+    assert_eq!(fetch.seen.borrow().len(), 256);
+    assert!(!fetch.seen.borrow().contains(&format!("{CAMO}256")));
+    assert_eq!(
+        out.images().get(&format!("{CAMO}256")),
+        Some(&Image::Unfetched)
+    );
+}
+
+#[test]
+fn an_image_in_a_closed_details_panel_is_not_fetched() {
+    let fetch = Fake::new(png);
+    let html = format!(
+        "<details><summary>Logs</summary>{}</details><details open><summary>Shown</summary>{}</details>",
+        img(&format!("{CAMO}closed")),
+        img(&format!("{CAMO}open"))
+    );
+    with_media(markdown(html), &fetch, &NoCache);
+    assert_eq!(*fetch.seen.borrow(), [format!("{CAMO}open")]);
+}
+
+#[test]
+fn no_wave_starts_once_the_loaded_bytes_reach_the_threshold() {
+    struct Waves(RefCell<Vec<usize>>);
+    impl Fetch for Waves {
+        fn fetch(&self, _: &Request) -> Result<Response, FetchError> {
+            ok(&vec![0x89u8; MEDIA_STOP_BYTES / MEDIA_WAVE])
+        }
+        fn fetch_all(&self, requests: &[Request]) -> Vec<Result<Response, FetchError>> {
+            self.0.borrow_mut().push(requests.len());
+            requests.iter().map(|r| self.fetch(r)).collect()
+        }
+    }
+    let fetch = Waves(RefCell::new(Vec::new()));
+    let html: String = (0..3 * MEDIA_WAVE)
+        .map(|i| img(&format!("{CAMO}{i}")))
+        .collect();
+    let out = with_media(markdown(html), &fetch, &NoCache);
+    assert_eq!(*fetch.0.borrow(), [MEDIA_WAVE]);
+    assert_eq!(out.images().len(), 3 * MEDIA_WAVE);
+    assert!(out.to_json().len() <= MAX_INPUT_BYTES);
+}
+
+#[test]
+fn refused_hosts_and_failed_answers_leave_the_image_absent() {
+    let fetch = Fake::new(|url| match url {
+        u if u.ends_with("404") => Ok(Response {
+            status: 404,
+            body: Vec::new(),
+            rate: Rate::default(),
+        }),
+        _ => Err(FetchError {
+            code: "fetch-failed",
+            reason: format!("{url}: reset"),
+        }),
+    });
+    let html = [
+        img("https://example.com/a.png"),
+        img(&format!("{CAMO}404")),
+        img(&format!("{CAMO}reset")),
+    ]
+    .concat();
+    let out = with_media(markdown(html), &fetch, &NoCache);
+    assert_eq!(fetch.seen.borrow().len(), 2);
+    let states: Vec<&Image> = out.images().values().collect();
+    assert_eq!(
+        states,
+        [&Image::Broken, &Image::Unfetched, &Image::Unfetched]
+    );
+}
+
+#[test]
+fn two_8_mib_screenshots_in_one_comment_both_load() {
+    let html = format!("{}{}", img(&format!("{CAMO}a")), img(&format!("{CAMO}b")));
+    let fetch = Fake::new(|_| ok(&vec![0x89u8; 8 << 20]));
+    let out = with_media(markdown(html), &fetch, &NoCache);
+    assert!(out
+        .images()
+        .values()
+        .all(|i| matches!(i, Image::Loaded { .. })));
+    assert_eq!(out.images().len(), 2);
+    let json = out.to_json();
+    assert!(json.len() <= MAX_INPUT_BYTES);
+    assert_eq!(Resolved::parse(json.as_bytes()).unwrap(), out);
+}
+
+#[test]
+fn an_image_that_would_push_the_file_past_32_mib_is_absent() {
+    let base = markdown(format!(
+        "{}{}",
+        img(&format!("{CAMO}a")),
+        img(&format!("{CAMO}b"))
+    ));
+    let free = MAX_INPUT_BYTES - base.to_json().len();
+    let padding = "x".repeat(free - 5 * (1 << 20));
+    let Resolved::Markdown(mut m) = base else {
+        unreachable!()
+    };
+    m.body.html.push_str(&padding);
+    let fetch = Fake::new(|_| ok(&vec![0x89u8; 3 << 20]));
+    let out = with_media(Resolved::Markdown(m), &fetch, &NoCache);
+    let states: Vec<&Image> = out.images().values().collect();
+    assert!(matches!(states[0], Image::Loaded { .. }));
+    assert_eq!(states[1], &Image::Unfetched);
+    assert!(out.to_json().len() <= MAX_INPUT_BYTES);
+}
+
+#[test]
+fn a_resolved_image_draws_and_an_absent_one_reports_missing_media() {
+    let fonts = Fonts::new();
+    let opts = Options::new(454.0, Theme::Light);
+    let html = format!(
+        "{}{}",
+        img(&format!("{CAMO}a")),
+        img("https://example.com/b.png")
+    );
+    let out = with_media(markdown(html), &Fake::new(png), &NoCache);
+    let drawn = draw::layout(&out, &fonts, &opts).unwrap();
+    let images = drawn
+        .list
+        .items
+        .iter()
+        .filter(|i| matches!(i, Item::Image { .. }))
+        .count();
+    assert_eq!(images, 1);
+    assert!(drawn
+        .report
+        .warnings
+        .iter()
+        .any(|w| w.code.as_str() == "missing-media"));
+}
+
+#[test]
+fn a_signed_image_url_reaches_the_resolved_file_without_its_query() {
+    let html = format!(
+        "<p><a href=\"{SIGNED}?jwt=eyJ.a&amp;x=1\"><img src=\"{SIGNED}?jwt=eyJ.a&amp;x=1\" alt=\"a\"></a> https://github.com/o/r?tab=1</p>"
+    );
+    let out = sosie_resolve::redacted(markdown(html));
+    let Resolved::Markdown(m) = &out else {
+        unreachable!()
+    };
+    assert_eq!(
+        m.body.html,
+        format!("<p><a href=\"{SIGNED}\"><img src=\"{SIGNED}\" alt=\"a\"></a> https://github.com/o/r?tab=1</p>")
+    );
+}
+
+#[test]
+fn a_review_s_body_and_threads_share_one_retained_budget() {
+    let fonts = Fonts::new();
+    let out = with_media(
+        review(
+            img(&format!("{CAMO}a")),
+            &[img(&format!("{CAMO}b")), img(&format!("{CAMO}c"))],
+        ),
+        &Fake::new(png),
+        &NoCache,
+    );
+    let retained = |limits: Limits| -> Vec<u64> {
+        let opts = Options {
+            limits,
+            ..Options::new(800.0, Theme::Light)
+        };
+        draw::layout(&out, &fonts, &opts)
+            .unwrap()
+            .list
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Image { bitmap, .. } => Some(bitmap.premultiplied.len() as u64),
+                _ => None,
+            })
+            .collect()
+    };
+    let all = retained(Limits::default());
+    assert_eq!(all.len(), 3);
+    let two = retained(Limits {
+        max_media_retained: all[0] + all[1],
+        ..Limits::default()
+    });
+    assert_eq!(two.len(), 2);
+}
+
+#[test]
+fn images_in_a_closed_panel_leave_the_budget_to_visible_ones() {
+    let hidden: String = (0..20).map(|i| img(&format!("{CAMO}hidden-{i}"))).collect();
+    let visible = format!("{CAMO}visible");
+    let html = format!(
+        "<details><summary>Closed</summary>{hidden}</details><details open><summary>Open</summary>{}</details>",
+        img(&visible)
+    );
+    let fetch = Fake::new(png);
+    let out = with_media(markdown(html), &fetch, &NoCache);
+    assert_eq!(*fetch.seen.borrow(), [visible]);
+    let drawn = draw::layout(&out, &Fonts::new(), &Options::new(454.0, Theme::Light)).unwrap();
+    let images = drawn
+        .list
+        .items
+        .iter()
+        .filter(|i| matches!(i, Item::Image { .. }))
+        .count();
+    assert_eq!((images, drawn.report.warnings.len()), (1, 0));
+}

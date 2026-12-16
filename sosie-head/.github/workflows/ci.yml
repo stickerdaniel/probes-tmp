@@ -1,0 +1,323 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.paths.outputs.rust }}
+      web: ${{ steps.paths.outputs.web }}
+      site: ${{ steps.paths.outputs.site }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Path classifier, site artifact and zone rule tests
+        run: node --test tools/changes.test.mjs tools/site-artifact.test.mjs tools/zone-rules.test.mjs tools/trace-renders.test.mjs
+      - id: paths
+        name: Changed paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node tools/changes.mjs "$BASE" "$HEAD" | tee -a "$GITHUB_OUTPUT"
+
+  check:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: forbid(unsafe_code) in every crate
+        run: tools/check-forbid-unsafe.sh
+      - name: No C build in sosie-core and sosie-web
+        run: |
+          cargo tree -p sosie-core --locked -e normal,build --prefix none --format '{p}' > core-tree.txt
+          cargo tree -p sosie-web --target wasm32-unknown-unknown --locked -e normal,build --prefix none --format '{p}' > web-tree.txt
+          if grep -E '^(cc|ring|aws-lc-sys|aws-lc-rs|openssl-sys|cmake) ' core-tree.txt web-tree.txt; then
+            echo "sosie-core or sosie-web depends on a C build" >&2
+            exit 1
+          fi
+          wc -l core-tree.txt web-tree.txt
+      - name: Golden stamps
+        run: |
+          node tools/golden-stamp.mjs --check
+          node --test tools/golden-stamp.test.mjs
+      - name: Generated GitHub rules
+        run: node tools/oracle/gen-rules.mjs --check
+      - name: Document links
+        run: |
+          node --test tools/check-docs.test.mjs tools/gallery.test.mjs tools/oracle/moved.test.mjs tools/oracle/media.test.mjs tools/oracle/same-capture.test.mjs
+          node tools/check-docs.mjs
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x64
+            arch: x86_64
+          - os: macos-latest
+            target: darwin-arm64
+            arch: arm64
+    name: test (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Toolchain and architecture
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          rustc -vV
+          uname -m
+          test "$(uname -m)" = "$ARCH"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        if: runner.os == 'macOS'
+        with:
+          bun-version-file: site/package.json
+      - name: macOS installer
+        if: runner.os == 'macOS'
+        working-directory: site
+        run: |
+          bun install --frozen-lockfile
+          bunx playwright test --config tests install.spec.ts
+      - name: AVX2 on the runner
+        if: runner.os == 'Linux'
+        run: grep -qw avx2 /proc/cpuinfo
+      - name: Fetch pinned pixel bundles
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/fetch-goldens.sh
+      - name: Tests, golden parity and determinism
+        run: cargo test --workspace --release --locked -- --nocapture
+      - name: WebP determinism without AVX2
+        if: runner.os == 'Linux'
+        env:
+          IMAGE_WEBP_NO_AVX2: "1"
+        run: cargo test -p sosie-core --release --locked --test determinism
+      - name: Overflow-checked tests in a debug build
+        run: cargo test --workspace --locked --lib --test layout --test limits
+      - name: Text bench
+        run: cargo run --release --locked --example bench_text
+      - name: Comment bench
+        run: cargo run --release --locked --example bench_comment -- --check tools/bench-budgets.json
+      - name: Review bench
+        run: |
+          if [ -r /proc/cpuinfo ]; then grep -m1 'model name' /proc/cpuinfo; fi
+          cargo run --release --locked --example bench_review -- --check tools/bench-budgets.json
+      - name: Examples
+        run: |
+          cargo build --release --locked -p sosie-cli
+          tools/check-examples.sh --check target/release/sosie
+      - name: Library examples
+        run: tools/check-examples.sh --library
+      - name: Gallery
+        run: node tools/gallery.mjs --check target/release/sosie
+      - name: Examples without network
+        if: runner.os == 'Linux'
+        run: sudo unshare --net -- env PATH="$PATH" tools/check-examples.sh --check target/release/sosie
+      - name: Binary size
+        run: ls -l target/release/sosie
+
+  determinism:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04-arm
+            target: linux-arm64
+          - os: macos-15-intel
+            target: darwin-x64
+          - os: windows-2025
+            target: win32-x64
+    name: determinism (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Toolchain and architecture
+        shell: bash
+        run: |
+          rustc -vV
+          uname -m
+      - name: Determinism
+        run: cargo test -p sosie-core --release --locked --test determinism
+      - name: Standalone CLI update
+        run: cargo test -p sosie-cli --release --locked --test update
+
+  wasm:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: crates/sosie-web/tests/browser/package.json
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: target/wasm-bindgen-cli
+          key: wasm-bindgen-cli-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - name: WebAssembly module
+        run: crates/sosie-web/scripts/build-wasm.sh target/sosie-web-pkg
+      - name: Clippy for wasm32
+        run: cargo clippy -p sosie-web --target wasm32-unknown-unknown --locked -- -D warnings
+      - name: Native binary
+        run: cargo build --release --locked -p sosie-cli
+      - name: Site slots against their lock, natively
+        run: node tools/slots.mjs --check target/release/sosie
+      - name: Trace renders against their lock, natively
+        run: node tools/trace-renders.mjs --check target/release/sosie
+      - name: Install
+        working-directory: crates/sosie-web/tests/browser
+        run: bun install --frozen-lockfile
+      - name: Types
+        working-directory: crates/sosie-web/tests/browser
+        run: bun run check
+      - name: Browsers
+        uses: ./.github/actions/playwright
+        timeout-minutes: 12
+        with:
+          working-directory: crates/sosie-web/tests/browser
+      - name: Size and byte gate in Chromium, Firefox and WebKit
+        working-directory: crates/sosie-web/tests/browser
+        run: bun run test
+
+  site:
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: site/package.json
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: target/wasm-bindgen-cli
+          key: wasm-bindgen-cli-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - name: WebAssembly module
+        working-directory: .
+        run: |
+          if [ -e crates/sosie-web/scripts/build-wasm.sh ]; then
+            crates/sosie-web/scripts/build-wasm.sh site/static/wasm
+          else
+            echo "crates/sosie-web/scripts/build-wasm.sh is absent; the site loads no module"
+          fi
+      - name: Install
+        run: bun install --frozen-lockfile
+      - name: Demo assets
+        run: bun run demo
+      - name: Types
+        run: bun run check
+      - name: Lint
+        run: bun run lint
+      - name: Install script
+        run: shellcheck -s sh static/install
+      - name: Wrangler refuses imports in an unbundled _worker.js
+        run: node --test ../tools/pages-no-bundle.test.mjs
+      - name: Auth worker tests
+        run: |
+          bun test ./auth/ --reporter=junit --reporter-outfile="$RUNNER_TEMP/auth.xml"
+          ran=$(grep -o '<testsuite name="[^"]*\.test\.ts"' "$RUNNER_TEMP/auth.xml" | cut -d'"' -f2 | LC_ALL=C sort | tr '\n' ' ')
+          expected="auth/build.test.ts auth/jar.test.ts auth/seal.test.ts auth/worker.test.ts "
+          if [ "$ran" != "$expected" ]; then
+            echo "::error::the auth step ran [$ran], expected [$expected]"
+            exit 1
+          fi
+      - name: Build
+        run: bun run build && bun run build:other
+      - name: Replay test module
+        working-directory: .
+        run: crates/sosie-web/scripts/build-wasm.sh target/sosie-web-test replay-test
+      - name: Browsers
+        uses: ./.github/actions/playwright
+        timeout-minutes: 12
+        with:
+          working-directory: site
+      - name: Tests on the built site
+        run: bun run test
+      - name: Sign-in controller tests
+        run: bun run test:controller
+      - name: Sign-in gate and page tests in Chromium, Firefox and WebKit
+        timeout-minutes: 30
+        env:
+          G1_RUNS: "5"
+        run: bun run test:gate
+      - name: Stage the site artifact
+        working-directory: .
+        run: |
+          mkdir site-build
+          cp -R site/build site-build/build
+          (cd site-build/build && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sed 's|  \./|  |') > site-build/manifest.sha256
+      - name: Validate the staged artifact
+        working-directory: .
+        run: |
+          zip_file="$RUNNER_TEMP/site-build.zip"
+          (cd site-build && zip -qry "$zip_file" .)
+          node tools/site-artifact.mjs "$zip_file" "sha256:$(sha256sum "$zip_file" | cut -c1-64)" "$RUNNER_TEMP/site-check"
+      - name: Upload the site artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: site-build
+          path: site-build/
+          if-no-files-found: error
+          include-hidden-files: true
+
+  windows-install:
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Windows PowerShell and PowerShell Core installers
+        run: node --test site/tests/windows-install.mjs
+
+  ci:
+    needs: [changes, check, test, determinism, wasm, site, windows-install]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Required jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node tools/changes.mjs --verdict

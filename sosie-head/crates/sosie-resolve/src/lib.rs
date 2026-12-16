@@ -1,0 +1,904 @@
+#![forbid(unsafe_code)]
+
+pub mod draw;
+mod earlier;
+pub mod media;
+pub mod model;
+pub mod review;
+pub mod url;
+
+pub use media::{redacted, with_media, MEDIA_HOSTS};
+use model::{object, strict, Author, CommentSurface, Cost, Html, MarkdownSurface, Note, Origin};
+pub use model::{ModelError, PageKind, Resolved};
+pub use review::{LineComment, ReviewCommentSpec, ReviewSpec, SubjectType};
+use serde::Deserialize;
+use serde_json::Value;
+use sosie_core::github::comment::badges;
+use sosie_core::github::Instant;
+use sosie_core::github::WarningCode;
+use sosie_core::{LimitError, Limits};
+use std::cell::Cell;
+use std::fmt;
+pub use url::{resolve_url, resolve_url_with_media, Item, Repo, Target};
+
+pub const API: &str = "https://api.github.com";
+pub const LINK_HOSTS: [&str; 2] = [
+    "https://api.github.com/",
+    "https://avatars.githubusercontent.com/",
+];
+pub const MAX_SPEC_BYTES: usize = 1 << 20;
+const AVATAR_SIZE: u32 = 48;
+const SPAN_FREE: [&str; 2] = ["suggestion", "txt"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Method {
+    Get,
+    Post,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Accept {
+    Json,
+    Html,
+    Any,
+}
+
+impl Accept {
+    pub fn media_type(self) -> &'static str {
+        match self {
+            Accept::Json => "application/vnd.github+json",
+            Accept::Html => "application/vnd.github.html+json",
+            Accept::Any => "*/*",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Request {
+    pub method: Method,
+    pub url: String,
+    pub body: Option<Vec<u8>>,
+    pub accept: Accept,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rate {
+    pub remaining: Option<u64>,
+    pub reset: Option<u64>,
+    pub retry_after: Option<u64>,
+}
+
+impl Rate {
+    pub fn header(value: &str) -> Option<u64> {
+        let value = value.trim();
+        value
+            .bytes()
+            .all(|b| b.is_ascii_digit())
+            .then(|| value.parse().ok())
+            .flatten()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Response {
+    pub status: u16,
+    pub body: Vec<u8>,
+    pub rate: Rate,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FetchError {
+    pub code: &'static str,
+    pub reason: String,
+}
+
+impl fmt::Display for FetchError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.code, self.reason)
+    }
+}
+
+pub trait Fetch {
+    fn fetch(&self, request: &Request) -> Result<Response, FetchError>;
+
+    fn fetch_all(&self, requests: &[Request]) -> Vec<Result<Response, FetchError>> {
+        requests.iter().map(|r| self.fetch(r)).collect()
+    }
+}
+
+pub trait Cache {
+    fn get(&self, key: &str) -> Option<Vec<u8>>;
+    fn put(&self, key: &str, value: &[u8]);
+}
+
+pub struct NoCache;
+
+impl Cache for NoCache {
+    fn get(&self, _: &str) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn put(&self, _: &str, _: &[u8]) {}
+}
+
+pub trait Clock {
+    fn now(&self) -> Instant;
+    fn millis(&self) -> u64;
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Preview {
+    pub login: Option<String>,
+    pub author_association: Option<String>,
+    pub created_at: Option<String>,
+    pub now: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Spec {
+    pub repo: String,
+    pub issue: Option<u64>,
+    pub body: String,
+    #[serde(default)]
+    pub preview: Preview,
+}
+
+pub(crate) fn valid_part(part: &str) -> bool {
+    !part.is_empty()
+        && part
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        && part != "."
+        && part != ".."
+}
+
+pub(crate) fn check_repo(repo: &str) -> Result<(), ModelError> {
+    match repo.split_once('/') {
+        Some((owner, name)) if valid_part(owner) && valid_part(name) => Ok(()),
+        _ => Err(ModelError::Invalid(format!(
+            "repo {repo:?} is not of the form owner/name"
+        ))),
+    }
+}
+
+pub(crate) fn check_preview(preview: &Preview) -> Result<(), ModelError> {
+    for (field, value) in [
+        ("preview.created_at", &preview.created_at),
+        ("preview.now", &preview.now),
+    ] {
+        if let Some(v) = value {
+            Instant::parse(v).map_err(|e| ModelError::Invalid(format!("{field}: {e}")))?;
+        }
+    }
+    if let Some(login) = &preview.login {
+        let account = login.strip_suffix("[bot]").unwrap_or(login);
+        if !valid_part(account) {
+            return Err(ModelError::Invalid(format!(
+                "preview.login {login:?} is not a GitHub login"
+            )));
+        }
+    }
+    Ok(())
+}
+
+impl Spec {
+    pub fn parse(bytes: &[u8]) -> Result<Spec, ModelError> {
+        Spec::from_map(object(bytes, MAX_SPEC_BYTES)?)
+    }
+
+    fn from_map(map: serde_json::Map<String, Value>) -> Result<Spec, ModelError> {
+        let spec: Spec = strict(map)?;
+        check_repo(&spec.repo)?;
+        if spec.issue == Some(0) {
+            return Err(ModelError::Invalid("issue must be 1 or more".to_string()));
+        }
+        check_preview(&spec.preview)?;
+        Ok(spec)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AnySpec {
+    Comment(Spec),
+    Review(ReviewSpec),
+    ReviewComment(ReviewCommentSpec),
+}
+
+impl AnySpec {
+    pub fn parse(bytes: &[u8]) -> Result<AnySpec, ResolveError> {
+        match review::shape(bytes)? {
+            review::Shape::Comment => Spec::parse(bytes)
+                .map(AnySpec::Comment)
+                .map_err(ResolveError::Spec),
+            review::Shape::ReviewComment(map) => {
+                review::parse_review_comment(map).map(AnySpec::ReviewComment)
+            }
+            review::Shape::Review(map) => review::parse_review(map).map(AnySpec::Review),
+        }
+    }
+
+    pub fn repo(&self) -> &str {
+        match self {
+            AnySpec::Comment(s) => &s.repo,
+            AnySpec::Review(s) => &s.repo,
+            AnySpec::ReviewComment(s) => &s.repo,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    RateLimited { remaining: u64, wait_seconds: u64 },
+    RateLimitedSecondary { wait_seconds: u64 },
+    Forbidden,
+    NotFoundOrPrivate,
+}
+
+impl Answer {
+    pub fn code(self) -> &'static str {
+        match self {
+            Answer::RateLimited { .. } => "rate-limited",
+            Answer::RateLimitedSecondary { .. } => "rate-limited-secondary",
+            Answer::Forbidden => "forbidden",
+            Answer::NotFoundOrPrivate => "not-found-or-private",
+        }
+    }
+
+    pub fn wait_seconds(self) -> Option<u64> {
+        match self {
+            Answer::RateLimited { wait_seconds, .. }
+            | Answer::RateLimitedSecondary { wait_seconds } => Some(wait_seconds),
+            Answer::Forbidden | Answer::NotFoundOrPrivate => None,
+        }
+    }
+
+    fn classify(response: &Response, now: Instant) -> Option<Answer> {
+        let rate = response.rate;
+        if matches!(response.status, 403 | 429) {
+            if let Some(wait_seconds) = rate.retry_after {
+                return Some(Answer::RateLimitedSecondary { wait_seconds });
+            }
+            if secondary(&response.body) {
+                let wait_seconds = match (rate.remaining, rate.reset) {
+                    (Some(0), Some(_)) => until(rate.reset, now),
+                    _ => SECONDARY_WAIT,
+                };
+                return Some(Answer::RateLimitedSecondary { wait_seconds });
+            }
+            if rate.remaining == Some(0) {
+                return Some(Answer::RateLimited {
+                    remaining: 0,
+                    wait_seconds: until(rate.reset, now),
+                });
+            }
+        }
+        match response.status {
+            429 => Some(Answer::RateLimitedSecondary {
+                wait_seconds: SECONDARY_WAIT,
+            }),
+            403 => Some(Answer::Forbidden),
+            404 => Some(Answer::NotFoundOrPrivate),
+            _ => None,
+        }
+    }
+}
+
+const SECONDARY_WAIT: u64 = 60;
+const PRIMARY_WAIT: u64 = 3600;
+
+pub(crate) fn until(reset: Option<u64>, now: Instant) -> u64 {
+    let now = u64::try_from(now.unix_ms() / 1000).unwrap_or(0);
+    reset.map_or(PRIMARY_WAIT, |reset| reset.saturating_sub(now))
+}
+
+fn secondary(body: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(body)
+        .ok()
+        .and_then(|v| v.get("message")?.as_str().map(str::to_ascii_lowercase))
+        .is_some_and(|m| m.contains("secondary rate limit"))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkRefusal {
+    UrlUnsupported,
+    ReplyUnsupported,
+    LinkMismatch,
+    RequestBudgetExceeded,
+    ReviewOutdated,
+}
+
+impl LinkRefusal {
+    pub fn code(self) -> &'static str {
+        match self {
+            LinkRefusal::UrlUnsupported => "url-unsupported",
+            LinkRefusal::ReplyUnsupported => "reply-unsupported",
+            LinkRefusal::LinkMismatch => "link-mismatch",
+            LinkRefusal::RequestBudgetExceeded => "request-budget-exceeded",
+            LinkRefusal::ReviewOutdated => "review-outdated",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum ResolveError {
+    Spec(ModelError),
+    LoginRequired,
+    Status {
+        status: u16,
+        url: String,
+    },
+    Answered {
+        answer: Answer,
+        url: String,
+    },
+    Link {
+        refusal: LinkRefusal,
+        reason: String,
+    },
+    Fetch(FetchError),
+    Answer {
+        url: String,
+        reason: String,
+    },
+    Limit(LimitError),
+    TooLarge {
+        bytes: usize,
+        max: usize,
+    },
+    Refused {
+        code: &'static str,
+        reason: String,
+    },
+}
+
+impl ResolveError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            ResolveError::Spec(e) => e.code(),
+            ResolveError::LoginRequired => "login-required",
+            ResolveError::Status { .. } => "github-status",
+            ResolveError::Answered { answer, .. } => answer.code(),
+            ResolveError::Link { refusal, .. } => refusal.code(),
+            ResolveError::Fetch(e) => e.code,
+            ResolveError::Answer { .. } => "github-answer",
+            ResolveError::Limit(e) => e.code(),
+            ResolveError::TooLarge { .. } => "resolved-too-large",
+            ResolveError::Refused { code, .. } => code,
+        }
+    }
+
+    pub fn is_input(&self) -> bool {
+        matches!(
+            self,
+            ResolveError::Spec(_)
+                | ResolveError::LoginRequired
+                | ResolveError::Limit(_)
+                | ResolveError::TooLarge { .. }
+                | ResolveError::Refused { .. }
+                | ResolveError::Link { .. }
+        )
+    }
+}
+
+impl fmt::Display for ResolveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let code = self.code();
+        match self {
+            ResolveError::Spec(e) => e.fmt(f),
+            ResolveError::LoginRequired => write!(
+                f,
+                "{code}: set GH_TOKEN or preview.login to name the comment's author"
+            ),
+            ResolveError::Status { status, url } => {
+                write!(f, "{code}: GitHub answered HTTP {status} for {url}")
+            }
+            ResolveError::Answered { answer, url } => match answer {
+                Answer::RateLimited {
+                    remaining,
+                    wait_seconds,
+                } => write!(
+                    f,
+                    "{code}: GitHub allows {remaining} more API calls from this address before its limit resets in {wait_seconds} s, too few for {url}; GH_TOKEN raises the limit"
+                ),
+                Answer::RateLimitedSecondary { wait_seconds } => write!(
+                    f,
+                    "{code}: GitHub's secondary rate limit refused {url}; retry in {wait_seconds} s"
+                ),
+                Answer::Forbidden => write!(f, "{code}: GitHub answered HTTP 403 for {url}"),
+                Answer::NotFoundOrPrivate => write!(
+                    f,
+                    "{code}: GitHub answered HTTP 404 for {url}: private, deleted or missing"
+                ),
+            },
+            ResolveError::Link { reason, .. } => write!(f, "{code}: {reason}"),
+            ResolveError::Fetch(e) => e.fmt(f),
+            ResolveError::Answer { url, reason } => write!(f, "{code}: {url}: {reason}"),
+            ResolveError::Limit(e) => write!(f, "{code}: {e}"),
+            ResolveError::Refused { reason, .. } => write!(f, "{code}: {reason}"),
+            ResolveError::TooLarge { bytes, max } => write!(
+                f,
+                "{code}: the resolved JSON of {bytes} bytes exceeds the {max} bytes that render and explain read"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ResolveError {}
+
+pub(crate) enum Policy<'a> {
+    Spec,
+    Link { cap: u32, clock: &'a dyn Clock },
+}
+
+pub(crate) struct Session<'a> {
+    fetch: &'a dyn Fetch,
+    cache: &'a dyn Cache,
+    calls: Cell<u32>,
+    policy: Policy<'a>,
+}
+
+impl<'a> Session<'a> {
+    pub(crate) fn new(fetch: &'a dyn Fetch, cache: &'a dyn Cache, policy: Policy<'a>) -> Self {
+        Session {
+            fetch,
+            cache,
+            calls: Cell::new(0),
+            policy,
+        }
+    }
+
+    fn cap(&self) -> Option<u32> {
+        match self.policy {
+            Policy::Spec => None,
+            Policy::Link { cap, .. } => Some(cap),
+        }
+    }
+
+    pub(crate) fn send(&self, request: Request) -> Result<Response, ResolveError> {
+        let calls = self.calls.get() + 1;
+        if let Some(cap) = self.cap() {
+            if !LINK_HOSTS.iter().any(|host| request.url.starts_with(host)) {
+                return Err(ResolveError::Fetch(FetchError {
+                    code: "fetch-refused",
+                    reason: format!(
+                        "{} is on neither {} nor {}",
+                        request.url, LINK_HOSTS[0], LINK_HOSTS[1]
+                    ),
+                }));
+            }
+            if calls > cap {
+                return Err(ResolveError::Link {
+                    refusal: LinkRefusal::RequestBudgetExceeded,
+                    reason: format!(
+                        "{} would be request {calls}, past the {cap} requests this link may make",
+                        request.url
+                    ),
+                });
+            }
+        }
+        self.calls.set(calls);
+        let response = self.fetch.fetch(&request).map_err(|e| {
+            if e.code == "fetch-refused" {
+                self.calls.set(calls - 1);
+            }
+            ResolveError::Fetch(e)
+        })?;
+        if (200..300).contains(&response.status) {
+            return Ok(response);
+        }
+        let answer = match self.policy {
+            Policy::Spec => None,
+            Policy::Link { clock, .. } => Answer::classify(&response, clock.now()),
+        };
+        Err(match answer {
+            Some(answer) => ResolveError::Answered {
+                answer,
+                url: request.url,
+            },
+            None => ResolveError::Status {
+                status: response.status,
+                url: request.url,
+            },
+        })
+    }
+
+    pub(crate) fn fits(&self, calls: u32) -> bool {
+        self.cap().is_none_or(|cap| self.calls.get() + calls <= cap)
+    }
+
+    pub(crate) fn leaves(&self, url: &str, later: u32) -> Result<(), ResolveError> {
+        match self.cap() {
+            Some(cap) if !self.fits(1 + later) => Err(ResolveError::Link {
+                refusal: LinkRefusal::RequestBudgetExceeded,
+                reason: format!(
+                    "{url} would be request {}, and the link needs {later} more of the {cap} requests it may make",
+                    self.calls.get() + 1
+                ),
+            }),
+            _ => Ok(()),
+        }
+    }
+
+    pub(crate) fn fetch(&self, url: String, accept: Accept) -> Result<Response, ResolveError> {
+        self.send(Request {
+            method: Method::Get,
+            url,
+            body: None,
+            accept,
+        })
+    }
+
+    pub(crate) fn get(&self, url: String) -> Result<Vec<u8>, ResolveError> {
+        self.fetch(url, Accept::Json).map(|r| r.body)
+    }
+
+    pub(crate) fn json(&self, url: String) -> Result<Value, ResolveError> {
+        let body = self.get(url.clone())?;
+        parse_json(&body, url)
+    }
+
+    pub(crate) fn cached(
+        &self,
+        key: &str,
+        load: impl FnOnce() -> Result<Vec<u8>, ResolveError>,
+    ) -> Result<Vec<u8>, ResolveError> {
+        if let Some(hit) = self.cache.get(key) {
+            return Ok(hit);
+        }
+        let value = load()?;
+        self.cache.put(key, &value);
+        Ok(value)
+    }
+
+    pub(crate) fn post(&self, url: String, body: &Value) -> Result<Response, ResolveError> {
+        self.send(Request {
+            method: Method::Post,
+            url,
+            body: Some(body.to_string().into_bytes()),
+            accept: Accept::Json,
+        })
+    }
+
+    pub(crate) fn markdown(&self, repo: &str, text: &str) -> Result<String, ResolveError> {
+        let url = format!("{API}/markdown");
+        let body = serde_json::json!({ "text": text, "mode": "gfm", "context": repo });
+        let bytes = self
+            .send(Request {
+                method: Method::Post,
+                url: url.clone(),
+                body: Some(body.to_string().into_bytes()),
+                accept: Accept::Json,
+            })?
+            .body;
+        let html = String::from_utf8(bytes).map_err(|e| ResolveError::Answer {
+            url,
+            reason: e.to_string(),
+        })?;
+        Limits::default().html(&html).map_err(ResolveError::Limit)?;
+        Ok(html)
+    }
+}
+
+fn fenced_info_strings(markdown: &str) -> Vec<String> {
+    use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag};
+    Parser::new(markdown)
+        .filter_map(|event| match event {
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => {
+                info.split_whitespace().next().map(str::to_ascii_lowercase)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn wants_highlight(markdown: &str) -> bool {
+    fenced_info_strings(markdown)
+        .iter()
+        .any(|info| !SPAN_FREE.contains(&info.as_str()))
+}
+
+fn highlighted(html: &str) -> bool {
+    html.contains("<span class=\"pl-")
+}
+
+pub(crate) fn body_html(
+    session: &Session<'_>,
+    repo: &str,
+    text: &str,
+    warnings: &mut Vec<Note>,
+    floor: u32,
+) -> Result<String, ResolveError> {
+    let first = session.markdown(repo, text)?;
+    if !wants_highlight(text) || highlighted(&first) {
+        return Ok(first);
+    }
+    if !session.fits(1 + floor) {
+        warnings.push(Note {
+            code: WarningCode::HighlightUnavailable,
+            element: "pre".to_string(),
+        });
+        return Ok(first);
+    }
+    let second = session.markdown(repo, text)?;
+    if !highlighted(&second) {
+        warnings.push(Note {
+            code: WarningCode::HighlightUnavailable,
+            element: "pre".to_string(),
+        });
+    }
+    Ok(second)
+}
+
+pub(crate) fn parse_json(body: &[u8], url: String) -> Result<Value, ResolveError> {
+    serde_json::from_slice(body).map_err(|e| ResolveError::Answer {
+        url,
+        reason: e.to_string(),
+    })
+}
+
+pub(crate) fn field<'v>(v: &'v Value, path: &[&str]) -> Option<&'v Value> {
+    path.iter().try_fold(v, |v, k| v.get(k))
+}
+
+pub(crate) fn string(v: &Value, path: &[&str], url: &str) -> Result<String, ResolveError> {
+    field(v, path)
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .ok_or_else(|| ResolveError::Answer {
+            url: url.to_string(),
+            reason: format!("no string at {}", path.join(".")),
+        })
+}
+
+pub(crate) struct Person {
+    pub login: String,
+    pub avatar_url: String,
+    pub bot: bool,
+}
+
+pub(crate) fn person(session: &Session<'_>, preview: &Preview) -> Result<Person, ResolveError> {
+    let (user, url) = match &preview.login {
+        Some(login) => {
+            let segment = login.replace('[', "%5B").replace(']', "%5D");
+            let url = format!("{API}/users/{segment}");
+            (session.json(url.clone())?, url)
+        }
+        None => {
+            let url = format!("{API}/user");
+            match session.json(url.clone()) {
+                Err(ResolveError::Status { status: 401, .. }) => {
+                    return Err(ResolveError::LoginRequired)
+                }
+                other => (other?, url),
+            }
+        }
+    };
+    Ok(Person {
+        login: string(&user, &["login"], &url)?,
+        avatar_url: string(&user, &["avatar_url"], &url)?,
+        bot: field(&user, &["type"]).and_then(Value::as_str) == Some("Bot"),
+    })
+}
+
+pub(crate) fn avatar(session: &Session<'_>, avatar_url: &str) -> Result<String, ResolveError> {
+    let sep = if avatar_url.contains('?') { '&' } else { '?' };
+    let url = format!("{avatar_url}{sep}size={AVATAR_SIZE}");
+    let bytes = session.cached(&format!("avatar:{url}"), || {
+        session.fetch(url.clone(), Accept::Any).map(|r| r.body)
+    })?;
+    Limits::default()
+        .image_bytes(bytes.len())
+        .map_err(ResolveError::Limit)?;
+    Ok(Author::encode_avatar(&bytes))
+}
+
+pub(crate) fn checked(resolved: Resolved) -> Result<Resolved, ResolveError> {
+    let bytes = resolved.to_json().len();
+    if bytes > model::MAX_INPUT_BYTES {
+        return Err(ResolveError::TooLarge {
+            bytes,
+            max: model::MAX_INPUT_BYTES,
+        });
+    }
+    Ok(resolved)
+}
+
+pub fn resolve_any(
+    spec: &AnySpec,
+    fetch: &dyn Fetch,
+    cache: &dyn Cache,
+    clock: &dyn Clock,
+) -> Result<Resolved, ResolveError> {
+    checked(redacted(any(spec, fetch, cache, clock)?))
+}
+
+pub fn resolve_any_with_media(
+    spec: &AnySpec,
+    fetch: &dyn Fetch,
+    cache: &dyn Cache,
+    clock: &dyn Clock,
+) -> Result<Resolved, ResolveError> {
+    checked(with_media(any(spec, fetch, cache, clock)?, fetch, cache))
+}
+
+fn any(
+    spec: &AnySpec,
+    fetch: &dyn Fetch,
+    cache: &dyn Cache,
+    clock: &dyn Clock,
+) -> Result<Resolved, ResolveError> {
+    let start = clock.millis();
+    let session = Session::new(fetch, cache, Policy::Spec);
+    Ok(match spec {
+        AnySpec::Comment(s) => surface(s, fetch, cache, clock)?,
+        AnySpec::Review(s) => Resolved::Review(review::resolve_review(s, &session, clock, start)?),
+        AnySpec::ReviewComment(s) => {
+            Resolved::ReviewComment(review::resolve_review_comment(s, &session, clock, start)?)
+        }
+    })
+}
+
+pub fn resolve(
+    spec: &Spec,
+    fetch: &dyn Fetch,
+    cache: &dyn Cache,
+    clock: &dyn Clock,
+) -> Result<Resolved, ResolveError> {
+    checked(redacted(surface(spec, fetch, cache, clock)?))
+}
+
+fn surface(
+    spec: &Spec,
+    fetch: &dyn Fetch,
+    cache: &dyn Cache,
+    clock: &dyn Clock,
+) -> Result<Resolved, ResolveError> {
+    let start = clock.millis();
+    let session = Session::new(fetch, cache, Policy::Spec);
+    let mut warnings = Vec::new();
+    let Some(number) = spec.issue else {
+        session.get(format!("{API}/repos/{}", spec.repo))?;
+        let html = body_html(&session, &spec.repo, &spec.body, &mut warnings, 0)?;
+        return Ok(Resolved::Markdown(MarkdownSurface {
+            page: None,
+            body: Html {
+                html,
+                origin: Origin::MarkdownEndpoint,
+            },
+            resolve: Some(cost(&session, clock, start, &spec.repo, warnings)),
+            media: Default::default(),
+        }));
+    };
+    let issue_url = format!("{API}/repos/{}/issues/{number}", spec.repo);
+    let issue = session.json(issue_url.clone())?;
+    let page = if issue.get("pull_request").is_some_and(|p| !p.is_null()) {
+        PageKind::Pull
+    } else {
+        PageKind::Issue
+    };
+    let issue_author = string(&issue, &["user", "login"], &issue_url)?;
+    let Person {
+        login,
+        avatar_url,
+        bot,
+    } = person(&session, &spec.preview)?;
+    let is_author = login.eq_ignore_ascii_case(&issue_author);
+    let association = spec.preview.author_association.clone();
+    if association.is_none() {
+        warnings.push(Note {
+            code: WarningCode::AuthorAssociationUnknown,
+            element: "badge".to_string(),
+        });
+    }
+    let avatar = match page {
+        PageKind::Issue => Some(avatar(&session, &avatar_url)?),
+        PageKind::Pull => None,
+    };
+    let html = body_html(&session, &spec.repo, &spec.body, &mut warnings, 0)?;
+    let now = match &spec.preview.now {
+        Some(t) => t.clone(),
+        None => clock.now().to_string(),
+    };
+    let created_at = spec
+        .preview
+        .created_at
+        .clone()
+        .unwrap_or_else(|| now.clone());
+    Ok(Resolved::Comment(CommentSurface {
+        page,
+        author: Author {
+            login,
+            avatar,
+            badges: badges(association.as_deref().unwrap_or("NONE"), bot, is_author),
+        },
+        app: None,
+        created_at,
+        now,
+        body: Html {
+            html,
+            origin: Origin::MarkdownEndpoint,
+        },
+        reactions: Default::default(),
+        edited: false,
+        editor: None,
+        linked: false,
+        resolve: Some(cost(&session, clock, start, &spec.repo, warnings)),
+        media: Default::default(),
+    }))
+}
+
+pub(crate) fn cost(
+    session: &Session<'_>,
+    clock: &dyn Clock,
+    start: u64,
+    repo: &str,
+    mut warnings: Vec<Note>,
+) -> Cost {
+    warnings.sort();
+    warnings.dedup();
+    Cost {
+        calls: session.calls.get(),
+        ms: clock.millis().saturating_sub(start),
+        context: repo.to_string(),
+        origin: Origin::MarkdownEndpoint,
+        warnings,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Counted(Cell<u32>);
+
+    impl Fetch for Counted {
+        fn fetch(&self, _: &Request) -> Result<Response, FetchError> {
+            self.0.set(self.0.get() + 1);
+            Ok(Response {
+                status: 200,
+                body: b"{}".to_vec(),
+                rate: Rate::default(),
+            })
+        }
+    }
+
+    struct Epoch;
+
+    impl Clock for Epoch {
+        fn now(&self) -> Instant {
+            Instant::from_unix_ms(0)
+        }
+
+        fn millis(&self) -> u64 {
+            0
+        }
+    }
+
+    #[test]
+    fn a_link_session_refuses_the_request_past_its_cap_before_sending_it() {
+        let fetch = Counted(Cell::new(0));
+        let session = Session::new(
+            &fetch,
+            &NoCache,
+            Policy::Link {
+                cap: 2,
+                clock: &Epoch,
+            },
+        );
+        for _ in 0..2 {
+            session.get(format!("{API}/user")).unwrap();
+        }
+        let err = session.get(format!("{API}/user")).unwrap_err();
+        assert_eq!(err.code(), "request-budget-exceeded", "{err}");
+        assert!(err.is_input());
+        assert_eq!(fetch.0.get(), 2);
+
+        let spec = Session::new(&fetch, &NoCache, Policy::Spec);
+        for _ in 0..40 {
+            spec.get(format!("{API}/user")).unwrap();
+        }
+        assert_eq!(fetch.0.get(), 42);
+    }
+}

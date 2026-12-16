@@ -1,0 +1,88 @@
+<script lang="ts">
+  import { hero, og, slots } from "virtual:sosie/home";
+  import { Hero } from "virtual:sosie/demo";
+  import { release } from "virtual:sosie/identity";
+  import { HOME, heroAlt } from "#lib/home.ts";
+  import Icon from "#lib/icon.svelte";
+  import InstallBox from "#lib/install-box.svelte";
+  import SeoHead from "#lib/seo-head.svelte";
+  import { TILES } from "#lib/surfaces.ts";
+  import ThemedImage from "#lib/themed-image.svelte";
+
+  const slot = (id: string) => slots.find((s) => s.id === id)!;
+  const tileImages = (id: string) => Object.values(slot(id).images)[0]!;
+  const heroImages = slot("hero").images;
+  const preloads = [
+    { media: "(prefers-color-scheme: dark) and (max-width: 899px)", href: heroImages[390]!.dark.webp },
+    { media: "(prefers-color-scheme: dark) and (min-width: 900px)", href: heroImages[1011]!.dark.webp },
+    { media: "(prefers-color-scheme: light) and (max-width: 899px)", href: heroImages[390]!.light.webp },
+    { media: "(prefers-color-scheme: light) and (min-width: 900px)", href: heroImages[1011]!.light.webp },
+  ];
+  const alt = { dark: heroAlt(hero.path, "dark"), light: heroAlt(hero.path, "light") };
+</script>
+
+<SeoHead
+  title={HOME.title}
+  description={HOME.description}
+  path="/"
+  image={{ ...og, alt: alt.light }}
+  alternates={[
+    { type: "text/markdown", path: "/index.md", title: "This page as Markdown" },
+    { type: "text/plain", path: "/llms.txt", title: "llms.txt" },
+  ]}
+/>
+
+<svelte:head>
+  {#each preloads as preload (preload.href)}
+    <link rel="preload" as="image" href={preload.href} media={preload.media} fetchpriority="high" />
+  {/each}
+</svelte:head>
+
+<div class="relative overflow-clip">
+  <section class="relative px-4 pt-[52px] text-center min-[900px]:pt-[100px]">
+    <a
+      href="{release.repository}/releases/latest"
+      class="inline-flex items-center gap-2.5 rounded-full border border-line bg-canvas-muted py-1.5 pr-[15px] pl-[11px] text-[13px] leading-[1.3] font-medium text-fg shadow-mini"
+    >
+      <Icon name="tag" size={15} /><span class="border-l border-line pl-2.5">{release.version} is out</span>
+    </a>
+    <h1
+      class="mx-auto mt-[0.34em] mb-[0.36em] max-w-[10.4em] font-critical text-[38px] leading-[1.03] font-[660] tracking-[-0.03em] min-[900px]:text-[68px]"
+    >
+      {HOME.headline}
+    </h1>
+    <p class="mx-auto max-w-[31em] text-base leading-normal font-medium text-balance text-fg-muted min-[900px]:text-lg">
+      {HOME.lede}
+    </p>
+    <InstallBox id="install" />
+  </section>
+
+  <section aria-label="Example render" class="relative mx-auto mt-14 max-w-[1068px] px-4 pb-[72px] min-[900px]:mt-20">
+    {#each ["left-4", "right-4"] as side (side)}
+      <span aria-hidden="true" class="guide-v pointer-events-none absolute -top-[203.5px] hidden h-[200px] mask-[linear-gradient(transparent,#000_180px)] min-[900px]:block {side}"></span>
+    {/each}
+    <Hero renders={slot("hero")} {alt} {hero} />
+  </section>
+</div>
+
+<section class="mx-auto max-w-[1068px] px-4 py-14 min-[900px]:py-[88px]">
+  <div class="mb-7 max-w-[560px] min-[900px]:mb-10">
+    <h2 class="text-[27px] leading-[1.16] font-[650] tracking-[-0.022em] min-[900px]:text-[32px]">{HOME.surfaces.heading}</h2>
+    <p class="mt-2.5 text-fg-muted">{HOME.surfaces.text}</p>
+  </div>
+  <ul class="grid gap-3.5 min-[900px]:grid-cols-6 min-[900px]:gap-[15px]">
+    {#each TILES as tile (tile.id)}
+      <li data-tile={tile.id} class={["min-[900px]:col-span-2", tile.span === "half" && "min-[900px]:col-span-3", tile.span === "full" && "min-[900px]:col-span-full"]}>
+        <figure class="tile">
+          <div class={["tile-art", tile.span === "full" ? "tile-full" : "tile-crop"]}>
+            <ThemedImage images={tileImages(tile.id)} alt={tile.alt} />
+          </div>
+          <figcaption class="tile-caption">
+            <h3>{tile.title}</h3>
+            <p>{tile.text}</p>
+          </figcaption>
+        </figure>
+      </li>
+    {/each}
+  </ul>
+</section>

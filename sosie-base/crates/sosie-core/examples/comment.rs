@@ -1,0 +1,100 @@
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use serde::Deserialize;
+use sosie_core::github::{self, render_comment, Comment, Instant, Options, Origin, Page};
+use sosie_core::{encode, rasterize, Fonts, Format, Pack, Theme};
+use std::error::Error;
+use std::path::Path;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Resolved {
+    page: String,
+    author: Author,
+    #[serde(default)]
+    app: Option<String>,
+    created_at: String,
+    now: String,
+    body: Body,
+}
+
+#[derive(Deserialize)]
+struct Author {
+    login: String,
+    avatar: Option<String>,
+    #[serde(default)]
+    badges: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Body {
+    html: String,
+    origin: String,
+}
+
+const WIDTH: f32 = 800.0;
+
+fn fonts_for(packs: Vec<Pack>) -> Result<Fonts, Box<dyn Error>> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut fonts = Fonts::new();
+    for asset in packs.into_iter().filter_map(Pack::asset) {
+        fonts.register(std::fs::read(root.join(asset))?)?;
+    }
+    Ok(fonts)
+}
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let (input, prefix, format) = match args.as_slice() {
+        [input, prefix] => (input, prefix, Format::Webp),
+        [input, prefix, flag, png] if flag == "--format" && png == "png" => {
+            (input, prefix, Format::Png)
+        }
+        _ => return Err("usage: comment <resolved.json> <out-prefix> [--format png]".into()),
+    };
+    let r: Resolved = serde_json::from_slice(&std::fs::read(input)?)?;
+    let avatar = r.author.avatar.map(|a| STANDARD.decode(a)).transpose()?;
+    let comment = Comment {
+        reactions: Default::default(),
+        page: if r.page == "pull" {
+            Page::Pull
+        } else {
+            Page::Issue
+        },
+        login: &r.author.login,
+        avatar: avatar.as_deref(),
+        created_at: Instant::parse(&r.created_at)?,
+        now: Instant::parse(&r.now)?,
+        badges: &r.author.badges,
+        app: r.app.as_deref(),
+        body_html: &r.body.html,
+        edited: false,
+        editor: None,
+    };
+    let origin = if r.body.origin == "markdown-endpoint" {
+        Origin::MarkdownEndpoint
+    } else {
+        Origin::Posted
+    };
+    let mut options = Options {
+        origin,
+        ..Options::new(WIDTH, Theme::Light)
+    };
+    let preflight = Fonts::preflight();
+    render_comment(&preflight, &comment, &options)?;
+    let mut packs = preflight.wanted();
+    packs.extend(github::style_packs(
+        comment.body_html,
+        options.limits.max_nesting,
+    ));
+    let fonts = fonts_for(packs)?;
+    for (theme, name) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        options.theme = theme;
+        let out = render_comment(&fonts, &comment, &options)?;
+        let pixmap = rasterize(&fonts, &out.list, options.dpr, &options.limits)?;
+        let path = format!("{prefix}-{name}.{}", format.extension());
+        std::fs::write(&path, encode(&pixmap, format)?)?;
+        println!("{path}");
+    }
+    Ok(())
+}
