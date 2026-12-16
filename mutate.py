@@ -3,7 +3,7 @@ from pathlib import Path
 
 windows = "crates/sosie-cli/src/update/windows.rs"
 MUTATIONS = {
-    "no-restore": [(windows, "        Err(_) => rename(&backup, &exe),", "        Err(_) => Ok(()),")],
+    "no-restore": [(windows, "        Err(_) => rename(&backup, &exe),", "        Err(_) => Ok::<(), io::Error>(()),")],
     "restore-ok": [(windows, '    Err(io::Error::other(format!(\n        "{e}. Could not restore it from {}: {restore}",\n        backup.display()\n    )))\n}', "    Ok(())\n}")],
     "no-repair": [(windows, "))) -NoPath\",", ")))\",")],
     "no-cleanup": [(windows, "    let _ = fs::remove_file(path.with_file_name(BACKUP));\n", "")],

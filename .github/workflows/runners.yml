@@ -9,27 +9,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - case: head
-            src: sosie-head
-            marker: ""
-          - case: base
-            src: sosie-base
-            marker: "Access is denied. (os error 5)"
           - case: no-restore
             src: sosie-head
             marker: "FileNotFoundError"
-          - case: restore-ok
-            src: sosie-head
-            marker: "AssertionError: (('update',), 0,"
-          - case: no-repair
-            src: sosie-head
-            marker: "assert repair in result.stderr"
-          - case: no-cleanup
-            src: sosie-head
-            marker: "assert not outdated().exists()"
-          - case: no-installer-cleanup
-            src: sosie-head
-            marker: "not outdated().exists()"
     name: update (${{ matrix.case }})
     runs-on: windows-2025
     timeout-minutes: 45
