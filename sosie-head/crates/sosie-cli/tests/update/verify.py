@@ -161,7 +161,7 @@ def reinstall(**pin):
     system = Path(os.environ["SystemRoot"]) / "System32"
     shell = system / "WindowsPowerShell/v1.0"
     environment = dict(SystemRoot=os.environ["SystemRoot"], PATH=str(system), PSModulePath=str(shell / "Modules"),
-                       PROCESSOR_ARCHITECTURE="AMD64", TEMP=home, TMP=home, SOSIE_RELEASES_URL=endpoint,
+                       PROCESSOR_ARCHITECTURE="AMD64", PATHEXT=".EXE", TEMP=home, TMP=home, SOSIE_RELEASES_URL=endpoint,
                        SOSIE_INSTALL_DIR=str(exe.parent), **pin)
     out = subprocess.run([shell / "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy",
                           "Bypass", "-File", Path("../../site/static/install.ps1").resolve(), "-NoPath"],
