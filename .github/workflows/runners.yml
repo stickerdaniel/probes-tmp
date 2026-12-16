@@ -9,12 +9,10 @@ jobs:
     steps:
       - shell: python
         run: |
-          import os, shutil, subprocess as sp, tempfile
+          import contextlib, os, shutil, subprocess as sp, tempfile
           from pathlib import Path
-          start = Path.cwd()
-          with tempfile.TemporaryDirectory(prefix='live check ') as tmp:
+          with tempfile.TemporaryDirectory(prefix='live check ') as tmp, contextlib.chdir(tmp):
               root = Path(tmp)
-              os.chdir(root)
               os.environ['CARGO_TARGET_DIR'] = str(root/'target')
               sp.run(['rustup','toolchain','install','1.99.1','--profile','minimal'],check=True,timeout=150)
               rust = ['rustc','+1.99.1']
@@ -127,16 +125,16 @@ jobs:
               $slot="$dir\slot.exe"
               $stage="$dir\stage.exe"
               $state="$dir\record"
-              function Hash($path) { (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash }
+              function ImageHash($path) { (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash }
               function Selected {
                   if (!(Test-Path -LiteralPath $state)) { return (& $dest) }
                   $record=[IO.File]::ReadAllLines($state)
-                  if ($record[0] -cne (Hash $dest) -or $record[1] -cne (Hash $slot)) { return 'mismatch' }
+                  if ($record[0] -cne (ImageHash $dest) -or $record[1] -cne (ImageHash $slot)) { return 'mismatch' }
                   return (& $slot)
               }
               function Install($source) {
                   [IO.File]::Copy($source,$stage)
-                  $reuse=(Hash $dest) -ceq (Hash $stage)
+                  $reuse=(ImageHash $dest) -ceq (ImageHash $stage)
                   $version=if ($reuse) { Selected } else { & $stage }
                   if ($version -cne (& $source)) { [IO.File]::Delete($stage); return 'refused' }
                   if (!$reuse) { [IO.File]::Replace($stage,$dest,[NullString]::Value) }
@@ -144,15 +142,17 @@ jobs:
               }
               [IO.File]::Copy($a,$dest)
               [IO.File]::Copy($b,$slot)
-              [IO.File]::WriteAllLines($state,[string[]]@((Hash $dest),(Hash $slot)))
+              $first=& fsutil.exe file queryfileid $dest
+              [IO.File]::WriteAllLines($state,[string[]]@((ImageHash $dest),(ImageHash $slot)))
               "MEASURE initial=$(Selected) same_A=$(Install $a) install_B=$(Install $b) after_B=$(Selected) pin_A=$(Install $a) after_A=$(Selected)"
+              $last=& fsutil.exe file queryfileid $dest
+              "MEASURE shell=$($PSVersionTable.PSVersion) generation_changed=$($first -ne $last)"
               [IO.File]::Delete($state)
               "MEASURE after_record_loss=$(Selected)"
               """
               for shell in ['powershell.exe','pwsh.exe']:
-                  wd=root/shell
+                  wd=root/('work-'+shell)
                   wd.mkdir()
                   shutil.copyfile(old,wd/'A.exe')
                   shutil.copyfile(new,wd/'B.exe')
-                  sp.run([shell,'-NoProfile','-NonInteractive','-Command',code],cwd=wd,timeout=60,check=True)
-              os.chdir(start)
+                  sp.run([shutil.which(shell),'-NoProfile','-NonInteractive','-Command',code],cwd=wd,timeout=60,check=True)
