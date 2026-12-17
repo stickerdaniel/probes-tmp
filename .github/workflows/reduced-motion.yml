@@ -1,0 +1,23 @@
+name: reduced motion
+on: push
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - shell: pwsh
+        run: |
+          Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, ref bool c, uint d);'
+          $on = $false
+          [W.U]::SystemParametersInfo(0x1042, 0, [ref]$on, 0) | Out-Null
+          "SPI_GETCLIENTAREAANIMATION=$on"
+          $fx = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects' -ErrorAction SilentlyContinue
+          "VisualFXSetting=$($fx.VisualFXSetting)"
+          [System.Environment]::OSVersion.VersionString
+  macos:
+    runs-on: macos-latest
+    steps:
+      - run: echo "reduceMotion=$(defaults read com.apple.universalaccess reduceMotion 2>&1)"
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "gtk=$(gsettings get org.gnome.desktop.interface enable-animations 2>&1)"
