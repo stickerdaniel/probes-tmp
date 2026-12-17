@@ -6,18 +6,19 @@ jobs:
     steps:
       - shell: pwsh
         run: |
-          Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, ref bool c, uint d);'
-          $on = $false
-          [W.U]::SystemParametersInfo(0x1042, 0, [ref]$on, 0) | Out-Null
-          "SPI_GETCLIENTAREAANIMATION=$on"
-          $fx = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects' -ErrorAction SilentlyContinue
-          "VisualFXSetting=$($fx.VisualFXSetting)"
-          [System.Environment]::OSVersion.VersionString
+          Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, ref bool c, uint d); [DllImport("user32.dll", EntryPoint="SystemParametersInfoW")] public static extern bool Set(uint a, uint b, System.IntPtr c, uint d);'
+          $on = $false; [W.U]::SystemParametersInfo(0x1042, 0, [ref]$on, 0) | Out-Null; "before=$on"
+          "set=" + [W.U]::Set(0x1043, 0, [System.IntPtr]1, 2)
+          $on = $false; [W.U]::SystemParametersInfo(0x1042, 0, [ref]$on, 0) | Out-Null; "after=$on"
   macos:
     runs-on: macos-latest
     steps:
-      - run: echo "reduceMotion=$(defaults read com.apple.universalaccess reduceMotion 2>&1)"
-  linux:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "gtk=$(gsettings get org.gnome.desktop.interface enable-animations 2>&1)"
+      - run: |
+          cat > m.swift <<'S'
+          import AppKit
+          print("shouldReduce=\(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)")
+          S
+          swiftc m.swift -o m
+          echo "before=$(defaults read com.apple.universalaccess reduceMotion 2>&1)"; ./m
+          defaults write com.apple.universalaccess reduceMotion -bool false; echo "write=$?"
+          echo "after=$(defaults read com.apple.universalaccess reduceMotion 2>&1)"; ./m
