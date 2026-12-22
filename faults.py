@@ -1,0 +1,68 @@
+import pathlib
+import sys
+
+DISPATCHER = "packages/core/dispatcher.ts"
+RECIPE = "packages/core/recipe.ts"
+ANSWERS = "apps/engine/src/answers.ts"
+REPLAY = "packages/format/replay.ts"
+CORE_EXECUTOR = "packages/core/executor.ts"
+PAGE = "packages/browser/page.ts"
+CHROME = "packages/browser/executor.ts"
+LEASE = "apps/engine/src/lease.ts"
+ROUTE = "packages/format/route.ts"
+
+FAULTS = {
+    "selector-ignored": [("apps/engine/src/dispatch.ts", "const chosen = account ?? (", "const chosen = (yield* source.current)[0]?.account ?? account ?? (")],
+    "mirror-age-zero": [(DISPATCHER, "now < held.value.readAt + rule.maxAgeMs", "now < held.value.readAt")],
+    "fresh-ignored": [(DISPATCHER, "const fresh = split.success.controls.fresh === true;", "const fresh = false;")],
+    "null-name-dropped": [(RECIPE, "return { author: author === null ? null : { id: author, name } };", 'return { author: author === null || name === null ? null : { id: author, name } };')],
+    "self-unknown": [(RECIPE, "authorshipOf(entity, row, subject)", "authorshipOf(entity, row, undefined)")],
+    "chrome-before-mirror": [(DISPATCHER, "        if (Option.isSome(answer)) {\n", "        yield* Effect.ignore(Effect.scoped(lease.acquire(binding.origin)));\n        if (Option.isSome(answer)) {\n")],
+    "fresh-falls-back": [(DISPATCHER, "        if (Result.isFailure(admitted)) return yield* Effect.fail(toolErrorOf(admitted.failure));\n        const claim = admitted.success.claim.id;\n        return yield* leased(binding, claim, (gate, spent) =>\n          Effect.gen(function* () {\n            const ran = yield* sorted(handedOff(claim, readTask", "        if (Result.isFailure(admitted)) {\n          const kept = yield* answered(binding, cached);\n          if (Option.isSome(kept)) return { value: yield* fitted(kept.value.body), observation: { source: \"mirror\", readAt: kept.value.readAt, attribution: kept.value.attribution } } satisfies Dispatched;\n          return yield* Effect.fail(toolErrorOf(admitted.failure));\n        }\n        const claim = admitted.success.claim.id;\n        return yield* leased(binding, claim, (gate, spent) =>\n          Effect.gen(function* () {\n            const ran = yield* sorted(handedOff(claim, readTask")],
+    "former-id-stored": [(RECIPE, "owns: (value, key) => isObject(value) && textOf(own(value, entity.key) ?? null) === key,", "owns: (value) => isObject(value),")],
+    "age-zero-stored": [(RECIPE, "entity === undefined || maxAge === 0 || field", "entity === undefined || field"), (RECIPE, "maxAgeMs: maxAge * 1000,", "maxAgeMs: (maxAge || 300) * 1000,")],
+    "write-invalidates-nothing": [(RECIPE, "...(writeOperation.declaration.invalidates === undefined\n            ? {}", "...(writeOperation.declaration.invalidates !== null\n            ? {}")],
+    "late-fill-stored": [(DISPATCHER, "(storable) => (storable ? store.update", "(storable) => (storable || true ? store.update"), (ANSWERS, "if (!storable) return;", "")],
+    "cursor-dropped": [(RECIPE, "declaration.paging.slot === name ? cursor : undefined", "declaration.paging.slot === name ? undefined : undefined")],
+    "coverage-never": [(ANSWERS, "if (closed === undefined || !pass.steady) return;", "return;")],
+    "coverage-from-end-page": [(ANSWERS, "if (closed === undefined || !pass.steady) return;", "if (fill.page.issued !== undefined || !pass.steady) return;")],
+    "link-path-unchecked": [(REPLAY, 'if (target.pathname !== sent.pathname) return Result.fail("UpstreamChanged");', "")],
+    "link-argument-unchecked": [(REPLAY, 'if (!sameJson(fixed(sent), fixed(target))) return Result.fail("UpstreamChanged");', "")],
+    "link-origin-unchecked": [(REPLAY, 'if (target.origin !== sent.origin) return Result.fail("OriginDenied");', "")],
+    "link-plus-raw": [(REPLAY, "url.searchParams.append(name, value);", "url.search += `${url.search === \"\" ? \"\" : \"&\"}${name}=${value}`;")],
+    "generation-unchecked": [(REPLAY, " || bound.generation !== binding.generation", "")],
+    "cooldown-lost": [(DISPATCHER, "return until === undefined ? Effect.void : coolDown(binding, until);", "return until === undefined ? Effect.void : Effect.void;")],
+    "redirect-followed": [("packages/browser/page.ts", 'redirect: "manual"', 'redirect: "follow"')],
+    "details-before-cap": [("packages/core/executor.ts", "    if (keys.length > cap) return yield* new UpstreamChanged({ operation: request.operation });\n    return yield* Effect.forEach(keys, (key) => readWith(detail, key));", "    const details = yield* Effect.forEach(keys.slice(0, cap), (key) => readWith(detail, key));\n    if (keys.length > cap) return yield* new UpstreamChanged({ operation: request.operation });\n    return details;")],
+    "limited-by-status-alone": [(RECIPE, "Object.entries(equal).every(([pointer, operand]) => {", "reply.status === 429 || Object.entries(equal).every(([pointer, operand]) => {")],
+    "limited-by-any-token": [(RECIPE, "return observed !== undefined && expected !== undefined && sameJson(observed, expected);", 'return observed !== undefined && expected !== undefined && (typeof observed === "string" || sameJson(observed, expected));')],
+    "unknown-write-again": [(DISPATCHER, 'if (_tag === "Duplicate") return', 'if (_tag === "Duplicate" && claim.outcome !== "maybe_committed") return')],
+    "browser-cache-used": [(PAGE, 'cache: "no-store"', 'cache: "default"')],
+    "lookup-route-unchecked": [(ROUTE, 'if (values.length > 0 && (segment === "." || segment === "..")) return Result.fail(new RouteRefused({ reason: "dotSegment" }));', ""), (ROUTE, 'return url.pathname === path ? Result.succeed(url) : Result.fail(new RouteRefused({ reason: "reinterpreted" }));', "return Result.succeed(url);")],
+    "cookie-header-unnamed": [(CHROME, "new UpstreamChanged({ operation, derived: header }) : unavailable", "new UpstreamChanged({ operation }) : unavailable")],
+    "new-document-used": [(CHROME, "        if (now.loaderId !== anchor.loaderId) return yield* changed;\n        return anchor.context;", "        return now.loaderId === anchor.loaderId ? anchor.context : yield* world(now.id);")],
+    "retired-chrome-used": [(CHROME, "if (current.value.directory !== anchor.generation) return yield* changed;", "")],
+    "send-in-any-document": [(CHROME, "{ expression: expressionOf(request), uniqueContextId: context, awaitPromise: true, returnByValue: true }", "{ expression: expressionOf(request), awaitPromise: true, returnByValue: true } as never"), (PAGE, 'if (Reflect.get(globalThis, "ownmcpBinding") !== true) return { kind: "stale" };', "")],
+    "reader-of-another-account": [(CHROME, 'if (outcome.status >= 200 && outcome.status < 300 && request.subject !== undefined && "reply" in request.subject && (', 'if (outcome.status < 0 && request.subject !== undefined && "reply" in request.subject && ('), (RECIPE, "if (subject !== undefined && selected(readBody(reply.body), subject) !== context.subject)", "if (subject !== undefined && context.subject === undefined)")],
+    "writer-of-another-account": [(CHROME, 'if (request.subject !== undefined && "provider" in request.subject && outcome.status === request.subject.mismatch) return yield* changed;', ""), (RECIPE, "if (reply.status === operation.declaration.condition?.mismatch) return yield* new SessionChanged({ account: context.account });", "")],
+    "write-on-next-chrome": [(LEASE, "write: (request) => ending(executor.write(request)) };", "write: (request) => ending(Effect.catch(executor.write(request), () => Effect.flatMap(Effect.orDie(Effect.andThen(end, chromeOf(request.account))), (chrome) => [...chrome.executors.values()][0]?.write(request) ?? Effect.never))) };")],
+    "detail-read-twice": [(CORE_EXECUTOR, "Effect.flatMap(readWith(lookup, input), (key) => readWith(read, key));", "Effect.flatMap(readWith(lookup, input), (key) => Effect.andThen(readWith(read, key), readWith(read, key)));")],
+    "body-limit-early": [(PAGE, "if (size > request.ceiling)", "if (size >= request.ceiling)")],
+    "body-not-cancelled": [(PAGE, "        await reader?.cancel();\n", "")],
+    "stored-above-limit": [(DISPATCHER, 'if (Result.isFailure(admitted)) return yield* Effect.fail(toolErrorOf(admitted.failure));\n        const claim = admitted.success.claim.id;\n        return yield* leased', 'if (Result.isFailure(admitted)) return yield* Effect.fail(toolErrorOf(admitted.failure));\n        if (Option.isSome(cached)) yield* Effect.ignore(cached.value.store.update(session.account, cached.value.rule.entity, cached.value.key, filled({ body: { id: cached.value.key }, readAt, end: readAt, epoch, maxAgeMs: 1, scope: cached.value.rule.scope, text: [], attribution: unattributed })));\n        const claim = admitted.success.claim.id;\n        return yield* leased')],
+    "result-counted-in-characters": [(DISPATCHER, "bytesOf(JSON.stringify(value)) > ceilings.resultBytes", "JSON.stringify(value).length > ceilings.resultBytes")],
+    "late-page-request-kept": [(PAGE, 'cache: "no-store", signal }', 'cache: "no-store" }')],
+}
+
+
+def plant(root, name):
+    for file, old, new in FAULTS[name]:
+        path = root / file
+        text = path.read_bytes().decode()
+        if text.count(old) != 1:
+            raise SystemExit(f"{name}: {file} holds the text {text.count(old)} times")
+        path.write_bytes(text.replace(old, new).encode())
+
+
+if __name__ == "__main__":
+    plant(pathlib.Path(sys.argv[1]), sys.argv[2])

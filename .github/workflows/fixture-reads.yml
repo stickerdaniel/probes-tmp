@@ -84,7 +84,7 @@ jobs:
         working-directory: repo
         env:
           VARIANT: ${{ matrix.variant }}
-        run: git apply -v "../probe/faults/$VARIANT.patch" && git diff --stat
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -I ../probe/faults.py . "$VARIANT" && git diff
       - name: Run the files
         working-directory: repo
         env:
