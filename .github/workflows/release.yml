@@ -63,7 +63,7 @@ jobs:
       BUNDLES: app dmg
       TRIPLE: aarch64-apple-darwin
     steps:
-      - run: true
+      - run: exit 1
 
   package_windows:
     name: package windows-latest
