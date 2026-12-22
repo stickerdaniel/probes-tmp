@@ -1,0 +1,17 @@
+name: ownmcp pulls
+on:
+  pull_request:
+permissions: {}
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '"RESULT \(.event) \(.head_repository.full_name) \(.head_sha) \([.pull_requests[]|.head.sha])"'
