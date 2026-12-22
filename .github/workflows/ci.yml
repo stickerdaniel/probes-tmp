@@ -314,7 +314,7 @@ jobs:
         name: Describe the packages of the WebView
         id: webview-debs
         if: runner.os == 'Linux'
-        run: bun scripts/apt-sources.ts && sudo apt-get update && bash .github/apt-packages.sh describe platform >> "$GITHUB_OUTPUT"
+        run: bun scripts/apt-sources.ts && sudo apt-get update -o Acquire::http::Dl-Limit=100 && bash .github/apt-packages.sh describe platform >> "$GITHUB_OUTPUT"
       - &webview-debs-cache
         id: webview-debs-cache
         if: runner.os == 'Linux'
@@ -604,7 +604,7 @@ jobs:
       - *compare-bun
       - name: Describe the packages of the WebView and the GNOME window manager
         id: webview-debs
-        run: bun scripts/apt-sources.ts && sudo apt-get update && bash .github/apt-packages.sh describe sessions >> "$GITHUB_OUTPUT"
+        run: bun scripts/apt-sources.ts && sudo apt-get update -o Acquire::http::Dl-Limit=100 && bash .github/apt-packages.sh describe sessions >> "$GITHUB_OUTPUT"
       - *webview-debs-cache
       - name: Install the system libraries of the WebView and the GNOME window manager
         run: bash .github/apt-packages.sh install sessions

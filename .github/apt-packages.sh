@@ -9,7 +9,7 @@ case "$list" in
   *) echo "::error::There is no package list $list." && exit 1 ;;
 esac
 archives="$HOME/.cache/$list-debs"
-apt=(-o "Dir::Cache::Archives=$archives" -o APT::Sandbox::User=root)
+apt=(-o Acquire::http::Dl-Limit=100 -o "Dir::Cache::Archives=$archives" -o APT::Sandbox::User=root)
 case "$1" in
   describe)
     prefix="$list-debs-${ImageOS:?}-"
