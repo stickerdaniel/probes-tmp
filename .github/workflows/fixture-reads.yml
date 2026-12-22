@@ -15,7 +15,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       jobs: ${{ steps.read.outputs.jobs }}
-      head: ${{ steps.read.outputs.head }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -24,7 +23,6 @@ jobs:
         run: |
           {
             echo "jobs=$(cat jobs.json)"
-            echo "head=$(cat head)"
           } >> "$GITHUB_OUTPUT"
   run:
     needs: plan
@@ -46,7 +44,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ownmcp/ownmcp
-          ref: ${{ needs.plan.outputs.head }}
+          ref: ${{ matrix.head }}
           persist-credentials: false
           path: repo
       - name: Keep temporary files on the workspace volume
