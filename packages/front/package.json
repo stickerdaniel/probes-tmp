@@ -1,0 +1,19 @@
+{
+  "name": "@ownmcp/front",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Elastic-2.0",
+  "type": "module",
+  "exports": {
+    "./server": "./server.ts",
+    "./lines": "./lines.ts"
+  },
+  "dependencies": {
+    "@ownmcp/contracts": "workspace:*",
+    "@ownmcp/core": "workspace:*",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0"
+  }
+}

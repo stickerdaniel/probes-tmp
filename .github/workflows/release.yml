@@ -1,0 +1,125 @@
+name: release
+
+on:
+  pull_request:
+  push:
+    branches: [main, probe/ownmcp-pr3-real, probe/ownmcp-pr3-gates]
+  schedule:
+    - cron: "17 11 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_attempt == 1 && github.event_name == 'push' && 'main' || github.run_attempt == 1 && github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+
+permissions:
+  contents: read
+
+env:
+  BUN_PIN: 1.4.5
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  inputs:
+    name: macOS package inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      macos: ${{ steps.classify.outputs.macos }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_PIN }}
+      - name: Decide whether the merge changes an input of the macOS packages
+        id: classify
+        env:
+          EVENT: ${{ github.event_name }}
+          MERGE: ${{ github.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            bun scripts/package-inputs.ts "$MERGE" "$BASE" "$HEAD" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo macos=true | tee -a "$GITHUB_OUTPUT"
+          fi
+
+  package_macos:
+    name: package macos-latest
+    needs: inputs
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.inputs.result != 'success' || needs.inputs.outputs.macos != 'false') }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      BUNDLES: app dmg
+      TRIPLE: aarch64-apple-darwin
+    steps:
+      - run: true
+
+  package_windows:
+    name: package windows-latest
+    if: github.event_name != 'push'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      BUNDLES: nsis
+      TRIPLE: x86_64-pc-windows-msvc
+    steps:
+      - run: true
+
+  package_linux:
+    name: package ubuntu-latest
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BUNDLES: deb
+      TRIPLE: x86_64-unknown-linux-gnu
+    steps:
+      - run: true
+
+  negative_macos:
+    name: negative macos-latest
+    needs: package_macos
+    if: ${{ !cancelled() && needs.package_macos.result == 'success' }}
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: true
+
+  negative_windows:
+    name: negative windows-latest
+    needs: package_windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - run: true
+
+  negative_linux:
+    name: negative ubuntu-latest
+    needs: package_linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: true
+
+  drill:
+    name: update drill macos-latest
+    needs: inputs
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.inputs.result != 'success' || needs.inputs.outputs.macos != 'false') }}
+    runs-on: macos-latest
+    timeout-minutes: 75
+    env:
+      DRILL_PORT: "47811"
+      DRILL_NEXT: 0.1.1
+    steps:
+      - run: sleep 90
