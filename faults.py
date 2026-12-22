@@ -11,7 +11,13 @@ CHROME = "packages/browser/executor.ts"
 LEASE = "apps/engine/src/lease.ts"
 ROUTE = "packages/format/route.ts"
 
+SUMMARY = "packages/format/summary.ts"
+JOURNAL = "packages/core/journal.ts"
+
 FAULTS = {
+    "write-reserves-one": [(SUMMARY, 'declaration.effect === "write" ? 1 : 0', "0")],
+    "day-counts-handoffs": [(JOURNAL, "const requests = roles.reduce((total, role) => total + role.attempts, 0);", "const requests = roles.reduce((total, role) => total + role.handoffs, 0);")],
+    "class-counts-repeats": [(SUMMARY, "exact(declaration.weight * multiplicity, role)", "exact(declaration.weight * multiplicity * (1 + repeats), role)")],
     "selector-ignored": [("apps/engine/src/dispatch.ts", "const chosen = account ?? (", "const chosen = (yield* source.current)[0]?.account ?? account ?? (")],
     "mirror-age-zero": [(DISPATCHER, "now < held.value.readAt + rule.maxAgeMs", "now < held.value.readAt")],
     "fresh-ignored": [(DISPATCHER, "const fresh = split.success.controls.fresh === true;", "const fresh = false;")],
