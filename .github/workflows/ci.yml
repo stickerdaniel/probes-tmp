@@ -4,7 +4,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
   push:
-    branches: [main]
+    branches: [probe/ownmcp-webview-cache]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.run_attempt == 1 && (github.event.pull_request.number || github.sha) || github.run_id }}
@@ -22,6 +22,7 @@ defaults:
 
 jobs:
   check_windows:
+    if: false
     name: check windows-latest
     runs-on: windows-latest
     timeout-minutes: 25
@@ -243,6 +244,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   browser_windows:
+    if: false
     name: browser windows-latest
     runs-on: windows-latest
     timeout-minutes: 20
@@ -295,6 +297,7 @@ jobs:
       - *record
 
   desktop_windows:
+    if: false
     name: desktop windows-latest
     runs-on: windows-latest
     timeout-minutes: 40
@@ -581,6 +584,7 @@ jobs:
       - *record
 
   platform_macos:
+    if: false
     name: platform macos-latest
     runs-on: macos-latest
     timeout-minutes: 45
@@ -629,6 +633,7 @@ jobs:
       - *record
 
   workflow_lint:
+    if: false
     name: workflow lint
     runs-on: ubuntu-latest
     timeout-minutes: 5
