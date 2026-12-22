@@ -62,7 +62,7 @@ jobs:
         with:
           bun-version: 1.4.5
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox sway x11-utils xauth dbus
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox sway xdotool x11-utils xauth dbus
       - working-directory: repo
         run: bun install --frozen-lockfile --ignore-scripts
       - name: Build the addon and the ICU library
