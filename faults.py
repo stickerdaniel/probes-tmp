@@ -13,6 +13,8 @@ ROUTE = "packages/format/route.ts"
 
 SUMMARY = "packages/format/summary.ts"
 JOURNAL = "packages/core/journal.ts"
+CONTROLS = "packages/contracts/controls.ts"
+GRANT = "packages/core/grant.ts"
 
 FAULTS = {
     "write-reserves-one": [(SUMMARY, 'declaration.effect === "write" ? 1 : 0', "0")],
@@ -65,6 +67,25 @@ FAULTS = {
     "unsent-write-unknown": [(JOURNAL, "UPDATE claim SET outcome = 'maybe_committed', settled_at = COALESCE", "UPDATE claim SET state = 'dispatched', outcome = 'maybe_committed', settled_at = COALESCE"), (JOURNAL, "FROM claim WHERE state = 'dispatched' AND outcome IS NULL`;\n      for (const { id, account, attempt } of unknown)", "FROM claim WHERE state IN ('claimed', 'dispatched') AND outcome IS NULL`;\n      for (const { id, account, attempt } of unknown)")],
     "rejected-write-sent-again": [(JOURNAL, "      const unknown = yield* sql<{ readonly id: string; readonly account: string; readonly attempt: string }>`SELECT id", "      yield* sql`UPDATE claim SET state = 'claimed', outcome = NULL WHERE state = 'settled' AND outcome = 'rejected'`;\n      const unknown = yield* sql<{ readonly id: string; readonly account: string; readonly attempt: string }>`SELECT id")],
     "start-without-fence": [("apps/engine/src/engine.ts", '    if (fence._tag === "Held") return yield* new EngineFenced({ fence: fenceIn(data), reason: "another engine or a browser profile reset holds it" });\n', "")],
+    "write-hint-dropped": [(RECIPE, "annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }", "annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }")],
+    "intent-ignores-text": [(JOURNAL, "(row.identity !== identity || row.operation !== operation)", "row.operation !== operation")],
+    "intent-ignores-operation": [(JOURNAL, "(row.identity !== identity || row.operation !== operation)", "row.identity !== identity")],
+    "intent-length-unchecked": [(CONTROLS, "if (intentId !== undefined && !isIntentId(intentId)) return refused(", "if (intentId !== undefined && typeof intentId !== \"string\") return refused(")],
+    "surrogate-accepted": [(CONTROLS, 'value.isWellFormed() ? Result.succeed(value) : refused("The input holds a string with a lone surrogate.", path)', "Result.succeed(value)")],
+    "command-line-intent-dropped": [("apps/engine/src/catalog-projection.ts", "const controls = { ...(intentId === undefined ? {} : { intentId }), ", "const controls = { ")],
+    "owner-shares-local": [(GRANT, 'export const ownerScope = "local-user/local";', 'export const ownerScope = "local";')],
+    "profiles-share-scope": [(GRANT, "      return principal.profile;", '      return "default";')],
+    "exception-ignored": [(GRANT, " || entryOf(grant, resource)?.exceptions.includes(tool.name) === true", "")],
+    "read-level-writes": [(GRANT, 'return effect === "read" || level === "readWrite";', "return true;")],
+    "grant-unchecked-at-send": [(DISPATCHER, 'fenced(tool, "write", (notAfter) =>\n            handedOff(', "session.authorities((_, notAfter) =>\n            handedOff(")],
+    "locked-journal-reads-absent": [("apps/engine/src/platform.ts", 'Effect.flatMap(device.status, ({ readiness }) => (readiness === "absent" ? Effect.succeed(absent)', 'Effect.flatMap(device.status, ({ readiness }) => (readiness !== "ready" ? Effect.succeed(absent)')],
+    "mirror-of-first-account": [(ANSWERS, "handles.borrow(account, ({ mirror }) => mirror.get(entity, key))", 'handles.borrow("a", ({ mirror }) => mirror.get(entity, key))')],
+    "erasure-not-resumed": [("apps/engine/src/daemon.ts", "for (const account of new Set((yield* fence.pending).map((row) => row.account))) {", "for (const account of new Set((yield* fence.pending).map((row) => row.account).slice(1))) {")],
+    "erasure-keeps-key": [("packages/mirror/erase.ts", "      for (const part of selection) {\n", '      for (const part of selection) {\n        if (part === "credential") continue;\n')],
+    "locked-store-stops-start": [("apps/engine/src/platform.ts", "(account) => Effect.exit(mirror.handles.borrow(account, () => Effect.void))", "(account) => Effect.orDie(mirror.handles.borrow(account, () => Effect.void))")],
+    "chrome-before-journal": [("apps/engine/src/dispatch.ts", "        return yield* journals.use((journal) =>\n", '        yield* Effect.ignore(Effect.scoped(leases.leaseOf(chosen).acquire("http://127.0.0.1:8787")));\n        return yield* journals.use((journal) =>\n')],
+    "profile-dropped-at-start": [("apps/engine/src/lease.ts", "          const layout = accountLayout(data, account);", "          const layout = { ...accountLayout(data, account), profile: `${accountLayout(data, account).profile}-${process.hrtime.bigint()}` };")],
+    "paused-account-unlisted": [("apps/engine/src/accounts.ts", 'enrolled.map(({ account, integration }) => ({ kind: "account", account, integration }))', 'enrolled.filter(({ paused }) => !paused).map(({ account, integration }) => ({ kind: "account", account, integration }))')],
     "open-write-sent-again": [(JOURNAL, "      const unknown = yield* sql<{ readonly id: string; readonly account: string; readonly attempt: string }>`SELECT id", "      yield* sql`UPDATE claim SET state = 'claimed' WHERE state = 'dispatched' AND outcome IS NULL`;\n      const unknown = yield* sql<{ readonly id: string; readonly account: string; readonly attempt: string }>`SELECT id")],
     "receipt-invented": [(JOURNAL, "UPDATE claim SET outcome = 'maybe_committed', settled_at = COALESCE", "UPDATE claim SET state = 'settled', outcome = 'committed', settled_at = COALESCE")],
     "attempt-of-another-account": [(JOURNAL, "FROM claim WHERE account = ${account} AND scope = ${scope} AND intent = ${intent}`", "FROM claim WHERE scope = ${scope} AND intent = ${intent}`")],
