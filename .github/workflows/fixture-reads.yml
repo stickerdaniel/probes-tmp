@@ -14,10 +14,8 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
-      variants: ${{ steps.read.outputs.variants }}
-      systems: ${{ steps.read.outputs.systems }}
+      jobs: ${{ steps.read.outputs.jobs }}
       head: ${{ steps.read.outputs.head }}
-      files: ${{ steps.read.outputs.files }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,10 +23,8 @@ jobs:
       - id: read
         run: |
           {
-            echo "variants=$(cat variants.json)"
-            echo "systems=$(cat systems.json)"
+            echo "jobs=$(cat jobs.json)"
             echo "head=$(cat head)"
-            echo "files=$(cat files)"
           } >> "$GITHUB_OUTPUT"
   run:
     needs: plan
@@ -40,8 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.plan.outputs.systems) }}
-        variant: ${{ fromJSON(needs.plan.outputs.variants) }}
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -90,7 +85,7 @@ jobs:
       - name: Run the files
         working-directory: repo
         env:
-          FILES: ${{ needs.plan.outputs.files }}
+          FILES: ${{ matrix.files }}
         run: |
           start=$(date +%s)
           set +e
