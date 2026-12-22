@@ -1,0 +1,24 @@
+name: headless shell sandbox
+on: push
+permissions:
+  contents: read
+jobs:
+  shell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          version=$(curl -fsS https://googlechromelabs.github.io/chrome-for-testing/LATEST_RELEASE_159)
+          curl -fsS -o s.zip "https://storage.googleapis.com/chrome-for-testing-public/$version/linux64/chrome-headless-shell-linux64.zip"
+          unzip -q s.zip
+          shell="$RUNNER_TEMP/chrome-headless-shell-linux64/chrome-headless-shell"
+          sysctl kernel.apparmor_restrict_unprivileged_userns
+          echo "== $version without a profile"
+          timeout 30 "$shell" --dump-dom about:blank 2>&1 | head -20 || true
+          printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile coherence-headless-shell "%s" flags=(unconfined) {\n  userns,\n}\n' "$shell" | sudo tee /etc/apparmor.d/coherence-headless-shell
+          sudo apparmor_parser -r /etc/apparmor.d/coherence-headless-shell
+          echo "== with a profile for this one file"
+          timeout 30 "$shell" --dump-dom about:blank 2>&1 | head -20
+          sysctl kernel.apparmor_restrict_unprivileged_userns
