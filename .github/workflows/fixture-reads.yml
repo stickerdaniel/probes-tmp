@@ -1,0 +1,103 @@
+name: ownmcp fixture reads
+on:
+  push:
+    branches: [probe/ownmcp-fixture-reads]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      variants: ${{ steps.read.outputs.variants }}
+      systems: ${{ steps.read.outputs.systems }}
+      head: ${{ steps.read.outputs.head }}
+      files: ${{ steps.read.outputs.files }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: read
+        run: |
+          {
+            echo "variants=$(cat variants.json)"
+            echo "systems=$(cat systems.json)"
+            echo "head=$(cat head)"
+            echo "files=$(cat files)"
+          } >> "$GITHUB_OUTPUT"
+  run:
+    needs: plan
+    name: ${{ matrix.variant }} ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.plan.outputs.systems) }}
+        variant: ${{ fromJSON(needs.plan.outputs.variants) }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: probe
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ needs.plan.outputs.head }}
+          persist-credentials: false
+          path: repo
+      - name: Keep temporary files on the workspace volume
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - if: runner.os == 'macOS'
+        working-directory: repo
+        run: bash .github/chrome-stable.sh hold
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox x11-utils xauth dbus
+      - working-directory: repo
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build the addon and the ICU library
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - working-directory: repo
+        run: bash .github/chrome-stable.sh
+      - name: Hold Chrome back while the GNOME keyring is not ready
+        if: runner.os == 'Linux'
+        working-directory: repo
+        run: bash .github/gnome-keyring.sh
+      - name: Plant the fault
+        if: matrix.variant != 'baseline'
+        working-directory: repo
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: git apply -v "../probe/faults/$VARIANT.patch" && git diff --stat
+      - name: Run the files
+        working-directory: repo
+        env:
+          FILES: ${{ needs.plan.outputs.files }}
+        run: |
+          start=$(date +%s)
+          set +e
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 120000 $FILES"
+          else
+            # shellcheck disable=SC2086
+            bun test --timeout 120000 $FILES
+          fi
+          status=$?
+          echo "RESULT ${{ matrix.variant }} $RUNNER_OS exit $status in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit $status
