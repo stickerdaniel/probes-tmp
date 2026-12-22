@@ -1,11 +1,11 @@
 name: ownmcp fixture reads
 on:
   push:
-    branches: [probe/ownmcp-fixture-reads]
+    branches: [probe/ownmcp-fixture-ports]
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 defaults:
   run:
@@ -93,10 +93,10 @@ jobs:
           set +e
           exec > >(tee "$GITHUB_WORKSPACE/output.txt") 2>&1
           if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:fixture"
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 120000 $FILES"
           else
             # shellcheck disable=SC2086
-            bun run e2e:fixture
+            bun test --timeout 120000 $FILES
           fi
           status=$?
           echo "RESULT ${{ matrix.variant }} $RUNNER_OS exit $status in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
