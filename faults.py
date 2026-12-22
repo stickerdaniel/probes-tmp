@@ -58,6 +58,21 @@ FAULTS = {
     "stored-above-limit": [(DISPATCHER, 'if (Result.isFailure(admitted)) return yield* Effect.fail(toolErrorOf(admitted.failure));\n        const claim = admitted.success.claim.id;\n        return yield* leased', 'if (Result.isFailure(admitted)) return yield* Effect.fail(toolErrorOf(admitted.failure));\n        if (Option.isSome(cached)) yield* Effect.ignore(cached.value.store.update(session.account, cached.value.rule.entity, cached.value.key, filled({ body: { id: cached.value.key }, readAt, end: readAt, epoch, maxAgeMs: 1, scope: cached.value.rule.scope, text: [], attribution: unattributed })));\n        const claim = admitted.success.claim.id;\n        return yield* leased')],
     "result-counted-in-characters": [(DISPATCHER, "bytesOf(JSON.stringify(value)) > ceilings.resultBytes", "JSON.stringify(value).length > ceilings.resultBytes")],
     "late-page-request-kept": [(PAGE, 'cache: "no-store", signal }', 'cache: "no-store" }')],
+    "equal-write-of-any-profile": [(JOURNAL, "AND scope = ${scope} AND operation = ${operation} AND identity", "AND operation = ${operation} AND identity")],
+    "chrome-before-duplicate": [(DISPATCHER, "        const { live, token } = binding.task;\n        if (!carries(", "        const { live, token } = binding.task;\n        yield* Effect.ignore(Effect.scoped(lease.acquire(binding.origin)));\n        if (!carries(")],
+    "running-repeat-unknown": [(DISPATCHER, "          yield* Deferred.await(running);\n          return yield*", "          return yield*")],
+    "alias-is-another-write": [(DISPATCHER, "identityOf(binding.canonical?.(content) ?? content)", "identityOf({ ...(binding.canonical?.(content) ?? content), tool })")],
+    "unsent-write-unknown": [(JOURNAL, "FROM claim WHERE state = 'dispatched' AND outcome IS NULL`;\n      for (const { id, account, attempt } of unknown)", "FROM claim WHERE state IN ('claimed', 'dispatched') AND outcome IS NULL`;\n      for (const { id, account, attempt } of unknown)")],
+    "open-write-sent-again": [(JOURNAL, "      const unknown = yield* sql<{ readonly id: string; readonly account: string; readonly attempt: string }>`SELECT id", "      yield* sql`UPDATE claim SET state = 'claimed' WHERE state = 'dispatched' AND outcome IS NULL`;\n      const unknown = yield* sql<{ readonly id: string; readonly account: string; readonly attempt: string }>`SELECT id")],
+    "receipt-invented": [(JOURNAL, "UPDATE claim SET outcome = 'maybe_committed', settled_at = COALESCE", "UPDATE claim SET state = 'settled', outcome = 'committed', settled_at = COALESCE")],
+    "attempt-of-another-account": [(JOURNAL, "FROM claim WHERE account = ${account} AND scope = ${scope} AND intent = ${intent}`", "FROM claim WHERE scope = ${scope} AND intent = ${intent}`")],
+    "repeat-of-another-account": [(JOURNAL, "target.account !== account || ", "")],
+    "repeat-of-open-write": [(JOURNAL, 'target.state !== "settled" || ', "")],
+    "send-without-marker": [(JOURNAL, "Effect.flatMap(marked(claim, occurrence, tool), (account)", 'Effect.flatMap(Effect.catchCause(marked(claim, occurrence, tool), () => Effect.map(claimById(claim), (row) => row?.account ?? "")), (account)')],
+    "any-2xx-is-success": [(RECIPE, 'if (outcomes.size !== 1 || only === undefined || only === "unknown") {', 'if ((reply.status < 200 || reply.status > 299) && (outcomes.size !== 1 || only === undefined || only === "unknown")) {')],
+    "running-write-not-matched": [(JOURNAL, "(state IN ('claimed', 'dispatched') OR (state = 'settled'", "((state = 'settled'")],
+    "open-write-refunded": [(JOURNAL, "        yield* freed(id);\n        yield* bumpFences(id, account);", "        yield* unspent(id, account, {});\n        yield* freed(id);\n        yield* bumpFences(id, account);")],
+    "list-without-plain-writes": [(JOURNAL, "AND tool = ${tool} AND effect = 'write' ORDER", "AND tool = ${tool} AND effect = 'write' AND intent IS NOT NULL ORDER")],
 }
 
 
