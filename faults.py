@@ -83,6 +83,7 @@ FAULTS = {
     "erasure-not-resumed": [("apps/engine/src/daemon.ts", "for (const account of new Set((yield* fence.pending).map((row) => row.account))) {", "for (const account of new Set((yield* fence.pending).map((row) => row.account).slice(1))) {")],
     "fence-not-flushed": [("packages/mirror/store.ts", '{ set: "PRAGMA synchronous = FULL", read: "PRAGMA synchronous", expected: 2 }', '{ set: "PRAGMA synchronous = OFF", read: "PRAGMA synchronous", expected: 0 }')],
     "storage-not-partitioned": [("packages/browser/supervisor.ts", '  "--disable-background-networking",\n', '  "--disable-background-networking",\n  "--disable-features=ThirdPartyStoragePartitioning",\n')],
+    "listed-files": [("package.json", "./apps/engine/test/fixture/*.ts", "./apps/engine/test/fixture/reads.ts ./apps/engine/test/fixture/paging.ts ./apps/engine/test/fixture/origin.ts")],
     "erasure-keeps-key": [("packages/mirror/erase.ts", "      for (const part of selection) {\n", '      for (const part of selection) {\n        if (part === "credential") continue;\n')],
     "locked-store-stops-start": [("apps/engine/src/platform.ts", "(account) => Effect.exit(mirror.handles.borrow(account, () => Effect.void))", "(account) => Effect.orDie(mirror.handles.borrow(account, () => Effect.void))")],
     "chrome-before-journal": [("apps/engine/src/dispatch.ts", "        return yield* journals.use((journal) =>\n", '        yield* Effect.ignore(Effect.scoped(leases.leaseOf(chosen).acquire("http://127.0.0.1:8787")));\n        return yield* journals.use((journal) =>\n')],
