@@ -26,9 +26,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
   run:
     needs: plan
-    name: ${{ matrix.variant }} ${{ matrix.os }}
-    permissions:
-      contents: write
+    name: ${{ matrix.label }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
@@ -58,7 +56,7 @@ jobs:
         with:
           bun-version: 1.4.5
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox x11-utils xauth dbus
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox weston x11-utils xauth dbus
       - working-directory: repo
         run: bun install --frozen-lockfile --ignore-scripts
       - name: Build the addon and the ICU library
@@ -97,14 +95,28 @@ jobs:
           status=$?
           echo "RESULT ${{ matrix.variant }} $RUNNER_OS exit $status in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
           exit $status
-      - name: Keep the output on a branch
-        if: always()
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.label }}-${{ matrix.os }}
+          path: output.txt
+  publish:
+    needs: run
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: outputs
+      - name: Keep the outputs on one branch
         env:
           TOKEN: ${{ github.token }}
-          REF: refs/heads/probe-output/${{ github.sha }}/${{ matrix.variant }}-${{ matrix.os }}
+          REF: refs/heads/probe-output/${{ github.sha }}
         run: |
-          mkdir keep && cp output.txt keep/ && cd keep
+          cd outputs
           git init -q
-          git add output.txt
-          git -c user.name=probe -c user.email=probe@users.noreply.github.com commit -qm "Keep the output"
+          git add .
+          git -c user.name=probe -c user.email=probe@users.noreply.github.com commit -qm "Keep the outputs"
           git push -q "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:$REF"
