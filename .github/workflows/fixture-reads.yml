@@ -45,6 +45,12 @@ jobs:
           ref: ${{ matrix.head }}
           persist-credentials: false
           path: repo
+      - name: Take the fixture tests of another commit
+        if: matrix.tests != ''
+        working-directory: repo
+        env:
+          TESTS: ${{ matrix.tests }}
+        run: git fetch -q --depth 1 origin "$TESTS" && git checkout -q FETCH_HEAD -- apps/engine/test/fixture && git status --short
       - name: Keep temporary files on the workspace volume
         run: |
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
