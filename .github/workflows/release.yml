@@ -39,6 +39,10 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: ${{ env.BUN_PIN }}
+      - run: echo "EVENT_BASE $BASE FIRST_PARENT $(git rev-parse HEAD^1) ACTION $ACTION"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          ACTION: ${{ github.event.action }}
       - name: Decide whether the merge changes an input of the macOS packages
         id: classify
         env:
