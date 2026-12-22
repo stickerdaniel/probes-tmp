@@ -1,0 +1,638 @@
+import { describe, expect, test } from "bun:test";
+import path from "node:path";
+import { Clock, Effect, Schema } from "effect";
+import type { SqlClient } from "effect/sql";
+import { TestClock } from "effect/testing";
+import { fenceOf, scopeFenceOf } from "../core/mirror-answers.ts";
+import { budgetOf, withJournal, writeOf } from "../core/test/journal-store.ts";
+import { Attribution, type Candidate, type Mirror, mirrorMigrations } from "./mirror.ts";
+import { type AccountSearch, type Hit, limits, type SearchPage, type SearchRequest, search, snippetOf, validQuery } from "./search.ts";
+import corpus from "./test/search-corpus.json";
+import { beforeFirstBody, cache, ledger, mirrorAt, observation, runMirror, ticking, unicode, wall } from "./test/mirror-support.ts";
+import { Unicode } from "./unicode.ts";
+import { scratch } from "./test/support.ts";
+
+const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}";
+
+const account = (mirror: Mirror, scopes: ReadonlyArray<string> = ["granted"]): AccountSearch => ({ account: "a", scopes, mirror });
+
+type Outcome = { readonly error: string } | { readonly hits: ReadonlyArray<{ readonly id: string; readonly match: ReadonlyArray<number> }> };
+
+const outcomeOf = (request: SearchRequest): Effect.Effect<Outcome, never, Unicode> =>
+  Effect.match(search(request), {
+    onFailure: (error) => ({ error: error._tag }),
+    onSuccess: (page) => ({ hits: page.hits.map(({ id, match }) => ({ id, match: [...match] })) }),
+  });
+
+const pages = (request: SearchRequest) =>
+  Effect.gen(function* () {
+    const all: SearchPage[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = yield* search({ ...request, ...(cursor === undefined ? {} : { cursor }) });
+      all.push(page);
+      cursor = page.cursor ?? undefined;
+    } while (cursor !== undefined && all.length < 50);
+    return all;
+  });
+
+const withBodies = (directory: string, bodies: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const { mirror } = yield* mirrorAt(path.join(directory, "a.db"), "fresh");
+    for (const [index, body] of bodies.entries()) yield* mirror.put(observation(`m${index}`, body));
+    return mirror;
+  });
+
+const popular = "update";
+const bodyOf = (entry: number) => (entry % 2 === 0 ? `entry ${entry} update and update again` : `entry ${entry} update`);
+const inScope = (entry: number) => entry % 5 !== 0;
+
+const popularStore = (file: string, entries: number) =>
+  Effect.gen(function* () {
+    const { mirror, sql } = yield* mirrorAt(file, "fresh");
+    yield* sql.withTransaction(
+      Effect.gen(function* () {
+        yield* sql.unsafe(
+          `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?), b(i, body) AS (SELECT i, CASE i % 2 WHEN 0 THEN 'entry ' || i || ' update and update again' ELSE 'entry ' || i || ' update' END FROM n)
+          INSERT INTO entity (entry, kind, id, scope, class, max_age_ms, read_at, attribution, body, body_bytes, revision)
+          SELECT i, 'message', 'm' || i, CASE WHEN i % 5 = 0 THEN 'other' ELSE 'granted' END, 'log', NULL, i, '{"author":null}', body, length(body), 1 FROM b`,
+          [entries],
+        );
+        yield* sql.unsafe("INSERT INTO search_text_a (entry, text) SELECT entry, body FROM entity");
+      }),
+    );
+    return { mirror, sql };
+  });
+
+const expectedHits = (entries: ReadonlyArray<number>): Hit[] =>
+  entries.filter(inScope).flatMap((entry) => {
+    const body = bodyOf(entry);
+    const starts: number[] = [];
+    for (let at = body.indexOf(popular); at !== -1; at = body.indexOf(popular, at + popular.length)) starts.push(at);
+    return starts.map((start): Hit => ({ account: "a", kind: "message", id: `m${entry}`, match: [start, start + popular.length], snippet: { start: 0, end: body.length, text: body }, source: "mirror", readAt: entry, attribution: { author: null } }));
+  });
+
+const decodeAttribution = Schema.decodeUnknownSync(Schema.fromJsonString(Attribution));
+
+const orderedByContent = (mirror: Mirror, sql: SqlClient.SqlClient): Mirror => ({
+  ...mirror,
+  candidates: (_, { needle, scopes, after, limit }) =>
+    Effect.gen(function* () {
+      const rows = yield* sql.unsafe<Omit<Candidate, "attribution"> & { readonly attribution: string }>(
+        `SELECT e.entry, e.stamp, e.kind, e.id, e.read_at AS readAt, e.read_at + e.max_age_ms AS expiresAt, e.attribution, e.body_bytes AS bytes, e.revision FROM search_a JOIN entity e ON e.entry = search_a.rowid
+        WHERE search_a MATCH ? AND e.entry > ? AND e.removed_at IS NULL AND (e.class = 'log' OR e.read_at + e.max_age_ms > ?) AND e.scope IN (SELECT value FROM json_each(?)) ORDER BY e.entry LIMIT ?`,
+        [`"${needle}"`, after, yield* Clock.currentTimeMillis, JSON.stringify(scopes), limit],
+      );
+      return { rows: rows.map((row): Candidate => ({ ...row, fenceEpoch: null, retentionClass: "log", attribution: decodeAttribution(row.attribution) })), withheld: 0, after: rows.at(-1)?.entry ?? after, done: rows.length < limit };
+    }),
+});
+
+const traversal = (request: SearchRequest) =>
+  Effect.gen(function* () {
+    const all: SearchPage[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: SearchPage = yield* search({ ...request, ...(cursor === null ? {} : { cursor }) });
+      all.push(page);
+      cursor = page.cursor;
+    } while (cursor !== null);
+    return all;
+  });
+
+describe("stored search", () => {
+  test("a popular term over 500,000 entries fills the 20-row budget of its first page within 250 ms, where the content-table order spends the budget on one entity", async () => {
+    await scratch(async (directory) => {
+      const page = await runMirror(
+        Effect.gen(function* () {
+          const { mirror } = yield* popularStore(path.join(directory, "a.db"), 500_000);
+          return yield* search({ query: popular, rows: 20, timeMs: 250, accounts: [account(mirror)] }).pipe(Effect.provideService(Clock.Clock, wall));
+        }),
+      );
+      expect({ hits: page.hits, progress: page.progress, more: page.cursor !== null }).toEqual({
+        hits: expectedHits(Array.from({ length: 25 }, (_, index) => index + 1)),
+        progress: [{ account: "a", state: "partial" }],
+        more: true,
+      });
+      expect(page.hits).toHaveLength(30);
+    });
+  });
+
+  test("a traversal without a time limit returns the same pages, hits, offsets, scope decisions and cursors in the rowid order as in the content-table order", async () => {
+    await scratch(async (directory) => {
+      const [byRowid, byContent] = await runMirror(
+        Effect.gen(function* () {
+          const { mirror, sql } = yield* popularStore(path.join(directory, "a.db"), 2_000);
+          const request = { query: popular, rows: 20 };
+          return [yield* traversal({ ...request, accounts: [account(mirror)] }), yield* traversal({ ...request, accounts: [account(orderedByContent(mirror, sql))] })];
+        }),
+      );
+      expect(byRowid).toEqual(byContent);
+      expect(byRowid.flatMap(({ hits }) => hits)).toEqual(expectedHits(Array.from({ length: 2_000 }, (_, index) => index + 1)));
+      expect(byRowid.length).toBe(81);
+    });
+  });
+
+  test("the 15-body, 27-query corpus matches its expected list on the keyed store and again after a restart", async () => {
+    await scratch(async (directory) => {
+      const file = path.join(directory, "a.db");
+      const run = (mirror: Mirror) => Effect.forEach(corpus.queries, ({ query }) => outcomeOf({ query, accounts: [account(mirror)] }));
+      const [before, after] = await runMirror(
+        Effect.gen(function* () {
+          const first = yield* Effect.scoped(
+            Effect.gen(function* () {
+              const { mirror } = yield* mirrorAt(file, "fresh");
+              for (const body of corpus.bodies) {
+                yield* mirror.put(observation(body.id, body.body, { scope: body.scope ?? "granted", retention: body.maxAgeMs === undefined ? { class: "log" } : cache(body.maxAgeMs) }));
+                if (body.changedTo !== undefined) yield* mirror.put(observation(body.id, body.changedTo, { revision: 2 }));
+                if (body.invalidated === true) yield* mirror.invalidate("message", body.id);
+              }
+              yield* TestClock.setTime(5_000);
+              return yield* run(mirror);
+            }),
+          );
+          const { mirror } = yield* mirrorAt(file, "retained");
+          yield* TestClock.setTime(5_000);
+          return [first, yield* run(mirror)];
+        }),
+      );
+      const expected = corpus.queries.map((query): Outcome => ("error" in query ? { error: query.error } : { hits: query.hits }));
+      expect(before).toEqual(expected);
+      expect(after).toEqual(expected);
+    });
+  });
+
+  test("a query holds 1 to 256 scalars without U+0000 or an unpaired surrogate", () => {
+    const astral = "\u{1D49C}";
+    expect([astral.repeat(256), astral.repeat(257), "a\0b", "\uD800", ""].map((query) => validQuery(query)?._tag ?? "valid")).toEqual(["valid", "InputInvalid", "InputInvalid", "InputInvalid", "InputInvalid"]);
+  });
+
+  test("with a row budget of 2 and the first match on a later page, an empty partial page advances to the hit once and claims no exhaustion", async () => {
+    await scratch(async (directory) => {
+      const all = await runMirror(Effect.flatMap(withBodies(directory, [family, family, "pair \u{1F468}\u200D\u{1F469} here"]), (mirror) => pages({ query: "\u{1F468}\u200D\u{1F469}", rows: 2, accounts: [account(mirror)] })));
+      expect(all.map(({ hits, exhausted, negative, progress }) => ({ hits: hits.map(({ id }) => id), exhausted, negative, state: progress[0]?.state }))).toEqual([
+        { hits: [], exhausted: false, negative: false, state: "partial" },
+        { hits: ["m2"], exhausted: true, negative: false, state: "complete" },
+      ]);
+    });
+  });
+
+  test("byte and time limits return partial pages that together hold every hit once, and an oversized row is reported as ResultTooLarge", async () => {
+    await scratch(async (directory) => {
+      const bodies = Array.from({ length: 6 }, (_, index) => `harbour note ${index}`);
+      const outcome = await runMirror(
+        Effect.gen(function* () {
+          const mirror = yield* withBodies(directory, [...bodies, `harbour ${"x".repeat(200)}`]);
+          const byBytes = yield* pages({ query: "harbour", bytes: 40, accounts: [account(mirror)] });
+          const byTime = yield* pages({ query: "harbour", timeMs: 250, accounts: [account(mirror)] }).pipe(Effect.provideService(Clock.Clock, ticking(100)));
+          return [byBytes, byTime].map((all) => ({
+            pages: all.length,
+            ids: all.flatMap(({ hits }) => hits.map(({ id }) => id)),
+            skipped: all.flatMap(({ skipped }) => skipped.map(({ id, reason }) => `${id} ${reason}`)),
+          }));
+        }),
+      );
+      const ids = bodies.map((_, index) => `m${index}`);
+      expect(outcome[0]).toMatchObject({ ids, skipped: ["m6 ResultTooLarge"] });
+      expect(outcome[1]).toMatchObject({ ids: [...ids, "m6"], skipped: [] });
+      expect(outcome.map(({ pages }) => pages > 1)).toEqual([true, true]);
+    });
+  });
+
+  test("the family fixture has the match [10,21) and the snippet [2,29), and the snippet equals its slice of the body", async () => {
+    await scratch(async (directory) => {
+      const body = `I met the ${family} at the park.`;
+      const page = await runMirror(Effect.flatMap(withBodies(directory, [body]), (mirror) => search({ query: family, snippetBytes: 41, accounts: [account(mirror)] })));
+      const [hit] = page.hits;
+      expect(hit).toMatchObject({ match: [10, 21], snippet: { start: 2, end: 29, text: `met the ${family} at the ` } });
+      expect(body.slice(hit?.snippet.start, hit?.snippet.end)).toBe(hit?.snippet.text ?? "");
+    });
+  });
+
+  test("a six-byte allowance yields the original decomposed Café at [7,12), and five bytes yield ResultTooLarge", async () => {
+    await scratch(async (directory) => {
+      const outcome = await runMirror(
+        Effect.gen(function* () {
+          const mirror = yield* withBodies(directory, ["\u{1F9D1}\u{1F3FE}\u200D\u{1F52C}Café\u{1F375}"]);
+          return [yield* outcomeOf({ query: "Café", snippetBytes: 6, accounts: [account(mirror)] }), yield* outcomeOf({ query: "Café", snippetBytes: 5, accounts: [account(mirror)] })];
+        }),
+      );
+      expect(outcome).toEqual([{ hits: [{ id: "m0", match: [7, 12] }] }, { error: "ResultTooLarge" }]);
+    });
+  });
+
+  test("a snippet grows by whole graphemes and leaves out a grapheme that does not fit", () => {
+    expect(snippetOf(unicode, "noël", [0, 2], 4)).toEqual({ start: 0, end: 2, text: "no" });
+  });
+
+  test("under the default allowance a match of 4,096 bytes returns its text, and one of 4,097 bytes has no snippet", () => {
+    const body = "x".repeat(5_000);
+    expect([snippetOf(unicode, body, [0, 4_096], 4_096)?.text.length, snippetOf(unicode, body, [0, 4_097], 4_096)]).toEqual([4_096, undefined]);
+  });
+
+  test("six representable rows with JSON escapes under a 1,000-byte ceiling arrive over several pages that each fit the ceiling", async () => {
+    await scratch(async (directory) => {
+      const all = await runMirror(Effect.flatMap(withBodies(directory, Array.from({ length: 6 }, () => 'needle "q" \\')), (mirror) => pages({ query: "needle", responseBytes: 1_000, accounts: [account(mirror)] })));
+      expect({ ids: all.flatMap(({ hits }) => hits.map(({ id }) => id)), fit: all.every((page) => Buffer.byteLength(JSON.stringify(page), "utf8") <= 1_000), several: all.length > 1 }).toEqual({
+        ids: ["m0", "m1", "m2", "m3", "m4", "m5"],
+        fit: true,
+        several: true,
+      });
+    });
+  });
+
+  test("one 606-byte match under a 1,000-byte ceiling returns as a terminal page without a cursor", async () => {
+    await scratch(async (directory) => {
+      const page = await runMirror(Effect.flatMap(withBodies(directory, [`needle${"x".repeat(600)}`]), (mirror) => search({ query: "needle", responseBytes: 1_000, accounts: [account(mirror)] })));
+      expect({ ids: page.hits.map(({ id }) => id), cursor: page.cursor, fit: Buffer.byteLength(JSON.stringify(page), "utf8") <= 1_000 }).toEqual({ ids: ["m0"], cursor: null, fit: true });
+    });
+  });
+
+  test("a terminal page under a 606-byte allowance verifies its one 606-byte body once", async () => {
+    await scratch(async (directory) => {
+      const verified: number[] = [];
+      const counting = { ...unicode, literalRanges: (body: string, query: string, limit?: number) => {
+        verified.push(Buffer.byteLength(body, "utf8"));
+        return unicode.literalRanges(body, query, limit);
+      } };
+      const page = await runMirror(Effect.flatMap(withBodies(directory, [`needle${"x".repeat(600)}`]), (mirror) => search({ query: "needle", responseBytes: 1_000, bytes: 606, rows: 2, accounts: [account(mirror)] })).pipe(Effect.provideService(Unicode, counting)));
+      expect({ ids: page.hits.map(({ id }) => id), cursor: page.cursor, verified }).toEqual({ ids: ["m0"], cursor: null, verified: [606] });
+    });
+  });
+
+  test("a 1 MiB body of a with the query a stops producing ranges once the page is full and yields ResultTooLarge", async () => {
+    await scratch(async (directory) => {
+      const produced: number[] = [];
+      const counting = { ...unicode, literalRanges: (body: string, query: string, limit?: number) => {
+        const ranges = unicode.literalRanges(body, query, limit);
+        produced.push(ranges.length);
+        return ranges;
+      } };
+      const outcome = await runMirror(Effect.flatMap(withBodies(directory, ["a".repeat(1_048_576)]), (mirror) => outcomeOf({ query: "a", accounts: [account(mirror)] })).pipe(Effect.provideService(Unicode, counting)));
+      expect({ outcome, produced: Math.max(...produced) <= Math.ceil(limits.responseBytes / 100) }).toEqual({ outcome: { error: "ResultTooLarge" }, produced: true });
+    });
+  }, 20_000);
+
+  test("short-query misses count against the row and byte budgets and the cursor keeps the last inspected row", async () => {
+    await scratch(async (directory) => {
+      const all = await runMirror(Effect.flatMap(withBodies(directory, Array.from({ length: 20 }, () => "b".repeat(1_024))), (mirror) => pages({ query: "a", rows: 2, bytes: 1_024, accounts: [account(mirror)] })));
+      expect({ pages: all.length, first: all[0]?.progress[0]?.state, hits: all.flatMap(({ hits }) => hits).length }).toEqual({ pages: 20, first: "partial", hits: 0 });
+    });
+  });
+
+  test("a candidate that expires between its selection and its verification yields no hit", async () => {
+    await scratch(async (directory) => {
+      const page = await runMirror(
+        Effect.gen(function* () {
+          const { mirror } = yield* mirrorAt(path.join(directory, "a.db"), "fresh");
+          yield* mirror.put(observation("m0", "a", { retention: cache(350) }));
+          return yield* search({ query: "a", accounts: [account(mirror)] }).pipe(Effect.provideService(Clock.Clock, ticking(100)));
+        }),
+      );
+      expect(page.hits).toEqual([]);
+    });
+  });
+
+  test("a skipped oversized candidate keeps every later page of the traversal from a whole-request negative", async () => {
+    await scratch(async (directory) => {
+      const all = await runMirror(
+        Effect.gen(function* () {
+          const mirror = yield* withBodies(directory, ["needle extra"]);
+          yield* mirror.verified({ scope: "granted", entity: "granted", start: 0, end: 100, fenceEpoch: 0, kind: "searchable", members: [] });
+          return yield* pages({ query: "needle", rows: 1, bytes: 6, interval: { start: 0, end: 100 }, accounts: [account(mirror)] });
+        }),
+      );
+      expect(all.map(({ negative, exhausted, skipped }) => ({ negative, exhausted, skipped: skipped.length }))).toEqual([
+        { negative: false, exhausted: false, skipped: 1 },
+        { negative: false, exhausted: true, skipped: 0 },
+      ]);
+    });
+  });
+
+  test("a put that moves the selected row to another scope before its body read leaves that scope's text out and gives no whole-request negative", async () => {
+    await scratch(async (directory) => {
+      const page = await runMirror(
+        Effect.gen(function* () {
+          const { mirror } = yield* mirrorAt(path.join(directory, "a.db"), "fresh");
+          yield* mirror.put(observation("m1", "needle", { scope: "g1" }));
+          yield* mirror.verified({ scope: "g1", entity: "g1", start: 0, end: 100, fenceEpoch: 0, kind: "searchable", members: [] });
+          const moved = beforeFirstBody(mirror, Effect.orDie(mirror.put(observation("m1", "needle private", { scope: "g2", revision: 2 }))));
+          return yield* search({ query: "needle", interval: { start: 0, end: 100 }, accounts: [account(moved, ["g1"])] });
+        }),
+      );
+      expect({ snippets: page.hits.map(({ snippet }) => snippet.text), negative: page.negative }).toEqual({ snippets: [], negative: false });
+    });
+  });
+
+  test("a cursor continued with another scope list gets InputInvalid", async () => {
+    await scratch(async (directory) => {
+      const outcome = await runMirror(
+        Effect.gen(function* () {
+          const { mirror } = yield* mirrorAt(path.join(directory, "a.db"), "fresh");
+          yield* mirror.put(observation("m1", "\u{1F468}", { scope: "g2" }));
+          yield* mirror.put(observation("m2", family, { scope: "g1" }));
+          const first = yield* search({ query: "\u{1F468}", rows: 1, accounts: [account(mirror, ["g1"])] });
+          return { first: first.progress[0]?.state, next: yield* outcomeOf({ query: "\u{1F468}", rows: 1, cursor: first.cursor ?? "", accounts: [account(mirror, ["g1", "g2"])] }) };
+        }),
+      );
+      expect(outcome).toEqual({ first: "partial", next: { error: "InputInvalid" } });
+    });
+  });
+
+  test("a page stops before a row whose hits overflow the response ceiling, and that row alone yields ResultTooLarge", async () => {
+    await scratch(async (directory) => {
+      const outcome = await runMirror(
+        Effect.gen(function* () {
+          const mirror = yield* withBodies(directory, ["a b", "a".repeat(3_000)]);
+          const first = yield* search({ query: "a", accounts: [account(mirror)] });
+          return { first: { hits: first.hits.length, state: first.progress[0]?.state }, second: yield* outcomeOf({ query: "a", accounts: [account(mirror)], cursor: first.cursor ?? "" }) };
+        }),
+      );
+      expect(outcome).toEqual({ first: { hits: 1, state: "partial" }, second: { error: "ResultTooLarge" } });
+    });
+  });
+
+  test("a whole-request negative needs a verified interval for every account, and an unchecked account gives none", async () => {
+    await scratch(async (directory) => {
+      const outcome = await runMirror(
+        Effect.gen(function* () {
+          const first = yield* mirrorAt(path.join(directory, "a.db"), "fresh");
+          const second = yield* mirrorAt(path.join(directory, "b.db"), "fresh");
+          for (const { mirror } of [first, second]) yield* mirror.put(observation("m", `quiet ${family}`));
+          const accounts = [
+            { account: "a", scopes: ["granted"], mirror: first.mirror },
+            { account: "b", scopes: ["granted"], mirror: second.mirror },
+          ];
+          const request = { query: "absent", accounts, interval: { start: 0, end: 100 } };
+          yield* first.mirror.verified({ scope: "granted", entity: "granted", start: 0, end: 60, fenceEpoch: 0, kind: "searchable", members: [] });
+          yield* first.mirror.verified({ scope: "granted", entity: "granted", start: 50, end: 100, fenceEpoch: 0, kind: "searchable", members: [] });
+          const partly = yield* search(request);
+          yield* second.mirror.verified({ scope: "granted", entity: "granted", start: 0, end: 100, fenceEpoch: 0, kind: "searchable", members: [] });
+          const unchecked = yield* search({ ...request, query: "\u{1F468}\u200D\u{1F469}", rows: 1 });
+          return { partly: partly.negative, unchecked: { negative: unchecked.negative, hits: unchecked.hits.length, progress: unchecked.progress.map(({ state }) => state) }, covered: (yield* search(request)).negative };
+        }),
+      );
+      expect(outcome).toEqual({ partly: false, unchecked: { negative: false, hits: 0, progress: ["partial", "unchecked"] }, covered: true });
+    });
+  });
+});
+
+describe("coverage epochs", () => {
+  test("C3 a whole-request negative over a covered scope holds until a write to that scope's entity", async () => {
+    await scratch(async (directory) => {
+      const outcome = await runMirror(
+        withJournal(
+          path.join(directory, "journal.db"),
+          (journal) =>
+            Effect.gen(function* () {
+              const { mirror } = yield* mirrorAt(path.join(directory, "a.db"), "fresh", mirrorMigrations, { fence: { account: "account-a", check: ledger(journal) } });
+              yield* mirror.put(observation("m1", "quiet note", { scope: "message" }));
+              yield* mirror.verified({ scope: "message", entity: "message", start: 0, end: 10, fenceEpoch: yield* Effect.orDie(journal.fenceOf("account-a", scopeFenceOf("message"))), kind: "searchable", members: [] });
+              const negative = Effect.map(search({ query: "absent", interval: { start: 0, end: 10 }, accounts: [account(mirror, ["message"])] }), (page) => page.negative);
+              const before = yield* negative;
+              const { claim } = yield* Effect.orDie(journal.admit(budgetOf(), writeOf({ invalidates: [fenceOf("message", "k")] })));
+              yield* Effect.orDie(journal.handoff(claim.id, Effect.void));
+              yield* Effect.orDie(journal.settle(claim.id, { outcome: "committed" }, "succeeded"));
+              return { before, after: yield* negative };
+            }),
+          { generation: "fresh" },
+        ),
+      );
+      expect(outcome).toEqual({ before: true, after: false });
+    });
+  });
+
+  test("C4 a filtered range of an entity holds until a write raises that entity's fence", async () => {
+    await scratch(async (directory) => {
+      const thread = 'message{"conversation":"c-1"}';
+      const outcome = await runMirror(
+        withJournal(
+          path.join(directory, "journal.db"),
+          (journal) =>
+            Effect.gen(function* () {
+              const { mirror } = yield* mirrorAt(path.join(directory, "a.db"), "fresh", mirrorMigrations, { fence: { account: "account-a", check: ledger(journal) } });
+              yield* mirror.put(observation("m1", "quiet note", { scope: thread }));
+              yield* mirror.verified({ scope: thread, entity: "message", start: 0, end: 10, fenceEpoch: yield* Effect.orDie(journal.fenceOf("account-a", scopeFenceOf("message"))), kind: "searchable", members: [] });
+              const covered = Effect.all({ covers: mirror.covers(thread, 0, 10), negative: Effect.map(search({ query: "absent", interval: { start: 0, end: 10 }, accounts: [account(mirror, [thread])] }), (page) => page.negative) });
+              const before = yield* covered;
+              const { claim } = yield* Effect.orDie(journal.admit(budgetOf(), writeOf({ invalidates: [fenceOf("message", "m9")] })));
+              yield* Effect.orDie(journal.handoff(claim.id, Effect.void));
+              yield* Effect.orDie(journal.settle(claim.id, { outcome: "committed" }, "succeeded"));
+              return { before, after: yield* covered };
+            }),
+          { generation: "fresh" },
+        ),
+      );
+      expect(outcome).toEqual({ before: { covers: true, negative: true }, after: { covers: false, negative: false } });
+    });
+  });
+});
+
+describe("searchable coverage across resumed pages", () => {
+  const thread = (conversation: string) => `message${JSON.stringify({ conversation })}`;
+  const interval = { start: 0, end: 1_000 };
+  let revision = 0;
+
+  const stored = (mirror: Mirror, scope: string, id: string, text: string) => Effect.orDie(mirror.put(observation(id, text, { scope, text, revision: ++revision })));
+
+  const pass = (mirror: Mirror, scope: string, rows: ReadonlyArray<readonly [string, string]>) =>
+    Effect.gen(function* () {
+      for (const [id, text] of rows) yield* stored(mirror, scope, id, text);
+      return yield* Effect.orDie(mirror.verified({ scope, entity: "message", start: interval.start, end: interval.end, fenceEpoch: 0, kind: "searchable", members: rows.map(([id]) => id) }));
+    });
+
+  const opened = (directory: string, name: string) => Effect.map(mirrorAt(path.join(directory, `${name}.db`), "fresh"), ({ mirror }) => mirror);
+
+  const resumed = (request: SearchRequest, cursor: string | null) =>
+    cursor === null ? Effect.die(new Error("The first page ended the search.")) : Effect.map(search({ ...request, cursor, rows: 200 }), ({ hits, exhausted, negative }) => ({ hits: hits.map(({ id }) => id), exhausted, negative }));
+
+  for (const [label, step] of [
+    ["after the first page", 5],
+    ["with the clock stepped back 100 ms", -100],
+    ["in the same millisecond as the scan", 0],
+  ] as const) {
+    test(`an account that finished its first page empty and then gets rows and a searchable range ${label} gives no negative on resumption, while a fresh search finds the row`, async () => {
+      await scratch(async (directory) => {
+        const outcome = await runMirror(
+          Effect.gen(function* () {
+            const scope = thread("c-1");
+            const [a, b] = [yield* opened(directory, "a"), yield* opened(directory, "b")];
+            yield* pass(b, scope, [
+              ["b1", "aa"],
+              ["b2", "bb"],
+            ]);
+            yield* TestClock.setTime(500);
+            const request: SearchRequest = { query: "Zq", interval, accounts: [account(a, [scope]), { account: "b", scopes: [scope], mirror: b }], rows: 1 };
+            const first = yield* search(request);
+            yield* TestClock.setTime(500 + step);
+            yield* pass(a, scope, [
+              ["a1", "one"],
+              ["a2", "two"],
+              ["a3", "Zq zebra"],
+              ["a4", "four"],
+            ]);
+            return { first: first.progress.map(({ state }) => state), resumed: yield* resumed(request, first.cursor), fresh: (yield* search({ ...request, rows: 200 })).hits.map(({ id }) => id) };
+          }),
+        );
+        expect(outcome).toEqual({ first: ["complete", "partial"], resumed: { hits: [], exhausted: true, negative: false }, fresh: ["a3"] });
+      });
+    });
+  }
+
+  test("an absent word gets a negative right after a completed pass, on one page and across a resumed page", async () => {
+    await scratch(async (directory) => {
+      const outcome = await runMirror(
+        Effect.gen(function* () {
+          const scope = thread("c-1");
+          const mirror = yield* opened(directory, "a");
+          yield* pass(mirror, scope, [
+            ["m1", "aa"],
+            ["m2", "bb"],
+            ["m3", "cc"],
+          ]);
+          const request: SearchRequest = { query: "Zq", interval, accounts: [account(mirror, [scope])] };
+          const first = yield* search({ ...request, rows: 1 });
+          return { whole: (yield* search(request)).negative, resumed: (yield* resumed(request, first.cursor)).negative };
+        }),
+      );
+      expect(outcome).toEqual({ whole: true, resumed: true });
+    });
+  });
+
+  test("two text edits that move the only match behind the cursor at an unchanged fence epoch give no negative on resumption", async () => {
+    await scratch(async (directory) => {
+      const outcome = await runMirror(
+        Effect.gen(function* () {
+          const scope = thread("c-1");
+          const mirror = yield* opened(directory, "a");
+          yield* pass(mirror, scope, [
+            ["m1", "aa"],
+            ["m2", "bb"],
+            ["m3", "ne"],
+            ["m4", "dd"],
+          ]);
+          const request: SearchRequest = { query: "ne", interval, accounts: [account(mirror, [scope])] };
+          const first = yield* search({ ...request, rows: 2 });
+          yield* stored(mirror, scope, "m1", "ne");
+          yield* stored(mirror, scope, "m3", "cc");
+          return { first: first.hits.length, resumed: yield* resumed(request, first.cursor) };
+        }),
+      );
+      expect(outcome).toEqual({ first: 0, resumed: { hits: [], exhausted: true, negative: false } });
+    });
+  });
+
+  for (const order of [["C", "C", "O", "O"], ["C", "O", "O", "C"]] as const) {
+    test(`passes over c-4 and its legacy id old-4 in the page order ${order.join("")} leave c-4 with no negative for a message that moved to old-4`, async () => {
+      await scratch(async (directory) => {
+        const outcome = await runMirror(
+          Effect.gen(function* () {
+            const mirror = yield* opened(directory, "a");
+            const rows = [
+              ["c-4-m1", "Message 1"],
+              ["c-4-m2", "Message 2"],
+              ["c-4-m3", "Message 3"],
+            ] as const;
+            const pages = { C: [rows.slice(0, 2), rows.slice(2)], O: [rows.slice(0, 2), rows.slice(2)] };
+            const seen = { C: 0, O: 0 };
+            for (const key of order) {
+              const scope = thread(key === "C" ? "c-4" : "old-4");
+              const page = pages[key][seen[key]] ?? [];
+              seen[key] += 1;
+              for (const [id, text] of page) yield* stored(mirror, scope, id, text);
+              if (seen[key] === 2) yield* Effect.orDie(mirror.verified({ scope, entity: "message", start: interval.start, end: interval.end, fenceEpoch: 0, kind: "searchable", members: rows.map(([id]) => id) }));
+            }
+            return Object.fromEntries(
+              yield* Effect.forEach(["Message 1", "Message 3"], (query) => Effect.map(search({ query, interval, accounts: [account(mirror, [thread("c-4")])] }), ({ hits, negative }) => [query, { hits: hits.length > 0, negative }] as const)),
+            );
+          }),
+        );
+        expect(Object.values(outcome).every(({ hits, negative }) => hits || !negative)).toBe(true);
+      });
+    });
+  }
+
+  test("a completed pass over c-2 between two pages of a search over c-1 keeps the negative for c-1 alone and withholds it when both threads are requested", async () => {
+    await scratch(async (directory) => {
+      const outcome = await runMirror(
+        Effect.gen(function* () {
+          const [one, two] = [thread("c-1"), thread("c-2")];
+          const mirror = yield* opened(directory, "a");
+          yield* pass(mirror, one, [
+            ["c-1-m1", "aa"],
+            ["c-1-m2", "bb"],
+          ]);
+          const alone: SearchRequest = { query: "Zq", interval, accounts: [account(mirror, [one])] };
+          const both: SearchRequest = { ...alone, accounts: [account(mirror, [one, two])] };
+          const cursors = { alone: (yield* search({ ...alone, rows: 1 })).cursor, both: (yield* search({ ...both, rows: 1 })).cursor };
+          yield* pass(mirror, two, [
+            ["c-2-m1", "cc"],
+            ["c-2-m2", "dd"],
+          ]);
+          return { alone: (yield* resumed(alone, cursors.alone)).negative, both: (yield* resumed(both, cursors.both)).negative };
+        }),
+      );
+      expect(outcome).toEqual({ alone: true, both: false });
+    });
+  });
+
+  test("a resumed search reads coverage and versions from one mirror state, so a write that restores a stale account's range after its versions gives no negative", async () => {
+    await scratch(async (directory) => {
+      const outcome = await runMirror(
+        withJournal(
+          path.join(directory, "journal.db"),
+          (journal) =>
+            Effect.gen(function* () {
+              const scope = thread("c-1");
+              const { mirror: a } = yield* mirrorAt(path.join(directory, "a.db"), "fresh", mirrorMigrations, { fence: { account: "account-a", check: ledger(journal) } });
+              const b = yield* opened(directory, "b");
+              const epoch = Effect.orDie(journal.fenceOf("account-a", scopeFenceOf("message")));
+              const verify = (members: ReadonlyArray<string>, fenceEpoch: number) => Effect.orDie(a.verified({ scope, entity: "message", ...interval, fenceEpoch, kind: "searchable", members }));
+              yield* stored(a, scope, "a1", "quiet");
+              yield* verify(["a1"], yield* epoch);
+              yield* pass(b, scope, [
+                ["b1", "quiet"],
+                ["b2", "quiet"],
+                ["b3", "quiet"],
+              ]);
+              const request: SearchRequest = { query: "ne", interval, accounts: [account(a, [scope]), { account: "b", scopes: [scope], mirror: b }] };
+              const first = yield* search({ ...request, rows: 2 });
+              const { claim } = yield* Effect.orDie(journal.admit(budgetOf(), writeOf({ invalidates: [fenceOf("message", "a1")] })));
+              yield* Effect.orDie(journal.handoff(claim.id, Effect.void));
+              yield* Effect.orDie(journal.settle(claim.id, { outcome: "committed" }, "succeeded"));
+              const later: Mirror = {
+                ...a,
+                versions: (scopes) =>
+                  Effect.tap(a.versions(scopes), () =>
+                    Effect.gen(function* () {
+                      yield* stored(a, scope, "a1", "ne");
+                      yield* verify(["a1"], yield* epoch);
+                    }),
+                  ),
+              };
+              const resumed = yield* search({ ...request, cursor: first.cursor ?? "", rows: 200, accounts: [account(later, [scope]), { account: "b", scopes: [scope], mirror: b }] });
+              return { first: first.progress.map(({ state }) => state), resumed: { hits: resumed.hits.length, negative: resumed.negative }, fresh: (yield* search(request)).hits.map(({ id }) => id) };
+            }),
+          { generation: "fresh" },
+        ),
+      );
+      expect(outcome).toEqual({ first: ["complete", "partial"], resumed: { hits: 0, negative: false }, fresh: ["a1"] });
+    });
+  });
+
+  test("a cursor continued with another interval gets InputInvalid", async () => {
+    await scratch(async (directory) => {
+      const outcome = await runMirror(
+        Effect.gen(function* () {
+          const mirror = yield* opened(directory, "a");
+          yield* pass(mirror, "granted", [
+            ["m1", "aa"],
+            ["m2", "bb"],
+          ]);
+          const first = yield* search({ query: "Zq", interval, accounts: [account(mirror)], rows: 1 });
+          return yield* outcomeOf({ query: "Zq", interval: { start: 0, end: 2_000 }, accounts: [account(mirror)], cursor: first.cursor ?? "" });
+        }),
+      );
+      expect(outcome).toEqual({ error: "InputInvalid" });
+    });
+  });
+});

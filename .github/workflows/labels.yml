@@ -1,0 +1,23 @@
+name: labels
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  labels:
+    name: labels
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: stickerdaniel/pr-guardrails@d8c30b6f093bdb71cccb7b9b5356c665f961f21d # v1.1.0
+        with:
+          check: labels

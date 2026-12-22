@@ -1,0 +1,9 @@
+import type { IconData } from "./ui/icon.ts";
+
+export const PlugIcon: IconData = { viewBox: "0 0 24 24", stroke: true, nodes: [["path", { d: "M12 22v-5" }], ["path", { d: "M15 8V2" }], ["path", { d: "M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z" }], ["path", { d: "M9 8V2" }]] };
+
+export const HistoryIcon: IconData = { viewBox: "0 0 24 24", stroke: true, nodes: [["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" }], ["path", { d: "M3 3v5h5" }], ["path", { d: "M12 7v5l4 2" }]] };
+
+export const LaptopIcon: IconData = { viewBox: "0 0 24 24", stroke: true, nodes: [["path", { d: "M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z" }], ["path", { d: "M20.054 15.987H3.946" }]] };
+
+export const PlayIcon: IconData = { viewBox: "0 0 24 24", stroke: true, nodes: [["path", { d: "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" }]] };
