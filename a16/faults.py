@@ -46,6 +46,9 @@ faults = {
     "erased-account-stays-in-the-list": [(ACCOUNTS, '(state === "erased" ? [] : [{ ...row, state }])', "[{ ...row, state }]")],
     "attempts-of-an-erased-account-lost": [(ACCOUNTS, "  const rows = yield* ever;\n", '  const rows = (yield* ever).filter(({ state }) => state !== "erased");\n')],
     "deletion-without-the-right": [(ACTIONS, "  Effect.gen(function* () {\n    yield* managed(account);\n    const answer", "  Effect.gen(function* () {\n    const answer")],
+    "key-without-a-store-stays": [(ERASE, "if (retained.length > 0) return retained;", "if (retained.length >= 0) return retained;")],
+    "locked-key-without-a-store-closes-the-account": [(ERASE, "onFailure: () => [mirrorClass] });", "onFailure: () => [] });")],
+    "refused-sign-in-without-its-account": [("packages/mirror/fence.ts", "account: row.former === null ? null : row.account", "account: null")],
     "class-named-twice-is-taken": [("packages/contracts/account-data.ts", ".check(Schema.isUnique())", "")],
     "activity-without-the-held-classes": [(ACT, "asked: request.classes, outcome", "asked: [], outcome")],
 }
