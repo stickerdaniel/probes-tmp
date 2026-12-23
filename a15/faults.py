@@ -2,13 +2,17 @@ import os, re, subprocess, sys
 
 os.chdir(os.environ.get("REPO", os.getcwd()))
 dry = "--dry" in sys.argv
-GRANT = "packages/core/grant.ts"
-T = "bun test --timeout 60000 ./packages/core/grant.test.ts"
+DOC = "apps/engine/src/doctor.ts"
+T = "bun test --timeout 120000 ./apps/engine/src/doctor.test.ts ./apps/engine/src/doctor-route.test.ts"
 
 faults = {
-    "owner-finds-the-first-of-the-name": [(GRANT, "const tool = toolFor(current.tools, current.accounts, call);", "const tool = current.tools.find(({ name }) => name === call.tool);")],
-    "profile-finds-the-first-of-the-name": [(GRANT, "const tool = toolFor(listed(grant, resources, tools), resources, call);", "const tool = listed(grant, resources, tools).find(({ name }) => name === call.tool);")],
-    "account-of-neither-is-unlisted": [(GRANT, "resource.integration === integration)) ?? named[0];", "resource.integration === integration));")],
+    "absent-program-counts": [(DOC, 'if (state === "absent") return [];', 'if (state === "absent") return ["unknown" as const];')],
+    "first-of-several-words": [(DOC, "word === undefined || others.length > 0 ?", "word === undefined ?")],
+    "outdated-entry-reads-unknown": [(DOC, 'state === "other_installation" || state === "changed"', 'state === "changed"')],
+    "relay-left-out": [(DOC, "relay_link: relay,", 'relay_link: "unknown" as const,')],
+    "failed-setup-ends-the-report": [(DOC, "Effect.catchCause(Effect.timeoutOption(read, Duration.nanos(left)), () => Effect.succeed(Option.none<Setup>()))", "Effect.orDie(Effect.timeoutOption(read, Duration.nanos(left)))")],
+    "setup-without-a-limit": [(DOC, "Effect.timeoutOption(read, Duration.nanos(left))", "Effect.map(read, Option.some)")],
+    "setup-is-never-asked": [(DOC, 'observation.engine === "answering" ? yield* setupUntil(end) : Option.none()', 'observation.engine === "refused" ? yield* setupUntil(end) : Option.none()')],
 }
 
 
