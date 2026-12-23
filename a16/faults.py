@@ -27,8 +27,9 @@ ACTIONS = "apps/engine/src/account-actions.ts"
 ACT = "apps/engine/src/actions.ts"
 FENCE = "packages/mirror/fence.ts"
 DATA = "apps/engine/src/account-data.ts"
+REPORTS = "packages/actions/reports.ts"
 STEP = '          yield* registry.apply(account, { _tag: state === "deleting" ? "Forget" : "Erase" });\n'
-T = "bun test --timeout 120000 ./packages/core/account.test.ts ./packages/mirror/lifetime.test.ts ./apps/engine/src/account-data.test.ts ./apps/engine/src/account-delete.test.ts"
+T = "bun test --timeout 120000 ./packages/core/account.test.ts ./packages/mirror/lifetime.test.ts ./apps/engine/src/account-data.test.ts ./apps/engine/src/account-delete.test.ts ./packages/actions/reports.test.ts"
 KEYS = "      const keys = yield* Effect.forEach(generations"
 FILES = "      const files = yield* Effect.result(removedFiles(() => mirrorFiles"
 
@@ -64,6 +65,8 @@ faults = {
     "refused-sign-in-without-its-account": [("packages/mirror/fence.ts", "account: row.former === null ? null : row.account", "account: null")],
     "class-named-twice-is-taken": [("packages/contracts/account-data.ts", ".check(Schema.isUnique())", "")],
     "activity-without-the-held-classes": [(ACT, "asked: request.classes, outcome", "asked: [], outcome")],
+    "deletion-reads-as-a-kept-account": [(REPORTS, 'const next = state === "deleting" ? ', "const next = false ? ")],
+    "locked-key-reads-as-the-messages": [(REPORTS, '(name === "mirror" && cause === "locked" ? "the key of the stored messages" : dataName(name))', "dataName(name)")],
 }
 
 wrong = [(name, path, read(path).count(old)) for name, edits in faults.items() for path, old, _ in edits if read(path).count(old) != 1]

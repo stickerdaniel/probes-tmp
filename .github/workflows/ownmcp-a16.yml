@@ -41,7 +41,7 @@ jobs:
         working-directory: repo
         run: |
           set +e
-          bun scripts/action-schema.ts --compare --base efb9015c5e427aa38816c10a9aac7c6ea2ba636c; a=$?
+          bun scripts/action-schema.ts --compare --base 6cbf2ae8cb586d4b660e38b72262506d216d2257; a=$?
           bun scripts/check-boundaries-api.ts --write-api-reports
           git add -A && git diff --cached --binary > "$RUNNER_TEMP/generated.patch"; git reset -q
           bun run lint; b=$?
