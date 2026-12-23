@@ -1,4 +1,4 @@
-name: ownmcp quick tests
+name: ownmcp quick tests with Chrome
 on:
   push:
     branches: [probe/ownmcp-a15t]
@@ -12,9 +12,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -41,7 +41,25 @@ jobs:
           bun packages/sqlcipher/build.ts build
           bun packages/icu/build.ts fetch
           bun packages/icu/build.ts build
-          if [ -s ../probe/a15/patch.diff ]; then git apply ../probe/a15/patch.diff; fi
-      - name: Tests
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq openbox xvfb x11-utils xdotool
+      - working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then bash .github/chrome-stable.sh hold; fi
+          bash .github/chrome-stable.sh
+      - name: Types
+        if: runner.os == 'Linux'
         working-directory: repo
-        run: bash -c "$(cat ../probe/a15/tests)"
+        run: bun run typecheck && bun run lint
+      - name: Tests
+        if: "!cancelled()"
+        working-directory: repo
+        env:
+          REPO: ${{ github.workspace }}/repo
+        run: |
+          cp ../probe/a15/tests "$RUNNER_TEMP/tests.sh"
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bash $RUNNER_TEMP/tests.sh"
+          else
+            bash "$RUNNER_TEMP/tests.sh"
+          fi

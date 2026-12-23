@@ -2,18 +2,14 @@ import os, re, subprocess, sys
 
 os.chdir(os.environ.get("REPO", os.getcwd()))
 dry = "--dry" in sys.argv
-DOC = "apps/engine/src/doctor.ts"
-T = "bun test --timeout 120000 ./apps/engine/src/doctor.test.ts ./apps/engine/src/doctor-route.test.ts"
+DATA = "apps/engine/src/account-data.ts"
+T = "bun test --timeout 120000 ./apps/engine/test/fixture/connect.ts -t deletion"
 
 faults = {
-    "absent-program-counts": [(DOC, 'if (state === "absent") return [];', 'if (state === "absent") return ["unknown" as const];')],
-    "first-of-several-words": [(DOC, "word === undefined || others.length > 0 ?", "word === undefined ?")],
-    "outdated-entry-reads-unknown": [(DOC, 'state === "other_installation" || state === "changed"', 'state === "changed"')],
-    "relay-left-out": [(DOC, "relay_link: relay,", 'relay_link: "unknown" as const,')],
-    "failed-setup-ends-the-report": [(DOC, "Effect.catchCause(Effect.timeoutOption(read, Duration.nanos(left)), () => Effect.succeed(Option.none<Setup>()))", "Effect.orDie(Effect.timeoutOption(read, Duration.nanos(left)))")],
-    "setup-without-a-limit": [(DOC, "Effect.timeoutOption(read, Duration.nanos(left))", "Effect.map(read, Option.some)")],
-    "setup-is-read-after-the-end": [(DOC, "if (left <= 0n) return Option.none<Setup>();", "")],
-    "setup-is-never-asked": [(DOC, 'observation.engine === "answering" ? yield* setupUntil(end, setupRead) : Option.none()', 'observation.engine === "refused" ? yield* setupUntil(end, setupRead) : Option.none()')],
+    "deletion-does-not-know-the-repairs": [
+        (DATA, "            if (!(yield* isKept(account)) && (yield* connects.repairs(account))) return undefined;\n", ""),
+        (DATA, "            if (!(yield* isKept(account))) yield* connects.ended(account);\n", ""),
+    ],
 }
 
 
