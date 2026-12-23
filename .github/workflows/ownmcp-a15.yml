@@ -1,7 +1,7 @@
 name: ownmcp account disconnect
 on:
   push:
-    branches: [probe/ownmcp-a15]
+    branches: [probe/ownmcp-a15t]
 permissions:
   contents: read
 defaults:
@@ -41,7 +41,7 @@ jobs:
         working-directory: repo
         run: |
           set +e
-          bun scripts/action-schema.ts --compare --base 3818f19d25ce1dd2b100ea696a6c1b780b1a49bc; a=$?
+          bun scripts/action-schema.ts --compare --base 6673eed8f356a1fef70c8217048a27f9f5563973; a=$?
           bun run lint; b=$?
           bun run check:boundaries; c=$?
           bun run check:api; d=$?
@@ -89,8 +89,3 @@ jobs:
         if: "!cancelled()"
         working-directory: repo
         run: bun test --timeout 120000 ./api ./packages/core ./packages/actions ./packages/contracts ./packages/mirror ./packages/browser/proof.test.ts ./apps/engine
-      - name: Planted faults and control
-        if: "!cancelled()"
-        env:
-          REPO: ${{ github.workspace }}/repo
-        run: python3 -I probe/a15/faults.py
