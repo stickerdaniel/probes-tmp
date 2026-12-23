@@ -39,7 +39,7 @@ const environments: { readonly [S in System]: (work: string) => Environment } = 
 
 await script(async () => {
   if (process.env.CI !== "true") throw new Error("The harness uses the data folder of the user on macOS, where Chrome needs the keychain of that home, so it runs only on a disposable CI runner (CI=true).");
-  const work = scratch("assistants");
+  const work = fs.realpathSync(scratch("assistants"));
   privateOnWindows(work);
   const bin = path.join(work, "Own MCP", "bin");
   fs.mkdirSync(bin, { recursive: true });
@@ -167,7 +167,7 @@ await script(async () => {
               const state = await stateNow();
               const stale = await reading("a", second);
               const step = await cli("client", "connect", "--client", id);
-              const replaced = /"reason":"replacement"/u.test(step.stdout) && givenBy(step.stdout).launch.includes(installation);
+              const replaced = /"reason":"replacement"/u.test(step.stdout) && step.stdout.includes(installation) && !step.stdout.includes(other);
               fs.writeFileSync(config, fs.readFileSync(config, "utf8").replace(other, installation));
               const read = reads(await reading("a", second), second, 1);
               const seen = { state, stale: { requests: stale.site, last: stale.last.slice(0, 200) }, replaced, step: replaced ? undefined : shown(step), read: read.observed };
