@@ -1,0 +1,56 @@
+name: checks
+on: push
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun test ./apps/engine/test/coherence/compare.test.ts
+      - if: ${{ !cancelled() }}
+        run: bun run typecheck
+      - if: ${{ !cancelled() }}
+        run: bun --bun eslint apps/engine/test/coherence
+      - if: ${{ !cancelled() }}
+        run: bun run check:boundaries
+      - if: ${{ !cancelled() }}
+        run: bunx prettier --check apps/engine/test/coherence .github/workflows/coherence.yml || true
+  history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends xvfb openbox xdotool
+          google-chrome --version
+          mkdir page && cat > page/index.html <<'HTML'
+          <script>fetch("/length/" + history.length)</script>
+          HTML
+          (cd page && python3 -m http.server 8123 --bind 127.0.0.1 2> ../log) &
+          cat > session.sh <<'SH'
+          openbox & sleep 1
+          for way in argument typed; do
+            start=about:blank; [ $way = argument ] && start=http://localhost:8123/?argument
+            google-chrome --user-data-dir=$PWD/profile-$way --no-first-run --no-default-browser-check $start >/dev/null 2>&1 &
+            sleep 6
+            if [ $way = typed ]; then
+              xdotool key ctrl+t; sleep 2
+              xdotool type 'localhost:8123/?typed'; sleep 1
+              xdotool key Return; sleep 4
+            fi
+            pkill -f "profile-$way"; sleep 2
+          done
+          SH
+          xvfb-run -a -s "-screen 0 1920x1080x24" bash session.sh
+          echo RESULT; grep -E 'GET /(\?|length)' log
