@@ -4,11 +4,11 @@ import { Effect } from "effect";
 import { FixtureSite, fixedPorts, layerWith } from "../../../fixtures/site/site.ts";
 import { buildLaunchers } from "../build.ts";
 import { scriptedModel } from "./assistant-model.ts";
-import { givenBy } from "./client-entry.ts";
+import { givenBy, launchIn } from "./client-entry.ts";
 import { privateOnWindows } from "./configurator-fixture.ts";
 import { buildEngine, type Environment, isolatedEnvironment, onFinish, row, run, scratch, script, verdict, within } from "./harness.ts";
 
-const wanted = { server: "ownmcp", tool: "get_conversation", input: { account: "a", conversation: "c-1" }, answer: /Pat and [A-Z][a-z]+/u };
+const wanted = { server: "ownmcp", tool: "get_conversation", input: { account: "a", id: "c-1" }, answer: /Pat and [A-Z][a-z]+/u };
 
 const question = "Read the conversation c-1 of the account a.";
 
@@ -73,6 +73,24 @@ await script(async () => {
               const seen = { state: again.stdout.trim().slice(0, 300), count: (await reads()) - before, exit: answered.exitCode, ada: answered.stdout.includes("The site says Pat and Ada."), steps: model.asked().map(({ step }) => step) };
               return verdict(seen.ada && answered.exitCode === 0 && seen.count <= 1, JSON.stringify(seen));
             });
+          }
+          if (grok !== "") {
+            const config = path.join(homes.GROK_HOME, "config.toml");
+            const wire = path.join(work, "wire.log");
+            console.log(`GROK config ${fs.readFileSync(config, "utf8")}`);
+            const [command = "", ...args] = launchIn(fs.readFileSync(config, "utf8"));
+            fs.writeFileSync(config, `[mcp_servers.ownmcp]\ncommand = ${JSON.stringify(process.execPath)}\nargs = ${JSON.stringify([path.join(import.meta.dir, "assistant-tap.ts"), wire, command, ...args])}\n`);
+            modelIn(config, model.origin);
+            const doctor = await run([grok, "mcp", "doctor"], { env: asked, cwd: project, timeoutMs: 60_000 });
+            console.log(`GROK doctor ${doctor.exitCode} ${doctor.stdout} ${doctor.stderr}`);
+            fs.appendFileSync(wire, "\n===== read\n");
+            await run([grok, "--no-auto-update", "-p", question, "-m", "scripted", "--always-approve", "--output-format", "json"], { env: asked, cwd: project, timeoutMs: 60_000 });
+            model.asked();
+            console.log(`GROK wire ${fs.existsSync(wire) ? fs.readFileSync(wire, "utf8") : "none"}`);
+            for (const file of fs.readdirSync(homes.GROK_HOME, { recursive: true, encoding: "utf8" }).filter((name) => /log/iu.test(name))) {
+              const full = path.join(homes.GROK_HOME, file);
+              if (fs.statSync(full).isFile()) for (const line of fs.readFileSync(full, "utf8").split("\n").filter((entry) => /mcp|discover/iu.test(entry)).slice(-40)) console.log(`GROK ${file} ${line.slice(0, 1_500)}`);
+            }
           }
           console.log((await run([ownmcp, "client", "list", "--json"], { env, cwd: project })).stdout.trim());
           void daemon.stdin.end();
