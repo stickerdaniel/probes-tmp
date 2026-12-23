@@ -1,0 +1,23 @@
+import { appendFileSync, mkdirSync, cpSync } from "node:fs";
+const root = "packages/core/collected";
+mkdirSync(`${root}/test`, { recursive: true });
+cpSync("packages/core/redact.ts", `${root}/real.ts`);
+cpSync("packages/core/redact.test.ts", `${root}/redact.test.ts`);
+cpSync("packages/core/test/redact-canaries.ts", `${root}/test/redact-canaries.ts`);
+await Bun.write(`${root}/redact.ts`, `export * from "./real.ts";
+import { appendFileSync } from "node:fs";
+import * as real from "./real.ts";
+export const redact = ((value: never, comparison: never, names: never) => {
+  const text = JSON.stringify(value);
+  if (text !== undefined && text.length < 20000) appendFileSync("collected.jsonl", text + "\\n");
+  return real.redact(value, comparison, names);
+}) as typeof real.redact;
+`);
+appendFileSync("collected.jsonl", "");
+const run = Bun.spawnSync([process.execPath, "test", `./${root}/redact.test.ts`], { stdout: "ignore", stderr: "pipe" });
+console.log(run.stderr.toString().split("\n").filter((line) => /^ *\d+ (pass|fail)|^\(fail\)/.test(line)).join("\n"));
+const lines = (await Bun.file("collected.jsonl").text()).split("\n").filter(Boolean);
+const reports: ReadonlyArray<string> = await Bun.file("report-inputs.json").json();
+const all = [...new Set([...lines, ...reports.map((text) => JSON.stringify(text))])];
+await Bun.write("compare-inputs.json", `[${all.join(",\n")}]`);
+console.log(`COMPARE inputs: ${new Set(lines).size} of the test file, ${reports.length} of the reports`);

@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": ["bun-types", "vite/client"],
+    "paths": {
+      "$lib": ["./src/lib"],
+      "$lib/*": ["./src/lib/*"],
+      "#gate": ["./src/effect/gate.ts"],
+      "#fixtures": ["./src/effect/fixtures.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "*.ts", "e2e/**/*.ts", "tools/**/*.ts"],
+  "exclude": []
+}
