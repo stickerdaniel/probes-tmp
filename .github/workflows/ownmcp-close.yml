@@ -1,0 +1,52 @@
+name: ownmcp window closed by a person
+on:
+  push:
+    branches: [probe/ownmcp-close]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  close:
+    strategy:
+      fail-fast: false
+      matrix:
+        burners: [0, 8, 24]
+        shard: [1, 2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - run: |
+          echo "HEAD_SHA=$(cat probe/close/head)" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          path: repo
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build the SQLCipher addon and the ICU library
+        working-directory: repo
+        run: |
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq openbox xvfb x11-utils xdotool
+      - working-directory: repo
+        run: bash .github/chrome-stable.sh
+      - working-directory: repo
+        run: python3 -I ../probe/close/instrument.py
+      - name: The test in a loop
+        working-directory: repo
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bash ../probe/close/loop.sh ${{ matrix.burners }}"
