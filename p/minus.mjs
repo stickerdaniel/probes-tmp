@@ -12,8 +12,6 @@ const out = process.argv[3];
 const DPR = 2;
 const SURFACES = [
   ["issue", "https://github.com/stickerdaniel/sosie-canary/issues/16", { id: 7429798165, surface: "comment" }],
-  ["pull", "https://github.com/stickerdaniel/sosie-canary/pull/17", { id: 7429804194, surface: "comment" }],
-  ["description", "https://github.com/stickerdaniel/sosie-canary/pull/17", { id: 6805170584, surface: "description" }],
 ];
 const variants = (process.argv[4] ?? "light-390,light-800").split(",");
 const browser = await launch();

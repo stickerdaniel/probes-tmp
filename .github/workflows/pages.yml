@@ -12,13 +12,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: probe, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: stickerdaniel/sosie, ref: d060671843d092cfea9876f322a0c1ca9bf62c7e, path: sosie, persist-credentials: false }
+        with: { repository: stickerdaniel/sosie, ref: 616486da61acd8e4accb358e215675c343ab8f31, path: sosie, persist-credentials: false }
       - working-directory: sosie
         env: { GH_TOKEN: "${{ github.token }}" }
         run: tools/oracle/ref/verify.sh > ../verify.log 2>&1 || { tail -30 ../verify.log; exit 1; }
       - run: |
           mkdir -p out/chromium
-          docker run --rm -v $PWD/sosie:/work:ro -v $PWD/probe/p:/pic:ro -v $PWD/out:/out -w /work sosie-ref:verify node /pic/minus.mjs /pic/cases.json /out/chromium light-800,light-390,dark-390
+          docker run --rm -v $PWD/sosie:/work:ro -v $PWD/probe/p:/pic:ro -v $PWD/out:/out -w /work sosie-ref:verify node /pic/minus.mjs /pic/cases.json /out/chromium light-800
       - working-directory: sosie
         run: |
           pip install -q numpy pillow
