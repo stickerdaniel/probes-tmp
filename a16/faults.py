@@ -80,7 +80,7 @@ faults = {
     "repair-of-a-deleting-account-starts": [(CONNECT, "      yield* remaining(row);\n      const { integration }", "      const { integration }")],
     "repair-does-not-look-after-the-turn": [(CONNECT, "        if (row !== undefined) yield* remaining(row);\n", "")],
     "repair-beside-an-open-deletion": [(CONNECT, "if ((yield* fence.use((held) => held.pending)).some((held) => held.account === account)) return", "if (false) return")],
-    "repair-with-an-old-number-opens-a-window": [(CONNECT, "if (row?.held?.connection !== connection) return", "if (false) return")],
+    "repair-with-an-old-number-starts-chrome": [(CONNECT, "if (row?.held?.connection !== connection) return", "if (false) return")],
     "reason-of-a-refused-repair-is-lost": [(CONNECT, "isFailing(event) && !isNamed(event)", "isFailing(event)")],
 }
 
