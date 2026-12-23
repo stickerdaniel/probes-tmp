@@ -8,15 +8,23 @@ defaults:
   run:
     shell: bash
 jobs:
-  first:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
     steps:
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           path: probe
-      - run: echo "HEAD_SHA=$(cat probe/a14/head)" >> "$GITHUB_ENV"
+      - run: |
+          echo "HEAD_SHA=$(cat probe/a14/head)" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ownmcp/ownmcp
@@ -32,22 +40,12 @@ jobs:
       - name: Typecheck
         working-directory: repo
         run: bun run typecheck
-      - name: Generate
-        if: "!cancelled()"
-        working-directory: repo
-        run: |
-          bun scripts/action-schema.ts --base a9f0884a --break "account list" --break "settings show" --break "activity device" || true
-          bun scripts/check-boundaries-api.ts --write-api-reports || true
-          git diff --stat
-          echo "BEGIN-DIFF"
-          git diff --binary | gzip -9 | base64 -w 120
-          echo "END-DIFF"
       - name: Static checks
-        if: "!cancelled()"
+        if: "!cancelled() && runner.os == 'Linux'"
         working-directory: repo
         run: |
           set +e
-          bun scripts/action-schema.ts --compare --base a9f0884a; a=$?
+          bun scripts/action-schema.ts --compare --base be0f19077e1878e02acd7369f9eaef8c277d8f8c; a=$?
           bun run lint; b=$?
           bun run check:boundaries; c=$?
           bun run check:api; d=$?
@@ -58,6 +56,7 @@ jobs:
         if: "!cancelled()"
         working-directory: repo
         run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
           bun packages/sqlcipher/build.ts build
           bun packages/icu/build.ts fetch
           bun packages/icu/build.ts build
@@ -65,3 +64,8 @@ jobs:
         if: "!cancelled()"
         working-directory: repo
         run: bun test --timeout 120000 ./api ./packages/core ./packages/actions ./packages/contracts ./apps/engine/src/account-turns.test.ts ./apps/engine/src/account-pause.test.ts ./apps/engine/src/account-registry.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/dispatch.test.ts ./apps/engine/src/device-actions.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/src/faces.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/rpc.test.ts ./apps/engine/src/settings-actions.test.ts ./apps/engine/src/mirror-face.test.ts ./apps/engine/src/admission.test.ts ./apps/engine/src/admission-types.test.ts ./apps/engine/src/development-allowlist.test.ts ./apps/engine/src/three-faces.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/test/catalog.test.ts ./apps/engine/test/stores.test.ts ./apps/engine/test/settings.test.ts
+      - name: Planted faults and control
+        if: "!cancelled()"
+        env:
+          REPO: ${{ github.workspace }}/repo
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -I probe/a14/faults.py
