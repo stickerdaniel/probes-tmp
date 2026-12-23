@@ -1,0 +1,257 @@
+import { splitControls } from "@ownmcp/contracts/controls";
+import type { CatalogError, ToolResultError } from "@ownmcp/contracts/errors";
+import type { JsonObject, ToolDefinition } from "@ownmcp/core/tool";
+import { accountList, type ActionName, actions, activityDevice, activityList, admittedWrite, attemptList, attemptShow, catalogCall, catalogList, clientAccess, clientConnect, clientDetect, clientGrant, clientGroup, clientList, clientUndo, effectOf, type Input, integrationActions, layerRunningWrites, limitSet, limitShow, mcpNameOf, mcpOf, type Output, revisionReadOf, schema, scheduleOff, scheduleSet, scheduleShow, settingsSet, settingsShow, statusShow, storageReclaim, storageShow, toolCall } from "@ownmcp/actions/registry";
+import { Context, Effect, Fiber, Layer, Option, Result, Schema } from "effect";
+import { OpenRpc, type Rpc } from "effect/rpc";
+import { defaultProfile } from "@ownmcp/contracts/profile";
+import { type Connected, type LocalDefinition, localClients, type Undone } from "@ownmcp/actions/clients";
+import { listAttempts, readAttempt } from "@ownmcp/core/attempt";
+import { grantDenied } from "@ownmcp/core/grant";
+import { Accounts, type AdmissionServices, PlatformTools, WriteJournal } from "./admission.ts";
+import { listAccounts, showIntegrationActions } from "./catalog-actions.ts";
+import { callTool, documentOf, listTools, runTool } from "./catalog-projection.ts";
+import { ClientConfigurator, type Configurator } from "./clients/configurator.ts";
+import { installedClients } from "./clients/detect.ts";
+import { type Attempted, CallerFace, DeviceActivity, endedOrFailed, observedOrRefused, type Unknown } from "./device-activity.ts";
+import { PlatformDispatcher } from "./dispatch.ts";
+import { fencedFor } from "./policy.ts";
+import { type ActionCaller, actionCaller, desktop, owner, Principal, Profiles } from "./profiles.ts";
+import { listActivity, scheduleOff as turnScheduleOff, setLimit, setSchedule, showLimit, showSchedule } from "./settings-actions.ts";
+import { showStatus } from "./status.ts";
+import { reclaimStorage, showStorage } from "./storage-actions.ts";
+import { ShellControl } from "./supervised.ts";
+import { type EngineTool, engineTool } from "./tools.ts";
+
+const describe = (name: string) => {
+  const rpc = actions.requests.get(name);
+  if (rpc === undefined) return Effect.fail<CatalogError>({ _tag: "InputInvalid", details: [{ origin: "core", text: "No action has this name." }, { origin: "caller", text: name }], paths: ["/action"] });
+  return Effect.all({ name: Effect.succeed(rpc._tag), effect: Effect.succeed(effectOf(rpc)), input: documentOf(rpc.payloadSchema), output: documentOf(rpc.successSchema) });
+};
+
+const configured = <A>(use: (configurator: Configurator) => Effect.Effect<A, CatalogError, Principal>) =>
+  Effect.gen(function* () {
+    const principal = yield* Principal;
+    if (principal._tag !== "Owner") return yield* Effect.fail(grantDenied);
+    const configurator = yield* ClientConfigurator;
+    if (Option.isNone(configurator)) return yield* Effect.fail<CatalogError>({ _tag: "StoreRefused" });
+    return yield* use(configurator.value);
+  });
+
+const definitionOf = (client: LocalDefinition["id"]) => {
+  const definition = localClients.find(({ id }) => id === client);
+  return definition === undefined
+    ? Effect.fail<CatalogError>({ _tag: "InputInvalid", details: [{ origin: "core", text: "No assistant program with local setup has this id." }, { origin: "caller", text: client }], paths: ["/client"] })
+    : Effect.succeed(definition);
+};
+
+const attemptedBy = Effect.gen(function* () {
+  const principal = yield* Principal;
+  return principal._tag === "Owner" ? { kind: "owner" as const, face: yield* CallerFace } : { kind: "assistant" as const, profile: principal.profile };
+});
+
+const recorded = <A, R, O>(change: Effect.Effect<A, CatalogError, R>, outcomeOf: (result: Result.Result<A, CatalogError>) => O, attempted: (outcome: O | Unknown) => Attempted) =>
+  Effect.gen(function* () {
+    const activity = yield* DeviceActivity;
+    return yield* activity.recorded(yield* attemptedBy, change, outcomeOf, attempted);
+  });
+
+const managedOf = ({ state, reason }: Extract<Connected | Undone, { readonly state: "client_managed" }>) => ({ kind: "returned" as const, state, reason });
+
+const distinct = (ids: ReadonlyArray<string>) => new Set(ids).size;
+
+type Handlers = { readonly [A in ActionName]: (input: Input<A>) => Effect.Effect<Output<A>, CatalogError, AdmissionServices | Principal> };
+
+const handlers = {
+  schema: ({ action }) => (action === undefined ? Effect.succeed({ names: [...actions.requests.keys()] }) : describe(action)),
+  "status show": showStatus,
+  "settings show": ({ effectiveFor }) =>
+    Effect.gen(function* () {
+      const shell = yield* ShellControl;
+      const autostart = yield* shell.autostart;
+      if (effectiveFor === undefined) return { autostart };
+      const principal = yield* Principal;
+      if (principal._tag === "Profile" && effectiveFor.profile !== undefined && effectiveFor.profile !== principal.profile) {
+        return yield* Effect.fail<CatalogError>({ _tag: "InputInvalid", details: [{ origin: "core", text: "An MCP client reads the group of its own profile only." }], paths: ["/effectiveFor/profile"] });
+      }
+      const given = principal._tag === "Owner" && effectiveFor.profile !== undefined;
+      const id = principal._tag === "Profile" ? principal.profile : (effectiveFor.profile ?? defaultProfile);
+      const profiles = yield* Profiles;
+      const profile = yield* profiles.find(id);
+      if (Option.isNone(profile)) {
+        return yield* Effect.fail<CatalogError>({ _tag: "InputInvalid", details: [{ origin: "core", text: "No client profile has this name on this device." }, { origin: "caller", text: id }], paths: given ? ["/effectiveFor/profile"] : [] });
+      }
+      return { autostart, effective: profile.value.desktopControl ? { state: "available" as const } : { state: "blocked" as const, source: "group_off" as const } };
+    }),
+  "settings set": ({ autostart }) =>
+    Effect.gen(function* () {
+      const shell = yield* ShellControl;
+      const change = shell.setAutostart(autostart);
+      if (!shell.present) return { autostart: yield* change };
+      return { autostart: yield* recorded(change, observedOrRefused, (outcome) => ({ action: "settings set", target: "autostart", wanted: autostart, outcome })) };
+    }),
+  "client list": () =>
+    Effect.gen(function* () {
+      const profiles = yield* Profiles;
+      const caller = yield* Principal;
+      return { profiles: caller._tag === "Owner" ? yield* profiles.all : Option.toArray(yield* profiles.find(caller.profile)) };
+    }),
+  "client group": ({ id, desktopControl }) =>
+    recorded(
+      Effect.gen(function* () {
+        const profiles = yield* Profiles;
+        return yield* profiles.setGroup(id, desktopControl).pipe(Effect.mapError((error): CatalogError => (error._tag === "InputInvalid" ? { ...error, paths: ["/id"] } : error)));
+      }),
+      endedOrFailed((profile) => ({ kind: "observed" as const, value: profile.desktopControl })),
+      (outcome) => ({ action: "client group", target: id, wanted: desktopControl, outcome }),
+    ),
+  "client access": ({ principal }) =>
+    Effect.gen(function* () {
+      const profiles = yield* Profiles;
+      return yield* profiles.access(principal).pipe(Effect.mapError((error): CatalogError => (error._tag === "InputInvalid" ? { ...error, paths: ["/principal/profile"] } : error)));
+    }),
+  "client grant": (request) =>
+    recorded(
+      Effect.gen(function* () {
+        const profiles = yield* Profiles;
+        const inventory = Effect.all({ resources: (yield* Accounts).current, tools: (yield* PlatformTools).current });
+        return yield* profiles.save(request, inventory).pipe(Effect.mapError((error): CatalogError => (error._tag === "InputInvalid" ? { paths: ["/grant/principal/profile"], ...error } : error)));
+      }),
+      endedOrFailed(() => ({ kind: "saved" as const })),
+      (outcome) => ({ action: "client grant", target: request.grant.principal, outcome }),
+    ),
+  "client detect": () => Principal.use((caller) => (caller._tag === "Owner" ? installedClients : Effect.fail(grantDenied))),
+  "client connect": ({ client, profile: id = defaultProfile }) =>
+    recorded(
+      configured((configurator) =>
+        Effect.gen(function* () {
+          const definition = yield* definitionOf(client);
+          const profiles = yield* Profiles;
+          if (Option.isNone(yield* profiles.find(id))) {
+            return yield* Effect.fail<CatalogError>({ _tag: "InputInvalid", details: [{ origin: "core", text: "No client profile has this name on this device." }, { origin: "caller", text: id }], paths: ["/profile"] });
+          }
+          return yield* configurator.connect({ client: definition, profile: id });
+        }),
+      ),
+      endedOrFailed((result) => (result.state === "client_managed" ? managedOf(result) : { kind: "returned" as const, state: result.state })),
+      (outcome) => ({ action: "client connect", target: client, profile: id, outcome }),
+    ),
+  "client undo": ({ client }) =>
+    recorded(
+      configured((configurator) => Effect.flatMap(definitionOf(client), (definition) => configurator.undo({ client: definition }))),
+      endedOrFailed((result) => (result.state === "client_managed" ? managedOf(result) : { kind: "returned" as const, state: result.state })),
+      (outcome) => ({ action: "client undo", target: client, outcome }),
+    ),
+  "account list": () => listAccounts,
+  "integration actions": showIntegrationActions,
+  "attempt show": (request) =>
+    Effect.gen(function* () {
+      const fenced = yield* fencedFor(yield* Principal);
+      return yield* readAttempt(fenced, request, yield* WriteJournal);
+    }),
+  "attempt list": ({ tool, account, limit }) =>
+    Effect.gen(function* () {
+      const fenced = yield* fencedFor(yield* Principal);
+      return { attempts: yield* listAttempts(fenced, { tool, account, limit: limit ?? 20 }, yield* WriteJournal) };
+    }),
+  "tool call": (request) => Principal.use((caller) => runTool(caller, request)),
+  "catalog list": () => listTools(desktop),
+  "catalog call": (request) => callTool(desktop, request),
+  "schedule show": showSchedule,
+  "schedule set": setSchedule,
+  "schedule off": turnScheduleOff,
+  "limit show": showLimit,
+  "limit set": setLimit,
+  "activity list": listActivity,
+  "activity device": () =>
+    Effect.gen(function* () {
+      const principal = yield* Principal;
+      if (principal._tag !== "Owner") return yield* Effect.fail(grantDenied);
+      const activity = yield* DeviceActivity;
+      return { attempts: yield* activity.attempts };
+    }),
+  "storage show": () => showStorage,
+  "storage reclaim": (request) =>
+    recorded(
+      reclaimStorage(request),
+      endedOrFailed(({ completed, remaining, skipped }) => ({ kind: "returned" as const, completed: distinct(completed), remaining: distinct(remaining), skipped: distinct(skipped.map(({ id }) => id)) })),
+      (outcome) => ({ action: "storage reclaim", target: null, asked: distinct(request.selections), outcome }),
+    ),
+} satisfies Handlers;
+
+export const layerActionsFor = (caller: ActionCaller) => Layer.mergeAll(actions.toLayer(actions.of(handlers)), layerRunningWrites).pipe(Layer.provide(Layer.succeed(Principal)(caller)));
+
+export const layerActions = layerActionsFor(owner);
+
+const asToolError = (error: CatalogError): Effect.Effect<never, ToolResultError> =>
+  error._tag === "DesktopAppNotRunning" ? Effect.die(new Error("The engine runs without the desktop app.")) : Effect.fail(error);
+
+const describedBy = (rpc: Rpc.Any) => Option.getOrElse(Context.getOption(rpc.annotations, OpenRpc.Description), () => rpc._tag);
+
+const read = { readOnlyHint: true } as const;
+
+const write = { readOnlyHint: false, destructiveHint: true, openWorldHint: true } as const;
+
+type Codec = Schema.Codec<unknown, JsonObject>;
+
+export const toolOf = <I extends Codec, O extends Codec>(rpc: Rpc.Any & { readonly payloadSchema: I; readonly successSchema: O }, handler: (input: I["Type"]) => Effect.Effect<O["Type"], CatalogError, Principal>) => {
+  const revisionRead = revisionReadOf(rpc);
+  const shared = { name: mcpNameOf(rpc), description: describedBy(rpc), input: rpc.payloadSchema, output: rpc.successSchema, ...(revisionRead === undefined ? {} : { revisionRead }) };
+  const run = (input: I["Type"]) => Effect.catch(Effect.andThen(actionCaller, handler(input)), asToolError);
+  const tool = effectOf(rpc) === "read" ? engineTool({ ...shared, annotations: read }, run) : engineTool({ ...shared, annotations: write }, (input) => Effect.flatMap(Effect.forkDetach(admittedWrite(run(input))), Fiber.join));
+  return mcpOf(rpc) === "desktopControl" ? { ...tool, desktopControl: true as const } : tool;
+};
+
+const selectorRefused: CatalogError = { _tag: "InputInvalid", details: [{ origin: "core", text: "account names one account as a string." }], paths: ["/account"] };
+
+export const platformToolOf = Effect.fnUntraced(function* (definition: ToolDefinition) {
+  const { call } = yield* PlatformDispatcher;
+  const run = (input: Schema.Json) =>
+    Effect.gen(function* () {
+      const split = splitControls(input);
+      if (Result.isFailure(split)) return yield* Effect.fail(split.failure);
+      const { account, ...content } = split.success.content;
+      if (account !== undefined && typeof account !== "string") return yield* Effect.fail(selectorRefused);
+      const sent = call({ tool: definition.name, ...(account === undefined ? {} : { account }), input: content, controls: split.success.controls }, yield* actionCaller);
+      return yield* definition.annotations.readOnlyHint ? sent : Effect.flatMap(Effect.forkDetach(admittedWrite(sent)), Fiber.join);
+    }).pipe(Effect.catch(asToolError));
+  const tool: EngineTool = { definition, provider: true, run };
+  return tool;
+});
+
+export const statusTool = toolOf(statusShow, handlers["status show"]);
+
+const toolsOf = (services: Context.Context<AdmissionServices>): { readonly [A in ActionName]: EngineTool } => ({
+  schema: toolOf(schema, handlers.schema),
+  "status show": statusTool,
+  "settings show": toolOf(settingsShow, handlers["settings show"]),
+  "settings set": toolOf(settingsSet, handlers["settings set"]),
+  "client list": toolOf(clientList, handlers["client list"]),
+  "client group": toolOf(clientGroup, handlers["client group"]),
+  "client access": toolOf(clientAccess, handlers["client access"]),
+  "client grant": toolOf(clientGrant, (request) => Effect.provideContext(handlers["client grant"](request), services)),
+  "client detect": toolOf(clientDetect, handlers["client detect"]),
+  "client connect": toolOf(clientConnect, (request) => Effect.provideContext(handlers["client connect"](request), services)),
+  "client undo": toolOf(clientUndo, handlers["client undo"]),
+  "account list": toolOf(accountList, handlers["account list"]),
+  "integration actions": toolOf(integrationActions, handlers["integration actions"]),
+  "attempt show": toolOf(attemptShow, (request) => Effect.provideContext(handlers["attempt show"](request), services)),
+  "attempt list": toolOf(attemptList, (request) => Effect.provideContext(handlers["attempt list"](request), services)),
+  "tool call": toolOf(toolCall, handlers["tool call"]),
+  "catalog list": toolOf(catalogList, () => Effect.provideContext(handlers["catalog list"](), services)),
+  "catalog call": toolOf(catalogCall, (request) => Effect.provideContext(handlers["catalog call"](request), services)),
+  "schedule show": toolOf(scheduleShow, (request) => Effect.provideContext(handlers["schedule show"](request), services)),
+  "schedule set": toolOf(scheduleSet, (request) => Effect.provideContext(handlers["schedule set"](request), services)),
+  "schedule off": toolOf(scheduleOff, (request) => Effect.provideContext(handlers["schedule off"](request), services)),
+  "limit show": toolOf(limitShow, (request) => Effect.provideContext(handlers["limit show"](request), services)),
+  "limit set": toolOf(limitSet, (request) => Effect.provideContext(handlers["limit set"](request), services)),
+  "activity list": toolOf(activityList, (request) => Effect.provideContext(handlers["activity list"](request), services)),
+  "activity device": toolOf(activityDevice, handlers["activity device"]),
+  "storage show": toolOf(storageShow, () => Effect.provideContext(handlers["storage show"](), services)),
+  "storage reclaim": toolOf(storageReclaim, (request) => Effect.provideContext(handlers["storage reclaim"](request), services)),
+});
+
+export const actionTools = Effect.map(Effect.context<AdmissionServices>(), (services) => {
+  const tools = toolsOf(services);
+  return [...actions.requests.values()].flatMap((rpc) => (mcpOf(rpc) === "none" ? [] : [tools[rpc._tag]]));
+});
