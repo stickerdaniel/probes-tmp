@@ -84,6 +84,10 @@ jobs:
         env:
           VARIANT: ${{ matrix.variant }}
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -I ../probe/faults.py . "$VARIANT" && git diff
+      - name: Check types and style
+        if: runner.os == 'Linux' && matrix.mode == 'serial'
+        working-directory: repo
+        run: bun run typecheck && bun --bun eslint apps/engine/test packages/browser/test
       - name: Run the files
         working-directory: repo
         env:
