@@ -19,7 +19,12 @@ def write(path, text):
 PROFILES = "apps/engine/src/profiles.ts"
 POLICY = "apps/engine/src/policy.ts"
 ACCOUNTS = "apps/engine/src/accounts.ts"
-T = "bun test --timeout 60000 ./apps/engine/src/grant-actions.test.ts"
+T = "bun test --timeout 60000 ./apps/engine/src/grant-actions.test.ts ./packages/core/dispatcher.test.ts ./apps/engine/src/account-turns.test.ts ./apps/engine/src/dispatch.test.ts"
+
+TURNS = "apps/engine/src/account-turns.ts"
+LIFE = "apps/engine/src/account-lifecycle.ts"
+DISPATCH = "apps/engine/src/dispatch.ts"
+CORE = "packages/core/dispatcher.ts"
 
 faults = {
     "gone-accounts-left-out-of-the-new-action": [(PROFILES, "accountsAt([...resources, ...absent])", "accountsAt(resources)")],
@@ -29,6 +34,20 @@ faults = {
     "attempts-of-connected-accounts-alone": [(POLICY, "fencedOver(caller, everKnown)", "fencedOver(caller, present)")],
     "gone-account-as-unknown": [(ACCOUNTS, "absent: rows.flatMap(", "absent: [].flatMap(")],
     "tools-of-connected-sites-alone": [(ACCOUNTS, "...others.filter(", "...[].filter(")],
+    "disconnect-without-the-mark": [(TURNS, 'if (event !== "Resume") turn.closed = true;', 'if (event === "Pause") turn.closed = true;')],
+    "disconnect-gives-no-time": [(TURNS, "Effect.andThen(Effect.timeoutOption(turn.quiet.await, leaveWithin), retire(account))", "retire(account)")],
+    "disconnect-waits-a-minute": [(TURNS, "const leaveWithin = Duration.seconds(5);", "const leaveWithin = Duration.seconds(60);")],
+    "failed-disconnect-closes": [(TURNS, 'turn.closed = accepted(exit) ? event !== "Resume" : before;', 'turn.closed = event !== "Resume" || before;')],
+    "repeated-disconnect-leaves-the-store": [(TURNS, '(step._tag === "Moved" || step._tag === "Unchanged" ? leaving : Effect.void)', '(step._tag === "Moved" ? leaving : Effect.void)')],
+    "open-store-as-the-answer": [(LIFE, "logged(account)(stores.retire(account))", "stores.retire(account)")],
+    "store-before-the-browser": [(LIFE, "Effect.andThen(lease.retire(account), logged(account)(stores.retire(account)))", "Effect.andThen(logged(account)(stores.retire(account)), lease.retire(account))")],
+    "pause-leaves-the-browser": [(TURNS, "Effect.andThen(fork(resting(account, turn)), Effect.timeoutOption(turn.quiet.await, quietWithin))", "Effect.timeoutOption(turn.quiet.await, quietWithin)")],
+    "browser-ended-after-a-resume": [(TURNS, "(turn.closed && turn.running === 0 ? rest(account) : Effect.void)", "rest(account)")],
+    "former-session-answers": [(DISPATCH, "known.connection >= connection", "connection > 0")],
+    "former-session-stays-bound": [(DISPATCH, "          if (former !== undefined && Exit.isSuccess(former)) yield* former.value.close;\n", "")],
+    "signed-out-before-the-receipt": [(CORE, "        const { live, token } = binding.task;\n        if (binding.signedOut !== true && ", "        if (binding.signedOut === true) return yield* Effect.fail(signedOut);\n        const { live, token } = binding.task;\n        if (")],
+    "signed-out-behind-the-limit": [(CORE, "        if (Result.isFailure(admitted)) return yield* Effect.andThen(usable(binding), ", "        if (Result.isFailure(admitted)) return yield* Effect.andThen(unpaused, ")],
+    "signed-out-starts-a-browser": [(CORE, "        const unusable = yield* Effect.result(usable(binding));\n", "        const unusable = yield* Effect.result(unpaused);\n")],
 }
 
 wrong = [(name, path, read(path).count(old)) for name, edits in faults.items() for path, old, _ in edits if read(path).count(old) != 1]

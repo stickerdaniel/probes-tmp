@@ -45,7 +45,7 @@ jobs:
           bun packages/icu/build.ts fetch
           bun packages/icu/build.ts build
       - if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq openbox xvfb x11-utils
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq openbox xvfb x11-utils xdotool
       - name: Tests with a real Chrome
         working-directory: repo
         run: |
@@ -56,3 +56,7 @@ jobs:
           else
             eval "$t"
           fi
+      - name: Faults with a real Chrome
+        if: "!cancelled() && runner.os == 'Linux'"
+        working-directory: repo
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; python3 -I ../probe/a15/faults-chrome.py"
