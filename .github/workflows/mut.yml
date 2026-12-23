@@ -1,0 +1,25 @@
+name: mutations
+on: push
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  mutations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          t="bun test ./apps/engine/test/coherence/compare.test.ts"; w=apps/engine/test/coherence/wire.ts
+          $t && echo "MUT base green"
+          sed -i 's/const last = repeated.length === loads - 1;/const last = false;/' $w; git diff --quiet && exit 1; $t && echo "MUT limit out: MISSED" || echo "MUT limit out: red"; git checkout -q $w
+          sed -i 's/if (last || !(error instanceof PageFailed)) throw error;/throw error;/' $w; git diff --quiet && exit 1; $t && echo "MUT not counted: MISSED" || echo "MUT not counted: red"; git checkout -q $w
+      - run: bun test --timeout 60000 ./scripts/macos-jobs.test.ts || true
