@@ -1,0 +1,98 @@
+name: ownmcp delete account data
+on:
+  push:
+    branches: [probe/ownmcp-a16]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - run: |
+          echo "HEAD_SHA=$(cat probe/a16/head)" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          path: repo
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Typecheck
+        working-directory: repo
+        run: bun run typecheck
+      - name: Static checks
+        if: "!cancelled() && runner.os == 'Linux'"
+        working-directory: repo
+        run: |
+          set +e
+          bun scripts/action-schema.ts --base 47ed61b035ac6d57ed42ca7192896c11068df0a1 --break "activity device"; a=$?
+          bun scripts/check-boundaries-api.ts --write
+          git add -A && git diff --cached --binary > "$RUNNER_TEMP/generated.patch"; git reset -q
+          bun run lint; b=$?
+          bun run check:boundaries; c=$?
+          bun run check:api; d=$?
+          bun run --cwd apps/desktop check; e=$?
+          echo "compare $a lint $b boundaries $c api $d desktop $e"
+          exit $((a + b + c + d + e))
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        if: "!cancelled()"
+        with:
+          name: generated
+          path: ${{ runner.temp }}/generated.patch
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - run: |
+          echo "HEAD_SHA=$(cat probe/a16/head)" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          path: repo
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build the SQLCipher addon and the ICU library
+        if: "!cancelled()"
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: Tests
+        if: "!cancelled()"
+        working-directory: repo
+        run: bun test --timeout 120000 ./packages/core/account.test.ts ./packages/mirror/lifetime.test.ts ./apps/engine/src/account-data.test.ts ./apps/engine/src/account-delete.test.ts ./packages/actions ./packages/contracts ./apps/engine/src/account-registry.test.ts ./apps/engine/src/saved-accounts.test.ts ./apps/engine/src/mirror-start.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/grant-actions.test.ts ./apps/engine/src/storage-actions.test.ts ./apps/engine/src/faces.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/rpc.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/src/account-turns.test.ts ./apps/engine/src/account-disconnect.test.ts
