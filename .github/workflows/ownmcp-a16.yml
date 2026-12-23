@@ -41,7 +41,7 @@ jobs:
         working-directory: repo
         run: |
           set +e
-          bun scripts/action-schema.ts --base 47ed61b035ac6d57ed42ca7192896c11068df0a1 --break "activity device"; a=$?
+          bun scripts/action-schema.ts --base 6ad7f2506860d8cb0d203e33ef31420f6e121bbd --break "activity device"; a=$?
           bun scripts/check-boundaries-api.ts --write-api-reports
           git add -A && git diff --cached --binary > "$RUNNER_TEMP/generated.patch"; git reset -q
           bun run lint; b=$?
@@ -95,7 +95,7 @@ jobs:
       - name: Tests
         if: "!cancelled()"
         working-directory: repo
-        run: bun test --timeout 120000 ./packages/core/account.test.ts ./packages/mirror/lifetime.test.ts ./apps/engine/src/account-data.test.ts ./apps/engine/src/account-delete.test.ts ./packages/actions ./packages/contracts ./apps/engine/src/account-registry.test.ts ./apps/engine/src/saved-accounts.test.ts ./apps/engine/src/mirror-start.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/grant-actions.test.ts ./apps/engine/src/storage-actions.test.ts ./apps/engine/src/faces.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/rpc.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/src/account-turns.test.ts ./apps/engine/src/account-disconnect.test.ts
+        run: bun test --timeout 120000 ./api ./packages/core ./packages/actions ./packages/contracts ./packages/mirror ./packages/browser/proof.test.ts ./apps/engine
       - name: Planted faults and control
         if: "!cancelled()"
         env:
