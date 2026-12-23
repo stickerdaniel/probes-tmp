@@ -34,7 +34,7 @@ faults = {
 
 if sys.platform != "win32":
     faults["write-in-the-pipe-as-not-sent"] = [("packages/browser/executor.ts", "(failure) => (carriesWrite ? unanswered(operation) : lost(account)(failure)),", "lost(account),")]
-if sys.platform == "win32":
+if sys.platform == "darwin":
     faults["rest-beside-a-window-is-lost"] = [(LEASE, "(still() ? chrome.end : Effect.void)", "(still() && !windows.has(account) ? chrome.end : Effect.void)")]
 
 wrong = [(name, path, read(path).count(old)) for name, edits in faults.items() for path, old, _ in edits if read(path).count(old) != 1]

@@ -1,7 +1,7 @@
 name: ownmcp disconnect, real Chrome
 on:
   push:
-    branches: [probe/ownmcp-a15h]
+    branches: [probe/ownmcp-a15m]
     paths: [a15/head, .github/workflows/ownmcp-a15-chrome.yml]
 permissions:
   contents: read
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -44,33 +44,23 @@ jobs:
           bun packages/sqlcipher/build.ts build
           bun packages/icu/build.ts fetch
           bun packages/icu/build.ts build
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq openbox xvfb x11-utils xdotool
-      - name: Tests with a real Chrome
+      - run: bash .github/chrome-stable.sh hold
         working-directory: repo
-        run: |
-          bash .github/chrome-stable.sh
-          t='bun test --timeout 120000 ./apps/engine/test/browsers.ts -t "an account that rests or leaves|the sign-in window of an account"'
-          if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; $t"
-          else
-            eval "$t"
-          fi
+      - run: bash .github/chrome-stable.sh
+        working-directory: repo
+      - name: Tests with a real Chrome
+        if: "!cancelled()"
+        working-directory: repo
+        run: bun test --timeout 120000 ./apps/engine/test/browsers.ts -t "an account that rests or leaves|the sign-in window of an account"
       - name: A Chrome held at the send, measured
-        if: "!cancelled() && runner.os == 'Linux'"
+        if: "!cancelled()"
         working-directory: repo
         run: |
           cp ../probe/a15/pause-held.ts apps/engine/test/pause-held.ts
-          for round in 1 2 3; do
-            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 180000 ./apps/engine/test/pause-held.ts" || failed=1
-          done
+          bun test --timeout 180000 ./apps/engine/test/pause-held.ts || failed=1
           rm apps/engine/test/pause-held.ts
           exit ${failed:-0}
-      - name: Faults with a real Chrome on Windows
-        if: "!cancelled() && runner.os == 'Windows'"
+      - name: Faults with a real Chrome
+        if: "!cancelled()"
         working-directory: repo
         run: python3 -I ../probe/a15/faults-chrome.py
-      - name: Faults with a real Chrome
-        if: "!cancelled() && runner.os == 'Linux'"
-        working-directory: repo
-        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; python3 -I ../probe/a15/faults-chrome.py"
