@@ -56,6 +56,10 @@ jobs:
           else
             eval "$t"
           fi
+      - name: Faults with a real Chrome on Windows
+        if: "!cancelled() && runner.os == 'Windows'"
+        working-directory: repo
+        run: python3 -I ../probe/a15/faults-chrome.py
       - name: Faults with a real Chrome
         if: "!cancelled() && runner.os == 'Linux'"
         working-directory: repo

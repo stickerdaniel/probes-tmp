@@ -24,13 +24,15 @@ T = 'bun test --timeout 120000 ./apps/engine/test/browsers.ts -t "an account tha
 LEASE = "apps/engine/src/lease.ts"
 
 faults = {
-    "rest-ends-nothing": [(LEASE, "(windows.has(account) || !still() ? Effect.void : chrome.end)", "Effect.void")],
-    "rest-ends-the-browser-of-a-resumed-account": [(LEASE, "(windows.has(account) || !still() ? Effect.void : chrome.end)", "(windows.has(account) ? Effect.void : chrome.end)")],
-    "rest-ends-the-browser-beside-its-window": [(LEASE, "(windows.has(account) || !still() ? Effect.void : chrome.end)", "(!still() ? Effect.void : chrome.end)")],
+    "rest-ends-nothing": [(LEASE, "(still() ? chrome.end : Effect.void)", "Effect.void")],
+    "rest-ends-the-browser-of-a-resumed-account": [(LEASE, "(still() ? chrome.end : Effect.void)", "chrome.end")],
     "window-of-a-gone-account-stays": [(LEASE, "Effect.andThen(closed, withChrome(account, (chrome) => chrome.end))", "withChrome(account, (chrome) => chrome.end)")],
     "browser-of-a-gone-account-stays": [(LEASE, "Effect.andThen(closed, withChrome(account, (chrome) => chrome.end))", "closed")],
     "stopped-window-ends-as-an-interrupt": [(LEASE, "(Exit.hasInterrupts(exit) ? Effect.fail(unavailable) : exit)", "exit")],
 }
+
+if sys.platform == "win32":
+    faults["rest-beside-a-window-is-lost"] = [(LEASE, "(still() ? chrome.end : Effect.void)", "(still() && !windows.has(account) ? chrome.end : Effect.void)")]
 
 wrong = [(name, path, read(path).count(old)) for name, edits in faults.items() for path, old, _ in edits if read(path).count(old) != 1]
 if wrong:
