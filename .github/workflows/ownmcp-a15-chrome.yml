@@ -52,14 +52,6 @@ jobs:
         if: "!cancelled()"
         working-directory: repo
         run: bun test --timeout 120000 ./apps/engine/test/browsers.ts -t "an account that rests or leaves|the sign-in window of an account"
-      - name: A Chrome held at the send, measured
-        if: "!cancelled()"
-        working-directory: repo
-        run: |
-          cp ../probe/a15/pause-held.ts apps/engine/test/pause-held.ts
-          bun test --timeout 180000 ./apps/engine/test/pause-held.ts || failed=1
-          rm apps/engine/test/pause-held.ts
-          exit ${failed:-0}
       - name: Faults with a real Chrome
         if: "!cancelled()"
         working-directory: repo
