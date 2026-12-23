@@ -29,12 +29,12 @@ FENCE = "packages/mirror/fence.ts"
 DATA = "apps/engine/src/account-data.ts"
 STEP = '          yield* registry.apply(account, { _tag: state === "deleting" ? "Forget" : "Erase" });\n'
 T = "bun test --timeout 120000 ./packages/core/account.test.ts ./packages/mirror/lifetime.test.ts ./apps/engine/src/account-data.test.ts ./apps/engine/src/account-delete.test.ts"
-KEYS = "        const keys = yield* Effect.forEach(generations"
-FILES = "        const files = yield* Effect.result(removedFiles(() => mirrorFiles"
+KEYS = "      const keys = yield* Effect.forEach(generations"
+FILES = "      const files = yield* Effect.result(removedFiles(() => mirrorFiles"
 
 faults = {
-    "key-stays-with-a-held-file": [(ERASE, KEYS, "        yield* Effect.fromResult(files);\n" + KEYS)],
-    "files-stay-with-a-locked-key": [(ERASE, FILES, "        yield* removedKey(scope.account, scope.generation);\n" + FILES)],
+    "key-stays-with-a-held-file": [(ERASE, KEYS, "      yield* Effect.fromResult(files);\n" + KEYS)],
+    "files-stay-with-a-locked-key": [(ERASE, FILES, "      yield* removedKey(scope.account, scope.generation);\n" + FILES)],
     "one-held-file-keeps-the-others": [(ERASE, "Effect.result(Effect.try({ try: () => rmSync(file), catch: heldBy }))", "Effect.map(Effect.try({ try: () => rmSync(file), catch: heldBy }), Result.succeed)")],
     "person-of-an-erased-account-stays": [(ERASERS, "          yield* fence.forgotten(account);\n", "")],
     "folder-lost-with-its-person": [(FENCE, "FROM identity WHERE account = ${account} ON CONFLICT", "FROM identity WHERE account IS NULL ON CONFLICT")],
@@ -47,7 +47,9 @@ faults = {
     "locked-service-is-asked-for-the-key": [(ERASERS, 'keyring._tag === "Ready" ? removedWith', "true ? removedWith")],
     "no-further-try-in-the-same-run": [(DATA, "Effect.forever(round)", "Effect.void")],
     "one-further-try-alone": [(DATA, "      if ((yield* pending).length > 0) yield* held.open;\n", "")],
-    "deletion-does-not-start-the-tries": [(DATA, '              if (deleted.classes.some(({ result }) => result === "held")) yield* held.open;\n', "")],
+    "deletion-does-not-start-the-tries": [(DATA, "Effect.ensuring(stores.erase(account, classes), held.open)", "stores.erase(account, classes)")],
+    "failed-deletion-does-not-start-the-tries": [(DATA, "Effect.ensuring(stores.erase(account, classes), held.open)", "Effect.tap(stores.erase(account, classes), () => held.open)")],
+    "store-of-a-repeated-sign-in-stays": [(ERASE, "account !== scope.account || store === null", "store !== null || store === null")],
     "start-leaves-an-empty-account": [(DAEMON, "for (const account of yield* fence.erasures)", "for (const account of (yield* fence.erasures).slice(0, 0))")],
     "rotation-fails-the-deletion": [(ERASERS, 'error.reason === "Disconnected" ? Effect.succeed', "false ? Effect.succeed")],
     "folder-of-an-earlier-sign-in-stays": [(ERASERS, ", ...(yield* Effect.orDie(fence.removals))]", "]")],
