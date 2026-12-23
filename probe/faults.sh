@@ -3,8 +3,10 @@ set -u
 cd "$1"; out=$2; mkdir -p "$out"
 file=packages/mirror/credential-darwin.ts
 test=packages/mirror/credential-darwin.test.ts
+count=0
 planted() {
   local name=$1 script=$2
+  count=$((count + 1)); [ $((count % ${PARTS:-1})) = "${PART:-0}" ] || return 0
   local copy=$RUNNER_TEMP/fault-$name
   cp -Rc . "$copy"
   python3 - "$copy/$file" "$script" <<'PY'

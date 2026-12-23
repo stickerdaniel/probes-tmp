@@ -27,7 +27,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         repository: ownmcp/ownmcp
-        ref: 339e5166c1ffe54d998c26daace16595f0cfd484
+        ref: d4f9067ae6880fe291505735298e614ee890a948
         persist-credentials: false
         fetch-depth: 0
     - &id004
@@ -51,8 +51,6 @@ jobs:
     - name: race-log
       if: ${{ !cancelled() }}
       run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bash probe-source/probe/race.sh "$PWD" "$RUNNER_TEMP/results" 2>&1 | tee "$RUNNER_TEMP/results/race-log.txt"
-    - if: ${{ !cancelled() }}
-      run: git -c user.name=probe -c user.email=probe@example.com -c commit.gpgsign=false merge -q --no-edit -X ours c731127b76b62cb12af5428a4232216ba896c925 && git log -1 --format=%p
     - name: first-account
       if: ${{ !cancelled() }}
       run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; cp probe-source/probe/first-account.ts apps/engine/test/ && HOME=$(mktemp -d /tmp/ownmcp-first-XXXX) bun apps/engine/test/first-account.ts 2>&1 | tee "$RUNNER_TEMP/results/first-account.txt"
@@ -62,32 +60,260 @@ jobs:
         name: keychain-${{ matrix.os }}
         path: ${{ runner.temp }}/results
   faults:
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+        - 0
+        - 1
+        - 2
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 18
     steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+    - &id005
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         repository: ownmcp/ownmcp
-        ref: 339e5166c1ffe54d998c26daace16595f0cfd484
+        ref: d4f9067ae6880fe291505735298e614ee890a948
         persist-credentials: false
     - *id001
     - *id002
     - *id003
-    - name: typecheck
-      if: ${{ !cancelled() }}
-      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun run typecheck 2>&1 | tee "$RUNNER_TEMP/results/typecheck.txt"
-    - name: lint
-      if: ${{ !cancelled() }}
-      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun run lint 2>&1 | tee "$RUNNER_TEMP/results/lint.txt"
-    - name: boundaries
-      if: ${{ !cancelled() }}
-      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun run check:boundaries 2>&1 | tee "$RUNNER_TEMP/results/boundaries.txt"
     - *id004
     - name: faults-log
       if: ${{ !cancelled() }}
-      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bash probe-source/probe/faults.sh "$PWD" "$RUNNER_TEMP/results" 2>&1 | tee "$RUNNER_TEMP/results/faults-log.txt"
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; PARTS=3 PART=${{ matrix.part }} bash probe-source/probe/faults.sh "$PWD" "$RUNNER_TEMP/results" 2>&1 | tee "$RUNNER_TEMP/results/faults-log.txt"
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       if: always()
       with:
-        name: faults
+        name: faults-${{ matrix.part }}
         path: ${{ runner.temp }}/results
+  suites:
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+        - packages/mirror
+        - apps/engine/src
+        - apps/engine/test
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+    - *id005
+    - *id001
+    - *id002
+    - *id003
+    - run: bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json
+    - run: bun run --cwd apps/desktop build || true
+    - name: suite
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun test --timeout 60000 ./${{ matrix.part }} 2>&1 | tee "$RUNNER_TEMP/results/suite.txt"
+    - id: n
+      if: always()
+      run: echo name=$(echo '${{ matrix.part }}' | tr / -) >> $GITHUB_OUTPUT
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      if: always()
+      with:
+        name: suite-${{ steps.n.outputs.name }}
+        path: ${{ runner.temp }}/results
+  package:
+    name: package macos-latest
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      BUNDLES: app dmg
+      TRIPLE: aarch64-apple-darwin
+      BUN_ZIP: bun-darwin-aarch64
+      BUN_SHA256: b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10
+    steps:
+    - *id005
+    - *id004
+    - name: Require the lockfile and an exact Bun pin
+      run: "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+    - name: Download the pinned Bun and check its SHA-256
+      run: "zip=\"$RUNNER_TEMP/$BUN_ZIP.zip\"\ncurl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 300 -o \"$zip\" \"https://github.com/oven-sh/bun/releases/download/bun-v$BUN_PIN/$BUN_ZIP.zip\"\ndigest=$(openssl dgst -sha256 -r < \"$zip\" | cut -d ' ' -f 1)\nif [ \"$digest\" != \"$BUN_SHA256\" ]; then\n  echo \"::error file=.github/workflows/release.yml::$BUN_ZIP.zip of Bun $BUN_PIN has SHA-256 $digest, and this job requires $BUN_SHA256.\"\n  exit 1\nfi\nif [ \"$RUNNER_OS\" = Windows ]; then 7z x -bso0 -o\"$RUNNER_TEMP\" \"$zip\"; else unzip -q \"$zip\" -d \"$RUNNER_TEMP\"; fi\necho \"$RUNNER_TEMP/$BUN_ZIP\" >> \"$GITHUB_PATH\"\n"
+    - name: Compare the installed Bun with the pin
+      run: "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+    - name: Install the system libraries of the WebView
+      if: runner.os == 'Linux'
+      run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bun scripts/apt-get.ts install --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev xvfb dbus xdg-utils libglib2.0-bin desktop-file-utils
+    - name: Install the pinned Rust toolchain
+      run: bun scripts/rust-toolchain.ts
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - name: Start the Debian 13 build container that builds the DEB
+      if: runner.os == 'Linux'
+      env:
+        IMAGE: mirror.gcr.io/library/debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+      run: "docker run -d --name build -v \"$GITHUB_WORKSPACE:$GITHUB_WORKSPACE\" -v \"$RUNNER_TEMP:$RUNNER_TEMP\" -v \"$HOME/.cargo:$HOME/.cargo\" -v \"$HOME/.rustup:$HOME/.rustup\" -v \"$(readlink -f \"$(command -v bun)\"):/usr/local/bin/bun:ro\" \"$IMAGE\" sleep infinity\ndocker exec -e DEBIAN_FRONTEND=noninteractive build sh -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl git gnupg unzip xz-utils build-essential binutils pkg-config file libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev > /dev/null && git config --global --add safe.directory \"*\"'\ncat > \"$RUNNER_TEMP/in-image\" <<'EOF'\n#!/bin/bash\ndocker exec -w \"$PWD\" -e HOME -e CI -e RUNNER_OS -e RUNNER_TEMP -e GITHUB_ENV -e GITHUB_WORKSPACE -e TRIPLE -e CARGO_TERM_COLOR -e CARGO_INCREMENTAL \\\n  -e CARGO_HOME=\"$HOME/.cargo\" -e RUSTUP_HOME=\"$HOME/.rustup\" -e PATH=\"$HOME/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\" build \"$@\"\nstatus=$?\ndocker exec build chown -R \"$(id -u):$(id -g)\" \"$GITHUB_WORKSPACE\" \"$HOME/.cargo\" \"$HOME/.rustup\"\nexit $status\nEOF\nchmod +x \"$RUNNER_TEMP/in-image\"\necho \"IN_IMAGE=$RUNNER_TEMP/in-image\" >> \"$GITHUB_ENV\"\n\"$RUNNER_TEMP/in-image\" bun scripts/release/deb.ts image\n"
+    - name: Install the pinned NSIS 3.13 and hand it to the bundler through NSIS_PATH
+      if: runner.os == 'Windows'
+      run: 'nsis=$(bun scripts/release/nsis.ts install "$RUNNER_TEMP")
+
+        echo "NSIS_PATH=$nsis" >> "$GITHUB_ENV"
+
+        '
+    - name: Build the SQLCipher addon twice and keep the matching build
+      run: 'if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+
+        ${IN_IMAGE:-} bun packages/sqlcipher/build.ts build --repeat
+
+        '
+    - name: Fetch the ICU4C 79.1 assets, check them and build the ICU library twice
+      run: '${IN_IMAGE:-} bun packages/icu/build.ts fetch
+
+        ${IN_IMAGE:-} bun packages/icu/build.ts build --repeat
+
+        '
+    - name: Compare the addon digest with the carrier selection
+      run: bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json
+    - name: Compare the ICU library and data digests with the ICU selection
+      run: bun packages/mirror/selection.ts check-unicode packages/icu/build/*-*/build-record.json
+    - name: Build the engine with the build ID of this run
+      env:
+        OWNMCP_BUILD_ID: run-${{ github.run_id }}.attempt-${{ github.run_attempt }}.${{ env.TRIPLE }}
+      run: 'echo "Build ID: $OWNMCP_BUILD_ID" | tee -a "$GITHUB_STEP_SUMMARY"
+
+        bun run build:engine
+
+        '
+    - name: Place the engine as the shell's sidecar
+      run: "triple=$(cd apps/desktop && rustc -vV | sed -n 's/^host: //p')\nif [ \"$triple\" != \"$TRIPLE\" ]; then\n  echo \"::error::The Rust host is $triple, and this job builds for $TRIPLE.\"\n  exit 1\nfi\nsuffix=$([ \"$RUNNER_OS\" = Windows ] && echo .exe || true)\nmkdir -p apps/desktop/src-tauri/binaries\ncp \"apps/engine/dist/ownmcp-engine$suffix\" \"apps/desktop/src-tauri/binaries/ownmcp-engine-$triple$suffix\"\n"
+    - name: Stage the addon, the ICU library and the ICU data as members of the positive package
+      run: "case \"$RUNNER_OS\" in\n  macOS)\n    member=Contents/Frameworks/ownmcp-sqlcipher.node\n    library=libownmcp-icu.dylib\n    icu_library=Contents/Frameworks/libownmcp-icu.dylib\n    icu_data=Contents/Resources/icudt79l.dat\n    overlay='{\"bundle\":{\"macOS\":{\"files\":{\"Frameworks/ownmcp-sqlcipher.node\":\"native/ownmcp-sqlcipher.node\",\"Frameworks/libownmcp-icu.dylib\":\"native/libownmcp-icu.dylib\",\"Resources/icudt79l.dat\":\"native/icudt79l.dat\",\"MacOS/ownmcp\":\"native/ownmcp\",\"MacOS/ownmcp-stdio\":\"native/ownmcp-stdio\"}}}}' ;;\n  Windows)\n    member=ownmcp-sqlcipher.node\n    library=ownmcp-icu.dll\n    icu_library=ownmcp-icu.dll\n    icu_data=icudt79l.dat\n    overlay='{\"bundle\":{\"resources\":{\"native/ownmcp-sqlcipher.node\":\"ownmcp-sqlcipher.node\",\"native/ownmcp-icu.dll\":\"ownmcp-icu.dll\",\"native/icudt79l.dat\":\"icudt79l.dat\",\"native/ownmcp.exe\":\"ownmcp.exe\",\"native/ownmcp-stdio.exe\":\"ownmcp-stdio.exe\"}}}' ;;\n  Linux)\n    member=usr/lib/ownmcp/ownmcp-sqlcipher.node\n    library=libownmcp-icu.so\n    icu_library=usr/lib/ownmcp/libownmcp-icu.so\n    icu_data=usr/lib/ownmcp/icudt79l.dat\n    overlay='{\"bundle\":{\"linux\":{\"deb\":{\"files\":{\"/usr/lib/ownmcp/ownmcp-sqlcipher.node\":\"native/ownmcp-sqlcipher.node\",\"/usr/lib/ownmcp/libownmcp-icu.so\":\"native/libownmcp-icu.so\",\"/usr/lib/ownmcp/icudt79l.dat\":\"native/icudt79l.dat\",\"/usr/bin/ownmcp\":\"native/ownmcp\",\"/usr/bin/ownmcp-stdio\":\"native/ownmcp-stdio\"}}}}}' ;;\nesac\nmkdir -p apps/desktop/src-tauri/native\ncp packages/sqlcipher/build/*/sqlcipher.node apps/desktop/src-tauri/native/ownmcp-sqlcipher.node\ncp packages/icu/build/*-*/\"$library\" \"apps/desktop/src-tauri/native/$library\"\ncp packages/icu/build/assets/icudt79l.dat apps/desktop/src-tauri/native/icudt79l.dat\nsuffix=$([ \"$RUNNER_OS\" = Windows ] && echo .exe || true)\nfor launcher in ownmcp ownmcp-stdio; do\n  cp \"apps/engine/dist/$launcher$suffix\" \"apps/desktop/src-tauri/native/$launcher$suffix\"\ndone\necho \"$overlay\" > \"$RUNNER_TEMP/native.json\"\n{\n  echo \"ADDON_MEMBER=$member\"\n  echo \"ICU_LIBRARY_MEMBER=$icu_library\"\n  echo \"ICU_DATA_MEMBER=$icu_data\"\n} >> \"$GITHUB_ENV\"\n"
+    - name: Turn the macOS app icon into icon.icns
+      working-directory: apps/desktop
+      run: 'bun run tauri icon src-tauri/icons/macos/app-icon.png --output "$RUNNER_TEMP/macos-icons"
+
+        cp "$RUNNER_TEMP/macos-icons/icon.icns" src-tauri/icons/macos/icon.icns
+
+        '
+    - name: Bundle the negative package without the addon
+      working-directory: apps/desktop
+      run: "read -ra bundles <<< \"$BUNDLES\"\nfeatures=(--features fixture-root)\nsign=(--no-sign)\nkey=()\nif [ \"$RUNNER_OS\" = macOS ]; then\n  sign=()\n  if [[ \" ${features[*]} \" == *\" fixture-root \"* ]]; then\n    file=$(mktemp -d \"$RUNNER_TEMP/updater.XXXXXX\")/throwaway.key\n    bun run tauri signer generate --ci -p '' -w \"$file\"\n    key=(env \"TAURI_SIGNING_PRIVATE_KEY=$file\")\n  fi\nfi\n\"${key[@]}\" ${IN_IMAGE:+\"$IN_IMAGE\"} bun run tauri build --ci \"${sign[@]}\" --config src-tauri/tauri.release.json --bundles \"${bundles[@]}\" \"${features[@]}\" -- --locked\nmkdir -p \"$RUNNER_TEMP/negative\"\nfor kind in dmg nsis deb; do\n  if [ -d \"target/release/bundle/$kind\" ]; then mv \"target/release/bundle/$kind\" \"$RUNNER_TEMP/negative/$kind\"; fi\ndone\nrm -rf target/release/bundle\n"
+    - name: Bundle the shell, the engine and the addon
+      working-directory: apps/desktop
+      run: "read -ra bundles <<< \"$BUNDLES\"\nfeatures=(--features fixture-root)\nsign=(--no-sign)\nkey=()\nif [ \"$RUNNER_OS\" = macOS ]; then\n  sign=()\n  if [[ \" ${features[*]} \" == *\" fixture-root \"* ]]; then\n    file=$(mktemp -d \"$RUNNER_TEMP/updater.XXXXXX\")/throwaway.key\n    bun run tauri signer generate --ci -p '' -w \"$file\"\n    key=(env \"TAURI_SIGNING_PRIVATE_KEY=$file\")\n  fi\nfi\n\"${key[@]}\" ${IN_IMAGE:+\"$IN_IMAGE\"} bun run tauri build --ci \"${sign[@]}\" --config src-tauri/tauri.release.json --config \"$RUNNER_TEMP/native.json\" --bundles \"${bundles[@]}\" \"${features[@]}\" -- --locked\n"
+    - name: Record the makensis that built both setups and refuse a fallback toolchain
+      if: runner.os == 'Windows'
+      run: bun scripts/release/nsis.ts record "$LOCALAPPDATA/tauri" | tee -a "$GITHUB_STEP_SUMMARY"
+    - name: Check the DEB against its inventory and the glibc floor of Debian 13
+      if: runner.os == 'Linux'
+      run: $IN_IMAGE bun scripts/release/deb.ts inventory apps/desktop/target/release/bundle/deb/*.deb
+    - name: Check that each package holds the shell and the engine side by side
+      working-directory: apps/desktop/target/release/bundle
+      run: "case \"$RUNNER_OS\" in\n  macOS)\n    mount=$(mktemp -d)\n    hdiutil attach -readonly -nobrowse -mountpoint \"$mount\" dmg/*.dmg > /dev/null\n    listing=$(cd \"$mount\" && find . -type f)\n    hdiutil detach \"$mount\" > /dev/null\n    expected=('./OwnMCP.app/Contents/MacOS/ownmcp-desktop' './OwnMCP.app/Contents/MacOS/ownmcp-engine' './OwnMCP.app/Contents/MacOS/ownmcp' './OwnMCP.app/Contents/MacOS/ownmcp-stdio') ;;\n  Windows)\n    listing=$(7z l -slt nsis/*-setup.exe | tr -d '\\r' | sed -n 's/^Path = //p')\n    expected=('ownmcp-desktop.exe' 'ownmcp-engine.exe' 'ownmcp.exe' 'ownmcp-stdio.exe') ;;\n  Linux)\n    listing=$(dpkg-deb --fsys-tarfile deb/*.deb | tar -t | sed 's|^\\./||')\n    expected=('usr/bin/ownmcp-desktop' 'usr/bin/ownmcp-engine' 'usr/bin/ownmcp' 'usr/bin/ownmcp-stdio') ;;\nesac\ngrep -i 'ownmcp' <<< \"$listing\" || true\nfor entry in \"${expected[@]}\"; do\n  grep -qxF \"$entry\" <<< \"$listing\" || { echo \"::error::The package lacks $entry.\"; exit 1; }\ndone\n"
+    - name: Check the ad hoc signature and resource seal of both DMGs
+      if: runner.os == 'macOS'
+      run: bun scripts/release/seal.ts apps/desktop/target/release/bundle/dmg/*.dmg "$RUNNER_TEMP"/negative/dmg/*.dmg
+    - name: Check that only the positive package holds the addon, once, at its member path
+      run: "listing() {\n  case \"$RUNNER_OS\" in\n    macOS)\n      mount=$(mktemp -d)\n      hdiutil attach -readonly -nobrowse -mountpoint \"$mount\" \"$1\"/dmg/*.dmg > /dev/null\n      (cd \"$mount\" && find . -type f | sed 's|^\\./OwnMCP\\.app/||')\n      hdiutil detach \"$mount\" > /dev/null ;;\n    Windows) 7z l -slt \"$1\"/nsis/*-setup.exe | tr -d '\\r' | sed -n 's/^Path = //p' ;;\n    Linux) dpkg-deb --fsys-tarfile \"$1\"/deb/*.deb | tar -t | sed 's|^\\./||' ;;\n  esac\n}\npositive=$(listing apps/desktop/target/release/bundle | grep -E '\\.node$' || true)\nnegative=$(listing \"$RUNNER_TEMP/negative\" | grep -E '\\.node$' || true)\necho \"positive: ${positive:-none}\"\necho \"negative: ${negative:-none}\"\n[ \"$positive\" = \"$ADDON_MEMBER\" ] || { echo \"::error::The positive package holds the addons '$positive', and its member is $ADDON_MEMBER.\"; exit 1; }\n[ -z \"$negative\" ] || { echo \"::error::The negative package holds '$negative'.\"; exit 1; }\npositive_icu=$(listing apps/desktop/target/release/bundle | grep -E '(ownmcp-icu[^/]*|icudt[0-9]+[lb]\\.dat)$' | sort || true)\nnegative_icu=$(listing \"$RUNNER_TEMP/negative\" | grep -E '(ownmcp-icu[^/]*|icudt[0-9]+[lb]\\.dat)$' || true)\nexpected_icu=$(printf '%s\\n' \"$ICU_LIBRARY_MEMBER\" \"$ICU_DATA_MEMBER\" | sort)\necho \"positive ICU: ${positive_icu:-none}\"\necho \"negative ICU: ${negative_icu:-none}\"\n[ \"$positive_icu\" = \"$expected_icu\" ] || { echo \"::error::The positive package holds the ICU members '$positive_icu', and its members are $ICU_LIBRARY_MEMBER and $ICU_DATA_MEMBER.\"; exit 1; }\n[ -z \"$negative_icu\" ] || { echo \"::error::The negative package holds '$negative_icu'.\"; exit 1; }\n"
+    - name: Check that the desktop entry passes the link to the shell
+      if: runner.os == 'Linux'
+      working-directory: apps/desktop/target/release/bundle
+      run: 'entry=$(dpkg-deb --fsys-tarfile deb/*.deb | tar -xO --wildcards ''*usr/share/applications/*.desktop'')
+
+        echo "$entry"
+
+        grep -qE ''^Exec=.* %U$'' <<< "$entry" || { echo "::error::The Exec line of the desktop entry passes no URL."; exit 1; }
+
+        '
+    - name: Record the size and digest of each package
+      working-directory: apps/desktop/target/release/bundle
+      run: "digest() { if command -v sha256sum > /dev/null; then sha256sum \"$1\"; else shasum -a 256 \"$1\"; fi | cut -d ' ' -f 1; }\n{\n  echo \"| Commit | Target | Package | Bytes | SHA-256 |\"\n  echo \"| --- | --- | --- | --- | --- |\"\n  for file in dmg/*.dmg nsis/*-setup.exe deb/*.deb \"$RUNNER_TEMP\"/negative/*/*; do\n    [ -f \"$file\" ] || continue\n    echo \"| $(git rev-parse HEAD) | $TRIPLE | ${file#\"$RUNNER_TEMP\"/} | $(wc -c < \"$file\" | tr -d ' ') | $(digest \"$file\") |\"\n  done\n  echo\n  echo \"SQLCipher addon, package member \\`$ADDON_MEMBER\\`:\"\n  echo\n  echo '```json'\n  (cd ../../../../.. && bun packages/sqlcipher/build.ts describe \"$ADDON_MEMBER\")\n  echo '```'\n  echo\n  echo \"ICU library \\`$ICU_LIBRARY_MEMBER\\` and data \\`$ICU_DATA_MEMBER\\`:\"\n  echo\n  echo '```json'\n  (cd ../../../../.. && bun packages/icu/build.ts describe \"$ICU_LIBRARY_MEMBER\" \"$ICU_DATA_MEMBER\")\n  echo '```'\n} | tee -a \"$GITHUB_STEP_SUMMARY\"\n"
+    - name: Download the dependencies of the positive DEB
+      if: runner.os == 'Linux'
+      run: bun scripts/apt-get.ts download --no-install-recommends "$PWD"/apps/desktop/target/release/bundle/deb/*.deb
+    - name: Run the installed store matrix on the positive package
+      timeout-minutes: 15
+      run: bun apps/engine/test/installed-store.ts positive apps/desktop/target/release/bundle packages/sqlcipher/build/*/build-record.json "$RUNNER_TEMP/cross-open"
+    - name: Run the mirror suite on the installed addon
+      timeout-minutes: 20
+      run: bun apps/engine/test/installed-store.ts mirror apps/desktop/target/release/bundle packages/sqlcipher/build/*/build-record.json
+    - name: Check the installed ICU library and data
+      timeout-minutes: 20
+      run: bun apps/engine/test/installed-unicode.ts positive apps/desktop/target/release/bundle packages/icu/test packages/icu/build/*-*/build-record.json
+    - name: Build stored search generations on the installed ICU library and data
+      timeout-minutes: 30
+      run: bun apps/engine/test/installed-search.ts apps/desktop/target/release/bundle packages/mirror/test/search-corpus.json packages/icu/build/*-*/build-record.json
+    - name: Install the Secret Service for the installed lifecycle
+      if: runner.os == 'Linux'
+      run: bun scripts/apt-get.ts install --no-install-recommends gnome-keyring libsecret-1-0
+    - name: lifecycle
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun apps/engine/test/installed-lifecycle.ts apps/desktop/target/release/bundle 2>&1 | tee "$RUNNER_TEMP/results/lifecycle.txt"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      if: always()
+      with:
+        name: package
+        path: ${{ runner.temp }}/results
+  drill:
+    name: update drill macos-latest
+    runs-on: macos-latest
+    timeout-minutes: 75
+    env:
+      DRILL_PORT: '47811'
+      DRILL_NEXT: 0.1.1
+    steps:
+    - *id005
+    - *id004
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: ${{ env.BUN_PIN }}
+        no-cache: true
+    - name: Install the pinned Rust toolchain
+      run: bun scripts/rust-toolchain.ts
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - name: Plant the fault
+      if: matrix.fault == 'own-item'
+      run: cp probe-source/probe/own-item.ts packages/mirror/credential-darwin.ts
+    - name: Build the SQLCipher addon and stage it for both versions
+      run: 'bun packages/sqlcipher/build.ts build
+
+        mkdir -p apps/desktop/src-tauri/native apps/desktop/src-tauri/binaries
+
+        cp packages/sqlcipher/build/*/sqlcipher.node apps/desktop/src-tauri/native/ownmcp-sqlcipher.node
+
+        '
+    - name: Turn the macOS app icon into icon.icns
+      working-directory: apps/desktop
+      run: 'bun run tauri icon src-tauri/icons/macos/app-icon.png --output "$RUNNER_TEMP/macos-icons"
+
+        cp "$RUNNER_TEMP/macos-icons/icon.icns" src-tauri/icons/macos/icon.icns
+
+        '
+    - name: Generate a trusted and a foreign test Minisign key
+      working-directory: apps/desktop
+      run: 'bun run tauri signer generate --ci -p '''' -w "$RUNNER_TEMP/trusted.key"
+
+        bun run tauri signer generate --ci -p '''' -w "$RUNNER_TEMP/foreign.key"
+
+        '
+    - name: Generate the drill's TUF keys and root
+      run: bun scripts/release/drill-tuf.ts root "$RUNNER_TEMP/tuf-keys" "$RUNNER_TEMP/tuf"
+    - name: Build 0.1.0 and the update to the next version, ad hoc signed, with the trusted key and the drill's TUF root
+      working-directory: apps/desktop
+      run: "export TAURI_SIGNING_PRIVATE_KEY=\"$RUNNER_TEMP/trusted.key\"\nexport OWNMCP_DRILL_ROOT=\"$RUNNER_TEMP/tuf/metadata/root.json\"\nexport OWNMCP_DRILL_METADATA=\"http://127.0.0.1:$DRILL_PORT/tuf/metadata/\"\nexport OWNMCP_DRILL_TARGETS=\"http://127.0.0.1:$DRILL_PORT/tuf/targets/\"\nfor version in 0.1.0 \"$DRILL_NEXT\"; do\n  OWNMCP_BUILD_ID=\"drill-$version\" bun run --cwd ../.. build:engine\n  cp ../engine/dist/ownmcp-engine src-tauri/binaries/ownmcp-engine-aarch64-apple-darwin\n  jq -n --arg version \"$version\" --arg pubkey \"$(cat \"$RUNNER_TEMP/trusted.key.pub\")\" --arg endpoint \"http://127.0.0.1:$DRILL_PORT/feed\" \\\n    '{version: $version, bundle: {createUpdaterArtifacts: true, macOS: {signingIdentity: \"-\", files: {\"Frameworks/ownmcp-sqlcipher.node\": \"native/ownmcp-sqlcipher.node\"}}}, plugins: {updater: {pubkey: $pubkey, endpoints: [$endpoint], dangerousInsecureTransportProtocol: true}}}' \\\n    > \"$RUNNER_TEMP/drill-$version.json\"\n  bun run tauri build --ci --config src-tauri/tauri.release.json --config \"$RUNNER_TEMP/drill-$version.json\" --bundles app --features update-drill,fixture-root -- --locked\n  mkdir -p \"$RUNNER_TEMP/$version\"\n  ditto target/release/bundle/macos \"$RUNNER_TEMP/$version\"\n  codesign -d -r- \"$RUNNER_TEMP/$version/OwnMCP.app\"\ndone\n"
+    - name: Sign the same update archive with the foreign key
+      working-directory: apps/desktop
+      run: 'mkdir -p "$RUNNER_TEMP/foreign"
+
+        cp "$RUNNER_TEMP/$DRILL_NEXT/OwnMCP.app.tar.gz" "$RUNNER_TEMP/foreign/OwnMCP.app.tar.gz"
+
+        bun run tauri signer sign -f "$RUNNER_TEMP/foreign.key" -p '''' --app-version "$DRILL_NEXT" "$RUNNER_TEMP/foreign/OwnMCP.app.tar.gz"
+
+        '
+    - name: Sign the update archive as a TUF target under the trusted key
+      run: bun scripts/release/drill-tuf.ts targets "$RUNNER_TEMP/tuf-keys" "$RUNNER_TEMP/tuf" "$RUNNER_TEMP/trusted.key.pub" "$RUNNER_TEMP/$DRILL_NEXT/OwnMCP.app.tar.gz" "$DRILL_NEXT"
+    - name: drill
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun scripts/release/update-drill.ts "$RUNNER_TEMP/0.1.0/OwnMCP.app" "$RUNNER_TEMP/$DRILL_NEXT/OwnMCP.app.tar.gz" "$RUNNER_TEMP/$DRILL_NEXT/OwnMCP.app.tar.gz.sig" "$RUNNER_TEMP/foreign/OwnMCP.app.tar.gz.sig" "$RUNNER_TEMP/tuf" 2>&1 | tee "$RUNNER_TEMP/results/drill.txt"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      if: always()
+      with:
+        name: drill-${{ matrix.fault }}
+        path: ${{ runner.temp }}/results
+    strategy:
+      fail-fast: false
+      matrix:
+        fault:
+        - none
