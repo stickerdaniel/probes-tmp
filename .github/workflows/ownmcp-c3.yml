@@ -1,4 +1,4 @@
-name: ownmcp registration of an assistant
+name: ownmcp setup of the assistants
 on:
   push:
     branches: [probe/ownmcp-c3]
@@ -8,20 +8,68 @@ defaults:
   run:
     shell: bash
 jobs:
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - run: |
+          echo "HEAD_SHA=$(cat probe/c3/head)" >> "$GITHUB_ENV"
+          echo "BASE_SHA=$(cat probe/c3/base)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          path: repo
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Typecheck
+        working-directory: repo
+        run: bun run typecheck
+      - name: Static checks
+        if: "!cancelled()"
+        working-directory: repo
+        run: |
+          set +e
+          bun scripts/action-schema.ts --base "$BASE_SHA"; w=$?
+          bun scripts/action-schema.ts --compare --base "$BASE_SHA"; a=$?
+          bun scripts/check-boundaries-api.ts --write-api-reports
+          git add -A && git diff --cached --binary > "$RUNNER_TEMP/generated.patch"; git reset -q
+          bun run lint; b=$?
+          bun run check:boundaries; c=$?
+          bun run check:api; d=$?
+          bun run --cwd apps/desktop check; e=$?
+          echo "write $w compare $a lint $b boundaries $c api $d desktop $e"
+          exit $((w + a + b + c + d + e))
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: "!cancelled()"
+        with:
+          name: generated
+          path: ${{ runner.temp }}/generated.patch
   check:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          path: probe
       - run: |
-          echo "HEAD_SHA=$(cat c3/head)" >> "$GITHUB_ENV"
+          echo "HEAD_SHA=$(cat probe/c3/head)" >> "$GITHUB_ENV"
+          echo "BASE_SHA=$(cat probe/c3/base)" >> "$GITHUB_ENV"
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -30,26 +78,32 @@ jobs:
           ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
           path: repo
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.4.5
       - working-directory: repo
         run: bun install --frozen-lockfile --ignore-scripts
-      - name: Types, lint, boundaries
-        if: runner.os == 'Linux'
+      - name: Build the SQLCipher addon and the ICU library
         working-directory: repo
         run: |
-          set +e
-          bun run typecheck; a=$?
-          bun run lint; b=$?
-          bun run check:boundaries; c=$?
-          bun run check:api; d=$?
-          echo "types $a lint $b boundaries $c api $d"
-          exit $((a + b + c + d))
-      - name: Tests
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: Write the action list
+        working-directory: repo
+        run: bun scripts/action-schema.ts --base "$BASE_SHA"
+      - name: The new tests
         if: "!cancelled()"
         working-directory: repo
-        run: bun test --timeout 60000 ./apps/engine/src/clients ./apps/engine/src/client-connect.test.ts ./apps/engine/src/device-actions.test.ts
-      - name: A large settings file
+        run: bun test --timeout 60000 ./apps/engine/src/client-setup.test.ts ./apps/engine/src/clients ./apps/engine/src/client-profiles.test.ts ./packages/mirror/lifetime.test.ts
+      - name: Planted faults and control
         if: "!cancelled()"
-        run: bun c3/size.ts
+        env:
+          REPO: ${{ github.workspace }}/repo
+        run: python3 -I probe/c3/faults.py
+      - name: All tests
+        if: "!cancelled() && runner.os != 'macOS'"
+        working-directory: repo
+        run: bun test --timeout 120000 ./api ./packages/core ./packages/actions ./packages/contracts ./packages/mirror ./packages/front ./packages/browser/proof.test.ts ./apps/engine
