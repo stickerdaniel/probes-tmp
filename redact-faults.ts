@@ -1,0 +1,161 @@
+const file = "packages/core/redact.ts";
+const canaryFile = "packages/core/test/redact-canaries.ts";
+type Fault = { readonly cell: string; readonly file?: string; readonly from: string; readonly to: string };
+const faults: ReadonlyArray<Fault> = [
+  { cell: "a: replace only a string equal to the credential", from: "written.flatMap((part) => occurrences(read, part))", to: "written.flatMap((part) => (read === part ? occurrences(read, part) : []))" },
+  { cell: "b: compare strings alone", from: "return markerOf(\"known\");", to: "return node;" },
+  { cell: "AP2: skip null", from: "const spelling = node instanceof NumberText ? node.source : String(node);", to: "if (node === null) return node;\n      const spelling = node instanceof NumberText ? node.source : String(node);" },
+  { cell: "c: parse one level", from: "const parseDepth = 3;", to: "const parseDepth = 1;" },
+  { cell: "o, AP1: parse two levels", from: "const parseDepth = 3;", to: "const parseDepth = 2;" },
+  { cell: "long numbers: compare the parsed number", from: "context?.source ?? JSON.stringify(value)", to: "JSON.stringify(value)" },
+  { cell: "d: compare with the first custodian alone", from: "new EstablishedComparison([...custodians])", to: "new EstablishedComparison(custodians.slice(0, 1))" },
+  { cell: "e: establish from the supplied custodians", from: "if (missing !== undefined) return", to: "if (missing === \"\") return" },
+  { cell: "e: no question to a custodian", from: "for (const custodian of custodians) yield* custodian.find(\"\");", to: "" },
+  { cell: "AP4: go on when a custodian fails", from: "(custodian) => custodian.find(text)),", to: "(custodian) => Effect.orElseSucceed(custodian.find(text), (): ReadonlyArray<Range> => []))," },
+  { cell: "f: the floor for identified credentials", from: "identified ? 1 : lengthFloor;", to: "identified ? lengthFloor : lengthFloor;" },
+  { cell: "f: no floor", from: "identified ? 1 : lengthFloor;", to: "identified ? 1 : 1;" },
+  { cell: "g: no URL-safe Base64", from: ", urlSafe, urlSafe.replace(/=+$/u, \"\")]", to: "]" },
+  { cell: "h: replace an object under a listed name", from: "if (isList(node)) return yield*", to: "if (name !== undefined && names.always(name)) return markerOf(\"name\");\n      if (isList(node)) return yield*" },
+  { cell: "h: no pair form", from: "key.toLowerCase() === \"value\" ?", to: "key === \"\" ?" },
+  { cell: "h: names with their case", from: "name.toLowerCase().replace(", to: "name.replace(" },
+  { cell: "h: token of any length", from: "text.length >= lengthFloor && !", to: "text.length >= 1 && !" },
+  { cell: "i: no header lines", from: "return [...lines, ...inLines];", to: "return inLines;" },
+  { cell: "j: a nonempty key segment", from: "(?:\\.[\\w-]*={0,2})*/gu", to: "(?:\\.[\\w-]+={0,2})*/gu" },
+  { cell: "j: no white space before the header", from: "text.trimStart().startsWith(\"{\")", to: "text.startsWith(\"{\")" },
+  { cell: "j: bearer after a space alone", from: "bearer(?:[ \\t]|%20){1,64}(?!", to: "bearer(?: ){1,64}(?!" },
+  { cell: "k: a digest in the marker", from: "copy: marker(rule) })))", to: "copy: marker(rule) + String(end - start) })))" },
+  { cell: "k: the later rule names the marker", from: "rules.indexOf(mark.rule) < rules.indexOf(last.rule)", to: "rules.indexOf(mark.rule) > rules.indexOf(last.rule)" },
+  { cell: "l: the complete header alone", from: "[complete, ...(component === undefined ? [] : [component])]", to: "[complete]" },
+  { cell: "m: cut at a byte count", from: "text.slice(0, new TextEncoder().encodeInto(text, new Uint8Array(maxBytes)).read)", to: "text.slice(0, maxBytes)" },
+  { cell: "1: no percent decoding", from: "base.text.includes(\"%\")", to: "base.text.includes(\"%never\")" },
+  { cell: "1: a plus is no space", from: "base.text.includes(\"+\")", to: "base.text.includes(\"+never\")" },
+  { cell: "1: no Base64 decoding", from: ", ...holding(read, bytes)]", to: "]" },
+  { cell: "1: Base64 at the start of a run alone", from: "[0, 1, 2, 3].some(", to: "[0].some(" },
+  { cell: "1: no JSON escapes", from: "last.text.includes(\"\\\\\")", to: "last.text.includes(\"\\\\never\")" },
+  { cell: "2: no unquoted form", from: "const bare = unquoted(value);", to: "const bare = value;" },
+  { cell: "2: the floor counts the quotes", from: "return bare.length < floor ?", to: "return value.length < floor ?" },
+  { cell: "3: keys stay", from: "const keys = yield* inKeys(Object.keys(node));", to: "const keys = Object.keys(node);" },
+  { cell: "3: no counter", from: "while (used.has(unique)) {", to: "while (used.has(unique) && count < 1) {" },
+  { cell: "3: a marker of the input is overwritten", from: "new Set(keys.filter((key, index) => copies[index] === key))", to: "new Set<string>()" },
+  { cell: "3: a prototype key is assigned", from: "      return Object.fromEntries(entries);\n    });", to: "      const made: Record<string, Node> = {};\n      for (const [key, inner] of entries) made[key] = inner;\n      return made;\n    });" },
+  { cell: "cut JSON: no names", from: "      ...members(read, names),\n", to: "" },
+  { cell: "a listed name inside the value of another", from: "    if (start < end) continue;\n", to: "    if (start < end) continue;\n    end = endOf(start, match);\n" },
+  { cell: "S1: white space separates no pairs", from: "(?<=(^|[=?&#;,\\s\"'({[]))([^=", to: "(?<=(^|[=?&#;,\"'({[]))([^=" },
+  { cell: "S1: a quoted value ends at white space", from: "if (isQuote(quote)) return Math.min(closing(quote, start + 1) + 1, text.length);", to: "" },
+  { cell: "S2: leaves alone", from: "acrossLeaves(text, yield* known(text))", to: "acrossLeaves(text, [])" },
+  { cell: "S3: escapes in any case", from: "|[\"\\\\/bfnrt])/gu;", to: "|[\"\\\\/bfnrt])/giu;" },
+  { cell: "S4: a plus is a space in a token", from: "return decodeURIComponent(text);", to: "return decodeURIComponent(text.replaceAll(\"+\", \" \"));" },
+  { cell: "S5: a list loses its name", from: "(inner) => inNode(inner, depth, name))", to: "(inner) => inNode(inner, depth))" },
+  { cell: "S5: a number stays under a name", from: "node instanceof NumberText && name !== undefined && names.always(name)", to: "node instanceof NumberText && name === \"\" && names.always(name)" },
+  { cell: "S5: a number under token is replaced", from: "&& names.always(name) ? markerOf(\"name\")", to: "&& names.covers(name, () => \"0123456789abcdef\") ? markerOf(\"name\")" },
+  { cell: "S6: headers at the start of a line alone", from: "return [...lines, ...inLines];", to: "return lines;" },
+  { cell: "S6: a header in quotes goes on to the end of the line", from: "if (isQuote(before)) return", to: "if (before === \"\") return" },
+  { cell: "S6: any name in the middle of a line", from: "inline: within(inline)", to: "inline: (name) => within(inline)(name) || lengthy.has(plainName(name))" },
+  { cell: "S6: no Basic", from: "      ...basics(read),\n", to: "" },
+  { cell: "R2: the first label alone", from: "strongest(labelsIn(match[0])) ?? match[2]", to: "match[2]" },
+  { cell: "R2: a list without its closing quote", from: "end < 0 ? written.length : end", to: "Math.max(start, end)" },
+  { cell: "R2: a login test that runs back", from: "(bytes.includes(\":\") && /^[\\x20-\\x7e\\xa0-\\xff]*$/u.test(bytes))", to: "/^[\\x20-\\x7e\\xa0-\\xff]*:[\\x20-\\x7e\\xa0-\\xff]*$/u.test(bytes)" },
+  { cell: "R2: a line with a name ends a header", from: "indent === undefined ? \"\" :", to: "indent !== -1 ? \"\" :" },
+  { cell: "R3: a finder per depth without a limit", from: "const deepestIndent = 64;", to: "const deepestIndent = 100_000;" },
+  { cell: "R4: the lines below decide on a token", from: "isQuote(opening(match)) ? written :", to: "written !== \"\" ? written :" },
+  { cell: "R5: the first line of a quote decides on a token", from: "isQuote(opening(match)) ? written :", to: "written === \"\" ? written :" },
+  { cell: "R3: a line without a name ends a header", from: "[ \\\\t]+(?![\\\\w-]+[ \\\\t]*:)\\\\S)|", to: "(?!))|" },
+  { cell: "R5: a quoted line takes the deeper lines too", from: "upTo(folded(), ", to: "upTo(folded(0), " },
+  { cell: "R2: a name keeps its opening quote", from: "(?<![\\w\\\\-])([\\w-]+)[\"']?[ \\t]*(?::|=>?)", to: "(?<![\\w\\\\\"'-])([\\w-]+)[\"']?[ \\t]*(?::|=>?)" },
+  { cell: "R3: a quoted value before a colon", from: "(?:(\\[)\\s*(?=[\"'])|([\"']))/gu", to: "(?:(\\[)\\s*(?=[\"'])|([\"'])(?![\\w-]+\\3[ \\t]*:))/gu" },
+  { cell: "R3: any label before a strong one", from: "labels.find(always) ?? labels.find((label) => lengthy.has(plainName(label)))", to: "labels.find((label) => always(label) || lengthy.has(plainName(label)))" },
+  { cell: "R2: labels in small letters alone", from: "/^(?:name|key)$/iu.test(key)", to: "/^(?:name|key)$/u.test(key)" },
+  { cell: "R2: no parameter behind an equals sign", from: "(?<=(^|[=?&#;", to: "(?<=(^|[?&#;" },
+  { cell: "R2: no cut Base64", from: "characters.length % 4 === 1 ? characters.slice(0, -1) : characters", to: "characters" },
+  { cell: "R2: padding stays", from: "const characters = run.replace(/=+$/u, \"\")", to: "const characters = run" },
+  { cell: "S6: any word after Basic", from: "return isLogin(value) ?", to: "return value !== \"\" ?" },
+  { cell: "S7: names with their separators", from: ".replace(/[-_\\]]/gu, \"\")", to: ".replace(/[\\]]/gu, \"\")" },
+  { cell: "S7: a bracket stays in a name", from: ".replace(/[-_\\]]/gu, \"\")", to: ".replace(/[-_]/gu, \"\")" },
+  { cell: "S7: names by their ending", from: "return known.has(key) ||", to: "return [...known].some((entry) => key.startsWith(entry)) ||" },
+  { cell: "cut JSON: no numbers and lists", from: "(?:(\\[)\\s*(?=\\1\"|-?\\d)|(?=-?\\d)|(\\1\"))", to: "(?:(\\[never)|(\\1\"))" },
+  { cell: "A1: no JSON inside text", from: "depth < parseDepth ? embedded(text) : []", to: "depth < 0 ? embedded(text) : []" },
+  { cell: "A1: JSON over a mark that crosses it", from: "const copy = crossed ? undefined :", to: "const copy = crossed && end < 0 ? undefined :" },
+  { cell: "A1: one level of escapes", from: "for (let level = 0; level < parseDepth; level += 1)", to: "for (let level = 0; level < 1; level += 1)" },
+  { cell: "A1: no pairs in cut JSON", from: "      ...pairs(read, names),\n", to: "" },
+  { cell: "A2: a number sign ends a form value", from: "form ? /&/gu :", to: "form ? /[&#]/gu :" },
+  { cell: "A3: percent codes of the written text alone", from: "...(base.text.includes(\"%\") ?", to: "...(base.text.includes(\"%\") && base === bases[0] && !text.includes(\"\\\\\") ?" },
+  { cell: "A4: the decoded credential is not compared", from: "[value, bare, ...(decoded(bare).length < floor ? [] : [decoded(bare)])]", to: "[value, bare]" },
+  { cell: "A5: no prefix before a token", from: "const prefixes = 8;", to: "const prefixes = 0;" },
+  { cell: "A6: a separator of any length", from: "bearer(?:[ \\t]|%20){1,64}(?!", to: "bearer(?:[ \\t]|%20)+(?!" },
+  { cell: "A7: no JSON strings", from: "if (!/^\\s*[[{\"]/u.test(text))", to: "if (!/^\\s*[[{]/u.test(text))" },
+  { cell: "A7: a parameter runs over the closing quote", from: "/[&#\\s]|(?<!\\\\)\\\\*\"/gu", to: "/[&#\\s]/gu" },
+  { cell: "A8: no HTML entities", from: "text.includes(\"&\") ? inside", to: "text.includes(\"&never\") ? inside" },
+  { cell: "A8: no multipart", from: "      ...multipart(read, names),\n", to: "" },
+  { cell: "A8: no HTML fields", from: "      ...fields(read, names),\n", to: "" },
+  { cell: "A8: no user part", from: "      ...userInfo(read),\n", to: "" },
+  { cell: "A8: no literals", from: "      ...literals(read, names),\n", to: "" },
+  { cell: "A8: no wrapped lines", from: "text.includes(\"\\n\") ? inside", to: "text.includes(\"\\nnever\") ? inside" },
+  { cell: "A8: UTF-8 bytes alone", from: "...(/^[\\x00-\\xff]*$/u.test(value) ? [value] : []),", to: "" },
+  { cell: "A9: the first cookie alone", from: "header.split(/[\\r\\n]+/u).flatMap((line) => [line, ...line.split(/,(?=\\s*[^;,=\\s]+=)/u)])", to: "[header]" },
+  { cell: "A9: a removed cookie counts", from: "cookies.filter((cookie) => !removedCookie.test(cookie))", to: "cookies" },
+  { cell: "time: line separators in a line", from: "/^([^\\w\\r\\n\\u2028\\u2029]*)(", to: "/^([^\\w\\r\\n]*)(" },
+  { cell: "time: the counter starts again", from: "counts.set(copy, count);", to: "" },
+  { cell: "caller names with their case", from: "...extra.map(plainName)]), new Set", to: "...extra]), new Set" },
+  { cell: "C1: a repeated key keeps the text", from: " && copy === compact(text) ?", to: " ?" },
+  { cell: "C2: no key headers in a line", from: "...[\"x-api-key\", \"x-auth-token\"].map(plainName), ...extra", to: "...extra" },
+  { cell: "C2: no CSRF headers in a line", from: "inline: within(inline)", to: "inline: (name) => inline.has(plainName(name))" },
+  { cell: "C3: a bracket in a string ends the list", from: "text.startsWith(quote, at) ?", to: "text.startsWith(quote, -1) && at < 0 ?" },
+  { cell: "C4: the first at sign ends the user part", from: "/:\\/\\/([^\\s/?#\"'<>]+)@/gu", to: "/:\\/\\/([^\\s/?#@\"'<>]+)@/gu" },
+  { cell: "C4: a user without a colon stays", from: "if (colon < 0 && user.length < lengthFloor)", to: "if (colon < 0)" },
+  { cell: "C4: every user is a token", from: "if (colon < 0 && user.length < lengthFloor) return [];", to: "" },
+  { cell: "time: a multipart field without a bound", from: "form-data;[^\\r\\n]{0,256}?", to: "form-data;[^\\r\\n]*?" },
+  { cell: "D1: no private key", from: ", \"private_key\"].map(plainName)];", to: "].map(plainName)];" },
+  { cell: "D2: no redirect codes", from: "      ...redirectCodes(read),\n", to: "" },
+  { cell: "D2: a code without a state", from: "if (!/(?:^|[?&#])(?:state|grant_type)=/u.test(run)) return [];", to: "" },
+  { cell: "D2: a state anywhere in the text", from: "(?:state|grant_type)=/u.test(run)", to: "(?:state|grant_type)=|\\sstate=/u.test(text)" },
+  { cell: "E1: the first bracket alone", from: "const openings = 4;", to: "const openings = 1;" },
+  { cell: "E2: the first label alone", from: "names.strongest([...labels, key])", to: "names.strongest(labels.slice(0, 1))" },
+  { cell: "E3: a long user with a password stays", from: "colon >= lengthFloor ? end", to: "colon < 0 ? end" },
+  { cell: "E4: no lists in program output", from: "(?:(\\[)\\s*(?=[\"'])|([\"']))/gu", to: "(?:(\\[)(?!)|([\"']))/gu" },
+  { cell: "F1: no ending", from: " || plainName(name).endsWith(\"password\")", to: "" },
+  { cell: "F1: password anywhere in a name", from: "plainName(name).endsWith(\"password\")", to: "plainName(name).includes(\"password\")" },
+  { cell: "R1: a sign ends the value of a line", from: "=== \"\" ? space(start) : end(start)", to: "=== \"\" ? end(start) : end(start)" },
+  { cell: "R2: no field between name and value", from: "{0,6}\\1\"value", to: "{0,0}\\1\"value" },
+  { cell: "R3: no assignments", from: "(?::|=>?)\\s*(?:", to: "(?::)\\s*(?:" },
+  { cell: "R5: the reason after Bearer is a value", from: "(?!(?:realm|scope|error|error_description|error_uri|resource_metadata)=)", to: "" },
+  { cell: "R6: ASCII and UTF-8 logins alone", from: " || (bytes.includes(\":\") && /^[\\x20-\\x7e\\xa0-\\xff]*$/u.test(bytes))", to: "" },
+  { cell: "R7: no private keys", from: "      ...privateKeys(read),\n", to: "" },
+  { cell: "R8: a code of any length", from: "const codeFloor = 8;", to: "const codeFloor = 1;" },
+  { cell: "R8: no exchange of a code", from: "(?:state|grant_type)=/u.test(run)", to: "(?:state)=/u.test(run)" },
+  { cell: "R9: a setting is a credential", from: "const cookieFloor = 8;", to: "const cookieFloor = 1;" },
+  { cell: "R9: Base64 holds one character", from: "const runFloor = 8;", to: "const runFloor = 1;" },
+  { cell: "M: any age removes a cookie", from: "max-age=(?:0|-\\d+)", to: "max-age=(?:\\d+|-\\d+)" },
+  { cell: "M: 1970 anywhere", from: "expires=[^;]*\\b1970\\b", to: "[^;]*1970\\b" },
+  { cell: "M: a long header is no token", from: "unread: (left) => (left >= 5 ? 5 : left >= 3 ? 3 : 0)", to: "unread: () => 0" },
+  { cell: "M: one spelling of a number", from: "[...new Set([spelling, JSON.stringify(Number(spelling))])]", to: "[spelling]" },
+  { cell: "M: one prefix", from: "const prefixes = 8;", to: "const prefixes = 1;" },
+  { cell: "G1: the last piece of JSON alone", from: "return [...[...before.matchAll(", to: "return last.length > 0 ? last : [...[...before.matchAll(" },
+  { cell: "G2: a list forgets the name before it", from: " || (mark.start <= content.start && mark.end >= content.end));", to: " || mark.end - mark.start === end - start);" },
+  { cell: "n: no encrypted canary in the check", file: canaryFile, from: "canaries.flatMap(({ value, encoded }) =>", to: "canaries.filter(({ kind }) => kind !== \"jwe\").flatMap(({ value, encoded }) =>" },
+];
+const directory = "packages/core";
+const files = [file, canaryFile, "packages/core/redact.test.ts"];
+const sources = new Map(await Promise.all(files.map(async (name): Promise<[string, string]> => [name, (await Bun.file(name).text()).replaceAll("\r\n", "\n")])));
+const lines: Array<string> = [];
+let missed = 0;
+const check = async (fault: Fault, index: number) => {
+  const target = fault.file ?? file;
+  const source = sources.get(target) ?? "";
+  if (source.split(fault.from).length !== 2) { lines.push(`NOT PLANTED  ${fault.cell} (${source.split(fault.from).length - 1})`); missed += 1; return; }
+  const root = `${directory}/fault-${index}`;
+  for (const [name, text] of sources) await Bun.write(name.replace(directory, root), name === target ? text.replace(fault.from, () => fault.to) : text);
+  const run = Bun.spawn([process.execPath, "test", `./${root}/redact.test.ts`], { stdout: "ignore", stderr: "pipe" });
+  const text = await new Response(run.stderr).text();
+  const code = await run.exited;
+  const red = [...text.matchAll(/^\(fail\) (.*?)(?: \[[\d.]+ms\])?$/gmu)].map((match) => match[1]);
+  if (code === 0 || red.length === 0) missed += 1;
+  lines.push(`${code === 0 ? "MISSED" : red.length === 0 ? "BROKEN" : "red"}  ${fault.cell}: ${red.length} ${red[0] ?? text.slice(0, 300)}`);
+};
+const base = Bun.spawnSync([process.execPath, "test", "./packages/core/redact.test.ts"], { stdout: "ignore", stderr: "ignore" });
+if (base.exitCode !== 0) { console.log("BROKEN the base is red, no fault was planted"); process.exit(1); }
+const queue = [...faults.entries()];
+await Promise.all(Array.from({ length: 4 }, async () => { for (let entry = queue.shift(); entry !== undefined; entry = queue.shift()) await check(entry[1], entry[0]); }));
+await import("node:fs/promises").then(({ rm }) => Promise.all(faults.map((_, index) => rm(`${directory}/fault-${index}`, { recursive: true, force: true }))));
+console.log(lines.toSorted().join("\n"));
+console.log(`${faults.length} planted, ${missed} missed`);
+process.exit(missed === 0 ? 0 : 1);

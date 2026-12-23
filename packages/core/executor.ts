@@ -1,0 +1,130 @@
+import { Context, Effect, Schema, type Scope } from "effect";
+import type { Admitted } from "./journal.ts";
+
+export const TaskKind = Schema.Literals(["single", "listPaged", "lookupThenRead", "listThenDetail", "tokenThenWrite"]);
+export type TaskKind = typeof TaskKind.Type;
+
+export type CookieTransform = "raw" | "unquote";
+
+export type CookieHeader = { readonly cookie: string; readonly transform: CookieTransform };
+
+export type SubjectCheck = { readonly provider: string; readonly mismatch: number } | { readonly reply: ReadonlyArray<string> };
+
+export interface SessionRequest {
+  readonly account: string;
+  readonly operation: string;
+  readonly method: string;
+  readonly url: string;
+  readonly body?: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly cookieHeaders?: Readonly<Record<string, CookieHeader>>;
+  readonly subject?: SubjectCheck;
+  readonly notAfter?: number;
+}
+
+export interface SessionReply {
+  readonly status: number;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: string;
+  readonly redirect?: string;
+}
+
+export class SessionChanged extends Schema.TaggedError<SessionChanged>()("SessionChanged", { account: Schema.String }) {}
+export class SessionUnavailable extends Schema.TaggedError<SessionUnavailable>()("SessionUnavailable", { account: Schema.String }) {}
+export class ReplyLost extends Schema.TaggedError<ReplyLost>()("ReplyLost", { operation: Schema.String }) {}
+export class UpstreamChanged extends Schema.TaggedError<UpstreamChanged>()("UpstreamChanged", { operation: Schema.String, derived: Schema.optionalKey(Schema.String) }) {}
+export class OriginDenied extends Schema.TaggedError<OriginDenied>()("OriginDenied", { operation: Schema.String }) {}
+export class Redirected extends Schema.TaggedError<Redirected>()("Redirected", { operation: Schema.String }) {}
+export class TargetMismatch extends Schema.TaggedError<TargetMismatch>()("TargetMismatch", { operation: Schema.String }) {}
+
+export class Throttled extends Schema.TaggedError<Throttled>()("Throttled", { operation: Schema.String, until: Schema.Number, zeroEffect: Schema.Boolean }) {}
+export class CeilingReached extends Schema.TaggedError<CeilingReached>()("CeilingReached", { operation: Schema.String, ceiling: Schema.Literals(["requests", "body"]) }) {}
+
+export class Rejected extends Schema.TaggedError<Rejected>()("Rejected", { operation: Schema.String, error: Schema.Literals(["SignedOut", "UpstreamChanged", "RequestDenied", "AccountCheckpoint"]) }) {}
+
+export class ProofFailed extends Schema.TaggedError<ProofFailed>()("ProofFailed", { failure: Schema.Union([Throttled, Rejected, Redirected, UpstreamChanged]) }) {}
+
+export type ExecutorFailure = SessionChanged | SessionUnavailable | ReplyLost | Throttled | CeilingReached | OriginDenied | Redirected | UpstreamChanged | ProofFailed;
+
+export interface Executor {
+  readonly prepare: (request: SessionRequest) => Effect.Effect<void, ExecutorFailure>;
+  readonly read: (request: SessionRequest) => Effect.Effect<SessionReply, ExecutorFailure>;
+  readonly write: (request: SessionRequest) => Effect.Effect<SessionReply, ExecutorFailure, Admitted>;
+}
+
+export class SessionExecutor extends Context.Service<SessionExecutor, Executor>()("ownmcp/core/SessionExecutor") {}
+
+export class AccountPaused extends Schema.TaggedError<AccountPaused>()("AccountPaused", { account: Schema.String }) {}
+
+export type LeaseFailure = SessionChanged | SessionUnavailable | AccountPaused;
+
+export class ExecutorLease extends Context.Service<ExecutorLease, { readonly acquire: (origin: string) => Effect.Effect<Executor, LeaseFailure, Scope.Scope> }>()("ownmcp/core/ExecutorLease") {}
+
+export const fixedLease = (executor: Executor): ExecutorLease["Service"] => ({ acquire: () => Effect.succeed(executor) });
+
+export class CommittedUnreadable extends Schema.TaggedError<CommittedUnreadable>()("CommittedUnreadable", { operation: Schema.String }) {}
+
+export type DecodeFailure = UpstreamChanged | OriginDenied | Redirected | SessionChanged | SessionUnavailable | Throttled | Rejected | CommittedUnreadable;
+
+export interface Role<I, O> {
+  request(input: I): SessionRequest;
+  decode(reply: SessionReply, input: I): Effect.Effect<O, DecodeFailure>;
+}
+
+export type Identity = { readonly _tag: "Subject"; readonly subject: string } | { readonly _tag: "Anonymous" };
+
+export type Proof = { readonly _tag: "Subject"; readonly subject: string | undefined } | { readonly _tag: "Anonymous" };
+
+export const proves = (identity: Identity, proof: Proof) => (identity._tag === "Anonymous" ? proof._tag === "Anonymous" : proof._tag === "Subject" && proof.subject === identity.subject);
+
+export interface ProbeRole extends Role<void, Proof> {
+  readonly observesRedirect: boolean;
+}
+
+const readWith = <I, O>(role: Role<I, O>, input: I) => readRequest(role, role.request(input), input);
+
+const readRequest = <I, O>(role: Role<I, O>, request: SessionRequest, input: I) =>
+  Effect.gen(function* () {
+    const executor = yield* SessionExecutor;
+    return yield* role.decode(yield* executor.read(request), input);
+  });
+
+export const single = readWith;
+
+export const listPaged = <I, O>(page: Role<I, O>, input: I) => readWith(page, input);
+
+export const lookupThenRead = <I, K, O>(lookup: Role<I, K>, read: Role<K, O>, input: I) => Effect.flatMap(readWith(lookup, input), (key) => readWith(read, key));
+
+export const listThenDetail = <I, K, O>(list: Role<I, ReadonlyArray<K>>, detail: Role<K, O>, cap: number, input: I) =>
+  Effect.gen(function* () {
+    const request = list.request(input);
+    const keys = yield* readRequest(list, request, input);
+    if (keys.length > cap) return yield* new UpstreamChanged({ operation: request.operation });
+    return yield* Effect.forEach(keys, (key) => readWith(detail, key));
+  });
+
+export interface TokenThenWrite<I, T, O> {
+  readonly live: Role<I, string>;
+  readonly token: Role<I, T>;
+  readonly write: Role<{ readonly input: I; readonly token: T }, O>;
+  readonly target: string;
+}
+
+export const tokenThenWrite = <I, T, O, B, E, R>(
+  roles: TokenThenWrite<I, T, O>,
+  input: I,
+  handoff: (send: Effect.Effect<O, ExecutorFailure | DecodeFailure, Admitted | SessionExecutor>) => Effect.Effect<B, E, R>,
+) =>
+  Effect.gen(function* () {
+    const live = roles.live.request(input);
+    const key = yield* readRequest(roles.live, live, input);
+    if (key !== roles.target) return yield* new TargetMismatch({ operation: live.operation });
+    const token = yield* readWith(roles.token, input);
+    const request = roles.write.request({ input, token });
+    yield* (yield* SessionExecutor).prepare(request);
+    const send = Effect.gen(function* () {
+      const executor = yield* SessionExecutor;
+      return yield* roles.write.decode(yield* executor.write(request), { input, token });
+    });
+    return yield* handoff(send);
+  });

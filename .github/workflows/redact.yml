@@ -1,0 +1,35 @@
+name: redact
+on: push
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  redact:
+    name: redact ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun test ./packages/core/redact.test.ts
+      - if: ${{ !cancelled() }}
+        run: bun redact-faults.ts
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: bun redact-perf.ts
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: rm redact-faults.ts redact-perf.ts && bun run typecheck
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: bun --bun eslint packages/core
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: bun run check:boundaries
