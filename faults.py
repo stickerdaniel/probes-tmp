@@ -57,7 +57,8 @@ FAULTS = {
     "detail-read-twice": [(CORE_EXECUTOR, "Effect.flatMap(readWith(lookup, input), (key) => readWith(read, key));", "Effect.flatMap(readWith(lookup, input), (key) => Effect.andThen(readWith(read, key), readWith(read, key)));")],
     "body-limit-early": [(PAGE, "if (size > request.ceiling)", "if (size >= request.ceiling)")],
     "body-not-cancelled": [(PAGE, "        await reader?.cancel();\n", "")],
-    "stored-above-limit": [(DISPATCHER, 'if (Result.isFailure(admitted)) return yield* Effect.fail(toolErrorOf(admitted.failure));\n        const claim = admitted.success.claim.id;\n        return yield* leased', 'if (Result.isFailure(admitted)) return yield* Effect.fail(toolErrorOf(admitted.failure));\n        if (Option.isSome(cached)) yield* Effect.ignore(cached.value.store.update(session.account, cached.value.rule.entity, cached.value.key, filled({ body: { id: cached.value.key }, readAt, end: readAt, epoch, maxAgeMs: 1, scope: cached.value.rule.scope, text: [], attribution: unattributed })));\n        const claim = admitted.success.claim.id;\n        return yield* leased')],
+    "stored-above-limit": [(DISPATCHER, "const value = yield* fitted(ran.success.value, binding.rows);", "const value = ran.success.value;"), (DISPATCHER, 'return { value, observation: { source: "live",', 'return { value: yield* fitted(value, binding.rows), observation: { source: "live",')],
+    "row-limit-late": [(DISPATCHER, "rows: 5_000", "rows: 5_001")],
     "result-counted-in-characters": [(DISPATCHER, "bytesOf(JSON.stringify(value)) > ceilings.resultBytes", "JSON.stringify(value).length > ceilings.resultBytes")],
     "late-page-request-kept": [(PAGE, 'cache: "no-store", signal }', 'cache: "no-store" }')],
     "equal-write-of-any-profile": [(JOURNAL, "AND scope = ${scope} AND operation = ${operation} AND identity", "AND operation = ${operation} AND identity")],
@@ -99,6 +100,12 @@ FAULTS = {
     "running-write-not-matched": [(JOURNAL, "(state IN ('claimed', 'dispatched') OR (state = 'settled'", "((state = 'settled'")],
     "open-write-refunded": [(JOURNAL, "        yield* freed(id);\n        yield* bumpFences(id, account);", "        yield* unspent(id, account, {});\n        yield* freed(id);\n        yield* bumpFences(id, account);")],
     "list-without-plain-writes": [(JOURNAL, "AND tool = ${tool} AND effect = 'write' ORDER", "AND tool = ${tool} AND effect = 'write' AND intent IS NOT NULL ORDER")],
+    "wrong-conversation": [(ROUTE, 'encodeURIComponent(pending.shift() ?? "")', 'encodeURIComponent((pending.shift() ?? "").replace(/^c-2$/u, "c-1"))')],
+    "deadline-early": [(DISPATCHER, "timeMs: 60_000", "timeMs: 56_000")],
+    "write-reply-lost": [(DISPATCHER, "return { value: yield* fitted(ran.success), attemptId: claim };", "return yield* Effect.fail(outcomeUnknown);")],
+    "resumed-write-charged-again": [(JOURNAL, "if (found !== undefined) return resolved(found);", 'if (found !== undefined) {\n            if (found.state === "claimed") for (const role of reservationsOf(admission)) yield* debit(account, "class", role.class, budgetFor(budgets, role).classWindow(now).start, classUnitsOf(role));\n            return resolved(found);\n          }')],
+    "command-line-attempt-absent": [("apps/engine/src/cli.ts", "return yield* call(name, input);", 'const answer = yield* call(name, input);\n      return name === "attempt show" ? { state: "absent" } : answer;')],
+    "chrome-kill-skipped": [("apps/engine/test/fixture/harness.ts", 'process.kill(generation.pid, "SIGKILL");', "")],
 }
 
 
