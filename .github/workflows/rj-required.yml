@@ -1,0 +1,49 @@
+name: rj-required
+
+on:
+  workflow_run:
+    workflows: [rj-ci, rj-review, rj-release]
+    types: [requested, in_progress, completed]
+
+permissions: {}
+
+jobs:
+  required:
+    name: rj required verdict
+    if: (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.head_branch == github.event.repository.default_branch) && (github.event.action != 'in_progress' || github.event.workflow_run.run_attempt > 1) && (github.event.action != 'requested' || github.event.workflow_run.name == 'rj-ci') && (github.event.workflow_run.name != 'rj-release' || startsWith(github.event.workflow_run.head_branch, 'train/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: rj-required-${{ github.event.workflow_run.head_sha }}
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      actions: read
+      statuses: write
+    steps:
+      - name: Post the verdict of the newest runs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ github.event.workflow_run.head_sha }}
+          GROUP: rj-required-${{ github.event.workflow_run.head_sha }}
+          CAUSE: ${{ github.event.workflow_run.name }} ${{ github.event.action }} attempt ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          newest() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$1.yml/runs?head_sha=$HEAD&per_page=100" \
+              --jq '.workflow_runs | sort_by(.id) | last | if . == null then "none none 0" else "\(.status) \(.conclusion) \(.id)" end'
+          }
+          state=success
+          read -r status conclusion ci < <(newest rj-ci)
+          echo "rj-ci $status $conclusion $ci"
+          if [ "$status" != completed ]; then state=pending; elif [ "$conclusion" != success ]; then state=failure; fi
+          read -r status conclusion review < <(newest rj-review)
+          echo "rj-review $status $conclusion $review"
+          if [ "$state" = success ]; then
+            if [ "$status" != completed ]; then state=pending; elif [ "$conclusion" != success ]; then state=failure; fi
+          fi
+          echo "event: $CAUSE, group: $GROUP, verdict: $state"
+          sleep 12
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD" -f state="$state" -f context=rj-required \
+            -f description="$CAUSE, ci $ci, review $review" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '"\(.created_at) \(.state)"'

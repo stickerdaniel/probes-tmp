@@ -1,0 +1,25 @@
+name: rj-ci
+on:
+  pull_request:
+    branches: [rj-base]
+    types: [opened, synchronize, reopened, edited]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_attempt == 1 && (github.event.pull_request.number || github.sha) || github.run_id }}
+  cancel-in-progress: true
+permissions: {}
+jobs:
+  work:
+    if: startsWith(github.head_ref, 'rj-')
+    name: rj work
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - shell: bash
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          echo "$TITLE, attempt $ATTEMPT"
+          [[ "$TITLE" =~ ci=([0-9]+) ]]
+          sleep "${BASH_REMATCH[1]}"
+          if [[ "$TITLE" == *ci-fails-once* && "$ATTEMPT" == 1 ]]; then exit 1; fi
