@@ -30,6 +30,7 @@ DATA = "apps/engine/src/account-data.ts"
 REPORTS = "packages/actions/reports.ts"
 CONNECT = "apps/engine/src/connect.ts"
 ENGINE = "apps/engine/src/engine.ts"
+SAVED = "apps/engine/src/saved-accounts.ts"
 ENDED = "            if (!(yield* isKept(account))) yield* connects.ended(account);\n"
 AGAIN = "            if (!(yield* isKept(account)) && (yield* connects.repairs(account))) return undefined;\n"
 STEP = '          yield* registry.apply(account, { _tag: state === "deleting" ? "Forget" : "Erase" });\n'
@@ -71,6 +72,7 @@ faults = {
     "activity-without-the-held-classes": [(ACT, "asked: request.classes, outcome", "asked: [], outcome")],
     "deletion-reads-as-a-kept-account": [(REPORTS, 'const next = state === "deleting" ? ', "const next = false ? ")],
     "locked-key-reads-as-the-messages": [(REPORTS, '(name === "mirror" && cause === "locked" ? "the key of the stored messages" : dataName(name))', "dataName(name)")],
+    "deletion-does-not-wait-for-a-disconnect": [(SAVED, "clearing((left) => turns.inTurn(account, Effect.andThen(Effect.uninterruptible(settled(account, left)), work)));", "clearing((left) => Effect.andThen(Effect.uninterruptible(settled(account, left)), work));")],
     "repair-runs-on-beside-the-deletion": [(DATA, ENDED, ""), (DATA, AGAIN, "")],
     "repair-before-the-turn-is-not-seen": [(DATA, AGAIN, "")],
     "repair-of-a-connected-account-is-ended": [(DATA, ENDED, "            yield* connects.ended(account);\n")],
