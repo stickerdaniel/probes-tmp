@@ -64,6 +64,8 @@ Bun.serve({
     const { pathname } = new URL(request.url);
     const body = request.method === "POST" ? await request.json().catch(() => undefined) : undefined;
     const tools = (body?.tools ?? []).map((tool: { name?: string; function?: Tool }) => tool.name ?? tool.function?.name);
+    for (const tool of body?.tools ?? []) if (/mcp/i.test(JSON.stringify(tool))) note({ tool });
+    if (tools.length > 0) note({ names: tools, mentions: JSON.stringify(body.messages).match(/.{0,300}read_marker.{0,300}/g) });
     note({ at: new Date().toISOString(), method: request.method, pathname, agent: request.headers.get("user-agent"), model: body?.model, stream: body?.stream, tools: tools.length, ours: tools.filter((name: string | undefined) => name?.includes(wanted)), search: tools.includes("ToolSearch"), messages: body?.messages?.length });
     if (pathname.endsWith("/messages/count_tokens")) return Response.json({ input_tokens: 1 });
     if (pathname.endsWith("/messages") && body !== undefined) return anthropic(body);
