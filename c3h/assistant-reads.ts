@@ -16,6 +16,8 @@ const titles: { readonly [id: string]: string } = { "c-1": "Pat and Ada", "c-2":
 
 const [modules = "", grok = ""] = process.argv.slice(2);
 
+const conversationOfB = "c-1";
+
 const refusedRevision = "is not supported by the configured MCP protocols";
 
 const shown = ({ exitCode, stdout, stderr }: { readonly exitCode: number; readonly stdout: string; readonly stderr: string }) => ({ exit: exitCode, out: stdout.slice(-1_500), err: stderr.slice(-1_500) });
@@ -106,7 +108,11 @@ await script(async () => {
               if (!/"state":"(?:already_configured|already_registered)"/u.test(again.stdout)) return verdict(false, JSON.stringify(shown(again)));
               return reads(await reading("a", first), first, 0);
             });
-            await row(`${id} reads nothing of an account whose key the keyring refuses`, async () => refused(await reading("b", "c-1"), "store_locked"));
+            await row(`${id} reads an account whose key the keyring refuses from the site each time, and names that account`, async () => {
+              const seen = [await reading("b", conversationOfB), await reading("b", conversationOfB)];
+              const passed = seen.every(({ site: requests, last, ended }) => requests === 1 && last === "The site says Pat and Ben." && ended.exitCode === 0);
+              return verdict(passed, JSON.stringify(seen.map(({ site: requests, last }) => ({ requests, last }))));
+            });
             await row(`${id} reads nothing of an account without a proven person`, async () => refused(await reading("c", "c-1"), "signed_out"));
             await row(`${id} with the entry of another installation reads nothing, and reads once after the step of client connect`, async () => {
               const settings = fs.readFileSync(config, "utf8");

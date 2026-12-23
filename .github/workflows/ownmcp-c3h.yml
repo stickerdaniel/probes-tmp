@@ -75,3 +75,9 @@ jobs:
           else
             eval "$t"
           fi
+      - name: The first method of Codex and Claude Code
+        if: "!cancelled() && runner.os == 'Linux'"
+        run: |
+          mkdir codex-home claude-home && printf '[mcp_servers.probe]\ncommand = "%s"\nargs = ["%s", "MARK-1", "%s"]\n' "$(command -v bun)" "$PWD/probe/c3h/first/server.ts" "$PWD/codex.log" > codex-home/config.toml
+          SCRIPTED_KEY=x CODEX_HOME=$PWD/codex-home timeout 30 node assistants/node_modules/@openai/codex/bin/codex.js exec --skip-git-repo-check -c 'model_providers.scripted={name="scripted",base_url="http://127.0.0.1:9/v1",env_key="SCRIPTED_KEY",wire_api="responses"}' -c 'model_provider="scripted"' -c 'model="scripted"' hello </dev/null >/dev/null 2>&1 || true
+          echo "FIRST codex"; cat codex.log
