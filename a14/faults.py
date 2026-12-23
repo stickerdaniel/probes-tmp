@@ -27,7 +27,8 @@ SETTINGS = "apps/engine/src/settings-actions.ts"
 T = "bun test --timeout 60000 ./packages/core/dispatcher.test.ts ./apps/engine/src/account-turns.test.ts ./apps/engine/src/account-pause.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/dispatch.test.ts"
 
 faults = {
-    "stored-answer-while-paused": [(CORE, "const unpaused = Effect.mapError(whileOpen(Effect.void), catalogErrorOf);", "const unpaused = Effect.void;")],
+    "stored-answer-while-paused": [(CORE, "const unpaused = isWrite(binding) ? Effect.void : Effect.mapError(whileOpen(Effect.void), catalogErrorOf);", "const unpaused = Effect.void;")],
+    "receipt-refused-while-paused": [(CORE, "const unpaused = isWrite(binding) ? Effect.void : Effect.mapError(whileOpen(Effect.void), catalogErrorOf);", "const unpaused = Effect.mapError(whileOpen(Effect.void), catalogErrorOf);")],
     "no-check-before-the-marker": [(CORE, "            whileOpen(\n              handedOff(", "            ((work) => work)(\n              handedOff(")],
     "no-check-before-the-preparation": [(CORE, "prepare: (request) => whileOpen(inner.prepare(request))", "prepare: (request) => inner.prepare(request)")],
     "no-check-before-a-read": [(CORE, "read: (request) => whileOpen(read(request))", "read: (request) => read(request)")],
