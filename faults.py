@@ -106,6 +106,29 @@ FAULTS = {
     "resumed-write-charged-again": [(JOURNAL, "if (found !== undefined) return resolved(found);", 'if (found !== undefined) {\n            if (found.state === "claimed") for (const role of reservationsOf(admission)) yield* debit(account, "class", role.class, budgetFor(budgets, role).classWindow(now).start, classUnitsOf(role));\n            return resolved(found);\n          }')],
     "command-line-attempt-absent": [("apps/engine/src/cli.ts", "return yield* call(name, input);", 'const answer = yield* call(name, input);\n      return name === "attempt show" ? { state: "absent" } : answer;')],
     "chrome-kill-skipped": [("apps/engine/test/fixture/harness.ts", 'process.kill(generation.pid, "SIGKILL");', "")],
+    "front-log": [
+        ("apps/engine/test/browsers.ts", 'import { frontWindow, leavesScreen, onScreen } from "../../../packages/browser/test/on-screen.ts";', 'import { frontWindow, leavesScreen, onScreen } from "../../../packages/browser/test/on-screen.ts";\nimport { frontLater, frontLog } from "./front-log.ts";\n\nconst logging = process.env["FRONT_LOG"] === "1";'),
+        ("apps/engine/test/browsers.ts", "  const windowsOver = ({ lease, watch }: AccountEngine) => ({", """  const logged = <A extends { readonly raise: Effect.Effect<void> }>(opened: A): A =>
+    logging
+      ? {
+          ...opened,
+          raise: Effect.gen(function* () {
+            frontLog("before raise");
+            yield* opened.raise;
+            frontLog("right after raise");
+            frontLater("after raise", [1_000]);
+          }),
+        }
+      : opened;
+
+  const windowsOver = ({ lease, watch }: AccountEngine) => ({"""),
+        ("apps/engine/test/browsers.ts", "      const exit = await Effect.runPromiseExit(Scope.provide(lease.window(account, origin), scope));\n      return { opened: Exit.isSuccess(exit) ? exit.value : undefined,", """      if (logging) frontLog(`before the window of ${account}`);
+      const exit = await Effect.runPromiseExit(Scope.provide(lease.window(account, origin), scope));
+      if (logging) console.log(`FRONT the Chrome of the window of ${account} is ${lastOf(watch.watched()).pid}`);
+      if (logging) frontLater(`after the window of ${account}`, [0, 1_000, 5_000]);
+      return { opened: Exit.isSuccess(exit) ? logged(exit.value) : undefined,"""),
+        ("apps/engine/src/lease.ts", 'chrome.call("Target.activateTarget", { targetId: latest })', 'Effect.map(Effect.exit(chrome.call("Target.activateTarget", { targetId: latest })), (exit) => console.log(`FRONT activateTarget ${latest}: ${exit._tag}`))'),
+    ],
 }
 
 

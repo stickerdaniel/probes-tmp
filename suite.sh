@@ -30,5 +30,29 @@ case $1 in
     part first --rerun-each 20 -t "$first" "$browsers"
     touch stop-load
     ;;
+  second-call)
+    cp ../probe/front-log.ts apps/engine/test/front-log.ts
+    group='the sign-in window of an account'
+    three='raise brings|leave the window of b in front'
+    alive() { tasklist //FO CSV //NH | tr -d '\r' | cut -d, -f1,2 | sort; }
+    left() {
+      alive > now.txt
+      echo "LEFT after $1:"
+      comm -13 start.txt now.txt | sed 's/^/LEFT   /'
+      bun apps/engine/test/front-log.ts now "between the calls, after $1"
+    }
+    alive > start.txt
+    bun apps/engine/test/front-log.ts now "fresh machine"
+    part no-window-first -t "^(?!.*$group)" "$browsers"
+    left no-window-first
+    FRONT_LOG=1 part three-after-no-window -t "$three" "$browsers"
+    left three-after-no-window
+    FRONT_LOG=1 part three-again -t "$three" "$browsers"
+    left three-again
+    part browsers-without-seven -t "^(?!.*($alone))" "$browsers"
+    left browsers-without-seven
+    FRONT_LOG=1 part three-after-browsers -t "$three" "$browsers"
+    left three-after-browsers
+    ;;
 esac
 exit $failed
