@@ -20,7 +20,7 @@ jobs["keychain"] = {"strategy": {"fail-fast": False, "matrix": {"os": systems}},
     log("keychain", "bun test --timeout 60000 packages/mirror/credential-darwin.test.ts"),
     log("race-log", "bash probe-source/probe/race.sh \"$PWD\" \"$RUNNER_TEMP/results\""), *first,
     upload("keychain-${{ matrix.os }}", "${{ runner.temp }}/results")]}
-jobs["faults"] = {"runs-on": "macos-26", "timeout-minutes": 25, "steps": [checkout, own, bun, *native, *static,
+jobs["faults"] = {"runs-on": "macos-26", "timeout-minutes": 25, "steps": [checkout, bun, *native, *static, own,
     log("faults-log", "bash probe-source/probe/faults.sh \"$PWD\" \"$RUNNER_TEMP/results\""), upload("faults", "${{ runner.temp }}/results")]}
 jobs["suites"] = {"strategy": {"fail-fast": False, "matrix": {"part": ["packages/mirror", "apps/engine/src", "apps/engine/test"]}}, "runs-on": "macos-26", "timeout-minutes": 25, "steps": [checkout, bun, *native,
     {"run": "bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json"},

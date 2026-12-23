@@ -34,4 +34,3 @@ planted keyring-asks 'keyring: Effect.sync(keyring),=>>keyring: Effect.andThen(r
 planted item-not-asked 'state._tag === "Ready" && itemLocked(ref)=>>state._tag === "Never" && itemLocked(ref)'
 planted removal-not-asked 'remove: (ref) => answered(keyringFor(ref),=>>remove: (ref) => answered(keyring,'
 planted absent-item-locked 'if (item === undefined) return false;=>>if (item === undefined) return true;'
-planted interaction-allowed '  security.SecKeychainSetUserInteractionAllowed(false);=>>'

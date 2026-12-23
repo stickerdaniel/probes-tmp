@@ -27,22 +27,22 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         repository: ownmcp/ownmcp
-        ref: 83e97da34d77224cee74751f6390531dfc808c0d
+        ref: 3ccf5ef4f8e0482da416cb731ae26432e9ece9ba
         persist-credentials: false
         fetch-depth: 0
-    - &id001
+    - &id004
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         path: probe-source
         persist-credentials: false
-    - &id002
+    - &id001
       uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
       with:
         bun-version: 1.4.5
         no-cache: true
-    - &id003
+    - &id002
       run: bun install --frozen-lockfile --ignore-scripts
-    - &id004
+    - &id003
       name: native
       run: ln -s "$PWD" /Users/runner/o; cd /Users/runner/o; bun packages/sqlcipher/build.ts build > /tmp/sqlcipher.txt 2>&1 & (cd /Users/runner/o; bun packages/icu/build.ts fetch && bun packages/icu/build.ts build); icu=$?; wait; tail -3 /tmp/sqlcipher.txt; exit $icu
     - name: keychain
@@ -68,12 +68,11 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         repository: ownmcp/ownmcp
-        ref: 83e97da34d77224cee74751f6390531dfc808c0d
+        ref: 3ccf5ef4f8e0482da416cb731ae26432e9ece9ba
         persist-credentials: false
     - *id001
     - *id002
     - *id003
-    - *id004
     - name: typecheck
       if: ${{ !cancelled() }}
       run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun run typecheck 2>&1 | tee "$RUNNER_TEMP/results/typecheck.txt"
@@ -83,6 +82,7 @@ jobs:
     - name: boundaries
       if: ${{ !cancelled() }}
       run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun run check:boundaries 2>&1 | tee "$RUNNER_TEMP/results/boundaries.txt"
+    - *id004
     - name: faults-log
       if: ${{ !cancelled() }}
       run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bash probe-source/probe/faults.sh "$PWD" "$RUNNER_TEMP/results" 2>&1 | tee "$RUNNER_TEMP/results/faults-log.txt"
