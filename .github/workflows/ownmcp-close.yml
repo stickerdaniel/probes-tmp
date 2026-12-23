@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        burners: [0, 8, 24]
-        shard: [1, 2]
+        burners: [0, 8]
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -49,4 +49,4 @@ jobs:
         run: python3 -I ../probe/close/instrument.py
       - name: The test in a loop
         working-directory: repo
-        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bash ../probe/close/loop.sh ${{ matrix.burners }}"
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bash ../probe/close/loop.sh ${{ matrix.burners }} 'the sign-in window of an account'"
