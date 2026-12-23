@@ -91,7 +91,7 @@ title "locked keychain"
 security lock-keychain "$partitioned"
 "$work/n1" lock-state x; "$work/helper" read helper
 within 8 /usr/bin/security find-generic-password -s tool -a mirror/a/g1 -w & sleep 5; screencapture -x "$out/locked-security.png"; wait $!; echo "security with a locked keychain exit $? (142 is the alarm after 8 s)"
-pkill SecurityAgent; security unlock-keychain -p probe "$partitioned"; "$work/helper" read helper
+sudo pkill -x SecurityAgent; security unlock-keychain -p probe "$partitioned"; "$work/helper" read helper
 
 title "changed keychain password"
 security set-keychain-password -o probe -p changed "$partitioned"; echo "exit $?"
@@ -120,7 +120,7 @@ title "prompt for N+1"
 within 25 "$work/n1" read-ui prompt-item & asked=$!
 sleep 10; screencapture -x "$out/prompt.png"; echo "screencapture exit $?"
 ps -axo pid,comm | grep -i -E 'SecurityAgent|authorizationhost' | grep -v grep
-pkill SecurityAgent; wait $asked; echo "after the dialog ended: exit $?"
+sudo pkill -x SecurityAgent; wait $asked; echo "after the dialog ended: exit $?"
 
 title "keychain outside ~/Library/Keychains"
 use "$RUNNER_TEMP/elsewhere.keychain-db"
