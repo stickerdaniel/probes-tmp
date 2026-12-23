@@ -41,13 +41,21 @@ jobs:
         working-directory: repo
         run: |
           set +e
-          bun scripts/action-schema.ts --compare --base 86608ca2af0b1ba9662663a70e445dd007701651; a=$?
+          bun scripts/action-schema.ts --base c99a38476170ce731a93b7943d8d68f94d89310e --break "activity device"
+          bun scripts/action-schema.ts --compare --base c99a38476170ce731a93b7943d8d68f94d89310e; a=$?
+          bun scripts/check-boundaries-api.ts --write-api-reports
+          git add -A && git diff --cached --binary > "$RUNNER_TEMP/generated.patch"; git reset -q
           bun run lint; b=$?
           bun run check:boundaries; c=$?
           bun run check:api; d=$?
           bun run --cwd apps/desktop check; e=$?
           echo "compare $a lint $b boundaries $c api $d desktop $e"
           exit $((a + b + c + d + e))
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: "!cancelled()"
+        with:
+          name: generated
+          path: ${{ runner.temp }}/generated.patch
   check:
     strategy:
       fail-fast: false
