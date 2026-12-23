@@ -41,7 +41,7 @@ jobs:
         working-directory: repo
         run: |
           set +e
-          bun scripts/action-schema.ts --compare --base 9ec36e8ab083eb6f5191f88477c319d9e6d8be52; a=$?
+          bun scripts/action-schema.ts --compare --base 3818f19d25ce1dd2b100ea696a6c1b780b1a49bc; a=$?
           bun run lint; b=$?
           bun run check:boundaries; c=$?
           bun run check:api; d=$?
@@ -88,7 +88,7 @@ jobs:
       - name: Tests
         if: "!cancelled()"
         working-directory: repo
-        run: bun test --timeout 120000 ./api ./packages/core ./packages/actions ./packages/browser/proof.test.ts ./apps/engine/src/account-turns.test.ts ./apps/engine/src/faces.test.ts ./apps/engine/src/rpc.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/test/lease.test.ts ./apps/engine/src/identity.test.ts ./apps/engine/src/grant-actions.test.ts ./apps/engine/src/profiles.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/settings-actions.test.ts ./apps/engine/src/settings.test.ts ./apps/engine/src/account-pause.test.ts ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/saved-accounts.test.ts ./apps/engine/src/mirror-start.test.ts ./apps/engine/src/storage-actions.test.ts ./apps/engine/src/candidates.test.ts ./apps/engine/src/account-registry.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/dispatch.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/test/stores.test.ts
+        run: bun test --timeout 120000 ./api ./packages/core ./packages/actions ./packages/contracts ./packages/mirror ./packages/browser/proof.test.ts ./apps/engine
       - name: Planted faults and control
         if: "!cancelled()"
         env:

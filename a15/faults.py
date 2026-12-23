@@ -44,7 +44,8 @@ faults = {
     "open-store-as-the-answer": [(LIFE, "logged(account)(stores.retire(account))", "stores.retire(account)")],
     "store-before-the-browser": [(LIFE, "Effect.andThen(lease.retire(account), logged(account)(stores.retire(account)))", "Effect.andThen(logged(account)(stores.retire(account)), lease.retire(account))")],
     "pause-leaves-the-browser": [(TURNS, "Effect.andThen(fork(resting(account, turn)), Effect.timeoutOption(turn.quiet.await, quietWithin))", "Effect.timeoutOption(turn.quiet.await, quietWithin)")],
-    "browser-ended-after-a-resume": [(TURNS, "(turn.closed && turn.running === 0 ? rest(account) : Effect.void)", "rest(account)")],
+    "browser-ended-after-a-resume": [(TURNS, "rest(account, () => turn.closed && turn.running === 0)", "rest(account, () => true)")],
+    "resting-browser-holds-up-a-disconnect": [(TURNS, "Effect.andThen(turn.quiet.await, rest(account, () => turn.closed && turn.running === 0))", "Effect.andThen(turn.quiet.await, turn.changing.withPermit(rest(account, () => turn.closed && turn.running === 0)))")],
     "former-session-answers": [(DISPATCH, "known.connection >= connection", "connection > 0")],
     "former-session-stays-bound": [(DISPATCH, "          if (former !== undefined && Exit.isSuccess(former)) yield* former.value.close;\n", "")],
     "next-session-beside-a-running-write": [(DISPATCH, "running.withPermits(callsAtOnce)(Scope.close(scope, Exit.void))", "Scope.close(scope, Exit.void)")],
@@ -58,8 +59,12 @@ faults = {
     "unread-registry-opens-the-stores": [(PLAT, "    read && mirror._tag", "    mirror._tag")],
 }
 
-saved = "bun test --timeout 120000 ./apps/engine/src/saved-accounts.test.ts -t 'a registry that cannot be read|the person of a removed account'"
+saved = 'bun test --timeout 120000 ./apps/engine/src/saved-accounts.test.ts -t "a registry that cannot be read|the person of a removed account"'
 tests_of = {"store-of-a-gone-account-stays-open": saved, "unread-registry-opens-the-stores": saved}
+
+if os.environ.get("ONLY"):
+    faults = {name: faults[name] for name in os.environ["ONLY"].split(",")}
+    T = saved
 
 wrong = [(name, path, read(path).count(old)) for name, edits in faults.items() for path, old, _ in edits if read(path).count(old) != 1]
 if wrong:
