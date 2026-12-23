@@ -19,6 +19,7 @@ def write(path, text):
 ERASE = "packages/mirror/erase.ts"
 FENCE = "packages/mirror/fence.ts"
 LIFE = "packages/mirror/lifetime.ts"
+ROT = "packages/mirror/rotation.ts"
 CRED = "packages/mirror/credential.ts"
 DAEMON = "apps/engine/src/daemon.ts"
 T = "bun test --timeout 60000 ./packages/mirror/lifetime.test.ts ./packages/mirror/credential.test.ts ./apps/engine/src/mirror-start.test.ts"
@@ -29,8 +30,18 @@ faults = {
     "names-of-main-forgotten": [(ERASE, "...ownedParts.map(partOf), mirror", "mirror")],
     "closed-list-of-classes": [(FENCE, "Schema.Array(Schema.String)", 'Schema.Array(Schema.Literals(["mirror", "store", "wal", "shm", "migrationCopy", "selector", "stagedSelector", "credential"]))')],
     "start-without-the-registered-erasers": [(DAEMON, "removeCredential, classes })", "removeCredential })")],
-    "finished-erase-blocks-a-connect": [(LIFE, "fence.erasure(account, target)))?.removed === null)", "fence.erasure(account, target))) !== undefined)")],
-    "open-erase-lets-connect": [(LIFE, "fence.erasure(account, target)))?.removed === null)", "fence.erasure(account, target)))?.removed === undefined)")],
+    "finished-erase-blocks-a-connect": [(LIFE, "if (yield* Effect.orDie(fence.erasing(account)))", "if ((yield* Effect.orDie(fence.erasing(account))) || (yield* Effect.orDie(fence.erasure(account, target))) !== undefined)")],
+    "open-erase-lets-connect": [(LIFE, "        if (yield* Effect.orDie(fence.erasing(account))) return yield* new StoreErased({ account, generation: target });\n", "")],
+    "open-erase-of-another-generation-lets-connect": [(LIFE, "if (yield* Effect.orDie(fence.erasing(account)))", "if ((yield* Effect.orDie(fence.erasure(account, target)))?.removed === null)")],
+    "generation-read-before-the-turn": [
+        (ERASE, "  const erase = (account: string, selection: ReadonlyArray<string>) =>\n    handles.exclusive(", "  const erase = (account: string, selection: ReadonlyArray<string>) =>\n    Effect.flatMap(generationOf(account), (generation) => handles.exclusive("),
+        (ERASE, "        const generation = yield* generationOf(account);\n", ""),
+        (ERASE, "fence.intended(account, generation, selection));\n      }),\n    );", "fence.intended(account, generation, selection));\n      }),\n    ));"),
+    ],
+    "rotation-beside-an-open-erase": [(ROT, "erasing || !rows.some", "!rows.some")],
+    "rotation-behind-an-erase": [(ROT, "erasing || !rows.some((row) => row.account === account && row.generation === source)", "erasing || rows.length + source.length === 0")],
+    "first-store-beside-an-open-erase": [(FENCE, "INSERT INTO lifetime (account, generation, epoch, state) VALUES (${account}, ${generation}, 1, 'fenced') ON CONFLICT (account) DO UPDATE SET state = 'fenced'", "UPDATE lifetime SET state = 'fenced' WHERE account = ${account}")],
+    "partial-store-forgotten": [(ERASE, "...partialFiles(store), ", "")],
     "second-selection-dropped": [(FENCE, "        const wanted = ", "        if (known !== undefined) return known;\n        const wanted = ")],
     "open-selection-replaced": [(FENCE, "...(known?.removed === null ? known.selection : []), ", "")],
     "generation-kept-after-the-mirror": [(ERASE, NEXT, "generation;")],

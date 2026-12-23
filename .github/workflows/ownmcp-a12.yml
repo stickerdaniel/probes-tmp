@@ -41,7 +41,7 @@ jobs:
         working-directory: repo
         run: |
           set +e
-          bun scripts/action-schema.ts --compare --base c2f4c2362a30166a8e099734eebbebdff5af6a1a; a=$?
+          bun scripts/action-schema.ts --compare --base 85a9eb33ddfbe2ec72556af0ea3bc8294bc6fd82; a=$?
           bun run lint; b=$?
           bun run check:boundaries; c=$?
           bun run check:api; d=$?
