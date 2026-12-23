@@ -30,9 +30,10 @@ faults = {
     "names-of-main-forgotten": [(ERASE, "...ownedParts.map(partOf), mirror", "mirror")],
     "closed-list-of-classes": [(FENCE, "Schema.Array(Schema.String)", 'Schema.Array(Schema.Literals(["mirror", "store", "wal", "shm", "migrationCopy", "selector", "stagedSelector", "credential"]))')],
     "start-without-the-registered-erasers": [(DAEMON, "removeCredential, classes })", "removeCredential })")],
-    "finished-erase-blocks-a-connect": [(LIFE, "if (yield* Effect.orDie(fence.erasing(account)))", "if ((yield* Effect.orDie(fence.erasing(account))) || (yield* Effect.orDie(fence.erasure(account, target))) !== undefined)")],
-    "open-erase-lets-connect": [(LIFE, "        if (yield* Effect.orDie(fence.erasing(account))) return yield* new StoreErased({ account, generation: target });\n", "")],
-    "open-erase-of-another-generation-lets-connect": [(LIFE, "if (yield* Effect.orDie(fence.erasing(account)))", "if ((yield* Effect.orDie(fence.erasure(account, target)))?.removed === null)")],
+    "finished-erase-blocks-a-connect": [(LIFE, "        yield* unerased(account);\n", "        if ((yield* Effect.orDie(fence.erasure(account, target))) !== undefined) return yield* new StoreErased({ account, generation: target });\n")],
+    "open-erase-lets-connect": [(LIFE, "        yield* unerased(account);\n", "")],
+    "open-erase-lets-an-unknown-account-connect": [(LIFE, "return yield* unerased(account);", "return;")],
+    "open-erase-of-another-generation-lets-connect": [(LIFE, "        yield* unerased(account);\n", "        if ((yield* Effect.orDie(fence.erasure(account, target)))?.removed === null) return yield* new StoreErased({ account, generation: target });\n")],
     "generation-read-before-the-turn": [
         (ERASE, "  const erase = (account: string, selection: ReadonlyArray<string>) =>\n    handles.exclusive(", "  const erase = (account: string, selection: ReadonlyArray<string>) =>\n    Effect.flatMap(generationOf(account), (generation) => handles.exclusive("),
         (ERASE, "        const generation = yield* generationOf(account);\n", ""),
