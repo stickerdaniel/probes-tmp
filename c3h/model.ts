@@ -14,6 +14,7 @@ const step = (tools: ReadonlyArray<Tool>, messages: ReadonlyArray<Message>) => {
   const marker = /MARK-[0-9a-f-]+/.exec(said)?.[0];
   if (marker !== undefined) return { text: `The marker is ${marker}.` };
   if (tool !== undefined) return { call: tool.name, input: {} };
+  if (tools.some(({ name }) => name === "CallMcpTool")) return said.includes('"GetMcpTools"') ? { call: "CallMcpTool", input: { server: "probe", toolName: wanted, arguments: {} } } : { call: "GetMcpTools", input: { server: "probe", toolName: wanted } };
   if (search !== undefined && !said.includes("tool_result")) return { call: "ToolSearch", input: { query: `select:mcp__probe__${wanted}`, max_results: 5 } };
   if (search !== undefined && said.includes(wanted)) return { call: `mcp__probe__${wanted}`, input: {} };
   return { text: "No such tool." };
@@ -64,8 +65,6 @@ Bun.serve({
     const { pathname } = new URL(request.url);
     const body = request.method === "POST" ? await request.json().catch(() => undefined) : undefined;
     const tools = (body?.tools ?? []).map((tool: { name?: string; function?: Tool }) => tool.name ?? tool.function?.name);
-    for (const tool of body?.tools ?? []) if (/mcp/i.test(JSON.stringify(tool))) note({ tool });
-    if (tools.length > 0) note({ names: tools, mentions: JSON.stringify(body.messages).match(/.{0,300}read_marker.{0,300}/g) });
     note({ at: new Date().toISOString(), method: request.method, pathname, agent: request.headers.get("user-agent"), model: body?.model, stream: body?.stream, tools: tools.length, ours: tools.filter((name: string | undefined) => name?.includes(wanted)), search: tools.includes("ToolSearch"), messages: body?.messages?.length });
     if (pathname.endsWith("/messages/count_tokens")) return Response.json({ input_tokens: 1 });
     if (pathname.endsWith("/messages") && body !== undefined) return anthropic(body);
