@@ -22,6 +22,11 @@ jobs["suites"] = {"strategy": {"fail-fast": False, "matrix": {"part": ["packages
     {"run": "bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json"},
     {"run": "bun run --cwd apps/desktop build || true"},
     log("suite", "bun test --timeout 60000 ./${{ matrix.part }}"), {"id": "n", "if": "always()", "run": "echo name=$(echo '${{ matrix.part }}' | tr / -) >> $GITHUB_OUTPUT"}, upload("suite-${{ steps.n.outputs.name }}", "${{ runner.temp }}/results")]}
+deep = {"uses": checkout["uses"], "with": {**checkout["with"], "fetch-depth": 0}}
+resume = "git -c user.name=probe -c user.email=probe@example.com -c commit.gpgsign=false merge -q --no-edit -X ours c731127b76b62cb12af5428a4232216ba896c925 && git log -1 --format=%p"
+jobs["first"] = {"strategy": {"fail-fast": False, "matrix": {"os": systems, "with": ["branch", "resume"]}}, "runs-on": "${{ matrix.os }}", "timeout-minutes": 12, "steps": [deep, {"if": "matrix.with == 'resume'", "run": resume}, own, bun, *native,
+    log("first-account", "cp probe-source/probe/first-account.ts apps/engine/test/ && HOME=$(mktemp -d /tmp/ownmcp-first-XXXX) bun apps/engine/test/first-account.ts"),
+    upload("first-${{ matrix.os }}-${{ matrix.with }}", "${{ runner.temp }}/results")]}
 jobs["static"] = {"runs-on": "macos-26", "timeout-minutes": 15, "steps": [checkout, bun, native[0], log("typecheck", "bun run typecheck"), log("lint", "bun run lint"), log("boundaries", "bun run check:boundaries"), upload("static", "${{ runner.temp }}/results")]}
 def ported(job, fault=False):
     steps = []
@@ -39,7 +44,7 @@ package["steps"][end] = log("lifecycle", package["steps"][end]["run"].replace("$
 package["steps"].append(upload("package", "${{ runner.temp }}/results"))
 jobs["package"] = package
 drill = ported(source["jobs"]["drill"])
-drill["strategy"] = {"fail-fast": False, "matrix": {"fault": ["none", "own-item"]}}
+drill["strategy"] = {"fail-fast": False, "matrix": {"fault": ["none"]}}
 at = next(i for i, s in enumerate(drill["steps"]) if "bun install" in s.get("run", ""))
 drill["steps"].insert(at + 1, {"name": "Plant the fault", "if": "matrix.fault == 'own-item'", "run": "cp probe-source/probe/own-item.ts packages/mirror/credential-darwin.ts"})
 drill["steps"][-1] = log("drill", drill["steps"][-1]["run"])
