@@ -24,15 +24,20 @@ T = 'bun test --timeout 120000 ./apps/engine/test/browsers.ts -t "an account tha
 LEASE = "apps/engine/src/lease.ts"
 
 faults = {
-    "rest-ends-nothing": [(LEASE, "(still() ? chrome.end : Effect.void)", "Effect.void")],
-    "rest-ends-the-browser-of-a-resumed-account": [(LEASE, "(still() ? chrome.end : Effect.void)", "chrome.end")],
+    "rest-ends-nothing": [(LEASE, "(paused && !windows.has(account) ? chrome.end : Effect.void)", "Effect.void")],
+    "rest-ends-the-browser-of-a-resumed-account": [(LEASE, "(paused && !windows.has(account) ? chrome.end : Effect.void)", "(windows.has(account) ? Effect.void : chrome.end)")],
+    "browser-of-a-question-stays-paused": [(LEASE, "Effect.tap(() => Effect.forkIn(endedWhilePaused(account, chrome), lifetime)),", "")],
+    "rest-cuts-a-running-request": [(LEASE, "        Effect.andThen(\n          chrome.idle,\n          Effect.flatMap(isPaused", "        Effect.andThen(\n          Effect.void,\n          Effect.flatMap(isPaused")],
     "window-of-a-gone-account-stays": [(LEASE, "Effect.andThen(closed, withChrome(account, (chrome) => chrome.end))", "withChrome(account, (chrome) => chrome.end)")],
     "browser-of-a-gone-account-stays": [(LEASE, "Effect.andThen(closed, withChrome(account, (chrome) => chrome.end))", "closed")],
     "stopped-window-ends-as-an-interrupt": [(LEASE, "(Exit.hasInterrupts(exit) ? Effect.fail(unavailable) : exit)", "exit")],
 }
 
-if sys.platform == "win32":
-    faults["rest-beside-a-window-is-lost"] = [(LEASE, "(still() ? chrome.end : Effect.void)", "(still() && !windows.has(account) ? chrome.end : Effect.void)")]
+if sys.platform != "win32":
+    faults["write-in-the-pipe-as-not-sent"] = [("packages/browser/executor.ts", "(failure) => (carriesWrite ? unanswered(operation) : lost(account)(failure)),", "lost(account),")]
+if sys.platform == "darwin":
+    faults["paused-browser-outlives-its-window"] = [(LEASE, "Effect.forkIn(endedWhilePaused(account, read), lifetime)", "Effect.void")]
+    faults["rest-shuts-the-reads-beside-a-window"] = [(LEASE, "(paused && !windows.has(account) ? chrome.end : Effect.void)", "(paused ? chrome.end : Effect.void)")]
 
 wrong = [(name, path, read(path).count(old)) for name, edits in faults.items() for path, old, _ in edits if read(path).count(old) != 1]
 if wrong:
