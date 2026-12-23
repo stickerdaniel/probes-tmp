@@ -1,0 +1,36 @@
+name: forge
+on: push
+permissions:
+  contents: read
+env:
+  BUN_PIN: 1.4.5
+defaults:
+  run:
+    shell: bash
+jobs:
+  executor:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        fault: ["no"]
+    name: executor ${{ matrix.os }}, fault ${{ matrix.fault }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: runner.os == 'macOS'
+        run: bash .github/chrome-stable.sh hold
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - if: runner.os == 'Linux'
+        run: |
+          bun scripts/apt-sources.ts
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends xvfb openbox xauth x11-utils
+      - run: bash .github/chrome-stable.sh
+      - run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bun packages/browser/test/forge.ts
