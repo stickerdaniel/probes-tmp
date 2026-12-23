@@ -1,0 +1,44 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "OwnMCP",
+  "mainBinaryName": "ownmcp-desktop",
+  "version": "0.1.0",
+  "identifier": "dev.ownmcp.desktop",
+  "build": {
+    "frontendDist": "../dist",
+    "beforeBuildCommand": "bun run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "OwnMCP",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 600,
+        "minHeight": 480,
+        "center": true,
+        "preventOverflow": true,
+        "visible": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 17, "y": 26 }
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-src 'none'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"]
+  },
+  "plugins": {
+    "deep-link": { "desktop": { "schemes": ["ownmcp"] } },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJBN0I4QTQ4MDRCNzk2QzUKUldURmxyY0VTSXA3dXB1bDJlSng2ZFRld3llRzdoRCsyb3N0R2FYbW1EU2pGUndVMVlBS1E5c2wK",
+      "requireSignedVersion": true,
+      "windows": { "installMode": "quiet" }
+    }
+  }
+}
