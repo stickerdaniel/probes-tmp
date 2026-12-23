@@ -22,6 +22,7 @@ jobs["suites"] = {"strategy": {"fail-fast": False, "matrix": {"part": ["packages
     {"run": "bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json"},
     {"run": "bun run --cwd apps/desktop build || true"},
     log("suite", "bun test --timeout 60000 ./${{ matrix.part }}"), {"id": "n", "if": "always()", "run": "echo name=$(echo '${{ matrix.part }}' | tr / -) >> $GITHUB_OUTPUT"}, upload("suite-${{ steps.n.outputs.name }}", "${{ runner.temp }}/results")]}
+jobs["static"] = {"runs-on": "macos-26", "timeout-minutes": 15, "steps": [checkout, bun, native[0], log("typecheck", "bun run typecheck"), log("lint", "bun run lint"), log("boundaries", "bun run check:boundaries"), upload("static", "${{ runner.temp }}/results")]}
 def ported(job, fault=False):
     steps = []
     for step in job["steps"]:

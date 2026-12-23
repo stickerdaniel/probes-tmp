@@ -29,3 +29,4 @@ planted long-line 'if (line.length > longestLine) return unavailable("Indetermin
 planted any-text '/^[0-9a-f]{64}\n$/u.test(text)=>>text.length > 0'
 planted no-default 'if (status === statuses.noDefaultKeychain || status === statuses.noSuchKeychain) return unavailable("DefaultAbsent");=>>'
 planted key-argument '["-i"], line);=>>["add-generic-password", ...itemOf(ref), "-w", Buffer.from(key).toString("hex")]);'
+planted longer-limit 'const limit = "5 seconds";=>>const limit = "5 minutes";'

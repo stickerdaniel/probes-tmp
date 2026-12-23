@@ -13,6 +13,115 @@ defaults:
   run:
     shell: bash
 jobs:
+  keychain:
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+        - macos-15
+        - macos-26
+        - xcode-27
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+    - &id001
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: ownmcp/ownmcp
+        ref: 75813f98325ebd2cbfaea82decced18a98d10a56
+        persist-credentials: false
+    - &id002
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: probe-source
+        persist-credentials: false
+    - &id003
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: 1.4.5
+        no-cache: true
+    - &id004
+      run: bun install --frozen-lockfile --ignore-scripts
+    - &id005
+      name: native
+      run: ln -s "$PWD" /Users/runner/o; cd /Users/runner/o; bun packages/sqlcipher/build.ts build > /tmp/sqlcipher.txt 2>&1 & (cd /Users/runner/o; bun packages/icu/build.ts fetch && bun packages/icu/build.ts build); icu=$?; wait; tail -3 /tmp/sqlcipher.txt; exit $icu
+    - name: keychain
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun test --timeout 60000 packages/mirror/credential-darwin.test.ts 2>&1 | tee "$RUNNER_TEMP/results/keychain.txt"
+    - name: race-log
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bash probe-source/probe/race.sh "$PWD" "$RUNNER_TEMP/results" 2>&1 | tee "$RUNNER_TEMP/results/race-log.txt"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      if: always()
+      with:
+        name: keychain-${{ matrix.os }}
+        path: ${{ runner.temp }}/results
+  faults:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+    - *id001
+    - *id002
+    - *id003
+    - *id004
+    - *id005
+    - name: faults-log
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bash probe-source/probe/faults.sh "$PWD" "$RUNNER_TEMP/results" 2>&1 | tee "$RUNNER_TEMP/results/faults-log.txt"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      if: always()
+      with:
+        name: faults
+        path: ${{ runner.temp }}/results
+  suites:
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+        - packages/mirror
+        - apps/engine/src
+        - apps/engine/test
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+    - *id001
+    - *id003
+    - *id004
+    - *id005
+    - run: bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json
+    - run: bun run --cwd apps/desktop build || true
+    - name: suite
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun test --timeout 60000 ./${{ matrix.part }} 2>&1 | tee "$RUNNER_TEMP/results/suite.txt"
+    - id: n
+      if: always()
+      run: echo name=$(echo '${{ matrix.part }}' | tr / -) >> $GITHUB_OUTPUT
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      if: always()
+      with:
+        name: suite-${{ steps.n.outputs.name }}
+        path: ${{ runner.temp }}/results
+  static:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+    - *id001
+    - *id003
+    - *id004
+    - name: typecheck
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun run typecheck 2>&1 | tee "$RUNNER_TEMP/results/typecheck.txt"
+    - name: lint
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun run lint 2>&1 | tee "$RUNNER_TEMP/results/lint.txt"
+    - name: boundaries
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun run check:boundaries 2>&1 | tee "$RUNNER_TEMP/results/boundaries.txt"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      if: always()
+      with:
+        name: static
+        path: ${{ runner.temp }}/results
   package:
     name: package macos-latest
     runs-on: macos-latest
@@ -23,15 +132,8 @@ jobs:
       BUN_ZIP: bun-darwin-aarch64
       BUN_SHA256: b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10
     steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        repository: ownmcp/ownmcp
-        ref: 4b3494c47ef8061b0e8fc8ee3381ad02392eb982
-        persist-credentials: false
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        path: probe-source
-        persist-credentials: false
+    - *id001
+    - *id002
     - name: Require the lockfile and an exact Bun pin
       run: "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
     - name: Download the pinned Bun and check its SHA-256
@@ -150,3 +252,75 @@ jobs:
       with:
         name: package
         path: ${{ runner.temp }}/results
+  drill:
+    name: update drill macos-latest
+    runs-on: macos-latest
+    timeout-minutes: 75
+    env:
+      DRILL_PORT: '47811'
+      DRILL_NEXT: 0.1.1
+    steps:
+    - *id001
+    - *id002
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: ${{ env.BUN_PIN }}
+        no-cache: true
+    - name: Install the pinned Rust toolchain
+      run: bun scripts/rust-toolchain.ts
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - name: Plant the fault
+      if: matrix.fault == 'own-item'
+      run: cp probe-source/probe/own-item.ts packages/mirror/credential-darwin.ts
+    - name: Build the SQLCipher addon and stage it for both versions
+      run: 'bun packages/sqlcipher/build.ts build
+
+        mkdir -p apps/desktop/src-tauri/native apps/desktop/src-tauri/binaries
+
+        cp packages/sqlcipher/build/*/sqlcipher.node apps/desktop/src-tauri/native/ownmcp-sqlcipher.node
+
+        '
+    - name: Turn the macOS app icon into icon.icns
+      working-directory: apps/desktop
+      run: 'bun run tauri icon src-tauri/icons/macos/app-icon.png --output "$RUNNER_TEMP/macos-icons"
+
+        cp "$RUNNER_TEMP/macos-icons/icon.icns" src-tauri/icons/macos/icon.icns
+
+        '
+    - name: Generate a trusted and a foreign test Minisign key
+      working-directory: apps/desktop
+      run: 'bun run tauri signer generate --ci -p '''' -w "$RUNNER_TEMP/trusted.key"
+
+        bun run tauri signer generate --ci -p '''' -w "$RUNNER_TEMP/foreign.key"
+
+        '
+    - name: Generate the drill's TUF keys and root
+      run: bun scripts/release/drill-tuf.ts root "$RUNNER_TEMP/tuf-keys" "$RUNNER_TEMP/tuf"
+    - name: Build 0.1.0 and the update to the next version, ad hoc signed, with the trusted key and the drill's TUF root
+      working-directory: apps/desktop
+      run: "export TAURI_SIGNING_PRIVATE_KEY=\"$RUNNER_TEMP/trusted.key\"\nexport OWNMCP_DRILL_ROOT=\"$RUNNER_TEMP/tuf/metadata/root.json\"\nexport OWNMCP_DRILL_METADATA=\"http://127.0.0.1:$DRILL_PORT/tuf/metadata/\"\nexport OWNMCP_DRILL_TARGETS=\"http://127.0.0.1:$DRILL_PORT/tuf/targets/\"\nfor version in 0.1.0 \"$DRILL_NEXT\"; do\n  OWNMCP_BUILD_ID=\"drill-$version\" bun run --cwd ../.. build:engine\n  cp ../engine/dist/ownmcp-engine src-tauri/binaries/ownmcp-engine-aarch64-apple-darwin\n  jq -n --arg version \"$version\" --arg pubkey \"$(cat \"$RUNNER_TEMP/trusted.key.pub\")\" --arg endpoint \"http://127.0.0.1:$DRILL_PORT/feed\" \\\n    '{version: $version, bundle: {createUpdaterArtifacts: true, macOS: {signingIdentity: \"-\", files: {\"Frameworks/ownmcp-sqlcipher.node\": \"native/ownmcp-sqlcipher.node\"}}}, plugins: {updater: {pubkey: $pubkey, endpoints: [$endpoint], dangerousInsecureTransportProtocol: true}}}' \\\n    > \"$RUNNER_TEMP/drill-$version.json\"\n  bun run tauri build --ci --config src-tauri/tauri.release.json --config \"$RUNNER_TEMP/drill-$version.json\" --bundles app --features update-drill,fixture-root -- --locked\n  mkdir -p \"$RUNNER_TEMP/$version\"\n  ditto target/release/bundle/macos \"$RUNNER_TEMP/$version\"\n  codesign -d -r- \"$RUNNER_TEMP/$version/OwnMCP.app\"\ndone\n"
+    - name: Sign the same update archive with the foreign key
+      working-directory: apps/desktop
+      run: 'mkdir -p "$RUNNER_TEMP/foreign"
+
+        cp "$RUNNER_TEMP/$DRILL_NEXT/OwnMCP.app.tar.gz" "$RUNNER_TEMP/foreign/OwnMCP.app.tar.gz"
+
+        bun run tauri signer sign -f "$RUNNER_TEMP/foreign.key" -p '''' --app-version "$DRILL_NEXT" "$RUNNER_TEMP/foreign/OwnMCP.app.tar.gz"
+
+        '
+    - name: Sign the update archive as a TUF target under the trusted key
+      run: bun scripts/release/drill-tuf.ts targets "$RUNNER_TEMP/tuf-keys" "$RUNNER_TEMP/tuf" "$RUNNER_TEMP/trusted.key.pub" "$RUNNER_TEMP/$DRILL_NEXT/OwnMCP.app.tar.gz" "$DRILL_NEXT"
+    - name: drill
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun scripts/release/update-drill.ts "$RUNNER_TEMP/0.1.0/OwnMCP.app" "$RUNNER_TEMP/$DRILL_NEXT/OwnMCP.app.tar.gz" "$RUNNER_TEMP/$DRILL_NEXT/OwnMCP.app.tar.gz.sig" "$RUNNER_TEMP/foreign/OwnMCP.app.tar.gz.sig" "$RUNNER_TEMP/tuf" 2>&1 | tee "$RUNNER_TEMP/results/drill.txt"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      if: always()
+      with:
+        name: drill-${{ matrix.fault }}
+        path: ${{ runner.temp }}/results
+    strategy:
+      fail-fast: false
+      matrix:
+        fault:
+        - none
+        - own-item
