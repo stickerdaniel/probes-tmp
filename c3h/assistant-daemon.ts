@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs";
 import { Effect } from "effect";
 import { dataDirectory, endpoint } from "../src/endpoint.ts";
 import { chromeEnrolment, enrolled, platformAt, runDaemon, seedAccounts, sourceWith } from "./platform-engine.ts";
@@ -7,6 +8,7 @@ const accounts = [enrolled("a"), enrolled("b"), { ...enrolled("c"), bindings: []
 const locked = "b";
 
 const data = await Effect.runPromise(dataDirectory);
+mkdirSync(data, { recursive: true, mode: 0o700 });
 await seedAccounts(
   data,
   accounts.map(({ account }) => account),
