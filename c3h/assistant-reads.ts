@@ -4,7 +4,7 @@ import { Effect } from "effect";
 import { FixtureSite, fixedPorts, layerWith } from "../../../fixtures/site/site.ts";
 import { buildLaunchers } from "../build.ts";
 import { freshInstallation } from "../src/clients/installation.ts";
-import { system } from "../src/system.ts";
+import { type System, system } from "../src/system.ts";
 import { scriptedModel } from "./assistant-model.ts";
 import { givenBy } from "./client-entry.ts";
 import { privateOnWindows } from "./configurator-fixture.ts";
@@ -22,7 +22,16 @@ const refusedRevision = "is not supported by the configured MCP protocols";
 
 const shown = ({ exitCode, stdout, stderr }: { readonly exitCode: number; readonly stdout: string; readonly stderr: string }) => ({ exit: exitCode, out: stdout.slice(-1_500), err: stderr.slice(-1_500) });
 
+const inherited: Environment = Object.fromEntries(Object.entries(process.env).flatMap(([name, value]) => (value === undefined ? [] : [[name, value]])));
+
+const environments: { readonly [S in System]: (work: string) => Environment } = {
+  darwin: () => inherited,
+  linux: () => isolatedEnvironment(),
+  win32: (work) => ({ ...inherited, LOCALAPPDATA: path.join(work, "local app data") }),
+};
+
 await script(async () => {
+  if (process.env.CI !== "true") throw new Error("The harness uses the data folder of the user on macOS, where Chrome needs the keychain of that home, so it runs only on a disposable CI runner (CI=true).");
   const work = scratch("assistants");
   privateOnWindows(work);
   const bin = path.join(work, "Own MCP", "bin");
@@ -33,7 +42,7 @@ await script(async () => {
   for (const home of Object.values(homes)) fs.mkdirSync(home);
   const project = path.join(work, "project");
   fs.mkdirSync(project);
-  const env: Environment = { ...isolatedEnvironment(), ...homes, ...(system === "win32" ? { LOCALAPPDATA: path.join(work, "local app data") } : {}) };
+  const env: Environment = { ...environments[system](work), ...homes };
   const model = scriptedModel();
   onFinish(async () => model.stop());
   const asking: Environment = {
