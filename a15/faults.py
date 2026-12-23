@@ -45,6 +45,7 @@ faults = {
     "browser-ended-after-a-resume": [(TURNS, "(turn.closed && turn.running === 0 ? rest(account) : Effect.void)", "rest(account)")],
     "former-session-answers": [(DISPATCH, "known.connection >= connection", "connection > 0")],
     "former-session-stays-bound": [(DISPATCH, "          if (former !== undefined && Exit.isSuccess(former)) yield* former.value.close;\n", "")],
+    "next-session-beside-a-running-write": [(DISPATCH, "running.withPermits(callsAtOnce)(Scope.close(scope, Exit.void))", "Scope.close(scope, Exit.void)")],
     "signed-out-before-the-receipt": [(CORE, "        const { live, token } = binding.task;\n        if (binding.signedOut !== true && ", "        if (binding.signedOut === true) return yield* Effect.fail(signedOut);\n        const { live, token } = binding.task;\n        if (")],
     "signed-out-behind-the-limit": [(CORE, "        if (Result.isFailure(admitted)) return yield* Effect.andThen(usable(binding), ", "        if (Result.isFailure(admitted)) return yield* Effect.andThen(unpaused, ")],
     "signed-out-starts-a-browser": [(CORE, "        const unusable = yield* Effect.result(usable(binding));\n", "        const unusable = yield* Effect.result(unpaused);\n")],
