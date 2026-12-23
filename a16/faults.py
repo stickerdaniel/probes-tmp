@@ -46,6 +46,7 @@ faults = {
     "erased-account-stays-in-the-list": [(ACCOUNTS, '(state === "erased" ? [] : [{ ...row, state }])', "[{ ...row, state }]")],
     "attempts-of-an-erased-account-lost": [(ACCOUNTS, "  const rows = yield* ever;\n", '  const rows = (yield* ever).filter(({ state }) => state !== "erased");\n')],
     "deletion-without-the-right": [(ACTIONS, "  Effect.gen(function* () {\n    yield* managed(account);\n    const answer", "  Effect.gen(function* () {\n    const answer")],
+    "class-named-twice-is-taken": [("packages/contracts/account-data.ts", ".check(Schema.isUnique())", "")],
     "activity-without-the-held-classes": [(ACT, "asked: request.classes, outcome", "asked: [], outcome")],
 }
 
