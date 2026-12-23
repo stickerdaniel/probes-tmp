@@ -30,11 +30,12 @@ faults = {
     "rest-cuts-a-running-request": [(LEASE, "        Effect.andThen(\n          chrome.idle,\n          Effect.flatMap(isPaused", "        Effect.andThen(\n          Effect.void,\n          Effect.flatMap(isPaused")],
     "window-of-a-gone-account-stays": [(LEASE, "Effect.andThen(closed, withChrome(account, (chrome) => chrome.end))", "withChrome(account, (chrome) => chrome.end)")],
     "browser-of-a-gone-account-stays": [(LEASE, "Effect.andThen(closed, withChrome(account, (chrome) => chrome.end))", "closed")],
-    "stopped-window-ends-as-an-interrupt": [(LEASE, "(Exit.hasInterrupts(exit) ? Effect.fail(unavailable) : exit)", "exit")],
 }
 
 if sys.platform != "win32":
     faults["write-in-the-pipe-as-not-sent"] = [("packages/browser/executor.ts", "(failure) => (carriesWrite ? unanswered(operation) : lost(account)(failure)),", "lost(account),")]
+if sys.platform != "darwin":
+    faults["stopped-window-ends-as-an-interrupt"] = [(LEASE, "(Exit.hasInterrupts(exit) ? Effect.fail(unavailable) : exit)", "exit")]
 if sys.platform == "darwin":
     faults["paused-browser-outlives-its-window"] = [(LEASE, "Effect.forkIn(endedWhilePaused(account, read), lifetime)", "Effect.void")]
     faults["rest-shuts-the-reads-beside-a-window"] = [(LEASE, "(paused && !windows.has(account) ? chrome.end : Effect.void)", "(paused ? chrome.end : Effect.void)")]
