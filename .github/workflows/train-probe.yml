@@ -1,0 +1,51 @@
+name: train probe
+on:
+  pull_request:
+    branches: ["probe/train-main"]
+  push:
+    branches: ["probe/train-main"]
+permissions:
+  contents: read
+  actions: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  due:
+    name: macOS due
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      due: ${{ steps.due.outputs.due }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: due
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: bash due.sh | tee -a "$GITHUB_OUTPUT"
+  platform:
+    name: platform macos-latest
+    needs: due
+    if: ${{ !cancelled() && (needs.due.result != 'success' || needs.due.outputs.due != 'false') }}
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          echo "tested tree $(git rev-parse 'HEAD^{tree}') of $(git rev-parse HEAD) on $(sw_vers -productVersion)" | tee -a "$GITHUB_STEP_SUMMARY"
+          test ! -e red-on-mac
+  check:
+    name: check ubuntu-latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: git rev-parse 'HEAD^{tree}'
