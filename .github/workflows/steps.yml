@@ -1,0 +1,20 @@
+name: sosie install steps
+on:
+  push:
+    branches: [probe/sosie-install-steps]
+permissions:
+  contents: read
+jobs:
+  steps:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - run: python steps.py 5
+        env:
+          PYTHONIOENCODING: utf-8
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: steps
+          path: steps.json
