@@ -26,11 +26,14 @@ LEASE = "apps/engine/src/lease.ts"
 faults = {
     "rest-ends-nothing": [(LEASE, "(still() ? chrome.end : Effect.void)", "Effect.void")],
     "rest-ends-the-browser-of-a-resumed-account": [(LEASE, "(still() ? chrome.end : Effect.void)", "chrome.end")],
+    "rest-cuts-a-running-request": [(LEASE, "          Effect.andThen(\n            chrome.idle,\n            Effect.suspend(() => (still()", "          Effect.andThen(\n            Effect.void,\n            Effect.suspend(() => (still()")],
     "window-of-a-gone-account-stays": [(LEASE, "Effect.andThen(closed, withChrome(account, (chrome) => chrome.end))", "withChrome(account, (chrome) => chrome.end)")],
     "browser-of-a-gone-account-stays": [(LEASE, "Effect.andThen(closed, withChrome(account, (chrome) => chrome.end))", "closed")],
     "stopped-window-ends-as-an-interrupt": [(LEASE, "(Exit.hasInterrupts(exit) ? Effect.fail(unavailable) : exit)", "exit")],
 }
 
+if sys.platform != "win32":
+    faults["write-in-the-pipe-as-not-sent"] = [("packages/browser/executor.ts", "(failure) => (carriesWrite ? unanswered(operation) : lost(account)(failure)),", "lost(account),")]
 if sys.platform == "win32":
     faults["rest-beside-a-window-is-lost"] = [(LEASE, "(still() ? chrome.end : Effect.void)", "(still() && !windows.has(account) ? chrome.end : Effect.void)")]
 
