@@ -24,7 +24,7 @@ jobs["suites"] = {"strategy": {"fail-fast": False, "matrix": {"part": ["packages
     log("suite", "bun test --timeout 60000 ./${{ matrix.part }}"), {"id": "n", "if": "always()", "run": "echo name=$(echo '${{ matrix.part }}' | tr / -) >> $GITHUB_OUTPUT"}, upload("suite-${{ steps.n.outputs.name }}", "${{ runner.temp }}/results")]}
 deep = {"uses": checkout["uses"], "with": {**checkout["with"], "fetch-depth": 0}}
 resume = "git -c user.name=probe -c user.email=probe@example.com -c commit.gpgsign=false merge -q --no-edit -X ours c731127b76b62cb12af5428a4232216ba896c925 && git log -1 --format=%p"
-jobs["first"] = {"strategy": {"fail-fast": False, "matrix": {"os": systems, "with": ["branch", "resume"]}}, "runs-on": "${{ matrix.os }}", "timeout-minutes": 12, "steps": [deep, {"if": "matrix.with == 'resume'", "run": resume}, own, bun, *native,
+jobs["first"] = {"strategy": {"fail-fast": False, "matrix": {"os": ["macos-15"], "with": ["resume"]}}, "runs-on": "${{ matrix.os }}", "timeout-minutes": 12, "steps": [deep, {"if": "matrix.with == 'resume'", "run": resume}, own, bun, *native,
     log("first-account", "cp probe-source/probe/first-account.ts apps/engine/test/ && HOME=$(mktemp -d /tmp/ownmcp-first-XXXX) bun apps/engine/test/first-account.ts"),
     upload("first-${{ matrix.os }}-${{ matrix.with }}", "${{ runner.temp }}/results")]}
 jobs["static"] = {"runs-on": "macos-26", "timeout-minutes": 15, "steps": [checkout, bun, native[0], log("typecheck", "bun run typecheck"), log("lint", "bun run lint"), log("boundaries", "bun run check:boundaries"), upload("static", "${{ runner.temp }}/results")]}

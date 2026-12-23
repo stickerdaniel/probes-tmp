@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { Carrier } from "@ownmcp/mirror/carrier";
-import { layerFor } from "@ownmcp/mirror/credential";
+import { Credentials, layerFor } from "@ownmcp/mirror/credential";
 import { Unicode } from "@ownmcp/mirror/unicode";
 import { Context, Effect, Layer, Result } from "effect";
 import { Reactivity } from "effect/reactivity";
@@ -34,6 +34,8 @@ const timed = <A>(work: Effect.Effect<A, { readonly _tag: string }>) =>
 const call = (context: Context.Context<DispatchJournal>) => timed(Context.get(context, DispatchJournal).use(() => Effect.succeed("answered")));
 const say = (step: string, value: unknown) => console.log(JSON.stringify({ step, value }));
 
+const second = path.join(home, "Library", "Keychains", "ownmcp-second.keychain-db");
+if (process.argv[2] !== "second") {
 const remove = await privateKeychain(home);
 await lock(home);
 await platform((context) =>
@@ -54,9 +56,16 @@ await platform((context) =>
     say("unlocked, next call", { calls: yield* Effect.all([call(context), call(context)]), dialogs: dialogs() });
   }),
 );
-const second = path.join(home, "Library", "Keychains", "ownmcp-second.keychain-db");
 for (const words of [["create-keychain", "-p", "second", second], ["unlock-keychain", "-p", "second", second], ["set-keychain-settings", second], ["list-keychains", "-d", "user", "-s", second, keychainOf(home)], ["default-keychain", "-d", "user", "-s", second]]) await security(home, ...words);
 await lock(home);
+const child = Bun.spawn([process.execPath, import.meta.path, "second"], { stdout: "inherit", stderr: "inherit" });
+await child.exited;
+await security(home, "delete-keychain", second);
+await remove();
+process.exit(0);
+}
+say("default Keychain", (await security(home, "default-keychain", "-d", "user")).stdout.trim());
+say("keyring", (await Effect.runPromise(Effect.flatMap(Credentials, (credentials) => credentials.keyring).pipe(Effect.provide(layerFor())))));
 await platform((context) =>
   Effect.gen(function* () {
     say("keys in a second, locked Keychain", { calls: yield* Effect.all([call(context), call(context)]), dialogs: dialogs() });
@@ -65,6 +74,4 @@ await platform((context) =>
     say("after Cancel", { dialogs: dialogs(), call: yield* call(context), again: dialogs() });
   }),
 );
-await security(home, "delete-keychain", second);
-await remove();
 process.exit(0);
