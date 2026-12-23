@@ -1,7 +1,7 @@
-name: ownmcp window closed by a person
+name: ownmcp window whose end is not seen
 on:
   push:
-    branches: [probe/ownmcp-close]
+    branches: [probe/ownmcp-gap]
 permissions:
   contents: read
 defaults:
@@ -12,11 +12,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        burners: [0, 8]
-        shard: [1, 2, 3]
-    runs-on: ubuntu-latest
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -39,14 +39,24 @@ jobs:
       - name: Build the SQLCipher addon and the ICU library
         working-directory: repo
         run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
           bun packages/sqlcipher/build.ts build
           bun packages/icu/build.ts fetch
           bun packages/icu/build.ts build
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq openbox xvfb x11-utils xdotool
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq openbox xvfb x11-utils xdotool
       - working-directory: repo
-        run: bash .github/chrome-stable.sh
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then bash .github/chrome-stable.sh hold; fi
+          bash .github/chrome-stable.sh
       - working-directory: repo
-        run: python3 -I ../probe/close/instrument.py
-      - name: The test in a loop
+        run: python3 -I ../probe/close/instrument.py && python3 -I ../probe/close/gap.py
+      - name: The end of a window with an unanswered question
         working-directory: repo
-        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bash ../probe/close/loop.sh ${{ matrix.burners }} 'the sign-in window of an account'"
+        run: |
+          t='bun test --timeout 120000 ./apps/engine/test/browsers.ts -t "GAP|ends it as personClosed"'
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; $t"
+          else
+            eval "$t"
+          fi
