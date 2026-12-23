@@ -1,0 +1,25 @@
+name: rj-release
+on:
+  pull_request:
+    paths: ["rj/**"]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_attempt == 1 && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.run_attempt == 1 }}
+permissions:
+  contents: read
+jobs:
+  package:
+    name: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ startsWith(github.head_ref, 'train/') && 'train' || 'member' }}
+        run: |
+          control() { gh api "repos/$GITHUB_REPOSITORY/contents/control.json?ref=rj-control" --jq .content | base64 -d | jq -r ".$KIND.$1"; }
+          sleep "$(control release_seconds)"
+          result=$(control release_result)
+          echo "release $KIND $result"
+          [ "$result" = success ]

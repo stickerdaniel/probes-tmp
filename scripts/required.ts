@@ -1,0 +1,226 @@
+import { appendFile } from "node:fs/promises";
+import { client, field, type Get, GitHubError, isObject, pages, type Post, readEvent, workflowText } from "./github.ts";
+import { inRepository, isTrain, type Members, readMembers } from "./train-merges.ts";
+
+type Shape = readonly string[];
+export type Check = { readonly workflow: string; readonly shapes: readonly [Shape, ...Shape[]] };
+
+const macos = "platform macos-latest";
+
+export const ci: Check = {
+  workflow: ".github/workflows/rj-ci.yml",
+  shapes: [
+    ["check ubuntu-latest", macos],
+  ],
+};
+export const dependencyReview: Check = { workflow: ".github/workflows/rj-review.yml", shapes: [["dependency review"]] };
+const release = ".github/workflows/rj-release.yml";
+
+export type Job = { readonly name: string; readonly conclusion: string | null };
+export type State = "success" | "failure" | "pending";
+export type Verdict = { readonly state: State; readonly summary: string; readonly url?: string };
+
+const judge = (workflow: string, required: Shape, jobs: readonly Job[]): Verdict => {
+  const problems = [
+    ...required.flatMap((name) => {
+      const runs = jobs.filter((job) => job.name === name);
+      const [only] = runs;
+      if (only === undefined) return [`${name} did not run.`];
+      if (runs.length > 1) return [`${name} ran ${runs.length} times.`];
+      return only.conclusion === "success" ? [] : [`${name} ended with ${only.conclusion ?? "no conclusion"}.`];
+    }),
+    ...jobs.filter((job) => !required.includes(job.name)).map((job) => `${workflow} holds the job ${job.name}, which the verdict does not expect.`),
+  ];
+  return problems.length ? { state: "failure", summary: problems.join(" ") } : { state: "success", summary: `The ${required.length} jobs of ${workflow} succeeded.` };
+};
+
+export const verdict = ({ workflow, shapes }: Check, jobs: readonly Job[]): Verdict => {
+  const judged = shapes.map((shape) => ({ matches: shape.filter((name) => jobs.some((job) => job.name === name)).length, result: judge(workflow, shape, jobs) }));
+  return judged.find(({ result }) => result.state === "success")?.result ?? judged.reduce((closest, next) => (next.matches > closest.matches ? next : closest)).result;
+};
+
+export const headOf = (event: unknown): string => {
+  const sha = field(field(event, "workflow_run"), "head_sha");
+  if (typeof sha !== "string") throw new GitHubError("The event holds no workflow run with a head commit.");
+  return sha;
+};
+
+type Run = { readonly id: number; readonly status: string; readonly conclusion: unknown; readonly event: string; readonly url: string; readonly branch: unknown; readonly repository: unknown };
+type Listed = Job & { readonly id: number; readonly started: boolean };
+
+const takenOver = /^Canceling since a higher priority waiting request for .+ exists$/u;
+
+const runsOf = async (get: Get, repo: string, head: string, workflow: string): Promise<readonly Run[]> => {
+  const file = workflow.slice(workflow.lastIndexOf("/") + 1);
+  const runs = (await pages(get, `repos/${repo}/actions/workflows/${file}/runs?head_sha=${head}&per_page=100`, (body) => field(body, "workflow_runs"))).flatMap((run) => {
+    const id = field(run, "id");
+    const status = field(run, "status");
+    const event = field(run, "event");
+    const url = field(run, "html_url");
+    const branch = field(run, "head_branch");
+    const repository = field(field(run, "head_repository"), "full_name");
+    return typeof id === "number" && typeof status === "string" && typeof event === "string" && typeof url === "string" && field(run, "path") === workflow && field(run, "head_sha") === head ? [{ id, status, conclusion: field(run, "conclusion"), event, url, branch, repository }] : [];
+  });
+  return runs.toSorted((a, b) => b.id - a.id);
+};
+
+const jobsOf = async (get: Get, repo: string, run: number): Promise<readonly Listed[]> =>
+  (await pages(get, `repos/${repo}/actions/runs/${run}/jobs?filter=latest&per_page=100`, (body) => field(body, "jobs"))).map((job): Listed => {
+    const id = field(job, "id");
+    const name = field(job, "name");
+    const conclusion = field(job, "conclusion");
+    const steps = field(job, "steps");
+    if (typeof id !== "number" || typeof name !== "string" || (typeof conclusion !== "string" && conclusion !== null)) throw new GitHubError(`GitHub returned a job of run ${run} without an id, name or conclusion.`);
+    return { id, name, conclusion, started: !Array.isArray(steps) || steps.length > 0 };
+  });
+
+const annotationsOf = (get: Get, repo: string, job: number): Promise<readonly unknown[]> =>
+  pages(get, `repos/${repo}/check-runs/${job}/annotations?per_page=100`).catch((error: unknown) => {
+    if (error instanceof GitHubError) return [];
+    throw error;
+  });
+
+const skippedMacos = ({ name, conclusion }: Job): boolean => name === macos && conclusion === "skipped";
+
+const superseded = async (get: Get, repo: string, run: Run): Promise<boolean> => {
+  if (run.conclusion !== "cancelled") return false;
+  const lost = (await jobsOf(get, repo, run.id)).filter((job) => job.conclusion !== "success" && !skippedMacos(job));
+  if (lost.length === 0 || lost.some((job) => job.conclusion !== "cancelled" || job.started)) return false;
+  const reasons = await Promise.all(lost.map((job) => annotationsOf(get, repo, job.id)));
+  return reasons.every((annotations) => annotations.some((annotation) => takenOver.test(String(field(annotation, "message")))));
+};
+
+const latestRun = async (get: Get, repo: string, head: string, { workflow }: Check): Promise<Run | undefined> => {
+  const runs = await runsOf(get, repo, head, workflow);
+  for (const run of runs) if (!(await superseded(get, repo, run))) return run;
+  return runs[0];
+};
+
+const completedJobs = async (get: Get, repo: string, run: Run | undefined): Promise<readonly Job[]> => (run?.status === "completed" ? jobsOf(get, repo, run.id) : []);
+
+const evaluateRun = (workflow: string, run: Run | undefined, completed: (run: Run) => Verdict): Verdict => {
+  if (run === undefined) return { state: "pending", summary: `${workflow} has no run on this commit yet.` };
+  if (run.status !== "completed") return { state: "pending", summary: `${workflow} run ${run.id} is ${run.status}.`, url: run.url };
+  return { ...completed(run), url: run.url };
+};
+
+const evaluateCheck = async (get: Get, repo: string, head: string, check: Check): Promise<Verdict> => {
+  const run = await latestRun(get, repo, head, check);
+  const jobs = await completedJobs(get, repo, run);
+  return evaluateRun(check.workflow, run, () => verdict(check, jobs));
+};
+
+const jobNames = (workflow: unknown): readonly string[] => {
+  const jobs = field(workflow, "jobs");
+  if (!isObject(jobs)) throw new GitHubError("The workflow holds no jobs.");
+  return Object.entries(jobs).map(([key, job]) => {
+    const name = field(job, "name") ?? key;
+    if (typeof name !== "string" || name.includes("${{")) throw new GitHubError(`The job ${key} has no static name.`);
+    return name;
+  });
+};
+
+const committed = async (get: Get, repo: string, { workflow }: Check, head: string): Promise<Check> => {
+  const content = field((await get(`repos/${repo}/contents/${workflow}?ref=${head}`)).body, "content");
+  if (typeof content !== "string") throw new GitHubError(`GitHub returned no content for ${workflow} at ${head}.`);
+  return { workflow, shapes: [jobNames(Bun.YAML.parse(Buffer.from(content, "base64").toString("utf8")))] };
+};
+
+const landed = async (get: Get, repo: string, head: string, branch: string): Promise<boolean> => {
+  const status = field((await get(`repos/${repo}/compare/${head}...${branch}?per_page=1`)).body, "status");
+  return status === "identical" || status === "ahead";
+};
+
+export type Source = { readonly get: Get; readonly repo: string; readonly defaultBranch: string; readonly members: Members };
+type Train = { readonly number: number; readonly head: string };
+
+const newestTrain = async ({ get, repo, defaultBranch, members }: Source, member: string): Promise<Train | undefined> => {
+  const trains = (await pages(get, `repos/${repo}/pulls?state=open&base=${defaultBranch}&per_page=100`)).flatMap((pull): readonly Train[] => {
+    const number = field(pull, "number");
+    const from = field(pull, "head");
+    const head = field(from, "sha");
+    return typeof number === "number" && typeof head === "string" && isTrain(repo, field(from, "ref"), field(field(from, "repo"), "full_name")) ? [{ number, head }] : [];
+  });
+  for (const train of trains.toSorted((a, b) => b.number - a.number)) if ((await members(train.head))?.includes(member)) return train;
+  return undefined;
+};
+
+const wasPullRequestHead = async (get: Get, repo: string, commit: string): Promise<boolean> =>
+  (await runsOf(get, repo, commit, ci.workflow)).some(({ event, branch, repository }) => event === "pull_request" && !isTrain(repo, branch, repository));
+
+const evaluateTrain = async ({ get, repo, members }: Source, head: string): Promise<Verdict> => {
+  const tested = await evaluateCheck(get, repo, head, ci);
+  if (tested.state !== "success") return tested;
+  const review = await evaluateCheck(get, repo, head, dependencyReview);
+  if (review.state !== "success") return review;
+  const held = await members(head);
+  if (held === undefined || held.length === 0) return { state: "failure", summary: "The train is not made of clean merges alone." };
+  for (const member of held) if (!(await wasPullRequestHead(get, repo, member))) return { state: "failure", summary: `The train holds ${member}, which was never the head of a pull request.` };
+  const packages = evaluateRun(
+    release,
+    (await runsOf(get, repo, head, release)).find(({ event }) => event === "pull_request"),
+    ({ conclusion }) => (conclusion === "success" ? { state: "success", summary: `${release} succeeded.` } : { state: "failure", summary: `${release} ended with ${String(conclusion)}.` }),
+  );
+  return packages.state === "success" ? { ...tested, summary: `ci, dependency review and release succeeded on ${held.length} pull requests.` } : packages;
+};
+
+export const evaluateOwn = async (source: Source, head: string): Promise<{ readonly verdict: Verdict; readonly waits: boolean }> => {
+  const { get, repo, defaultBranch } = source;
+  const ciRun = await latestRun(get, repo, head, ci);
+  const pull = ciRun?.event === "pull_request";
+  if (pull && isTrain(repo, ciRun.branch, ciRun.repository)) return { verdict: await evaluateTrain(source, head), waits: false };
+  const pushed = ciRun?.event === "push" && ciRun.branch === defaultBranch && ciRun.repository === repo && (await landed(get, repo, head, defaultBranch));
+  const check = pushed ? await committed(get, repo, ci, head) : ci;
+  const jobs = await completedJobs(get, repo, ciRun);
+  const waits = pull && jobs.some(skippedMacos);
+  const ciVerdict = evaluateRun(ci.workflow, ciRun, () => verdict(check, waits ? jobs.map((job) => (skippedMacos(job) ? { ...job, conclusion: "success" } : job)) : jobs));
+  if (ciVerdict.state !== "success" || !pull) return { verdict: ciVerdict, waits: false };
+  const review = await evaluateCheck(get, repo, head, dependencyReview);
+  if (review.state !== "success") return { verdict: review, waits: false };
+  return { verdict: { ...ciVerdict, summary: `${ci.workflow} and ${dependencyReview.workflow} succeeded.` }, waits };
+};
+
+export const evaluateHead = async (source: Source, head: string): Promise<Verdict> => {
+  const { verdict: own, waits } = await evaluateOwn(source, head);
+  if (own.state !== "success" || !waits) return own;
+  const train = await newestTrain(source, head);
+  if (train === undefined) return { state: "pending", summary: "This head waits for a macOS train." };
+  const result = await evaluateTrain(source, train.head);
+  return { ...result, summary: `Train #${train.number}: ${result.summary}` };
+};
+
+const descriptionLimit = 140;
+
+export const report = async (source: Source & { readonly post: Post }, head: string): Promise<Verdict> => {
+  const result = await evaluateHead(source, head);
+  const description = result.summary.length > descriptionLimit ? `${result.summary.slice(0, descriptionLimit - 3)}...` : result.summary;
+  await source.post(`repos/${source.repo}/statuses/${head}`, { state: result.state, context: "rj-required", description, ...(result.url ? { target_url: result.url } : {}) });
+  return result;
+};
+
+const trainOf = (event: unknown, repo: string): boolean => {
+  const run = field(event, "workflow_run");
+  return isTrain(repo, field(run, "head_branch"), field(field(run, "head_repository"), "full_name"));
+};
+
+if (import.meta.main) {
+  try {
+    const { GH_TOKEN: token, GITHUB_REPOSITORY: repo, GITHUB_API_URL: root, GITHUB_SERVER_URL: server = "https://github.com", GITHUB_OUTPUT: output, MEMBER: member } = process.env;
+    if (!token || !repo) throw new GitHubError("Set GH_TOKEN and GITHUB_REPOSITORY, as a workflow_run job does.");
+    const { get, post } = client(token, root);
+    const event = readEvent();
+    const defaultBranch = field(field(event, "repository"), "default_branch");
+    if (typeof defaultBranch !== "string") throw new GitHubError("The event names no default branch.");
+    const head = member || headOf(event);
+    await inRepository(async (folder) => {
+      const members = readMembers(folder, `${server}/${repo}`, defaultBranch);
+      const result = await report({ get, post, repo, defaultBranch, members }, head);
+      console.log(`required: ${result.state}: ${workflowText(result.summary)}`);
+      if (output && !member && result.state !== "pending" && trainOf(event, repo)) await appendFile(output, `members=${JSON.stringify((await members(head)) ?? [])}\n`);
+    });
+  } catch (error) {
+    if (!(error instanceof GitHubError)) throw error;
+    console.error(workflowText(error.message));
+    process.exit(1);
+  }
+}
