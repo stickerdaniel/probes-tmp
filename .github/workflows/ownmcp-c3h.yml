@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -53,15 +53,25 @@ jobs:
         run: |
           mkdir assistants && cd assistants
           npm install --no-audit --no-fund @anthropic-ai/claude-code@latest @openai/codex@latest
-          HOME=$PWD/grok-home; export HOME; mkdir -p "$HOME"
-          curl -fsSL https://x.ai/cli/unified/install.sh -o install.sh && bash install.sh
-      - name: Types of the harness
+          if [ "$RUNNER_OS" != Windows ]; then
+            HOME=$PWD/grok-home; export HOME; mkdir -p "$HOME"
+            curl -fsSL https://x.ai/cli/unified/install.sh -o install.sh && bash install.sh
+          fi
+      - working-directory: repo
+        run: cp ../probe/c3h/assistant-*.ts apps/engine/test/
+      - name: Types and lint of the harness
+        if: runner.os == 'Linux'
         working-directory: repo
-        run: cp ../probe/c3h/assistant-*.ts apps/engine/test/ && bun run typecheck
+        run: bun run typecheck && bun run lint && bun run check:boundaries
       - name: The reads
         if: "!cancelled()"
         working-directory: repo
         run: |
-          a=$GITHUB_WORKSPACE/assistants
-          t="bun apps/engine/test/assistant-reads.ts $a/node_modules/.bin/claude $a/node_modules/.bin/codex $a/grok-home/.grok/bin/grok"
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; $t"
+          a=../assistants
+          t="bun apps/engine/test/assistant-reads.ts $a/node_modules"
+          if [ "$RUNNER_OS" != Windows ]; then t="$t $PWD/$a/grok-home/.grok/bin/grok"; fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; $t"
+          else
+            eval "$t"
+          fi

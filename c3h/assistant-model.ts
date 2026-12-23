@@ -1,5 +1,7 @@
 export type Wanted = { readonly server: string; readonly tool: string; readonly input: object; readonly answer: RegExp };
 
+export const refusal = "No answer: ";
+
 type Tool = { readonly type?: string; readonly name?: string; readonly function?: { readonly name: string }; readonly tools?: ReadonlyArray<Tool> };
 
 type Body = { readonly model: string; readonly stream?: boolean; readonly tools?: ReadonlyArray<Tool>; readonly messages?: ReadonlyArray<object>; readonly input?: ReadonlyArray<object> };
@@ -25,7 +27,7 @@ const stepOf = ({ server, tool, input, answer }: Wanted, tools: ReadonlyArray<Na
   if (found !== undefined) return { text: `The site says ${found}.` };
   const has = (name: string) => tools.some((held) => held.name === name);
   const direct = tools.find(({ name, namespace }) => name === `mcp__${server}__${tool}` || (name === tool && namespace !== undefined && namespace.includes(server)));
-  const answeredWithout = { text: `No answer: ${said.slice(-1_000)}` };
+  const answeredWithout = { text: `${refusal}${said.slice(-1_000)}` };
   if (direct !== undefined) return said.includes(`"name":"${direct.name}"`) ? answeredWithout : { call: direct, input };
   if (has("CallMcpTool")) return said.includes('"CallMcpTool"') ? answeredWithout : said.includes('"GetMcpTools"') ? { call: { name: "CallMcpTool" }, input: { server, toolName: tool, arguments: input } } : { call: { name: "GetMcpTools" }, input: { server, toolName: tool } };
   if (has("ToolSearch") && !said.includes('"tool_result"')) return { call: { name: "ToolSearch" }, input: { query: `select:mcp__${server}__${tool}`, max_results: 5 } };
@@ -80,7 +82,8 @@ const responsesReply = (step: Step) => {
   ]);
 };
 
-export const scriptedModel = (wanted: Wanted) => {
+export const scriptedModel = () => {
+  let wanted: Wanted | undefined;
   const asked: Array<Asked> = [];
   const server = Bun.serve({
     hostname: "127.0.0.1",
@@ -91,6 +94,7 @@ export const scriptedModel = (wanted: Wanted) => {
       if (request.method === "GET" && pathname.endsWith("/models")) return Response.json({ object: "list", data: [{ id: "scripted", object: "model", created: 1, owned_by: "ownmcp" }] });
       const body = request.method === "POST" ? bodyOf(await request.json()) : { model: "" };
       const tools = namesOf(body.tools ?? []);
+      if (wanted === undefined) return new Response(null, { status: 503 });
       const step = stepOf(wanted, tools, JSON.stringify(body.messages ?? body.input ?? []));
       asked.push({ path: pathname, agent: request.headers.get("user-agent") ?? "", tools: tools.map(({ name, namespace }) => (namespace === undefined ? name : `${namespace}/${name}`)), step: "text" in step ? step.text : step.call.name });
       if (pathname.endsWith("/messages/count_tokens")) return Response.json({ input_tokens: 1 });
@@ -100,5 +104,8 @@ export const scriptedModel = (wanted: Wanted) => {
       return Response.json({ error: { type: "not_found_error", message: "Not scripted." } }, { status: 404 });
     },
   });
-  return { origin: `http://127.0.0.1:${server.port}`, asked: () => asked.splice(0), stop: () => server.stop(true) };
+  return { origin: `http://127.0.0.1:${server.port}`, ask: (next: Wanted) => {
+      asked.length = 0;
+      wanted = next;
+    }, asked: () => [...asked], stop: () => server.stop(true) };
 };
