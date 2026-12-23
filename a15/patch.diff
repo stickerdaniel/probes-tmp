@@ -1,0 +1,27 @@
+diff --git a/apps/engine/src/account-delete-repair.test.ts b/apps/engine/src/account-delete-repair.test.ts
+index 7fbfb7a8..db35372c 100644
+--- a/apps/engine/src/account-delete-repair.test.ts
++++ b/apps/engine/src/account-delete-repair.test.ts
+@@ -98,8 +98,12 @@ describe("a deletion that meets a repair of its account", () => {
+     ["while its window opens", "opening", 0],
+     ["while the person signs in", "waiting", 1],
+   ] as const)("ends the repair %s, and leaves no folder, store, key or person", async (_, phase, shown) => {
++    const from = Date.now();
++    const said = (what: string) => console.log(`STEP ${phase} ${Date.now() - from} ${what}`);
+     const { root, browser, account, disconnect, start, waits, ends, erase, stateOf } = await worldOf(phase);
++    said("world");
+     await disconnect();
++    said("disconnected");
+     if (phase !== "asking") signedOut(root, account);
+     const held = gate();
+     if (phase !== "waiting") browser.script[phase] = held;
+@@ -109,7 +113,9 @@ describe("a deletion that meets a repair of its account", () => {
+       await waits(attempt);
+       browser.signsIn("ann");
+     } else await held.reached;
++    said("reached");
+     const deleted = await erase();
++    said("erased");
+     expect({ deleted, end: await ends(attempt), left: leftIn(root), state: await stateOf(), open: browser.openWindows(), shown: browser.windows.length - windows }).toEqual({
+       deleted: erased,
+       end: cancelled(attempt),
