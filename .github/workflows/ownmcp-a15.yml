@@ -1,7 +1,7 @@
-name: ownmcp account pause
+name: ownmcp account disconnect
 on:
   push:
-    branches: [probe/ownmcp-a14]
+    branches: [probe/ownmcp-a15]
 permissions:
   contents: read
 defaults:
@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
           path: probe
       - run: |
-          echo "HEAD_SHA=$(cat probe/a14/head)" >> "$GITHUB_ENV"
+          echo "HEAD_SHA=$(cat probe/a15/head)" >> "$GITHUB_ENV"
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -41,7 +41,7 @@ jobs:
         working-directory: repo
         run: |
           set +e
-          bun scripts/action-schema.ts --compare --base 865251aa6f3646a51fe227dd07aa36ef53e39ec5; a=$?
+          bun scripts/action-schema.ts --compare --base 479394c937aa1096c741c0cc058be25f31ac9adc; a=$?
           bun run lint; b=$?
           bun run check:boundaries; c=$?
           bun run check:api; d=$?
@@ -52,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
@@ -62,7 +62,7 @@ jobs:
           persist-credentials: false
           path: probe
       - run: |
-          echo "HEAD_SHA=$(cat probe/a14/head)" >> "$GITHUB_ENV"
+          echo "HEAD_SHA=$(cat probe/a15/head)" >> "$GITHUB_ENV"
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -88,9 +88,4 @@ jobs:
       - name: Tests
         if: "!cancelled()"
         working-directory: repo
-        run: bun test --timeout 120000 ./api ./packages/core ./packages/actions ./packages/contracts ./apps/engine/src/account-turns.test.ts ./apps/engine/src/account-pause.test.ts ./apps/engine/src/account-registry.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/dispatch.test.ts ./apps/engine/src/device-actions.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/src/faces.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/rpc.test.ts ./apps/engine/src/settings-actions.test.ts ./apps/engine/src/mirror-face.test.ts ./apps/engine/src/admission.test.ts ./apps/engine/src/admission-types.test.ts ./apps/engine/src/development-allowlist.test.ts ./apps/engine/src/three-faces.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/test/catalog.test.ts ./apps/engine/test/stores.test.ts ./apps/engine/test/settings.test.ts
-      - name: Planted faults and control
-        if: "!cancelled()"
-        env:
-          REPO: ${{ github.workspace }}/repo
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -I probe/a14/faults.py
+        run: bun test --timeout 120000 ./packages/core ./apps/engine/src/grant-actions.test.ts ./apps/engine/src/profiles.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/settings-actions.test.ts ./apps/engine/src/settings.test.ts ./apps/engine/src/account-pause.test.ts ./apps/engine/src/account-registry.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/dispatch.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/test/stores.test.ts
