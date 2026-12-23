@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Effect } from "effect";
 import { FixtureSite, fixedPorts, layerWith } from "../../../fixtures/site/site.ts";
-import { buildLaunchers, executable } from "../build.ts";
+import { buildLaunchers } from "../build.ts";
 import { scriptedModel } from "./assistant-model.ts";
 import { givenBy } from "./client-entry.ts";
 import { privateOnWindows } from "./configurator-fixture.ts";
@@ -22,11 +22,8 @@ await script(async () => {
   privateOnWindows(work);
   const bin = path.join(work, "Own MCP", "bin");
   fs.mkdirSync(bin, { recursive: true });
-  await buildEngine(bin);
+  const engine = await buildEngine(bin);
   const [ownmcp = ""] = await buildLaunchers(bin);
-  const runtime = path.join(bin, executable("bun"));
-  fs.copyFileSync(process.execPath, runtime);
-  fs.chmodSync(runtime, 0o755);
   const homes = { CLAUDE_CONFIG_DIR: path.join(work, "claude home"), CODEX_HOME: path.join(work, "codex home"), GROK_HOME: path.join(work, "grok home") };
   for (const home of Object.values(homes)) fs.mkdirSync(home);
   const project = path.join(work, "project");
@@ -38,7 +35,7 @@ await script(async () => {
   const provider = `model_providers.scripted={name="scripted",base_url="${model.origin}/v1",env_key="SCRIPTED_KEY",wire_api="responses"}`;
   const assistants = [
     { id: "claude-code", program: claude, asking: ["-p", question, "--allowedTools", `mcp__ownmcp__${wanted.tool}`, "--output-format", "json"], prepare: () => undefined },
-    { id: "codex-cli", program: codex, asking: ["exec", "--json", "--skip-git-repo-check", "-c", provider, "-c", 'model_provider="scripted"', "-c", 'model="scripted"', question], prepare: () => undefined },
+    { id: "codex-cli", program: codex, asking: ["exec", "--json", "-c", 'approval_policy="never"', "--skip-git-repo-check", "-c", provider, "-c", 'model_provider="scripted"', "-c", 'model="scripted"', question], prepare: () => undefined },
     { id: "grok-terminal", program: grok, asking: ["--no-auto-update", "-p", question, "-m", "scripted", "--always-approve", "--output-format", "json"], prepare: () => modelIn(path.join(homes.GROK_HOME, "config.toml"), model.origin) },
   ];
 
@@ -48,7 +45,7 @@ await script(async () => {
         const site = yield* FixtureSite;
         const reads = async () => (await Effect.runPromise(site.count("conversation"))).requests;
         yield* Effect.promise(async () => {
-          const daemon = Bun.spawn([runtime, path.join(import.meta.dir, "assistant-daemon.ts")], { env, stdin: "pipe", stdout: "pipe", stderr: "inherit" });
+          const daemon = Bun.spawn([engine, path.join(import.meta.dir, "assistant-daemon.ts")], { env: { ...env, BUN_BE_BUN: "1" }, stdin: "pipe", stdout: "pipe", stderr: "inherit" });
           const lines = daemon.stdout.pipeThrough(new TextDecoderStream()).getReader();
           const started = await within(lines.read(), 60_000, "The start of the engine");
           console.log(`engine: ${started.value?.trim()}`);

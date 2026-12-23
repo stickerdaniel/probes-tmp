@@ -4,6 +4,13 @@ type Tool = { readonly type?: string; readonly name?: string; readonly function?
 
 type Body = { readonly model: string; readonly stream?: boolean; readonly tools?: ReadonlyArray<Tool>; readonly messages?: ReadonlyArray<object>; readonly input?: ReadonlyArray<object> };
 
+const isBody = (value: unknown): value is Body => typeof value === "object" && value !== null && "model" in value && typeof value.model === "string";
+
+const bodyOf = (value: unknown): Body => {
+  if (!isBody(value)) throw new Error("The assistant sent no question for a model.");
+  return value;
+};
+
 type Named = { readonly name: string; readonly namespace?: string };
 
 export type Asked = { readonly path: string; readonly agent: string; readonly tools: ReadonlyArray<string>; readonly step: string };
@@ -19,8 +26,8 @@ const stepOf = ({ server, tool, input, answer }: Wanted, tools: ReadonlyArray<Na
   const has = (name: string) => tools.some((held) => held.name === name);
   const direct = tools.find(({ name, namespace }) => name === `mcp__${server}__${tool}` || (name === tool && namespace !== undefined && namespace.includes(server)));
   const called = said.includes(`\\"${tool}\\"`) || said.includes(`"${tool}"`);
-  if (direct !== undefined) return said.includes("function_call_output") || said.includes("tool_result") && called ? { text: `No answer: ${said.slice(-1_500)}` } : { call: direct, input };
-  if (has("CallMcpTool")) return said.includes('"CallMcpTool"') ? { text: `No answer: ${said.slice(-1_500)}` } : said.includes('"GetMcpTools"') ? { call: { name: "CallMcpTool" }, input: { server, toolName: tool, arguments: input } } : { call: { name: "GetMcpTools" }, input: { server, toolName: tool } };
+  if (direct !== undefined) return said.includes("function_call_output") || said.includes("tool_result") && called ? { text: `No answer: ${said.slice(-1_000)}` } : { call: direct, input };
+  if (has("CallMcpTool")) return said.includes('"CallMcpTool"') ? { text: `No answer: ${said.slice(-1_000)}` } : said.includes('"GetMcpTools"') ? { call: { name: "CallMcpTool" }, input: { server, toolName: tool, arguments: input } } : { call: { name: "GetMcpTools" }, input: { server, toolName: tool } };
   if (has("ToolSearch") && !said.includes('"tool_result"')) return { call: { name: "ToolSearch" }, input: { query: `select:mcp__${server}__${tool}`, max_results: 5 } };
   return { text: "No such tool." };
 };
@@ -82,7 +89,7 @@ export const scriptedModel = (wanted: Wanted) => {
     fetch: async (request) => {
       const { pathname } = new URL(request.url);
       if (request.method === "GET" && pathname.endsWith("/models")) return Response.json({ object: "list", data: [{ id: "scripted", object: "model", created: 1, owned_by: "ownmcp" }] });
-      const body: Body = request.method === "POST" ? await request.json() : { model: "" };
+      const body = request.method === "POST" ? bodyOf(await request.json()) : { model: "" };
       const tools = namesOf(body.tools ?? []);
       const step = stepOf(wanted, tools, JSON.stringify(body.messages ?? body.input ?? []));
       asked.push({ path: pathname, agent: request.headers.get("user-agent") ?? "", tools: tools.map(({ name, namespace }) => (namespace === undefined ? name : `${namespace}/${name}`)), step: "text" in step ? step.text : step.call.name });
