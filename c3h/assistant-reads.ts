@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { Effect } from "effect";
+import { Setup } from "@ownmcp/actions/clients";
+import { Effect, Schema } from "effect";
 import { FixtureSite, fixedPorts, layerWith } from "../../../fixtures/site/site.ts";
 import { buildLaunchers } from "../build.ts";
 import { freshInstallation } from "../src/clients/installation.ts";
@@ -20,6 +21,12 @@ const conversationOfB = "c-1";
 
 const refusedRevision = "is not supported by the configured MCP protocols";
 
+const setupIn = Schema.decodeUnknownSync(Schema.fromJsonString(Setup));
+
+const profilesIn = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ profiles: Schema.Array(Schema.Struct({ id: Schema.String, readAt: Schema.optionalKey(Schema.String) })) })));
+
+const named = / and (?:Ada|Ben|Cy)/u;
+
 const shown = ({ exitCode, stdout, stderr }: { readonly exitCode: number; readonly stdout: string; readonly stderr: string }) => ({ exit: exitCode, out: stdout.slice(-1_500), err: stderr.slice(-1_500) });
 
 const inherited: Environment = Object.fromEntries(Object.entries(process.env).flatMap(([name, value]) => (value === undefined ? [] : [[name, value]])));
@@ -37,7 +44,7 @@ await script(async () => {
   const bin = path.join(work, "Own MCP", "bin");
   fs.mkdirSync(bin, { recursive: true });
   const engine = await buildEngine(bin);
-  const [ownmcp = ""] = await buildLaunchers(bin);
+  const [ownmcp = "", shim = ""] = await buildLaunchers(bin);
   const homes = { CLAUDE_CONFIG_DIR: path.join(work, "claude home"), CODEX_HOME: path.join(work, "codex home"), GROK_HOME: path.join(work, "grok home") };
   for (const home of Object.values(homes)) fs.mkdirSync(home);
   const project = path.join(work, "project");
@@ -59,16 +66,20 @@ await script(async () => {
     {
       id: "claude-code",
       program: ["node", path.resolve(modules, "@anthropic-ai", "claude-code", "cli-wrapper.cjs")],
-      ask: (question: string) => ["-p", question, "--allowedTools", `mcp__ownmcp__${tool}`, "--output-format", "json"],
+      ask: (question: string) => ["-p", question, "--allowedTools", `mcp__ownmcp__${tool}`, "--settings", JSON.stringify({ enableAllProjectMcpServers: true }), "--output-format", "json"],
       config: path.join(homes.CLAUDE_CONFIG_DIR, ".claude.json"),
+      beside: path.join(project, ".mcp.json"),
+      entry: (args: ReadonlyArray<string>) => JSON.stringify({ mcpServers: { ownmcp: { command: shim, args } } }),
       first: "c-1",
       second: "c-3",
     },
     {
       id: "codex-cli",
       program: ["node", path.resolve(modules, "@openai", "codex", "bin", "codex.js")],
-      ask: (question: string) => ["exec", "--json", "-c", 'approval_policy="never"', "--skip-git-repo-check", "-c", provider, "-c", 'model_provider="scripted"', "-c", 'model="scripted"', question],
+      ask: (question: string) => ["exec", "--json", "-c", `projects={${JSON.stringify(project)}={trust_level="trusted"}}`, "-c", 'approval_policy="never"', "--skip-git-repo-check", "-c", provider, "-c", 'model_provider="scripted"', "-c", 'model="scripted"', question],
       config: path.join(homes.CODEX_HOME, "config.toml"),
+      beside: path.join(project, ".codex", "config.toml"),
+      entry: (args: ReadonlyArray<string>) => `[mcp_servers.ownmcp]\ncommand = ${JSON.stringify(shim)}\nargs = ${JSON.stringify(args)}\n`,
       first: "c-2",
       second: "c-4",
     },
@@ -85,7 +96,7 @@ await script(async () => {
           const lines = daemon.stdout.pipeThrough(new TextDecoderStream()).getReader();
           console.log(`engine: ${(await within(lines.read(), 60_000, "The start of the engine")).value?.trim()}`);
 
-          for (const { id, program, ask, config, first, second } of assistants) {
+          for (const { id, program, ask, config, beside, entry, first, second } of assistants) {
             const reading = async (account: string, conversation: string) => {
               model.ask({ server: "ownmcp", tool, input: { account, id: conversation }, answer: /[A-Z][a-z]+ and (?:Ada|Ben|Cy)/u });
               const before = await count();
@@ -97,12 +108,22 @@ await script(async () => {
               const passed = ended.exitCode === 0 && requests === most && last === `The site says ${titles[conversation]}.`;
               return verdict(passed, JSON.stringify({ requests, last, ...(passed ? {} : { ended: shown(ended), asked: model.asked() }) }));
             };
+            const stateNow = async () => ({
+              entry: setupIn((await cli("client", "setup")).stdout).clients.find(({ client }) => client === id)?.registration.state,
+              readAt: profilesIn((await cli("client", "list")).stdout).profiles.find((profile) => profile.id === id)?.readAt,
+            });
             const refused = ({ site: requests, last, ended }: Awaited<ReturnType<typeof reading>>, code: string) => {
-              const passed = requests === 0 && last.includes(code) && !/ and (?:Ada|Ben|Cy)/u.test(last);
+              const passed = requests === 0 && last.includes(code) && !named.test(last);
               return verdict(passed, passed ? `${code}, no request` : JSON.stringify({ requests, last, ended: shown(ended) }));
             };
 
-            await row(`a fresh ${id} takes the step of client connect, and its first read reaches the site once and names the intended account`, async () => {
+            await row(`an interrupted setup of ${id}, whose step nobody took, reads nothing, and client setup names the missing entry and no read`, async () => {
+              const given = await cli("client", "connect", "--client", id);
+              const { site: requests, last } = await reading("a", first);
+              const state = await stateNow();
+              return verdict(given.exitCode === 0 && requests === 0 && !named.test(last) && state.entry === "absent" && state.readAt === undefined, JSON.stringify({ requests, last, state }));
+            });
+            await row(`a fresh ${id} takes the step of client connect, and its first read reaches the site once, names the intended account and shows in client setup and client list`, async () => {
               const version = await run([...program, "--version"], { env: asking, timeoutMs: 60_000 });
               console.log(`${id} ${version.stdout.trim()}`);
               const connected = await cli("client", "connect", "--client", id);
@@ -110,12 +131,27 @@ await script(async () => {
               const { add } = givenBy(connected.stdout);
               const added = add.length === 0 ? undefined : await run([...program, ...add.slice(1)], { env: asking, cwd: project, timeoutMs: 60_000 });
               if (added !== undefined && added.exitCode !== 0) return verdict(false, JSON.stringify(shown(added)));
-              return reads(await reading("a", first), first, 1);
+              const before = await stateNow();
+              const read = reads(await reading("a", first), first, 1);
+              const after = await stateNow();
+              return verdict(read.result === "pass" && before.entry === "valid" && before.readAt === undefined && after.entry === "valid" && after.readAt !== undefined, JSON.stringify({ read: read.observed, before, after }));
             });
             await row(`a configured ${id} keeps its entry and gets the same conversation from the store of this device`, async () => {
               const again = await cli("client", "connect", "--client", id);
               if (!/"state":"(?:already_configured|already_registered)"/u.test(again.stdout)) return verdict(false, JSON.stringify(shown(again)));
               return reads(await reading("a", first), first, 0);
+            });
+            await row(`${id} reads nothing while an entry of the project hides ours, client list shows no new read, and without that entry it reads again`, async () => {
+              const before = await stateNow();
+              fs.mkdirSync(path.dirname(beside), { recursive: true });
+              fs.writeFileSync(beside, entry(["--client-profile", id, "--installation", freshInstallation()]));
+              const hidden = await reading("a", first);
+              const during = await stateNow();
+              fs.rmSync(beside);
+              const again = reads(await reading("a", first), first, 0);
+              const after = await stateNow();
+              const passed = hidden.site === 0 && !named.test(hidden.last) && during.entry === "valid" && during.readAt === before.readAt && again.result === "pass" && after.readAt !== before.readAt;
+              return verdict(passed, JSON.stringify({ hidden: { requests: hidden.site, last: hidden.last.slice(0, 200) }, before, during, again: again.observed, after }));
             });
             await row(`${id} reads an account whose key the keyring refuses from the site each time, and names that account`, async () => {
               const seen = [await reading("b", conversationOfB), await reading("b", conversationOfB)];
@@ -128,13 +164,14 @@ await script(async () => {
               const [, installation = ""] = /"--installation",\s*"([a-z2-7]{26})"/u.exec(settings) ?? [];
               const other = freshInstallation();
               fs.writeFileSync(config, settings.replace(installation, other));
+              const state = await stateNow();
               const stale = await reading("a", second);
               const step = await cli("client", "connect", "--client", id);
               const replaced = /"reason":"replacement"/u.test(step.stdout) && givenBy(step.stdout).launch.includes(installation);
               fs.writeFileSync(config, fs.readFileSync(config, "utf8").replace(other, installation));
               const read = reads(await reading("a", second), second, 1);
-              const seen = { stale: { requests: stale.site, last: stale.last.slice(0, 200) }, replaced, step: replaced ? undefined : shown(step), read: read.observed };
-              return verdict(installation !== "" && stale.site === 0 && !stale.last.includes(" and Ada") && replaced && read.result === "pass", JSON.stringify(seen));
+              const seen = { state, stale: { requests: stale.site, last: stale.last.slice(0, 200) }, replaced, step: replaced ? undefined : shown(step), read: read.observed };
+              return verdict(installation !== "" && state.entry === "other_installation" && stale.site === 0 && !stale.last.includes(" and Ada") && replaced && read.result === "pass", JSON.stringify(seen));
             });
           }
 
