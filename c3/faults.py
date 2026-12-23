@@ -31,6 +31,8 @@ faults = {
     "broken-file-reads-absent": (REG, [(CONF, "if (decoded._tag === \"Invalid\") return unknownRegistration;", "if (decoded._tag === \"Invalid\") return { state: \"absent\" as const };")]),
     "gone-profile-reads-valid": (REG, [(CONF, " || !(yield* admits(named))", "")]),
     "raw-entry-in-the-answer": (REG, [(CONF, "return { state: \"valid\" as const, profile: named };", "return { state: \"valid\" as const, profile: named, file: contents.text };")]),
+    "grok-entry-reads-valid": (SET, [("packages/actions/clients.ts", '    unsupported: { through: "2.0.25" },\n', "")]),
+    "grok-entry-with-a-read-needs-a-version": (SET, [(SETUP, "Option.exists(held, ({ readAt }) => readAt !== undefined)", "Option.exists(held, ({ usedAt }) => usedAt !== undefined)")]),
     "hanging-file-has-no-limit": (REG, [(CONF, "      Effect.timeoutOption(registrationWithin),\n", "      Effect.map(Option.some),\n")]),
     "read-time-moves-with-any-message": (READS, [(PROFILES, "onSome: (named) => ({ label: named }) }), usedAt }))))", "onSome: (named) => ({ label: named }) }), usedAt, readAt: usedAt }))))")]),
     "every-answer-counts-as-a-read": (READS, [(DAEMON, "(observation === undefined ? Effect.void : read)", "(observation === undefined ? read : read)")]),
