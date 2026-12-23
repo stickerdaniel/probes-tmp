@@ -1,5 +1,5 @@
 import sys, yaml
-release, sha, target = sys.argv[1:]
+release, sha, target, *wanted = sys.argv[1:]
 source = yaml.safe_load(open(release))
 checkout = {"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", "with": {"repository": "ownmcp/ownmcp", "ref": sha, "persist-credentials": False}}
 own = {"uses": checkout["uses"], "with": {"path": "probe-source", "persist-credentials": False}}
@@ -44,4 +44,4 @@ drill["steps"].insert(at + 1, {"name": "Plant the fault", "if": "matrix.fault ==
 drill["steps"][-1] = log("drill", drill["steps"][-1]["run"])
 drill["steps"].append(upload("drill-${{ matrix.fault }}", "${{ runner.temp }}/results"))
 jobs["drill"] = drill
-yaml.safe_dump({"name": "macos store", "on": {"push": {"branches": ["probe/ownmcp-macos-store"]}}, "permissions": {"contents": "read"}, "concurrency": {"group": "macos-store", "cancel-in-progress": True}, "env": source["env"], "defaults": source["defaults"], "jobs": jobs}, open(target, "w"), sort_keys=False, width=4000)
+yaml.safe_dump({"name": "macos store", "on": {"push": {"branches": ["probe/ownmcp-macos-store"]}}, "permissions": {"contents": "read"}, "env": source["env"], "defaults": source["defaults"], "jobs": {name: job for name, job in jobs.items() if not wanted or name in wanted}}, open(target, "w"), sort_keys=False, width=4000)
