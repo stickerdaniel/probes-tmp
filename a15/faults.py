@@ -19,8 +19,10 @@ def write(path, text):
 PROFILES = "apps/engine/src/profiles.ts"
 POLICY = "apps/engine/src/policy.ts"
 ACCOUNTS = "apps/engine/src/accounts.ts"
-T = "bun test --timeout 60000 ./apps/engine/src/grant-actions.test.ts ./packages/core/dispatcher.test.ts ./apps/engine/src/account-turns.test.ts ./apps/engine/src/dispatch.test.ts"
+T = "bun test --timeout 60000 ./apps/engine/src/grant-actions.test.ts ./packages/core/dispatcher.test.ts ./apps/engine/src/account-turns.test.ts ./apps/engine/src/dispatch.test.ts ./apps/engine/src/account-disconnect.test.ts"
 
+ACT = "apps/engine/src/actions.ts"
+PLAT = "apps/engine/src/platform.ts"
 TURNS = "apps/engine/src/account-turns.ts"
 LIFE = "apps/engine/src/account-lifecycle.ts"
 DISPATCH = "apps/engine/src/dispatch.ts"
@@ -49,7 +51,15 @@ faults = {
     "signed-out-before-the-receipt": [(CORE, "        const { live, token } = binding.task;\n        if (binding.signedOut !== true && ", "        if (binding.signedOut === true) return yield* Effect.fail(signedOut);\n        const { live, token } = binding.task;\n        if (")],
     "signed-out-behind-the-limit": [(CORE, "        if (Result.isFailure(admitted)) return yield* Effect.andThen(usable(binding), ", "        if (Result.isFailure(admitted)) return yield* Effect.andThen(unpaused, ")],
     "signed-out-starts-a-browser": [(CORE, "        const unusable = yield* Effect.result(usable(binding));\n", "        const unusable = yield* Effect.result(unpaused);\n")],
+    "mark-stays-after-the-disconnect": [(TURNS, "            turn.closed = false;\n", "")],
+    "gone-account-counts-as-open": [(DISPATCH, "enrolled.some((held) => held.account === account && held.connection === connection && !held.paused)", "!enrolled.some((held) => held.account === account && held.paused)")],
+    "disconnect-leaves-no-entry": [(ACT, 'recorded(disconnectAccount(account), changedAccount, (outcome) => ({ action: "account disconnect", target: account, outcome }))', "disconnectAccount(account)")],
+    "store-of-a-gone-account-stays-open": [(PLAT, 'state.handles.retire(account, "Disconnected")', "Effect.void")],
+    "unread-registry-opens-the-stores": [(PLAT, "    read && mirror._tag", "    mirror._tag")],
 }
+
+saved = "bun test --timeout 120000 ./apps/engine/src/saved-accounts.test.ts -t 'a registry that cannot be read|the person of a removed account'"
+tests_of = {"store-of-a-gone-account-stays-open": saved, "unread-registry-opens-the-stores": saved}
 
 wrong = [(name, path, read(path).count(old)) for name, edits in faults.items() for path, old, _ in edits if read(path).count(old) != 1]
 if wrong:
@@ -71,7 +81,7 @@ for name, edits in faults.items():
     before = {path: read(path) for path, _, _ in edits}
     for path, old, new in edits:
         write(path, read(path).replace(old, new))
-    run = sh(T)
+    run = sh(tests_of.get(name, T))
     for path, text in before.items():
         write(path, text)
     tests = red(run.stdout + run.stderr)
