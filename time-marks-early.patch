@@ -1,0 +1,189 @@
+diff --git a/crates/sosie-cli/src/lib.rs b/crates/sosie-cli/src/lib.rs
+index 2f9439a..f73bc79 100644
+--- a/crates/sosie-cli/src/lib.rs
++++ b/crates/sosie-cli/src/lib.rs
+@@ -4,6 +4,7 @@ mod input;
+ pub mod output;
+ mod packs;
+ pub mod table;
++pub use sosie_resolve_net::timing;
+ 
+ use output::{OutputError, Targets};
+ use serde_json::json;
+@@ -548,23 +549,35 @@ fn draw_pair(
+     paths: [PathBuf; 2],
+     stdout: &mut impl Write,
+ ) -> Result<Status, Error> {
++    let t = timing::now();
+     let s = surface(resolved, name, light_opts)?;
++    timing::span("fonts", t);
+     let [light, dark] = at_once(|theme| -> Result<(Encoded, Report), Error> {
+         let opts = match theme {
+             Theme::Light => light_opts,
+             Theme::Dark => dark_opts,
+         };
++        let label = if matches!(theme, Theme::Light) { "light" } else { "dark" };
++        let t = timing::now();
+         let Layout { list, report } = lay_out(&s, opts)?;
++        timing::span(format!("layout {label}"), t);
++        let t = timing::now();
+         let pixmap = rasterize(&s.fonts, &list, opts.dpr, &opts.limits).map_err(|e| match e {
+             RenderError::Limit(l) => limit(&l, &s.name),
+             e => input(&s.name, e),
+         })?;
++        timing::span(format!("raster {label}"), t);
+         drop(list);
+-        Ok((encode(&pixmap, format), report))
++        let t = timing::now();
++        let image = encode(&pixmap, format);
++        timing::span(format!("encode {label}"), t);
++        Ok((image, report))
+     });
+     let (light, light_report) = light?;
+     let (dark, dark_report) = dark?;
++    let t = timing::now();
+     write_images(paths, [light, dark], stdout)?;
++    timing::span("write", t);
+     let found = paired_findings(&s.resolved, &light_report, &dark_report);
+     let mut stderr = io::stderr().lock();
+     for f in &found {
+@@ -803,7 +816,11 @@ fn preview_command(
+             )
+         }
+     };
+-    let drawn = resolve_source(&source, fetch, clock)
++    timing::span("read draft", 0.0);
++    let t = timing::now();
++    let resolved = resolve_source(&source, fetch, clock);
++    timing::span("resolve", t);
++    let drawn = resolved
+         .map_err(|e| match e {
+             ResolveError::LoginRequired if drafted => input(
+                 &name,
+diff --git a/crates/sosie-cli/src/main.rs b/crates/sosie-cli/src/main.rs
+index fdcc0c1..678b14d 100644
+--- a/crates/sosie-cli/src/main.rs
++++ b/crates/sosie-cli/src/main.rs
+@@ -8,11 +8,15 @@ use sosie_cli::run;
+ use update::fixture::run;
+ 
+ pub(crate) fn main() -> std::process::ExitCode {
++    sosie_cli::timing::now();
+     let args: Vec<_> = std::env::args_os().skip(1).collect();
+     let mut stdout = std::io::stdout().lock();
+-    sosie_cli::exit(if args == ["update"] {
++    let code = sosie_cli::exit(if args == ["update"] {
+         update::run(&mut stdout)
+     } else {
+         run(args, &mut stdout)
+-    })
++    });
++    sosie_cli::timing::span("main", 0.0);
++    sosie_cli::timing::dump();
++    code
+ }
+diff --git a/crates/sosie-resolve-net/src/lib.rs b/crates/sosie-resolve-net/src/lib.rs
+index 6e73f7d..dda0dd3 100644
+--- a/crates/sosie-resolve-net/src/lib.rs
++++ b/crates/sosie-resolve-net/src/lib.rs
+@@ -3,6 +3,28 @@
+ use sosie_resolve::media::{is_media, redact};
+ use sosie_resolve::{Accept, Fetch, FetchError, Method, Rate, Request, Response, AVATARS};
+ use std::fmt;
++
++pub mod timing {
++    use std::cell::RefCell;
++    use std::sync::{Mutex, OnceLock};
++    use std::time::Instant;
++    static T0: OnceLock<Instant> = OnceLock::new();
++    static LOG: Mutex<Vec<(String, f64, f64)>> = Mutex::new(Vec::new());
++    thread_local! { pub static URL: RefCell<String> = const { RefCell::new(String::new()) }; }
++    pub fn now() -> f64 {
++        T0.get_or_init(Instant::now).elapsed().as_secs_f64() * 1000.0
++    }
++    pub fn span(name: impl Into<String>, start: f64) {
++        let end = now();
++        LOG.lock().unwrap().push((name.into(), start, end));
++    }
++    pub fn dump() {
++        if let Some(path) = std::env::var_os("SOSIE_TIMES") {
++            let rows: Vec<String> = LOG.lock().unwrap().iter().map(|(n, a, b)| format!("[{n:?},{a:.3},{b:.3}]")).collect();
++            std::fs::write(path, format!("[{}]", rows.join(","))).unwrap();
++        }
++    }
++}
+ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+ use std::sync::atomic::{AtomicUsize, Ordering};
+ use std::sync::{Arc, Mutex};
+@@ -132,7 +154,9 @@ impl Resolver for PolicyResolver {
+         config: &ureq::config::Config,
+         timeout: NextTimeout,
+     ) -> Result<ResolvedSocketAddrs, ureq::Error> {
++        let t = timing::now();
+         let addrs = DefaultResolver::default().resolve(uri, config, timeout)?;
++        timing::span(format!("dns {}", timing::URL.with_borrow(Clone::clone)), t);
+         let host = uri.host().unwrap_or_default();
+         check_addresses(host, &addrs, &self.allow)
+             .map_err(|refusal| ureq::Error::Other(Box::new(refusal)))?;
+@@ -140,6 +164,19 @@ impl Resolver for PolicyResolver {
+     }
+ }
+ 
++#[derive(Debug)]
++struct Timed(DefaultConnector);
++
++impl ureq::unversioned::transport::Connector<()> for Timed {
++    type Out = Box<dyn ureq::unversioned::transport::Transport>;
++    fn connect(&self, details: &ureq::unversioned::transport::ConnectionDetails, chained: Option<()>) -> Result<Option<Self::Out>, ureq::Error> {
++        let t = timing::now();
++        let out = self.0.connect(details, chained);
++        timing::span(format!("connect {}", timing::URL.with_borrow(Clone::clone)), t);
++        out
++    }
++}
++
+ type Kept = Arc<Mutex<Option<Box<dyn Transport>>>>;
+ 
+ #[derive(Debug)]
+@@ -293,7 +330,7 @@ impl Net {
+     fn with_config(config: Config, token: Option<String>, allow: Vec<IpAddr>) -> Net {
+         let resolver = PolicyResolver { allow };
+         Net {
+-            agent: Agent::with_parts(config, DefaultConnector::new(), resolver.clone()),
++            agent: Agent::with_parts(config, Timed(DefaultConnector::new()), resolver.clone()),
+             resolver,
+             avatars: AVATARS.to_string(),
+             kept: Kept::default(),
+@@ -317,10 +354,13 @@ impl Net {
+     }
+ 
+     fn connect_early(&self) -> std::io::Result<JoinHandle<()>> {
+-        let agent = self.agent_over(DefaultConnector::new().chain(Early(self.kept.clone())));
++        let agent = self.agent_over(Timed(DefaultConnector::new()).chain(Early(self.kept.clone())));
+         let request = agent.get(&self.avatars).config();
+         let request = request.timeout_global(Some(REQUEST_TIMEOUT)).build();
+-        Builder::new().spawn(move || drop(request.call()))
++        Builder::new().spawn(move || {
++            timing::URL.with_borrow_mut(|u| *u = "early avatar".to_string());
++            drop(request.call())
++        })
+     }
+ 
+     fn send_early(&self, hop: &Hop<'_>) -> Option<Raw> {
+@@ -358,6 +398,8 @@ impl Net {
+             },
+         };
+         let accept = hop.accept.media_type();
++        let t = timing::now();
++        timing::URL.with_borrow_mut(|u| *u = hop.url.to_string());
+         let mut response = match (hop.method, hop.body) {
+             (Method::Post, body) => {
+                 let mut b = agent
+@@ -410,6 +452,7 @@ impl Net {
+             .limit(MAX_BODY)
+             .read_to_vec()
+             .map_err(fail)?;
++        timing::span(format!("request {}", hop.url), t);
+         Ok(Raw {
+             status,
+             location,
