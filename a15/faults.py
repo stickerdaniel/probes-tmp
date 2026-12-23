@@ -4,8 +4,6 @@ os.chdir(os.environ.get("REPO", os.getcwd()))
 dry = "--dry" in sys.argv
 
 
-faults = {name: edits for name, edits in faults.items() if "old-number" in name or "repair" in name}
-
 def sh(cmd):
     return subprocess.run(cmd, shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
@@ -82,9 +80,11 @@ faults = {
     "repair-of-a-deleting-account-starts": [(CONNECT, "      yield* remaining(row);\n      const { integration }", "      const { integration }")],
     "repair-does-not-look-after-the-turn": [(CONNECT, "        if (row !== undefined) yield* remaining(row);\n", "")],
     "repair-beside-an-open-deletion": [(CONNECT, "if ((yield* fence.use((held) => held.pending)).some((held) => held.account === account)) return", "if (false) return")],
-    "repair-with-an-old-number-opens-a-window": [(CONNECT, "if (row?.held?.connection !== connection) return", "if (false) return")],
+    "repair-with-an-old-number-starts-chrome": [(CONNECT, "if (row?.held?.connection !== connection) return", "if (false) return")],
     "reason-of-a-refused-repair-is-lost": [(CONNECT, "isFailing(event) && !isNamed(event)", "isFailing(event)")],
 }
+
+faults = {name: edits for name, edits in faults.items() if "repair" in name}
 
 wrong = [(name, path, read(path).count(old)) for name, edits in faults.items() for path, old, _ in edits if read(path).count(old) != 1]
 if wrong:
