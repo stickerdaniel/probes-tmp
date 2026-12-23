@@ -25,9 +25,9 @@ const stepOf = ({ server, tool, input, answer }: Wanted, tools: ReadonlyArray<Na
   if (found !== undefined) return { text: `The site says ${found}.` };
   const has = (name: string) => tools.some((held) => held.name === name);
   const direct = tools.find(({ name, namespace }) => name === `mcp__${server}__${tool}` || (name === tool && namespace !== undefined && namespace.includes(server)));
-  const called = said.includes(`\\"${tool}\\"`) || said.includes(`"${tool}"`);
-  if (direct !== undefined) return said.includes("function_call_output") || said.includes("tool_result") && called ? { text: `No answer: ${said.slice(-1_000)}` } : { call: direct, input };
-  if (has("CallMcpTool")) return said.includes('"CallMcpTool"') ? { text: `No answer: ${said.slice(-1_000)}` } : said.includes('"GetMcpTools"') ? { call: { name: "CallMcpTool" }, input: { server, toolName: tool, arguments: input } } : { call: { name: "GetMcpTools" }, input: { server, toolName: tool } };
+  const answeredWithout = { text: `No answer: ${said.slice(-1_000)}` };
+  if (direct !== undefined) return said.includes(`"name":"${direct.name}"`) ? answeredWithout : { call: direct, input };
+  if (has("CallMcpTool")) return said.includes('"CallMcpTool"') ? answeredWithout : said.includes('"GetMcpTools"') ? { call: { name: "CallMcpTool" }, input: { server, toolName: tool, arguments: input } } : { call: { name: "GetMcpTools" }, input: { server, toolName: tool } };
   if (has("ToolSearch") && !said.includes('"tool_result"')) return { call: { name: "ToolSearch" }, input: { query: `select:mcp__${server}__${tool}`, max_results: 5 } };
   return { text: "No such tool." };
 };

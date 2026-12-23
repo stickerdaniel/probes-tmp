@@ -60,7 +60,7 @@ await script(async () => {
               const added = add.length === 0 ? undefined : await run([program, ...add.slice(1)], { env: asked, cwd: project, timeoutMs: 60_000 });
               prepare();
               const before = await reads();
-              const answered = await run([program, ...asking], { env: asked, cwd: project, timeoutMs: 180_000 });
+              const answered = await run([program, ...asking], { env: asked, cwd: project, timeoutMs: 60_000 });
               const count = (await reads()) - before;
               const seen = { version: version.stdout.trim(), count, exit: answered.exitCode, ada: answered.stdout.includes("The site says Pat and Ada."), steps: model.asked().map(({ step }) => step) };
               const passed = count === 1 && seen.ada && answered.exitCode === 0;
@@ -69,7 +69,7 @@ await script(async () => {
             await row(`an already configured ${id} keeps its entry and reads the account a again`, async () => {
               const again = await cli("client", "connect", "--client", id);
               const before = await reads();
-              const answered = await run([program, ...asking], { env: asked, cwd: project, timeoutMs: 180_000 });
+              const answered = await run([program, ...asking], { env: asked, cwd: project, timeoutMs: 60_000 });
               const seen = { state: again.stdout.trim().slice(0, 300), count: (await reads()) - before, exit: answered.exitCode, ada: answered.stdout.includes("The site says Pat and Ada."), steps: model.asked().map(({ step }) => step) };
               return verdict(seen.ada && answered.exitCode === 0 && seen.count <= 1, JSON.stringify(seen));
             });
