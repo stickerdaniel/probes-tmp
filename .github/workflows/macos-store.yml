@@ -13,41 +13,81 @@ defaults:
   run:
     shell: bash
 jobs:
-  first:
+  keychain:
     strategy:
       fail-fast: false
       matrix:
         os:
         - macos-15
-        with:
-        - resume
+        - macos-26
+        - xcode-27
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         repository: ownmcp/ownmcp
-        ref: ea6fb3cd573bb0c07f4d7262298adf713dc28acf
+        ref: 83e97da34d77224cee74751f6390531dfc808c0d
         persist-credentials: false
         fetch-depth: 0
-    - if: matrix.with == 'resume'
-      run: git -c user.name=probe -c user.email=probe@example.com -c commit.gpgsign=false merge -q --no-edit -X ours c731127b76b62cb12af5428a4232216ba896c925 && git log -1 --format=%p
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+    - &id001
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         path: probe-source
         persist-credentials: false
-    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+    - &id002
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
       with:
         bun-version: 1.4.5
         no-cache: true
-    - run: bun install --frozen-lockfile --ignore-scripts
-    - name: native
+    - &id003
+      run: bun install --frozen-lockfile --ignore-scripts
+    - &id004
+      name: native
       run: ln -s "$PWD" /Users/runner/o; cd /Users/runner/o; bun packages/sqlcipher/build.ts build > /tmp/sqlcipher.txt 2>&1 & (cd /Users/runner/o; bun packages/icu/build.ts fetch && bun packages/icu/build.ts build); icu=$?; wait; tail -3 /tmp/sqlcipher.txt; exit $icu
+    - name: keychain
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun test --timeout 60000 packages/mirror/credential-darwin.test.ts 2>&1 | tee "$RUNNER_TEMP/results/keychain.txt"
+    - name: race-log
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bash probe-source/probe/race.sh "$PWD" "$RUNNER_TEMP/results" 2>&1 | tee "$RUNNER_TEMP/results/race-log.txt"
+    - if: ${{ !cancelled() }}
+      run: git -c user.name=probe -c user.email=probe@example.com -c commit.gpgsign=false merge -q --no-edit -X ours c731127b76b62cb12af5428a4232216ba896c925 && git log -1 --format=%p
     - name: first-account
       if: ${{ !cancelled() }}
       run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; cp probe-source/probe/first-account.ts apps/engine/test/ && HOME=$(mktemp -d /tmp/ownmcp-first-XXXX) bun apps/engine/test/first-account.ts 2>&1 | tee "$RUNNER_TEMP/results/first-account.txt"
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       if: always()
       with:
-        name: first-${{ matrix.os }}-${{ matrix.with }}
+        name: keychain-${{ matrix.os }}
+        path: ${{ runner.temp }}/results
+  faults:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: ownmcp/ownmcp
+        ref: 83e97da34d77224cee74751f6390531dfc808c0d
+        persist-credentials: false
+    - *id001
+    - *id002
+    - *id003
+    - *id004
+    - name: typecheck
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun run typecheck 2>&1 | tee "$RUNNER_TEMP/results/typecheck.txt"
+    - name: lint
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun run lint 2>&1 | tee "$RUNNER_TEMP/results/lint.txt"
+    - name: boundaries
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun run check:boundaries 2>&1 | tee "$RUNNER_TEMP/results/boundaries.txt"
+    - name: faults-log
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bash probe-source/probe/faults.sh "$PWD" "$RUNNER_TEMP/results" 2>&1 | tee "$RUNNER_TEMP/results/faults-log.txt"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      if: always()
+      with:
+        name: faults
         path: ${{ runner.temp }}/results

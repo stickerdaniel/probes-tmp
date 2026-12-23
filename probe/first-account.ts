@@ -35,6 +35,16 @@ const call = (context: Context.Context<DispatchJournal>) => timed(Context.get(co
 const say = (step: string, value: unknown) => console.log(JSON.stringify({ step, value }));
 
 const second = path.join(home, "Library", "Keychains", "ownmcp-second.keychain-db");
+if (process.argv[2] === "unrelated") {
+  say("search list", (await security(home, "list-keychains", "-d", "user")).stdout.trim().split("\n").map((line) => path.basename(line.trim().replaceAll('"', ""))));
+  await platform((context) =>
+    Effect.gen(function* () {
+      const stores = Context.get(context, DeviceStores);
+      say("an unrelated locked Keychain", { calls: yield* Effect.all([call(context), call(context)]), second: yield* timed(Effect.andThen(stores.create("b", "g1"), stores.admit("b", "g1"))), dialogs: dialogs() });
+    }),
+  );
+  process.exit(0);
+}
 if (process.argv[2] !== "second") {
 const remove = await privateKeychain(home);
 await lock(home);
@@ -66,12 +76,19 @@ process.exit(0);
 }
 say("default Keychain", (await security(home, "default-keychain", "-d", "user")).stdout.trim());
 say("keyring", (await Effect.runPromise(Effect.flatMap(Credentials, (credentials) => credentials.keyring).pipe(Effect.provide(layerFor())))));
+const list = (...files: ReadonlyArray<string>) => security(home, "list-keychains", "-d", "user", "-s", ...files);
 await platform((context) =>
   Effect.gen(function* () {
-    say("keys in a second, locked Keychain", { calls: yield* Effect.all([call(context), call(context)]), dialogs: dialogs() });
-    Bun.spawnSync(["osascript", "-e", 'tell application "System Events" to tell process "SecurityAgent" to click (first button of window 1 whose name is "Cancel")']);
-    yield* Effect.sleep("1 second");
-    say("after Cancel", { dialogs: dialogs(), call: yield* call(context), again: dialogs() });
+    say("five calls, the keys in a second, locked Keychain", { calls: yield* Effect.all([call(context), call(context), call(context), call(context), call(context)]), dialogs: dialogs() });
+    const stores = Context.get(context, DeviceStores);
+    say("explicit connect", { connect: yield* timed(Effect.andThen(stores.create("a", "g1"), stores.admit("a", "g1"))), dialogs: dialogs() });
+    yield* Effect.promise(() => unlock(home));
+    say("after the unlock, same process", { calls: yield* Effect.all([call(context), call(context)]), dialogs: dialogs() });
   }),
 );
+const third = path.join(home, "Library", "Keychains", "ownmcp-third.keychain-db");
+for (const words of [["create-keychain", "-p", "third", third], ["set-keychain-settings", third], ["lock-keychain", third]]) await security(home, ...words);
+await list(third, second, keychainOf(home));
+await Bun.spawn([process.execPath, import.meta.path, "unrelated"], { stdout: "inherit", stderr: "inherit" }).exited;
+await security(home, "delete-keychain", third);
 process.exit(0);

@@ -12,22 +12,20 @@ def upload(name, path): return {"uses": "actions/upload-artifact@cf430e030ddbb5b
 systems = ["macos-15", "macos-26", "xcode-27"]
 log = lambda name, command: {"name": name, "if": "${{ !cancelled() }}", "run": f"mkdir -p \"$RUNNER_TEMP/results\"; set -o pipefail; {command} 2>&1 | tee \"$RUNNER_TEMP/results/{name}.txt\""}
 jobs = {}
-jobs["keychain"] = {"strategy": {"fail-fast": False, "matrix": {"os": systems}}, "runs-on": "${{ matrix.os }}", "timeout-minutes": 15, "steps": [checkout, own, bun, *native,
+deep = {"uses": checkout["uses"], "with": {**checkout["with"], "fetch-depth": 0}}
+resume = "git -c user.name=probe -c user.email=probe@example.com -c commit.gpgsign=false merge -q --no-edit -X ours c731127b76b62cb12af5428a4232216ba896c925 && git log -1 --format=%p"
+first = [{"if": "${{ !cancelled() }}", "run": resume}, log("first-account", "cp probe-source/probe/first-account.ts apps/engine/test/ && HOME=$(mktemp -d /tmp/ownmcp-first-XXXX) bun apps/engine/test/first-account.ts")]
+static = [log("typecheck", "bun run typecheck"), log("lint", "bun run lint"), log("boundaries", "bun run check:boundaries")]
+jobs["keychain"] = {"strategy": {"fail-fast": False, "matrix": {"os": systems}}, "runs-on": "${{ matrix.os }}", "timeout-minutes": 18, "steps": [deep, own, bun, *native,
     log("keychain", "bun test --timeout 60000 packages/mirror/credential-darwin.test.ts"),
-    log("race-log", "bash probe-source/probe/race.sh \"$PWD\" \"$RUNNER_TEMP/results\""),
+    log("race-log", "bash probe-source/probe/race.sh \"$PWD\" \"$RUNNER_TEMP/results\""), *first,
     upload("keychain-${{ matrix.os }}", "${{ runner.temp }}/results")]}
-jobs["faults"] = {"runs-on": "macos-26", "timeout-minutes": 15, "steps": [checkout, own, bun, *native,
+jobs["faults"] = {"runs-on": "macos-26", "timeout-minutes": 25, "steps": [checkout, own, bun, *native, *static,
     log("faults-log", "bash probe-source/probe/faults.sh \"$PWD\" \"$RUNNER_TEMP/results\""), upload("faults", "${{ runner.temp }}/results")]}
 jobs["suites"] = {"strategy": {"fail-fast": False, "matrix": {"part": ["packages/mirror", "apps/engine/src", "apps/engine/test"]}}, "runs-on": "macos-26", "timeout-minutes": 25, "steps": [checkout, bun, *native,
     {"run": "bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json"},
     {"run": "bun run --cwd apps/desktop build || true"},
     log("suite", "bun test --timeout 60000 ./${{ matrix.part }}"), {"id": "n", "if": "always()", "run": "echo name=$(echo '${{ matrix.part }}' | tr / -) >> $GITHUB_OUTPUT"}, upload("suite-${{ steps.n.outputs.name }}", "${{ runner.temp }}/results")]}
-deep = {"uses": checkout["uses"], "with": {**checkout["with"], "fetch-depth": 0}}
-resume = "git -c user.name=probe -c user.email=probe@example.com -c commit.gpgsign=false merge -q --no-edit -X ours c731127b76b62cb12af5428a4232216ba896c925 && git log -1 --format=%p"
-jobs["first"] = {"strategy": {"fail-fast": False, "matrix": {"os": ["macos-15"], "with": ["resume"]}}, "runs-on": "${{ matrix.os }}", "timeout-minutes": 12, "steps": [deep, {"if": "matrix.with == 'resume'", "run": resume}, own, bun, *native,
-    log("first-account", "cp probe-source/probe/first-account.ts apps/engine/test/ && HOME=$(mktemp -d /tmp/ownmcp-first-XXXX) bun apps/engine/test/first-account.ts"),
-    upload("first-${{ matrix.os }}-${{ matrix.with }}", "${{ runner.temp }}/results")]}
-jobs["static"] = {"runs-on": "macos-26", "timeout-minutes": 15, "steps": [checkout, bun, native[0], log("typecheck", "bun run typecheck"), log("lint", "bun run lint"), log("boundaries", "bun run check:boundaries"), upload("static", "${{ runner.temp }}/results")]}
 def ported(job, fault=False):
     steps = []
     for step in job["steps"]:
