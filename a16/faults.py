@@ -25,6 +25,9 @@ REGISTRY = "apps/engine/src/account-registry.ts"
 ACCOUNTS = "apps/engine/src/accounts.ts"
 ACTIONS = "apps/engine/src/account-actions.ts"
 ACT = "apps/engine/src/actions.ts"
+FENCE = "packages/mirror/fence.ts"
+DATA = "apps/engine/src/account-data.ts"
+STEP = '          yield* registry.apply(account, { _tag: state === "deleting" ? "Forget" : "Erase" });\n'
 T = "bun test --timeout 120000 ./packages/core/account.test.ts ./packages/mirror/lifetime.test.ts ./apps/engine/src/account-data.test.ts ./apps/engine/src/account-delete.test.ts"
 KEYS = "        const keys = yield* Effect.forEach(generations"
 FILES = "        const files = yield* Effect.result(removedFiles(() => mirrorFiles"
@@ -33,21 +36,29 @@ faults = {
     "key-stays-with-a-held-file": [(ERASE, KEYS, "        yield* Effect.fromResult(files);\n" + KEYS)],
     "files-stay-with-a-locked-key": [(ERASE, FILES, "        yield* removedKey(scope.account, scope.generation);\n" + FILES)],
     "one-held-file-keeps-the-others": [(ERASE, "Effect.result(Effect.try({ try: () => rmSync(file), catch: heldBy }))", "Effect.map(Effect.try({ try: () => rmSync(file), catch: heldBy }), Result.succeed)")],
-    "person-of-an-erased-account-stays": [(ERASERS, "      yield* fence.forgotten(account);\n", "")],
-    "account-stays-after-its-last-class": [(ERASERS, '      yield* apply(account, { _tag: "Erase" });\n', "")],
-    "account-closed-beside-kept-data": [(ERASERS, "if (retained.length === 0) {", "if (retained.length < 2) {")],
-    "account-closed-beside-a-kept-key": [(PLAT, "yield* held ? eraser.left(account) : closedWhenEmpty(", "yield* closedWhenEmpty(")],
-    "start-leaves-an-empty-account": [(DAEMON, "for (const account of yield* fence.erasedOnce)", "for (const account of (yield* fence.erasedOnce).slice(0, 0))")],
-    "rotation-fails-the-deletion": [(PLAT, 'error.reason === "Disconnected" ? Effect.succeed', "false ? Effect.succeed")],
+    "person-of-an-erased-account-stays": [(ERASERS, "          yield* fence.forgotten(account);\n", "")],
+    "folder-lost-with-its-person": [(FENCE, "FROM identity WHERE account = ${account} ON CONFLICT", "FROM identity WHERE account IS NULL ON CONFLICT")],
+    "account-stays-after-its-last-class": [(ERASERS, STEP, '          if (state === "deleting") yield* registry.apply(account, { _tag: "Forget" });\n')],
+    "deleting-account-stays-disconnected": [(ERASERS, STEP, '          if (state === "erased") yield* registry.apply(account, { _tag: "Erase" });\n')],
+    "account-closed-beside-kept-data": [(ERASERS, "if (retained.length > 0) return", "if (retained.length > 1) return")],
+    "account-closed-beside-a-held-class": [(ERASERS, "open.length > 0 || classes.length > 0 ?", "classes.length > 0 ?")],
+    "locked-key-without-a-store-closes-the-account": [(ERASERS, "open.length > 0 || classes.length > 0 ?", "open.length > 0 ?")],
+    "key-without-a-store-stays": [(ERASERS, "const lastKey = open.length > 0 ? [] : (yield* erase(account, [mirrorClass])).map(resultOf);", "const lastKey: ReadonlyArray<ClassResult> = [];")],
+    "locked-service-is-asked-for-the-key": [(ERASERS, 'keyring._tag === "Ready" ? removedWith', "true ? removedWith")],
+    "no-further-try-in-the-same-run": [(DATA, "Effect.forever(round)", "Effect.void")],
+    "one-further-try-alone": [(DATA, "      if ((yield* pending).length > 0) yield* held.open;\n", "")],
+    "deletion-does-not-start-the-tries": [(DATA, '              if (deleted.classes.some(({ result }) => result === "held")) yield* held.open;\n', "")],
+    "start-leaves-an-empty-account": [(DAEMON, "for (const account of yield* fence.erasures)", "for (const account of (yield* fence.erasures).slice(0, 0))")],
+    "rotation-fails-the-deletion": [(ERASERS, 'error.reason === "Disconnected" ? Effect.succeed', "false ? Effect.succeed")],
     "folder-of-an-earlier-sign-in-stays": [(ERASERS, ", ...(yield* Effect.orDie(fence.removals))]", "]")],
     "deletion-keeps-the-number": [(MACHINE, '    case "Delete":\n      return moved({ ...account, connection: account.connection + 1 });', '    case "Delete":\n      return moved(account);')],
     "connected-account-loses-its-data": [(MACHINE, '      return refused("connected");', "      return moved(account);")],
-    "erased-account-as-an-old-number": [(REGISTRY, '          if (held._tag === "Erased") return voided("erased");\n', "")],
+    "erased-account-as-an-old-number": [(REGISTRY, ' || held._tag === "Erased") return voided("erased");', ') return voided("erased");')],
+    "deleting-account-as-an-old-number": [(REGISTRY, 'if (held._tag === "Deleting" || held._tag', "if (held._tag")],
+    "deleting-account-reads-as-disconnected": [(ACCOUNTS, '      return "deleting";', '      return "disconnected";')],
     "erased-account-stays-in-the-list": [(ACCOUNTS, '(state === "erased" ? [] : [{ ...row, state }])', "[{ ...row, state }]")],
     "attempts-of-an-erased-account-lost": [(ACCOUNTS, "  const rows = yield* ever;\n", '  const rows = (yield* ever).filter(({ state }) => state !== "erased");\n')],
     "deletion-without-the-right": [(ACTIONS, "  Effect.gen(function* () {\n    yield* managed(account);\n    const answer", "  Effect.gen(function* () {\n    const answer")],
-    "key-without-a-store-stays": [(ERASE, "if (retained.length > 0) return retained;", "if (retained.length >= 0) return retained;")],
-    "locked-key-without-a-store-closes-the-account": [(ERASE, "onFailure: () => [mirrorClass] });", "onFailure: () => [] });")],
     "refused-sign-in-without-its-account": [("packages/mirror/fence.ts", "account: row.former === null ? null : row.account", "account: null")],
     "class-named-twice-is-taken": [("packages/contracts/account-data.ts", ".check(Schema.isUnique())", "")],
     "activity-without-the-held-classes": [(ACT, "asked: request.classes, outcome", "asked: [], outcome")],
