@@ -26,6 +26,7 @@ for name, new in FAULTS.items():
     print(f"{name}: exit {code}, {len(red)} red", *[f"\n    {test}" for test in red], flush=True)
     if code == 0 or not red:
         missed.append(name)
+        print(output[-2500:], flush=True)
 open(LEASE, "w", encoding="utf-8", newline="").write(text)
 print("missed:", missed)
 sys.exit(1 if missed else 0)
