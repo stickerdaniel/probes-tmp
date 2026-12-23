@@ -87,16 +87,15 @@ jobs:
       - name: Run the files
         working-directory: repo
         env:
-          FILES: ${{ matrix.files }}
+          MODE: ${{ matrix.mode }}
         run: |
           start=$(date +%s)
           set +e
           exec > >(tee "$GITHUB_WORKSPACE/output.txt") 2>&1
           if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 120000 $FILES"
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bash ../probe/suite.sh $MODE"
           else
-            # shellcheck disable=SC2086
-            bun test --timeout 120000 $FILES
+            bash ../probe/suite.sh "$MODE"
           fi
           status=$?
           echo "RESULT ${{ matrix.variant }} $RUNNER_OS exit $status in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
