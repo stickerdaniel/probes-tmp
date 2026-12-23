@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ownmcp/ownmcp
-          ref: 7f7bad22c0cb04e6081333f9df23d8edbc9159bb
+          ref: fcb538b7be0089f916323d4657e466c52d683581
           fetch-depth: 0
           persist-credentials: false
       - run: |
@@ -39,7 +39,9 @@ jobs:
           bun packages/icu/build.ts build
       - name: Suite
         if: matrix.part == 'suite'
-        run: bun run check:platform
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q && sudo apt-get install -yq openbox x11-utils xvfb; fi
+          bun run check:platform
       - name: API and endpoint
         if: matrix.part == 'suite' && always()
         run: bun run check:api
