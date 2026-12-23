@@ -1,4 +1,4 @@
-name: assistants with a scripted model
+name: assistants read through ownmcp-stdio
 on:
   push:
     branches: [probe/ownmcp-c3h]
@@ -12,14 +12,56 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        assistant: [claude-code, grok-terminal]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          path: probe
+      - run: |
+          echo "HEAD_SHA=$(cat probe/c3h/head)" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          path: repo
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.4.5
-      - run: bash c3h/${{ matrix.assistant }}.sh
+      - working-directory: repo
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build the SQLCipher addon and the ICU library
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq openbox xvfb x11-utils xdotool
+      - working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then bash .github/chrome-stable.sh hold; fi
+          bash .github/chrome-stable.sh
+      - name: Install the assistants
+        run: |
+          mkdir assistants && cd assistants
+          npm install --no-audit --no-fund @anthropic-ai/claude-code@latest @openai/codex@latest
+          HOME=$PWD/grok-home; export HOME; mkdir -p "$HOME"
+          curl -fsSL https://x.ai/cli/unified/install.sh -o install.sh && bash install.sh
+      - name: Types of the harness
+        working-directory: repo
+        run: cp ../probe/c3h/assistant-*.ts apps/engine/test/ && bun run typecheck
+      - name: The reads
+        if: "!cancelled()"
+        working-directory: repo
+        run: |
+          a=$GITHUB_WORKSPACE/assistants
+          t="bun apps/engine/test/assistant-reads.ts $a/node_modules/.bin/claude $a/node_modules/.bin/codex $a/grok-home/.grok/bin/grok"
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; $t"
