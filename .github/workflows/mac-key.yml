@@ -1,0 +1,27 @@
+name: mac key
+on:
+  push:
+    branches: [probe/ownmcp-mac-key]
+permissions:
+  contents: read
+concurrency:
+  group: mac-key-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  first:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash probe/first.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: first-${{ matrix.os }}
+          path: ${{ runner.temp }}/results
