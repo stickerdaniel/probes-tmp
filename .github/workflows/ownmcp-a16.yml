@@ -42,7 +42,7 @@ jobs:
         run: |
           set +e
           bun scripts/action-schema.ts --base 47ed61b035ac6d57ed42ca7192896c11068df0a1 --break "activity device"; a=$?
-          bun scripts/check-boundaries-api.ts --write
+          bun scripts/check-boundaries-api.ts --write-api-reports
           git add -A && git diff --cached --binary > "$RUNNER_TEMP/generated.patch"; git reset -q
           bun run lint; b=$?
           bun run check:boundaries; c=$?
@@ -50,7 +50,7 @@ jobs:
           bun run --cwd apps/desktop check; e=$?
           echo "compare $a lint $b boundaries $c api $d desktop $e"
           exit $((a + b + c + d + e))
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: "!cancelled()"
         with:
           name: generated
