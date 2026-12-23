@@ -1,0 +1,320 @@
+import { describe, expect, test } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import type { Grant } from "@ownmcp/contracts/grant";
+import { Deferred, Effect, Fiber, Layer, Option, Result, Stream } from "effect";
+import { checkGrant, type CurrentTool, listed, type Resource } from "@ownmcp/core/grant";
+import { scratch } from "../test/harness.ts";
+import { Accounts } from "./admission.ts";
+import { accountsOf } from "../test/admission-seams.ts";
+import { noEdit, regranted } from "../test/grants.ts";
+import { closedGrant, freshGrant, layerProfiles, Profiles, stdio } from "./profiles.ts";
+
+const withoutGrants = {
+  profiles: [
+    { id: "default", label: "first-assistant", usedAt: "2026-12-01T09:30:00.000Z", desktopControl: true },
+    { id: "work", desktopControl: false },
+  ],
+};
+
+const storeWith = (contents: object | string) => {
+  const file = path.join(scratch("profiles"), "profiles.json");
+  fs.writeFileSync(file, typeof contents === "string" ? contents : JSON.stringify(contents));
+  return file;
+};
+
+const opened = <A, E>(file: string, program: Effect.Effect<A, E>, inventory: ReadonlyArray<Resource> = []) =>
+  Effect.runPromise(Effect.provide(program, layerProfiles(file).pipe(Layer.provide(accountsOf(inventory)))));
+
+const granted = (profile: string): Grant => ({
+  principal: { entry: "stdio", profile },
+  selection: { kind: "allAccounts", defaultLevel: "readWrite" },
+  newTools: "level",
+  known: [],
+  entries: [{ kind: "account", account: "a1", integration: "site", level: "read", exceptions: ["site_message_send"] }],
+});
+
+const tagOf = <A, E extends { readonly _tag: string }>(result: Result.Result<A, E>) => Result.match(result, { onFailure: (error) => error._tag, onSuccess: () => "saved" });
+
+const grantsOf = (profiles: Profiles) => Effect.all({ default: profiles.grant(stdio("default")), work: profiles.grant(stdio("work")) });
+
+describe("grant storage", () => {
+  test("a store written by the previous release, whose grant entries name no kind, loads with account entries that decide as before", async () => {
+    const stored = {
+      profiles: [{ id: "default", desktopControl: true }, { id: "work", desktopControl: true }],
+      grants: [
+        {
+          principal: { entry: "stdio", profile: "work" },
+          selection: { kind: "allAccounts", defaultLevel: "readWrite" },
+          tools: { kind: "all" },
+          entries: [{ account: "a1", integration: "site", level: "read", exceptions: ["site_message_send"] }],
+        },
+      ],
+    };
+    const file = storeWith(stored);
+    const work = await opened(file, Effect.flatMap(Profiles, (profiles) => profiles.grant(stdio("work"))));
+    const held = [{ kind: "account", account: "a1", integration: "site" }, { kind: "account", account: "a2", integration: "site" }] as const;
+    const tools = [{ name: "site_messages_list", effect: "read", integration: "site" }, { name: "site_message_send", effect: "write", integration: "site" }] as const;
+    const decide = (tool: string, account: string) => Result.match(checkGrant(work, held, tools, { tool, account }), { onFailure: (refusal) => refusal._tag, onSuccess: () => "allowed" });
+    expect({
+      work,
+      decisions: [decide("site_messages_list", "a1"), decide("site_message_send", "a1"), decide("site_message_send", "a2")],
+    }).toEqual({ work: granted("work"), decisions: ["allowed", "GrantDenied", "allowed"] });
+  });
+
+  test("keeps a grant of the desktop beside the profile grants across a later profile grant and a restart, and refuses a grant of an unknown profile", async () => {
+    const file = storeWith(withoutGrants);
+    const desktop: Grant = { ...granted("work"), principal: { entry: "desktop" } };
+    const refused = await opened(
+      file,
+      Effect.gen(function* () {
+        const profiles = yield* Profiles;
+        yield* regranted(desktop);
+        yield* regranted(granted("work"));
+        return tagOf(yield* Effect.result(regranted(granted("ghost"))));
+      }),
+    );
+    const reloaded = await opened(file, Effect.flatMap(Profiles, (profiles) => Effect.all({ desktop: profiles.grant({ entry: "desktop" }), work: profiles.grant(stdio("work")), default: profiles.grant(stdio("default")) })));
+    expect({ refused, reloaded }).toEqual({ refused: "InputInvalid", reloaded: { desktop, work: granted("work"), default: closedGrant(stdio("default")) } });
+  });
+
+  test("a store without grants loads with a grant per profile that grants no account, and keeps its profiles", async () => {
+    const file = storeWith(withoutGrants);
+    const loaded = await opened(
+      file,
+      Effect.gen(function* () {
+        const profiles = yield* Profiles;
+        return { grants: yield* grantsOf(profiles), profiles: (yield* profiles.all).map((profile) => ({ ...profile, usedAt: profile.usedAt?.toString() })) };
+      }),
+    );
+    expect(loaded).toEqual({
+      grants: { default: closedGrant(stdio("default")), work: closedGrant(stdio("work")) },
+      profiles: [
+        { id: "default", label: "first-assistant", usedAt: expect.stringContaining("2026-12-01T09:30:00"), desktopControl: true },
+        { id: "work", desktopControl: false, usedAt: undefined },
+      ],
+    });
+  });
+
+  test("a grant survives a restart beside the labels, times of use and switches of every profile", async () => {
+    const file = storeWith(withoutGrants);
+    await opened(file, regranted(granted("work")));
+    const reloaded = await opened(
+      file,
+      Effect.gen(function* () {
+        const profiles = yield* Profiles;
+        return { grants: yield* grantsOf(profiles), profiles: (yield* profiles.all).map(({ id, label, desktopControl }) => ({ id, label, desktopControl })) };
+      }),
+    );
+    expect(reloaded).toEqual({
+      grants: { default: closedGrant(stdio("default")), work: granted("work") },
+      profiles: [
+        { id: "default", label: "first-assistant", desktopControl: true },
+        { id: "work", label: undefined, desktopControl: false },
+      ],
+    });
+  });
+
+  test("a stored grant of a profile that does not exist is dropped, and an unreadable store grants no account", async () => {
+    const orphaned = storeWith({ ...withoutGrants, grants: [granted("work"), granted("ghost")] });
+    await opened(orphaned, Effect.flatMap(Profiles, (profiles) => profiles.setGroup("default", true)));
+    const written = JSON.parse(fs.readFileSync(orphaned, "utf8")) as { readonly grants: readonly Grant[] };
+    const unreadable = storeWith("{ not json");
+    const afterDamage = await opened(unreadable, Effect.flatMap(Profiles, grantsOf));
+    expect({ written: written.grants.map((grant) => grant.principal.profile), afterDamage }).toEqual({
+      written: ["default", "work"],
+      afterDamage: { default: closedGrant(stdio("default")), work: closedGrant(stdio("work")) },
+    });
+  });
+
+  test("a grant for an unknown profile is refused, and a grant whose save fails leaves the held grant unchanged", async () => {
+    const file = storeWith(withoutGrants);
+    const answers = await opened(
+      file,
+      Effect.gen(function* () {
+        const profiles = yield* Profiles;
+        const unknown = tagOf(yield* Effect.result(regranted(granted("ghost"))));
+        fs.rmSync(file);
+        fs.mkdirSync(path.join(file, "occupied"), { recursive: true });
+        const unsaved = tagOf(yield* Effect.result(regranted(granted("work"))));
+        return { unknown, unsaved, held: yield* profiles.grant(stdio("work")) };
+      }),
+    );
+    expect(answers).toEqual({ unknown: "InputInvalid", unsaved: "OutcomeUnknown", held: closedGrant(stdio("work")) });
+  });
+
+  test("the grant stream of a profile emits on a grant change and stays quiet on a change of its label", async () => {
+    const file = storeWith(withoutGrants);
+    const seen = await opened(
+      file,
+      Effect.gen(function* () {
+        const profiles = yield* Profiles;
+        const started = yield* Deferred.make<void>();
+        const watching = yield* Effect.forkChild(profiles.grants(stdio("work")).pipe(Stream.tap(() => Deferred.succeed(started, undefined)), Stream.take(2), Stream.runCollect));
+        yield* Deferred.await(started);
+        yield* profiles.used("work", Option.some("work-assistant"));
+        yield* regranted(granted("work"));
+        return yield* Fiber.join(watching);
+      }),
+    );
+    expect([...seen]).toEqual([closedGrant(stdio("work")), granted("work")]);
+  });
+});
+
+const account = (id: string): Resource => ({ kind: "account", account: id, integration: "site" });
+
+const connection = (id: string): Resource => ({ kind: "connection", connection: id, integration: "site" });
+
+const site = (name: string, effect: CurrentTool["effect"]): CurrentTool => ({ name, effect, integration: "site" });
+
+const catalog = [site("list_messages", "read"), site("send_message", "write"), site("whoami", "read")];
+
+const decided = (grant: Grant, held: ReadonlyArray<Resource>, tool: string, on: string, tools: ReadonlyArray<CurrentTool> = catalog) =>
+  Result.match(checkGrant(grant, held, tools, { tool, account: on }), { onFailure: (refusal) => refusal._tag, onSuccess: () => "allowed" });
+
+const listedOn = (grant: Grant, held: ReadonlyArray<Resource>, tools: ReadonlyArray<CurrentTool> = catalog) => listed(grant, held, tools).map(({ name }) => name);
+
+const legacy = (selection: Grant["selection"], tools: object, entries: ReadonlyArray<object>) => ({ principal: { entry: "stdio", profile: "default" }, selection, tools, entries });
+
+const defaultGrant = Effect.flatMap(Profiles, (profiles) => profiles.grant(stdio("default")));
+
+describe("the starting grant of a client profile", () => {
+  test("a fresh store holds all accounts at Read and write before the first account, gives that account Read and write, and keeps a saved reduction after reopening", async () => {
+    const file = path.join(scratch("fresh-profiles"), "profiles.json");
+    const reduced: Grant = { ...freshGrant(stdio("default")), selection: { kind: "allAccounts", defaultLevel: "read" } };
+    const fresh = await opened(
+      file,
+      Effect.gen(function* () {
+        const grant = yield* defaultGrant;
+        const first = [decided(grant, [account("a1")], "send_message", "a1"), decided(grant, [account("a1")], "list_messages", "a1")];
+        yield* regranted(reduced);
+        return { selection: grant.selection, newTools: grant.newTools, entries: grant.entries, first };
+      }),
+    );
+    const reopened = await opened(file, defaultGrant, [account("a1")]);
+    expect({ fresh, reopened: [reopened.selection, decided(reopened, [account("a1")], "send_message", "a1")] }).toEqual({
+      fresh: { selection: { kind: "allAccounts", defaultLevel: "readWrite" }, newTools: "level", entries: [], first: ["allowed", "allowed"] },
+      reopened: [{ kind: "allAccounts", defaultLevel: "read" }, "GrantDenied"],
+    });
+  });
+
+  test("a default profile stored without a grant and a default profile added to a store that lacks one still cannot send", async () => {
+    const used = await opened(storeWith(withoutGrants), defaultGrant, [account("a1")]);
+    const appended = await opened(storeWith({ profiles: [{ id: "work", desktopControl: true }] }), defaultGrant, [account("a1")]);
+    expect({ used: decided(used, [account("a1")], "send_message", "a1"), appended: decided(appended, [account("a1")], "send_message", "a1") }).toEqual({ used: "Unlisted", appended: "Unlisted" });
+  });
+});
+
+describe("the migration of a stored tool selection", () => {
+  test("turns named tools into new tools off with those names known, so a tool the recipe adds later stays unlisted", async () => {
+    const file = storeWith({ profiles: [{ id: "default", desktopControl: true }], grants: [legacy({ kind: "allAccounts", defaultLevel: "readWrite" }, { kind: "named", names: ["list_messages"] }, [])] });
+    const grant = await opened(file, defaultGrant, [account("a1")]);
+    const later = [...catalog, site("star_message", "write")];
+    expect({ rules: [grant.newTools, grant.known], listed: listedOn(grant, [account("a1"), account("a2")], later), call: decided(grant, [account("a1")], "send_message", "a1", later) }).toEqual({
+      rules: ["off", ["list_messages"]],
+      listed: ["list_messages"],
+      call: "Unlisted",
+    });
+  });
+
+  test("gives each current account of an all accounts grant its own entry without the excluded tool, keeps it after reopening, and leaves a later account without it", async () => {
+    const file = storeWith({ profiles: [{ id: "default", desktopControl: true }], grants: [legacy({ kind: "allAccounts", defaultLevel: "readWrite" }, { kind: "allExcept", names: ["whoami"] }, [])] });
+    await opened(file, defaultGrant, [account("a1")]);
+    const stored = JSON.parse(fs.readFileSync(file, "utf8")) as { readonly grants: ReadonlyArray<Record<string, unknown>> };
+    const held = [account("a1"), account("a2")];
+    const grant = await opened(file, defaultGrant, held);
+    expect({
+      stored: stored.grants.map((each) => [each["tools"], each["newTools"]]),
+      existing: ["list_messages", "send_message", "whoami"].map((tool) => decided(grant, held, tool, "a1")),
+      later: ["list_messages", "whoami"].map((tool) => decided(grant, held, tool, "a2")),
+      listed: listedOn(grant, held),
+    }).toEqual({
+      stored: [[undefined, "level"]],
+      existing: ["allowed", "allowed", "Unlisted"],
+      later: ["GrantDenied", "Unlisted"],
+      listed: ["list_messages", "send_message"],
+    });
+  });
+
+  test("adds the excluded tool to the exceptions of a named grant and gives an enrolled account outside it no entry", async () => {
+    const onA = { kind: "account", account: "a", integration: "site", level: "readWrite", exceptions: ["send_message"] };
+    const file = storeWith({ profiles: [{ id: "default", desktopControl: true }], grants: [legacy({ kind: "namedAccounts" }, { kind: "allExcept", names: ["whoami"] }, [onA])] });
+    const held = [account("a"), account("b")];
+    const grant = await opened(file, defaultGrant, held);
+    expect({
+      entries: grant.entries.map((entry) => [entry.kind === "account" ? entry.account : entry.connection, entry.exceptions]),
+      listed: listedOn(grant, held),
+      a: decided(grant, held, "list_messages", "a"),
+      b: decided(grant, held, "list_messages", "b"),
+    }).toEqual({
+      entries: [["a", ["send_message", "whoami"]]],
+      listed: ["list_messages"],
+      a: "allowed",
+      b: "GrantDenied",
+    });
+  });
+
+  test("keeps the excluded tool off on an explicit connection entry, and a listener on the grant sees the same list", async () => {
+    const onC1 = { kind: "connection", connection: "c1", integration: "site", level: "readWrite", exceptions: [] };
+    const file = storeWith({ profiles: [{ id: "default", desktopControl: true }], grants: [legacy({ kind: "allAccounts", defaultLevel: "read" }, { kind: "allExcept", names: ["whoami"] }, [onC1])] });
+    const held = [account("a1"), connection("c1")];
+    const { grant, heard } = await opened(
+      file,
+      Effect.gen(function* () {
+        const profiles = yield* Profiles;
+        const heard = yield* profiles.grants(stdio("default")).pipe(Stream.take(1), Stream.runCollect);
+        return { grant: yield* profiles.grant(stdio("default")), heard: [...heard] };
+      }),
+      held,
+    );
+    expect({
+      connection: ["whoami", "send_message"].map((tool) => decided(grant, held, tool, "c1")),
+      listener: heard.map((each) => listedOn(each, held)),
+      onConnectionAlone: listedOn(grant, [connection("c1")]),
+    }).toEqual({
+      connection: ["Unlisted", "allowed"],
+      listener: [["list_messages", "send_message"]],
+      onConnectionAlone: ["list_messages", "send_message"],
+    });
+  });
+});
+
+describe("a stored grant with two entries for one account or connection", () => {
+  const onAccount = { ...account("a1"), level: "readWrite", exceptions: ["send_message"] } as const;
+  const onOtherSite = { ...onAccount, integration: "other" } as const;
+  const onConnection = { ...connection("a1"), level: "read", exceptions: [] } as const;
+  const entries = [onAccount, { ...onAccount, level: "none", exceptions: ["whoami"] }, onOtherSite, onConnection, { ...onConnection, level: "readWrite", exceptions: ["list_messages"] }] as const;
+  const current: Grant = { ...freshGrant(stdio("default")), entries };
+  const storedAs = (grant: object) => storeWith({ profiles: [{ id: "default", desktopControl: true }], grants: [grant] });
+  const answersOf = (grant: Grant) => [account("a1"), connection("a1")].map((held) => catalog.map(({ name }) => decided(grant, [held], name, "a1")));
+
+  test("loads with the first entry of each, answers every action as before and leaves the file as it is", async () => {
+    const file = storedAs(current);
+    const before = fs.readFileSync(file, "utf8");
+    const grant = await opened(file, defaultGrant);
+    expect({ entries: grant.entries, answers: answersOf(grant), file: fs.readFileSync(file, "utf8") }).toEqual({ entries: [onAccount, onOtherSite, onConnection], answers: answersOf(current), file: before });
+    expect(answersOf(current)).toEqual([
+      ["allowed", "Unlisted", "allowed"],
+      ["allowed", "GrantDenied", "allowed"],
+    ]);
+  });
+
+  test("loads with the first entry of each from a store of the previous release", async () => {
+    const grant = await opened(storedAs(legacy(current.selection, { kind: "all" }, entries)), defaultGrant);
+    expect(grant).toEqual({ ...current, entries: [onAccount, onOtherSite, onConnection] });
+  });
+
+  test("takes the next Save of the grant it loads, and the file then holds one entry for each", async () => {
+    const file = storedAs(current);
+    await opened(
+      file,
+      Effect.gen(function* () {
+        const profiles = yield* Profiles;
+        const { grant, revision } = yield* profiles.access(stdio("default"));
+        yield* profiles.save({ grant: { ...grant, selection: { kind: "allAccounts", defaultLevel: "read" } }, expectedRevision: revision, edit: noEdit }, Effect.succeed({ resources: [], tools: [] }));
+      }),
+    );
+    const [written] = (JSON.parse(fs.readFileSync(file, "utf8")) as { readonly grants: readonly Grant[] }).grants;
+    expect(written?.entries).toEqual([onAccount, onOtherSite, onConnection]);
+  });
+});
