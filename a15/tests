@@ -1,6 +1,7 @@
 set +e
-bun test --timeout 120000 ./apps/engine/src/account-delete-repair.test.ts ./apps/engine/src/account-data.test.ts; a=$?
-bun test --timeout 120000 ./apps/engine/test/fixture/connect.ts; b=$?
-python3 -I ../probe/a15/faults.py; c=$?
-echo "scripted $a chrome $b faults $c"
-exit $((a + b + c))
+bun run typecheck; a=$?
+bun run lint; b=$?
+bun test --timeout 120000 ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-turns.test.ts ./apps/engine/src/account-pause.test.ts ./apps/engine/src/dispatch.test.ts ./apps/engine/src/shutdown.test.ts ./apps/engine/test/lease.test.ts; c=$?
+bun run e2e:fixture; d=$?
+echo "types $a lint $b tests $c chrome $d"
+exit $((a + b + c + d))
