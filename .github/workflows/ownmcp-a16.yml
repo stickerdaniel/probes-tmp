@@ -33,6 +33,9 @@ jobs:
           bun-version: 1.4.5
       - working-directory: repo
         run: bun install --frozen-lockfile --ignore-scripts
+      - name: Write the action list
+        working-directory: repo
+        run: bun scripts/action-schema.ts --base 517d0893bbe62863f16bdb73bf96a8628e0f4dbf --break "activity device" --break "account list" --break "account pause" --break "account resume" --break "account disconnect" --break "settings show"
       - name: Typecheck
         working-directory: repo
         run: bun run typecheck
@@ -41,7 +44,7 @@ jobs:
         working-directory: repo
         run: |
           set +e
-          bun scripts/action-schema.ts --compare --base 6cbf2ae8cb586d4b660e38b72262506d216d2257; a=$?
+          bun scripts/action-schema.ts --compare --base 517d0893bbe62863f16bdb73bf96a8628e0f4dbf; a=$?
           bun scripts/check-boundaries-api.ts --write-api-reports
           git add -A && git diff --cached --binary > "$RUNNER_TEMP/generated.patch"; git reset -q
           bun run lint; b=$?
@@ -92,6 +95,9 @@ jobs:
           bun packages/sqlcipher/build.ts build
           bun packages/icu/build.ts fetch
           bun packages/icu/build.ts build
+      - name: Write the action list
+        working-directory: repo
+        run: bun scripts/action-schema.ts --base 517d0893bbe62863f16bdb73bf96a8628e0f4dbf --break "activity device" --break "account list" --break "account pause" --break "account resume" --break "account disconnect" --break "settings show"
       - name: Tests
         if: "!cancelled()"
         working-directory: repo
