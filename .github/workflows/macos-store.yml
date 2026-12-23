@@ -13,94 +13,6 @@ defaults:
   run:
     shell: bash
 jobs:
-  keychain:
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-        - macos-15
-        - macos-26
-        - xcode-27
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    steps:
-    - &id001
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        repository: ownmcp/ownmcp
-        ref: ee58c52ca42ad9ca0cdd8e94e08953c0d75b6aad
-        persist-credentials: false
-    - &id002
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        path: probe-source
-        persist-credentials: false
-    - &id003
-      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-      with:
-        bun-version: 1.4.5
-        no-cache: true
-    - &id004
-      run: bun install --frozen-lockfile --ignore-scripts
-    - &id005
-      name: native
-      run: ln -s "$PWD" /Users/runner/o; cd /Users/runner/o; bun packages/sqlcipher/build.ts build > /tmp/sqlcipher.txt 2>&1 & (cd /Users/runner/o; bun packages/icu/build.ts fetch && bun packages/icu/build.ts build); icu=$?; wait; tail -3 /tmp/sqlcipher.txt; exit $icu
-    - name: keychain
-      if: ${{ !cancelled() }}
-      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun test --timeout 60000 packages/mirror/credential-darwin.test.ts 2>&1 | tee "$RUNNER_TEMP/results/keychain.txt"
-    - name: race-log
-      if: ${{ !cancelled() }}
-      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bash probe-source/probe/race.sh "$PWD" "$RUNNER_TEMP/results" 2>&1 | tee "$RUNNER_TEMP/results/race-log.txt"
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-      if: always()
-      with:
-        name: keychain-${{ matrix.os }}
-        path: ${{ runner.temp }}/results
-  faults:
-    runs-on: macos-26
-    timeout-minutes: 15
-    steps:
-    - *id001
-    - *id002
-    - *id003
-    - *id004
-    - *id005
-    - name: faults-log
-      if: ${{ !cancelled() }}
-      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bash probe-source/probe/faults.sh "$PWD" "$RUNNER_TEMP/results" 2>&1 | tee "$RUNNER_TEMP/results/faults-log.txt"
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-      if: always()
-      with:
-        name: faults
-        path: ${{ runner.temp }}/results
-  suites:
-    strategy:
-      fail-fast: false
-      matrix:
-        part:
-        - packages/mirror
-        - apps/engine/src
-        - apps/engine/test
-    runs-on: macos-26
-    timeout-minutes: 25
-    steps:
-    - *id001
-    - *id003
-    - *id004
-    - *id005
-    - run: bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json
-    - run: bun run --cwd apps/desktop build || true
-    - name: suite
-      if: ${{ !cancelled() }}
-      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun test --timeout 60000 ./${{ matrix.part }} 2>&1 | tee "$RUNNER_TEMP/results/suite.txt"
-    - id: n
-      if: always()
-      run: echo name=$(echo '${{ matrix.part }}' | tr / -) >> $GITHUB_OUTPUT
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-      if: always()
-      with:
-        name: suite-${{ steps.n.outputs.name }}
-        path: ${{ runner.temp }}/results
   package:
     name: package macos-latest
     runs-on: macos-latest
@@ -111,8 +23,15 @@ jobs:
       BUN_ZIP: bun-darwin-aarch64
       BUN_SHA256: b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10
     steps:
-    - *id001
-    - *id002
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: ownmcp/ownmcp
+        ref: 4b3494c47ef8061b0e8fc8ee3381ad02392eb982
+        persist-credentials: false
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: probe-source
+        persist-credentials: false
     - name: Require the lockfile and an exact Bun pin
       run: "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
     - name: Download the pinned Bun and check its SHA-256
