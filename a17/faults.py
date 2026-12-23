@@ -2,19 +2,24 @@ import os, re, subprocess, sys
 
 os.chdir(os.environ.get("REPO", os.getcwd()))
 dry = "--dry" in sys.argv
-ACT = "apps/engine/src/actions.ts"
 CLIENTS = "packages/actions/clients.ts"
 REPORTS = "packages/actions/reports.ts"
-REFUSAL = '            if (definition.unsupported !== undefined) return { state: "not_supported" as const, build: definition.unsupported.build };\n'
-PROFILES = "            const profiles = yield* Profiles;\n"
+CONF = "apps/engine/src/clients/configurator.ts"
+LAYER = "apps/engine/src/clients/layer.ts"
+OLD = "(found.every(Option.exists((build) => Bun.semver.order(build, unsupported.through) <= 0)) ?"
 T = "bun test --timeout 120000 ./apps/engine/src/client-connect.test.ts ./packages/actions/clients.test.ts ./packages/actions/reports.test.ts"
 
 faults = {
-    "entry-for-an-assistant-that-cannot-connect": [(ACT, REFUSAL, "")],
-    "profile-for-an-assistant-that-cannot-connect": [(ACT, REFUSAL + PROFILES, PROFILES + "            if (definition.unsupported !== undefined) yield* profiles.open(id);\n" + REFUSAL)],
-    "evidence-without-a-refusal": [(CLIENTS, '    unsupported: { build: "2.0.25" },\n', "")],
-    "refusal-with-an-older-build": [(CLIENTS, 'unsupported: { build: "2.0.25" }', 'unsupported: { build: "2.0.24" }')],
-    "answer-without-the-version": [(REPORTS, "This was seen with version ${result.build}, and no", "No")],
+    "entry-for-an-assistant-that-cannot-connect": [(CONF, "(build === undefined ? Effect.tap", "(build !== null ? Effect.tap")],
+    "profile-for-an-assistant-that-cannot-connect": [(CONF, 'Effect.succeed({ state: "not_supported" as const, build })', 'Effect.as(Effect.ignore(request.ready ?? Effect.void), { state: "not_supported" as const, build })')],
+    "newer-build-is-refused": [(LAYER, OLD, OLD.replace("<= 0", "<= 1"))],
+    "builds-compared-as-text": [(LAYER, OLD, "(found.every(Option.exists((build) => build <= unsupported.through)) ?")],
+    "one-old-copy-is-enough": [(LAYER, OLD, OLD.replace("found.every", "found.some"))],
+    "unread-copy-counts-as-old": [(LAYER, OLD, "(found.flatMap(Option.toArray).every((build) => Bun.semver.order(build, unsupported.through) <= 0) ?")],
+    "build-is-never-read": [(CLIENTS, "build: /^grok (", "build: /^Grok (")],
+    "evidence-without-a-refusal": [(CLIENTS, '    unsupported: { through: "2.0.25" },\n', "")],
+    "refusal-up-to-an-older-build": [(CLIENTS, 'unsupported: { through: "2.0.25" }', 'unsupported: { through: "2.0.24" }')],
+    "answer-without-the-version": [(REPORTS, "`${name} version ${result.build} cannot", "`${name} cannot")],
 }
 
 
