@@ -34,18 +34,6 @@ jobs:
         run: |
           bun install --frozen-lockfile --ignore-scripts
           cd apps/desktop && bunx playwright install --with-deps webkit chromium
-      - name: One file alone in WebKit
-        if: matrix.part != 'start'
-        working-directory: repo
-        run: |
-          part=${{ matrix.part }}
-          O=$RUNNER_TEMP/out; P=$GITHUB_WORKSPACE/probe/connect-account; mkdir "$O"
-          bun run --cwd apps/desktop build > /dev/null
-          cd apps/desktop
-          python3 -I "$P/sample.py" $$ "$O/sample.txt" &
-          PLAYWRIGHT_JSON_OUTPUT_NAME=$O/alt1.json bun run e2e --workers=4 --project=webkit "/${part%-*}.e2e.ts" --reporter=json > /dev/null || true
-          kill %1
-          python3 -I "$P/table.py" "$O"
       - name: Types, lint, published interfaces and unit tests
         if: matrix.part == 'static'
         working-directory: repo
