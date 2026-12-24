@@ -1,5 +1,6 @@
-import sys,shutil,os
+import sys,shutil,os,subprocess
 here=os.path.dirname(os.path.abspath(__file__)); at='apps/desktop/e2e/interface/'
+subprocess.run(['git','apply','--whitespace=nowarn',here+'/cleanup.patch'],check=True)
 def sub(p,pairs):
     s=open(p,encoding='utf-8',newline='').read()
     for a,b in pairs:
