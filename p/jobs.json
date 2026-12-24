@@ -1,1 +1,1 @@
-[{"name": "cap-img", "run": "python3 ../probe/p/captures.py img"}, {"name": "lintimg", "run": "bash ../probe/p/lint.sh img --lib --test determinism"}]
+[{"name": "cap-budget", "run": "python3 ../probe/p/captures.py budget"}, {"name": "limits", "run": "bash ../probe/p/t.sh budget --test spec_claims --test pixel_parity --test markdown --test comment --test review_page"}]
