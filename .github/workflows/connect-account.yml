@@ -1,7 +1,7 @@
 name: ownmcp connect account
 on:
   push:
-    branches: [probe/ownmcp-connect-account-2]
+    branches: [probe/ownmcp-connect-account-3]
 permissions:
   contents: read
 defaults:
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [sign-in-1, sign-in-2, sign-in-3, sign-in-4, sign-in-5, tool-1, tool-2, tool-3, tool-4, tool-5, start]
+        part: [frames-1, frames-2, idle]
     name: ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -34,27 +34,23 @@ jobs:
         run: |
           bun install --frozen-lockfile --ignore-scripts
           cd apps/desktop && bunx playwright install --with-deps webkit chromium
-      - name: One file alone in WebKit
-        if: matrix.part != 'start'
-        working-directory: repo
-        run: |
-          part=${{ matrix.part }}
-          O=$RUNNER_TEMP/out; P=$GITHUB_WORKSPACE/probe/connect-account; mkdir "$O"
-          bun run --cwd apps/desktop build > /dev/null
-          cd apps/desktop
-          python3 -I "$P/sample.py" $$ "$O/sample.txt" &
-          PLAYWRIGHT_JSON_OUTPUT_NAME=$O/alt1.json bun run e2e --workers=4 --project=webkit "/${part%-*}.e2e.ts" --reporter=json > /dev/null || true
-          kill %1
-          python3 -I "$P/table.py" "$O"
-      - name: The start of the app before and after the change
-        if: matrix.part == 'start'
-        working-directory: repo
+      - name: Count the frames in every test
+        if: matrix.part != 'idle'
+        working-directory: repo/apps/desktop
         run: |
           P=$GITHUB_WORKSPACE/probe/connect-account
-          for sha in 220374672b93d56966f117b0c6c844d271953e8c 6121ac2ebea4dc57f6bc9cf50bf07aadefd8e56b 220374672b93d56966f117b0c6c844d271953e8c 6121ac2ebea4dc57f6bc9cf50bf07aadefd8e56b; do
+          python3 -I "$P/meter.py" .
+          PLAYWRIGHT_JSON_OUTPUT_NAME=$RUNNER_TEMP/frames.json bunx playwright test /sign-in.e2e.ts /tool.e2e.ts --workers=4 --project=webkit --reporter=json > /dev/null || true
+          python3 -I "$P/frames.py" "$RUNNER_TEMP/frames.json"
+      - name: Count the changes while nothing happens
+        if: matrix.part == 'idle'
+        working-directory: repo
+        run: |
+          for sha in 34f52f27eaeb283a2c091318c417e263ea20bde0 6121ac2ebea4dc57f6bc9cf50bf07aadefd8e56b; do
             git fetch -q --depth=1 origin $sha && git checkout -qf $sha && bun install --frozen-lockfile --ignore-scripts > /dev/null
-            cp "$P/start.e2e.ts" apps/desktop/e2e/start.e2e.ts
+            cp "$GITHUB_WORKSPACE/probe/connect-account/idle.e2e.ts" apps/desktop/e2e/idle.e2e.ts
             echo "== $sha"
-            (cd apps/desktop && bunx playwright test /start.e2e.ts --workers=1 | grep -E "START|passed|failed|Error" || true; du -cb dist/assets/*.js 2>/dev/null | tail -1)
-            rm apps/desktop/e2e/start.e2e.ts
+            if [ $sha = 6121ac2ebea4dc57f6bc9cf50bf07aadefd8e56b ]; then export SIGN_IN=1; fi
+            (cd apps/desktop && bunx playwright test /idle.e2e.ts --workers=1 | grep -E "IDLE|passed|failed|Error" || true)
+            rm apps/desktop/e2e/idle.e2e.ts
           done
