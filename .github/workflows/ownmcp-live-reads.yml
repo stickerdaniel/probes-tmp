@@ -40,7 +40,7 @@ jobs:
           bun packages/icu/build.ts build
       - if: matrix.part == 'unit'
         working-directory: repo
-        run: bun test --timeout 60000 ./apps/engine/test/live-reads.test.ts
+        run: bun test --timeout 60000 ./apps/engine/test/live-reads.test.ts ./fixtures/site/
       - if: (matrix.part == 'chrome' || startsWith(matrix.part, 'faults')) && runner.os == 'Linux'
         working-directory: repo
         run: |
