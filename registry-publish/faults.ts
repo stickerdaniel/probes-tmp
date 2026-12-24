@@ -52,6 +52,7 @@ const site: readonly Fault[] = [
   ["the days left ignore the public state", "const state = open ?? held;", "const state = held;"],
   ["the days left need a public state", "const state = open ?? held;", "const state = open;"],
   ["the days left ignore the timestamp", "[state.root, state.snapshot, state.targets, state.timestamp]", "[state.root, state.snapshot, state.targets]"],
+  ["an answer that ends early counts as unsigned", "response.arrayBuffer().catch(unanswered)", "response.arrayBuffer()"],
   ["news trusts a changed tree", "=> !whole || typeof held", "=> typeof held"],
   ["an older tree passes", "isOlder(held, open) ? \"The served", "isOlder(open, held) ? \"The served"],
   ["an older root passes", "if (held.root.signed.version < open.root.signed.version) return true;", ""],
