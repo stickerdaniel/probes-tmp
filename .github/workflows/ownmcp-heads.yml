@@ -14,8 +14,7 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         head:
-          - { name: setup, sha: dac978ec30632c3ac0cca568237e1c4820de6a2a, base: 5faac70f9824a7d0278b0e2b45855b82fb8ff210, breaks: "", mac: "" }
-          - { name: support, sha: 9633b4bda79270b186a2be2a5af48c3ef10e0ae0, base: dac978ec30632c3ac0cca568237e1c4820de6a2a, breaks: "", mac: "./apps/engine/src/doctor.test.ts ./apps/engine/src/doctor-route.test.ts ./apps/engine/src/client-setup.test.ts ./apps/engine/src/clients ./apps/engine/src/client-connect.test.ts ./apps/engine/test/stores.test.ts ./packages/actions" }
+          - { name: fulldisk, sha: 8d16b621c369dd1ac3218dcbf63261d2a3cb86d9, base: 8220f83d75093dd6128f36fe5bd78adb7aaf5fd8, breaks: "", mac: "./apps/engine/src/full-deletion.test.ts ./apps/engine/src/account-data.test.ts ./apps/engine/src/account-delete.test.ts ./packages/mirror/lifetime.test.ts", just: "" }
     name: static ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -73,7 +72,8 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         part: [1, 2, 3]
         head:
-          - { name: support, sha: 9633b4bda79270b186a2be2a5af48c3ef10e0ae0, base: dac978ec30632c3ac0cca568237e1c4820de6a2a, breaks: "", mac: "./apps/engine/src/doctor.test.ts ./apps/engine/src/doctor-route.test.ts ./apps/engine/src/client-setup.test.ts ./apps/engine/src/clients ./apps/engine/src/client-connect.test.ts ./apps/engine/test/stores.test.ts ./packages/actions" }
+          - { name: fulldisk, sha: 8d16b621c369dd1ac3218dcbf63261d2a3cb86d9, base: 8220f83d75093dd6128f36fe5bd78adb7aaf5fd8, breaks: "", mac: "./apps/engine/src/full-deletion.test.ts ./apps/engine/src/account-data.test.ts ./apps/engine/src/account-delete.test.ts ./packages/mirror/lifetime.test.ts", just: "" }
+          - { name: before, sha: 8220f83d75093dd6128f36fe5bd78adb7aaf5fd8, base: 8220f83d75093dd6128f36fe5bd78adb7aaf5fd8, breaks: "", mac: "", just: "./apps/engine/src/full-deletion.test.ts" }
         exclude:
           - { os: macos-latest, part: 2 }
           - { os: macos-latest, part: 3 }
@@ -112,9 +112,12 @@ jobs:
         working-directory: repo
         env:
           ONLY: ${{ matrix.head.mac }}
+          JUST: ${{ matrix.head.just }}
           PART: ${{ matrix.part }}
         run: |
-          if [ "$RUNNER_OS" = macOS ]; then
+          if [ -n "$JUST" ]; then
+            if [ "$PART" = 1 ]; then bun test --timeout 120000 $JUST; fi
+          elif [ "$RUNNER_OS" = macOS ]; then
             bun test --timeout 120000 $ONLY
           else
             find ./api ./packages/core ./packages/actions ./packages/contracts ./packages/mirror ./packages/front ./packages/browser/proof.test.ts ./apps/engine -name node_modules -prune -o -type f \( -name '*.test.ts' -o -name '*.test.tsx' \) -print | LC_ALL=C sort > "$RUNNER_TEMP/every.txt"
@@ -128,8 +131,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         head:
-          - { name: setup, sha: dac978ec30632c3ac0cca568237e1c4820de6a2a, base: 5faac70f9824a7d0278b0e2b45855b82fb8ff210, breaks: "", mac: "" }
-          - { name: support, sha: 9633b4bda79270b186a2be2a5af48c3ef10e0ae0, base: dac978ec30632c3ac0cca568237e1c4820de6a2a, breaks: "", mac: "./apps/engine/src/doctor.test.ts ./apps/engine/src/doctor-route.test.ts ./apps/engine/src/client-setup.test.ts ./apps/engine/src/clients ./apps/engine/src/client-connect.test.ts ./apps/engine/test/stores.test.ts ./packages/actions" }
+          - { name: fulldisk, sha: 8d16b621c369dd1ac3218dcbf63261d2a3cb86d9, base: 8220f83d75093dd6128f36fe5bd78adb7aaf5fd8, breaks: "", mac: "./apps/engine/src/full-deletion.test.ts ./apps/engine/src/account-data.test.ts ./apps/engine/src/account-delete.test.ts ./packages/mirror/lifetime.test.ts", just: "" }
     name: faults ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
