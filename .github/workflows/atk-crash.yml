@@ -7,45 +7,18 @@ permissions:
 defaults:
   run:
     shell: bash
+env: { CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: "0", WEBKIT_DISABLE_DMABUF_RENDERER: "1", SCREEN: "-screen 0 1280x1024x24 -noreset" }
 jobs:
-  page:
+  fix:
     strategy:
       fail-fast: false
       matrix:
-        image: ["debian:13", "ubuntu:26.04", "ubuntu:26.10"]
-    runs-on: ubuntu-latest
-    container:
-      image: ${{ matrix.image }}
-      options: --privileged --shm-size=1g
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { persist-credentials: false }
-      - name: Install
-        run: |
-          export DEBIAN_FRONTEND=noninteractive
-          apt-get update -qq
-          apt-get install -y -qq --no-install-recommends python3-gi gir1.2-webkit2-4.1 at-spi2-core dbus dbus-bin dbus-x11 xvfb xauth x11-utils libglib2.0-bin gdb > /dev/null
-          dpkg-query -W 'libatk-bridge2.0-0*' at-spi2-core 'libwebkit2gtk-4.1-0'
-          useradd -m tester
-          mkdir -p /cores && chmod 777 /cores
-          echo '/cores/core.%p' > /proc/sys/kernel/core_pattern
-      - name: The cases with a small page
-        run: |
-          cp -r probe /tmp/probe; chmod -R a+rX /tmp/probe
-          su tester -c 'ulimit -c unlimited; CORES=/cores python3 /tmp/probe/cases.py 12 healthy:50,off:20,none:20,stale:20 python3 /tmp/probe/page.py'
-      - name: The stack
-        if: always()
-        run: |
-          core=$(ls /cores/core.* 2>/dev/null | head -1); ls /cores | wc -l
-          [ -n "$core" ] && gdb -nx --batch "$(readlink -f "$(command -v python3)")" "$core" -ex 'bt 8' 2>/dev/null | grep '^#' | cut -c1-160 || true
-  app:
+        part: [runtime, gate, lint]
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env: { CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: "0" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 63387a2eca32f70726867ed0525821d5ee75e8e2, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 24fdec94f06b5629374fcd200267228e293f6463, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: probe-source, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -54,20 +27,44 @@ jobs:
         run: |
           mv probe-source /tmp/probe-source
           bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh install platform
-          sudo apt-get install -y -qq --no-install-recommends gdb libglib2.0-bin > /dev/null
+          sudo apt-get install -y -qq --no-install-recommends libglib2.0-bin > /dev/null
           bun scripts/rust-toolchain.ts
           bun install --frozen-lockfile --ignore-scripts
-          . /etc/os-release; echo "$PRETTY_NAME"; dpkg-query -W 'libatk-bridge2.0-0*' at-spi2-core libwebkit2gtk-4.1-0
-      - run: bun run --cwd apps/desktop build
-      - working-directory: apps/desktop
-        run: cargo build --locked -p ownmcp --features custom-protocol
-      - name: The cases with the app of main
+          bun run --cwd apps/desktop build
+      - name: Format, lint and unit tests
+        if: matrix.part == 'lint'
+        working-directory: apps/desktop
+        run: cargo fmt --all --check && cargo clippy --locked --workspace --all-targets && cargo test --locked -p ownmcp
+      - name: The engine
+        if: matrix.part != 'lint'
+        run: bun run build:engine
+      - name: The new test and its neighbours, three times
+        if: matrix.part == 'runtime'
+        working-directory: apps/desktop
+        run: set -e; for round in 1 2 3; do dbus-run-session -- xvfb-run -a -s "$SCREEN" cargo test --locked -p ownmcp --features custom-protocol --test runtime --test owner; done
+      - name: The cases with the repaired app
+        if: matrix.part == 'runtime' && !cancelled()
         run: |
-          mkdir -p /tmp/cores; sudo sysctl -w kernel.core_pattern=/tmp/cores/core.%e.%p; ulimit -c unlimited
-          CORES=/tmp/cores python3 /tmp/probe-source/probe/cases.py 12 healthy:50,off:50,none:50,stale:50 "$PWD/apps/desktop/target/debug/ownmcp" --background
-      - name: The stack
-        if: always()
+          mkdir -p /tmp/cores
+          CORES=/tmp/cores python3 /tmp/probe-source/probe/cases.py 12 stale:50,healthy:50 "$PWD/apps/desktop/target/debug/ownmcp" --background
+          export XDG_RUNTIME_DIR=$(mktemp -d); dbus-run-session -- xvfb-run -a bash -c 'ask() { gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.a11y.Bus.GetAddress > /dev/null; }; for i in 1 2 3 4; do a=$(date +%s%N); ask; b=$(date +%s%N); echo "ASK $i $(( (b - a) / 1000 )) us"; done'
+      - name: Fault, the hook stays
+        if: matrix.part == 'runtime' && !cancelled()
+        working-directory: apps/desktop
         run: |
-          ls /tmp/cores | cut -d. -f2 | sort | uniq -c
-          core=$(ls /tmp/cores/core.ownmcp.* 2>/dev/null | head -1)
-          [ -n "$core" ] && gdb -nx --batch apps/desktop/target/debug/ownmcp "$core" -ex 'bt 22' 2>/dev/null | grep '^#' | cut -c1-160 || true
+          sed -i 's/embed = None;/embed = (*socket.cast::<atk::ffi::AtkSocketClass>()).embed;/' src-tauri/src/main.rs; git diff --stat
+          for round in 1 2 3; do dbus-run-session -- xvfb-run -a -s "$SCREEN" cargo test --locked -p ownmcp --features custom-protocol --test runtime accessibility > /tmp/fault.txt 2>&1; echo "FAULT hook-stays exit $? $(grep -E '^test result|panicked' /tmp/fault.txt | tr '\n' '|' | cut -c1-200)"; done
+      - name: The page in the accessibility tree
+        if: matrix.part == 'gate'
+        working-directory: apps/desktop
+        env: { TAURI_CONFIG: '{"build":{"frontendDist":"../dist-gate"}}', OWNMCP_GATE_SHOTS: /tmp/shots }
+        run: |
+          bun run build:gate
+          dbus-run-session -- xvfb-run -a -s "$SCREEN" cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test gate 2>&1 | tail -5
+      - name: Fault, the hook always goes
+        if: matrix.part == 'gate' && !cancelled()
+        working-directory: apps/desktop
+        env: { TAURI_CONFIG: '{"build":{"frontendDist":"../dist-gate"}}', OWNMCP_GATE_SHOTS: /tmp/shots }
+        run: |
+          sed -i 's/if atk::Plug::new().id().is_some() {/if atk::Plug::new().id().is_some_and(|id| id.is_empty()) {/' src-tauri/src/main.rs; git diff --stat
+          dbus-run-session -- xvfb-run -a -s "$SCREEN" cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test gate > /tmp/fault.txt 2>&1; echo "FAULT hook-always-goes exit $? $(grep -E '^test result|panicked|^test ' /tmp/fault.txt | tr '\n' '|' | cut -c1-400)"
