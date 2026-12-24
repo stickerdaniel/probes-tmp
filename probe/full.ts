@@ -51,31 +51,35 @@ for (const free of [0, 4096, 8192, 12288, 16384, 24576, 32768]) {
   if (full.status !== 0) refused += 1;
   row(`${free} free bytes, ${full.status === 0 ? "passed" : "refused"}`, full.status === 0 ? whole() === "1,1001,1001" : after?.equals(before) === true, { ...full, versions: whole() });
   rmSync(filler, { force: true });
-  const freed = () => {
-    const { bavail, bsize } = statfsSync(volume);
-    return bavail * bsize;
-  };
-  const atOnce = freed();
   const started = performance.now();
-  const room = path.join(volume, "room");
-  for (;;) {
+  const plain = () => {
+    const room = path.join(volume, "room");
     try {
       const file = openSync(room, "w");
       try {
-        writeSync(file, new Uint8Array(262144));
+        writeSync(file, new Uint8Array(4096));
       } finally {
         closeSync(file);
       }
-      break;
+      return "fits";
     } catch (error) {
-      if (performance.now() - started > 30_000) throw error;
-      await Bun.sleep(20);
+      return String(error).slice(0, 60);
     } finally {
       rmSync(room, { force: true });
     }
+  };
+  let again = refresh("registry-news");
+  const direct = again.status === 0;
+  if (!direct) {
+    const { bavail, bsize } = statfsSync(volume);
+    console.log(`NOTE ${free}: refused right after the removal, statfs says ${bavail * bsize} free, a plain write of 4 KiB: ${plain()}, state ${whole()}`);
+    while (again.status !== 0 && performance.now() - started < 30_000) {
+      await Bun.sleep(10);
+      again = refresh("registry-news");
+    }
+    console.log(`NOTE ${free}: the refresh passes ${Math.round(performance.now() - started)} ms after the removal`);
   }
-  console.log(`NOTE ${free}: ${atOnce} bytes free right after the removal, a write of 256 KiB fits after ${Math.round(performance.now() - started)} ms, then ${freed()} free`);
-  const again = refresh("registry-news");
+  console.log(`DIRECT ${direct}`);
   row(`${free} free bytes, with room again`, again.status === 0 && whole() === "1,1001,1001", { ...again, versions: whole() });
 }
 row("the full volume refused at least one refresh", refused > 0, refused);

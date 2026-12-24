@@ -43,7 +43,7 @@ jobs:
           esac
       - name: Refresh on a full volume
         if: ${{ !cancelled() }}
-        run: set -o pipefail; for round in 1 2 3 4 5; do bun probe-source/probe/full.ts "$SMALL" "$PWD/apps/desktop/target/debug/examples/check$([ "$RUNNER_OS" = Windows ] && echo .exe)" "$PWD/release/tuf/fixtures" || echo "ROUND $round FAILED"; done 2>&1 | tee "$RUNNER_TEMP/results/full.txt"
+        run: set -o pipefail; for round in $(seq 25); do bun probe-source/probe/full.ts "$SMALL" "$PWD/apps/desktop/target/debug/examples/check$([ "$RUNNER_OS" = Windows ] && echo .exe)" "$PWD/release/tuf/fixtures" || echo "ROUND $round FAILED"; done 2>&1 | tee "$RUNNER_TEMP/results/full.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with: { name: "results-${{ matrix.os }}", path: "${{ runner.temp }}/results" }
