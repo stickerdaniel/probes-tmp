@@ -1,27 +1,9 @@
 [
  [
-  "fill to the edge of the border",
+  "no change",
   "451",
   "--test pixel_parity --test markdown --test review_page --test comment",
-  [
-   [
-    "crates/sosie-core/src/display.rs",
-    "if edge.a < 255 || self.radii",
-    "if edge.a <= 255 || self.radii"
-   ]
-  ]
- ],
- [
-  "one curve per corner",
-  "451",
-  "--test pixel_parity --test markdown --test review_page --test comment",
-  [
-   [
-    "crates/sosie-core/src/paint/shapes.rs",
-    "const CONIC_TOLERANCE: f32 = 0.25;",
-    "const CONIC_TOLERANCE: f32 = 8.0;"
-   ]
-  ]
+  []
  ],
  [
   "border as two filled corners",
@@ -32,6 +14,18 @@
     "crates/sosie-core/src/paint/shapes.rs",
     "let kind = if stroked {",
     "let kind = if stroked && width > 1e9 {"
+   ]
+  ]
+ ],
+ [
+  "round box as an outline that is not convex",
+  "451",
+  "--test pixel_parity --test markdown --test review_page --test comment",
+  [
+   [
+    "crates/sosie-core/src/paint/shapes.rs",
+    "kind == Contour::Filled)",
+    "kind == Contour::Filled && r.w < 0.0)"
    ]
   ]
  ],
@@ -48,8 +42,20 @@
   ]
  ],
  [
-  "round box as an outline that is not convex",
-  "451",
+  "same faults, exact pools: border as two filled corners",
+  "budget",
+  "--test pixel_parity --test markdown --test review_page --test comment",
+  [
+   [
+    "crates/sosie-core/src/paint/shapes.rs",
+    "let kind = if stroked {",
+    "let kind = if stroked && width > 1e9 {"
+   ]
+  ]
+ ],
+ [
+  "same faults, exact pools: not convex",
+  "budget",
   "--test pixel_parity --test markdown --test review_page --test comment",
   [
    [

@@ -585,7 +585,7 @@ index 6c6a734..15975df 100644
          self.task_nested(&nested, ctx, inner, (base, edge), top + height)
      }
 diff --git a/crates/sosie-core/src/github/octicon.rs b/crates/sosie-core/src/github/octicon.rs
-index 38c3e02..04a7e05 100644
+index 38c3e02..05ef11a 100644
 --- a/crates/sosie-core/src/github/octicon.rs
 +++ b/crates/sosie-core/src/github/octicon.rs
 @@ -1,4 +1,5 @@
@@ -883,13 +883,13 @@ index 38c3e02..04a7e05 100644
 +            counts,
 +            [
 +                vec![57, 57, 33],
-+                vec![45],
-+                vec![69, 47, 73, 35],
-+                vec![33, 33, 64, 33],
-+                vec![324, 35, 35],
-+                vec![67, 60, 35, 33],
-+                vec![41, 36, 35, 33],
-+                vec![81, 8, 35, 33],
++                vec![34],
++                vec![31, 24, 41, 19],
++                vec![51, 53, 36, 17],
++                vec![130, 19, 19],
++                vec![41, 29, 19, 17],
++                vec![31, 17, 19, 17],
++                vec![39, 8, 19, 17],
 +            ]
 +        );
      }
@@ -2113,7 +2113,7 @@ index 72e6085..45059ed 100644
  fn a_block_that_resolves_right_to_left_is_red_and_others_stay_clean() {
      let arabic = "\u{0645}\u{0631}\u{062d}\u{0628}\u{0627}";
 diff --git a/crates/sosie-core/tests/review_page.rs b/crates/sosie-core/tests/review_page.rs
-index 8522ed0..d8ccd35 100644
+index 8522ed0..75e5d32 100644
 --- a/crates/sosie-core/tests/review_page.rs
 +++ b/crates/sosie-core/tests/review_page.rs
 @@ -30,7 +30,7 @@ const MARK_HEIGHT: f32 = 17.0;
@@ -2125,6 +2125,15 @@ index 8522ed0..d8ccd35 100644
  const STRONG: u8 = 32;
  const STRAY: usize = 16;
  const BUTTON: &str = "View reviewed changes";
+@@ -38,7 +38,7 @@ const BADGES: [f32; 3] = [160.0, 44.0, 37.0];
+ const MARKER: [f32; 2] = [100.0, 20.0];
+ const ARROW: f32 = 14.0;
+ const ICON: f32 = 16.0;
+-const PAST_RADIUS: [i32; 4] = [8, 11, 14, 20];
++const PAST_RADIUS: [i32; 4] = [7, 11, 14, 20];
+ const CORPORA: [&str; 2] = ["review", "review-tasks"];
+ 
+ #[derive(Deserialize, Clone, Copy, Debug)]
 @@ -129,6 +129,7 @@ struct SummaryIn {
      #[serde(rename = "box")]
      frame: Option<Area>,

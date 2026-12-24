@@ -18,7 +18,7 @@ index a52c65e..228c5a2 100644
  apply_contrast and the correcting LUT of src/core/SkMaskGamma.cpp. They
  were generated in f32 with contrast 0.2, power gamma 1.2 and source
 diff --git a/SPEC.md b/SPEC.md
-index a685095..72db9cb 100644
+index a685095..e5f66ad 100644
 --- a/SPEC.md
 +++ b/SPEC.md
 @@ -74,9 +74,10 @@ This file states what the core guarantees, how each guarantee is checked, and th
@@ -52,8 +52,9 @@ index a685095..72db9cb 100644
  | Glyph edge y snapped to 1/4 device px with halves rounded down the page | source, captured | Skia `5eefbe51`, `src/core/SkAnalyticEdge.h:52`; `tests/golden/synthetic/rows`: 1,248 of 1,248 first rows |
  | A glyph whose outline is one upright rectangle covers its pixels exactly when its pixel box is 3 to 32 px wide and, with rows padded to 4 bytes, holds at most 1,024 bytes. Coverage below 8 of 255 is 0 and above 247 is 255. Other glyphs snap as in the row above. | source, captured | Skia `try_blit_fat_anti_rect` in `src/core/SkScan_AAAPath.cpp`; `crates/sosie-core/tests/glyph-coverage.json`: 180 cases of `−`, `-`, `_`, `|`, `l` and `.` within 8 of 255 levels, captured by `tools/oracle/capture-glyph-coverage.sh` |
  | A bold or italic glyph of a regular face: its outline on the grid of 1/64 device px leans by 1/4. The bold stroke runs along it at the CSS size and joins it under the nonzero rule. | source, captured | Skia `useStrokeForFakeBold` in `src/core/SkScalerContext.cpp` and `SkStroke::strokePath` in `src/core/SkStroke.cpp`; `crates/sosie-core/tests/glyph-coverage.json`: 11 of 19 glyphs at 14 px within 10 of 255 levels, `►`, `Հ`, `ש`, `ক্ষ`, `ខ្មែ`, `ທີ່`, `கொ` and `あ` within 48 |
- | Each inline item starts at the sum of the earlier items' widths, each rounded up to 1/64 px, with FreeType advances | source, probe | Blink `ShapeResult::SnappedWidth`, `platform/fonts/shaping/shape_result.h:173`, `core/layout/inline/line_breaker.cc:1437` to 1454; reference probe: `del` starts at 84.671875 and 203.296875 px |
+-| Each inline item starts at the sum of the earlier items' widths, each rounded up to 1/64 px, with FreeType advances | source, probe | Blink `ShapeResult::SnappedWidth`, `platform/fonts/shaping/shape_result.h:173`, `core/layout/inline/line_breaker.cc:1437` to 1454; reference probe: `del` starts at 84.671875 and 203.296875 px |
 -| Underline at ascent + round(`text-underline-offset`), thickness `floor(size / 10)` at least 1 px, y snapped with `floor(y + 0.5)` on the page grid. Each line starts at the text top of the run it crosses. An underline takes its color from its link and its size and ascent from the run. A `g-emoji` is an inline block on github.com and takes no line-through or underline from its parents. A `pl-corl` span in a code block, diff row or suggested change has `text-underline-offset: auto`. Its underline sits at ascent + max(1, ceil(size / 20)) in its token color, on every line it wraps to. Every underline skips ink, as `text-decoration-skip-ink: auto` does. The band reaches from offset + 0.5 to offset + size / 10 − 0.5 CSS px below the baseline, with the unrounded thickness size / 10, and moves with each glyph's vertical offset. A glyph whose outline crosses the band, or has a point inside it, cuts the line from the leftmost to the rightmost such x, widened on both sides by size / 10, at most 13 CSS px. Glyphs of `/`, `\`, `_`, of CJK ideographs and symbols, of emoji presentation characters and of the Hangul and Linear B blocks cut nothing. The band also moves by the distance from the unrounded top of the text's parent box to its whole-px top on the page, so an h4 link over a `g` cuts on a line at y 32.5 and not on a line at y 15 | source, probe, captured | Blink `core/paint/text_decoration_info.cc:79`, `core/paint/decoration_line_painter.cc:19` to 27, `core/layout/text_decoration_offset.cc:16` to 34 and 105 to 108, `core/paint/text_decoration_info.cc:342` to 352 (`OffsetFromDecoratingBox`), `core/paint/text_painter.cc:46` and 578 to 615, `platform/text/character.cc:220` to 244 with `platform/text/character_property_data.h:12` to 140; Skia `src/core/SkGlyph.cpp` `calculate_path_gap` and `src/core/SkTextBlob.cpp` `get_glyph_run_intercepts`; computed styles and underline pixels on github.com on 2026-12-10, and the skipped columns of each line in Chromium 141 on 2026-12-12, in `tests/fixtures/github/corl-underline.json`, which `corl_underlines_draw_like_github` checks, and the cuts of `pl-corl` spans, links and h1 links with these characters in `tests/fixtures/github/skip-ink-exceptions.json`, which `underlines_skip_ink_where_chromium_does` checks, and the cuts of six lines at y fractions 0, .25, .5 and .75 in `tests/fixtures/github/skip-ink-lines.json`, which `each_line_moves_the_skip_band_with_its_subpixel_top` checks |
++| Each inline item starts at the sum of the earlier items' widths, each rounded up to 1/64 px, with FreeType advances. The preserved spaces at the start of a wrapping text are an item of their own. | source, probe | Blink `ShapeResult::SnappedWidth`, `platform/fonts/shaping/shape_result.h:173`, `core/layout/inline/line_breaker.cc:1437` to 1454; `InsertBreakOpportunityAfterLeadingPreservedSpaces`, `core/layout/inline/inline_items_builder.cc:987`; reference probe: `del` starts at 84.671875 and 203.296875 px |
 +| Underline at ascent + round(`text-underline-offset`), thickness `floor(size / 10)` at least 1 px, y snapped with `floor(y + 0.5)` on the page grid. The underline of a link takes its color, size and ascent from the link, also under inline code in the link, and starts at the unrounded text top of the link. The underline of a token takes them from the token. A `g-emoji` is an inline block on github.com and takes no line-through or underline from its parents. Its text top rounds after its `vertical-align`. A `pl-corl` span in a code block, diff row or suggested change has `text-underline-offset: auto`. Its underline sits at ascent + max(1, ceil(size / 20)) in its token color, on every line it wraps to. Every underline skips ink, as `text-decoration-skip-ink: auto` does. The band reaches from offset + 0.5 to offset + size / 10 − 0.5 CSS px below the baseline, with the unrounded thickness size / 10, and moves with each glyph's vertical offset. A glyph whose outline crosses the band, or has a point inside it, cuts the line from the leftmost to the rightmost such x, widened on both sides by size / 10, at most 13 CSS px. Both ends of a cut round to whole device pixels. Glyphs of `/`, `\`, `_`, of CJK ideographs and symbols, of emoji presentation characters and of the Hangul and Linear B blocks cut nothing. The band also moves by the distance from the unrounded top of the text's parent box to its whole-px top on the page, so an h4 link over a `g` cuts on a line at y 32.5 and not on a line at y 15 | source, probe, captured | Blink `core/paint/text_decoration_info.cc:79`, `core/paint/decoration_line_painter.cc:19` to 27, `core/layout/text_decoration_offset.cc:16` to 34 and 105 to 108, `core/paint/text_decoration_info.cc:342` to 352 (`OffsetFromDecoratingBox`), `core/paint/text_painter.cc:46` and 578 to 615, `platform/text/character.cc:220` to 244 with `platform/text/character_property_data.h:12` to 140; Skia `src/core/SkGlyph.cpp` `calculate_path_gap` and `src/core/SkTextBlob.cpp` `get_glyph_run_intercepts`; computed styles and underline pixels on github.com on 2026-12-10, and the skipped columns of each line in Chromium 141 on 2026-12-12, in `tests/fixtures/github/corl-underline.json`, which `corl_underlines_draw_like_github` checks, and the cuts of `pl-corl` spans, links and h1 links with these characters in `tests/fixtures/github/skip-ink-exceptions.json`, which `underlines_skip_ink_where_chromium_does` checks, and the cuts of six lines at y fractions 0, .25, .5 and .75 in `tests/fixtures/github/skip-ink-lines.json`, which `each_line_moves_the_skip_band_with_its_subpixel_top` checks |
  | Line-through at 2 × ascent / 3 − max(1, size / 10) / 2 below the text top of the run it crosses, thickness `floor(size / 10)` at least 1 px. The text top is the parent box top rounded on the page plus the run's offset in it; the line's y is that value plus the offset, snapped with `floor(y + 0.5)` on the page, so a line at exactly half a pixel goes down. A line-through takes its color, size and ascent from its `del`, `s` or `strike`, also over a nested link or inline code. An inline `code` whose parent is `del`, `s` or `strike` inside a `del` draws a second line-through from its own font (`.markdown-body del code { text-decoration: inherit }`) | source, captured | Blink `core/paint/text_fragment_painter.cc:78` to 81, `core/paint/text_decoration_painter.cc:102` to 108, `core/paint/text_decoration_info.cc:207` to 272, 400 and 464 to 485, `core/paint/decoration_line_painter.cc:23` to 27; `tests/golden/synthetic/strike`: 1,908 of 1,908 cases |
  | Disc, circle and square markers in CSS px: `offset = A * 2 / 3` with `A` the text's integer ascent, size `(offset + 1) / 2`, x `content - offset - 7`, y `text top + 3 * (A - offset) / 2`, the rect snapped to whole CSS px on the page. Every pending marker sits on the first line laid out inside its item, also when that line is in a nested list. When an item's children give no line, every pending marker sits on an empty line at the item's top, and the item is at least that line tall | source, probe | Blink `core/layout/list/list_marker.cc:400` to 463; reference probe at dpr 1, 2 and 4 and font scales 0.5, 1 and 2: same CSS position at every dpr |
@@ -573,7 +574,7 @@ index 3a41c33..3d5ec58 100644
          match self {
              Item::Fill { shape, .. } | Item::Border { shape, .. } => *shape = shape.moved(dx, dy),
 diff --git a/crates/sosie-core/src/fonts.rs b/crates/sosie-core/src/fonts.rs
-index ef371dd..fc1becd 100644
+index ef371dd..aea7670 100644
 --- a/crates/sosie-core/src/fonts.rs
 +++ b/crates/sosie-core/src/fonts.rs
 @@ -9,6 +9,7 @@ use std::fmt;
@@ -606,7 +607,7 @@ index ef371dd..fc1becd 100644
 -                    {
 -                        Some(Pack::Cjk)
 -                    }
-+                    _ if in_ranges(&cjk_only::CJK_ONLY, c) => Some(Pack::Cjk),
++                    _ if offset == 0 && in_ranges(&cjk_only::CJK_ONLY, c) => Some(Pack::Cjk),
                      _ => None,
                  };
                  if let Some(pack) = pack {
@@ -1258,7 +1259,7 @@ index 6c6a734..dae5b6b 100644
          self.task_nested(&nested, ctx, inner, (base, edge), top + height)
      }
 diff --git a/crates/sosie-core/src/github/octicon.rs b/crates/sosie-core/src/github/octicon.rs
-index 38c3e02..04a7e05 100644
+index 38c3e02..05ef11a 100644
 --- a/crates/sosie-core/src/github/octicon.rs
 +++ b/crates/sosie-core/src/github/octicon.rs
 @@ -1,4 +1,5 @@
@@ -1556,13 +1557,13 @@ index 38c3e02..04a7e05 100644
 +            counts,
 +            [
 +                vec![57, 57, 33],
-+                vec![45],
-+                vec![69, 47, 73, 35],
-+                vec![33, 33, 64, 33],
-+                vec![324, 35, 35],
-+                vec![67, 60, 35, 33],
-+                vec![41, 36, 35, 33],
-+                vec![81, 8, 35, 33],
++                vec![34],
++                vec![31, 24, 41, 19],
++                vec![51, 53, 36, 17],
++                vec![130, 19, 19],
++                vec![41, 29, 19, 17],
++                vec![31, 17, 19, 17],
++                vec![39, 8, 19, 17],
 +            ]
 +        );
      }
@@ -2459,7 +2460,7 @@ index da99e53..33d4ab8 100644
      }
  
 diff --git a/crates/sosie-core/src/text.rs b/crates/sosie-core/src/text.rs
-index c0152b9..00bc509 100644
+index c0152b9..21d21bf 100644
 --- a/crates/sosie-core/src/text.rs
 +++ b/crates/sosie-core/src/text.rs
 @@ -267,7 +267,7 @@ impl TextLayout {
@@ -2480,6 +2481,18 @@ index c0152b9..00bc509 100644
                      glyphs: r.glyphs.clone(),
                      notdef: r.notdef.clone(),
                  });
+@@ -880,8 +880,9 @@ impl<'a> Para<'a> {
+             k = (k..n)
+                 .find(|&e| !g[e].space || g[e].span != span)
+                 .unwrap_or(n);
+-            if let Some(b) = item_break.get_mut(k) {
+-                *b = true;
++            if k < n {
++                item_break[k] = true;
++                shape_break[k] = true;
+             }
+         }
+         let strut_style = resolve(fonts, &para.strut);
 diff --git a/crates/sosie-core/tests/comment.rs b/crates/sosie-core/tests/comment.rs
 index 6d55143..f2dab0f 100644
 --- a/crates/sosie-core/tests/comment.rs
@@ -2927,6 +2940,29 @@ index 7d9a6bf..8933b9c 100644
    "flat-400x200.fast.png": "a4d7872385570f7ce1b1e730eeb9e182b9983b7fcdfb0213ee8909ac41ab7d4d",
    "flat-400x200.png": "72f3bb5f92e88ebbbc49b067ee6b7020f13ca8964fcd23819a5b461ee0a43e71",
    "flat-400x200.webp": "8ab524256811fdf846c9000034f1b4121f200e9d69e378f44b9bc6e30116d19c",
+diff --git a/crates/sosie-core/tests/layout.rs b/crates/sosie-core/tests/layout.rs
+index a0b0b86..21c7459 100644
+--- a/crates/sosie-core/tests/layout.rs
++++ b/crates/sosie-core/tests/layout.rs
+@@ -63,6 +63,18 @@ fn glyph_xs(t: &TextLayout) -> Vec<f32> {
+         .collect()
+ }
+ 
++#[test]
++fn text_after_leading_spaces_starts_on_a_64th_of_a_px_where_it_wraps() {
++    let fonts = Fonts::new();
++    let start = |white_space| {
++        let para = para(400.0, white_space, OverflowWrap::Anywhere, Direction::Ltr);
++        let laid = layout(&fonts, &para, &[text("    a", white_space)]).unwrap();
++        *glyph_xs(&laid).last().unwrap()
++    };
++    assert_eq!(start(WhiteSpace::PreWrap), 14.5625);
++    assert!((start(WhiteSpace::Pre) - 14.56).abs() < 0.001);
++}
++
+ #[test]
+ fn normal_white_space_collapses_runs_and_drops_leading_space() {
+     let fonts = Fonts::new();
 diff --git a/crates/sosie-core/tests/markdown.rs b/crates/sosie-core/tests/markdown.rs
 index 79acd61..c45089e 100644
 --- a/crates/sosie-core/tests/markdown.rs
@@ -3581,7 +3617,7 @@ index 9bc763a..25e12b6 100644
 +    pools.check();
  }
 diff --git a/crates/sosie-core/tests/review_page.rs b/crates/sosie-core/tests/review_page.rs
-index 8522ed0..0169d17 100644
+index 8522ed0..60ee47f 100644
 --- a/crates/sosie-core/tests/review_page.rs
 +++ b/crates/sosie-core/tests/review_page.rs
 @@ -2,11 +2,9 @@ mod common;
@@ -3616,6 +3652,15 @@ index 8522ed0..0169d17 100644
  const STRONG: u8 = 32;
  const STRAY: usize = 16;
  const BUTTON: &str = "View reviewed changes";
+@@ -38,7 +35,7 @@ const BADGES: [f32; 3] = [160.0, 44.0, 37.0];
+ const MARKER: [f32; 2] = [100.0, 20.0];
+ const ARROW: f32 = 14.0;
+ const ICON: f32 = 16.0;
+-const PAST_RADIUS: [i32; 4] = [8, 11, 14, 20];
++const PAST_RADIUS: [i32; 4] = [7, 11, 14, 20];
+ const CORPORA: [&str; 2] = ["review", "review-tasks"];
+ 
+ #[derive(Deserialize, Clone, Copy, Debug)]
 @@ -129,6 +126,7 @@ struct SummaryIn {
      #[serde(rename = "box")]
      frame: Option<Area>,
