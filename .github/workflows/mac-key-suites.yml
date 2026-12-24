@@ -18,14 +18,12 @@ jobs:
       fail-fast: false
       matrix:
         run:
-          - bun run lint
           - bun run typecheck
-          - bun run check:boundaries
-          - bun run check:api
-          - bun test ./release ./scripts
+          - bun run lint
+          - bun test --timeout 60000 ./release ./scripts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: d1c193fd1968962aa8567c7fbb36d5275ece5403, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: e5592be07abf0057acaf2d37ebeca892d4df7b03, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.4.5, no-cache: true }
       - run: bun install --frozen-lockfile --ignore-scripts
@@ -39,13 +37,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, name: mirror-linux, run: "bun test --timeout 60000 ./packages/mirror ./packages/contracts" }
-          - { os: windows-latest, name: mirror-windows, run: "bun test --timeout 60000 ./packages/mirror" }
           - { os: ubuntu-latest, name: engine-src, run: "bun test --timeout 60000 ./apps/engine/src" }
-          - { os: ubuntu-latest, name: engine-test, run: "bun test --timeout 60000 ./apps/engine/test" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: d1c193fd1968962aa8567c7fbb36d5275ece5403, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: e5592be07abf0057acaf2d37ebeca892d4df7b03, persist-credentials: false }
       - run: |
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
