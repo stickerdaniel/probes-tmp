@@ -5,8 +5,7 @@ TL='apps/engine/src/recipes.test.ts'; TR='apps/engine/src/recipe.test.ts'; TF='p
 faults=[
 ('start skips the compile step',C,'[...refusals, ...compileRefusals(recipe)]','refusals',TL),
 ('validate skips the compile step',R,'const refusals = compileRefusals(recipe);','const refusals = compileRefusals(recipe).slice(1);',TR),
-('preview skips the compile step',V,'...(recipe === undefined ? [] : compileRefusals(recipe))','...(recipe === undefined ? [] : [])',TV),
-('preview names another reason',V,'refusals.map(refusalLine)','refusals.map(({ reason }) => reason)',TV),
+('preview skips the check',V,'  await ran([process.execPath, engineEntry, "cli", "recipe", "validate", directory]);\n','',TV),
 ('contents skip the logo',F,'logo === undefined ? [] : checkLogo(logo)','logo === undefined ? [] : checkLogo(logo).slice(0, 0)',TL),
 ('contents lose the logo in a directory',F,'logo: Option.getOrUndefined(logo) })','logo: undefined })',TF),
 ('loader is silent about a refused recipe',L,'yield* Effect.logWarning(`A recipe is refused','yield* Effect.logDebug(`A recipe is refused',TL),
