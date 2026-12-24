@@ -1,0 +1,163 @@
+name: ownmcp three heads
+on:
+  push:
+    branches: [probe/ownmcp-static]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  static:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        head:
+          - { name: answer, sha: 57b0c31850655232d3f9e059e4fef0fb675a7379, base: 07b4d17945dd010f0813db97021d6c5e74799164, breaks: "", mac: "./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-delete.test.ts ./packages/contracts ./apps/engine/src/dispatch.test.ts" }
+          - { name: grok, sha: 75d93d1bcd0f44cca44b028bb115e7fa3d45849a, base: 2e01670e6c6a19ecd9e1925df64ee790a13e0e8a, breaks: "--break \"client connect\" --break \"activity device\"", mac: "./apps/engine/src/client-connect.test.ts ./packages/actions ./apps/engine/src/clients" }
+          - { name: support, sha: 190402fda92393a247e151d03e5deb5ab37c6d3b, base: 9e83c27318d478f747417f6b4545ff8a7eaa5400, breaks: "", mac: "./apps/engine/src/doctor.test.ts ./apps/engine/src/doctor-route.test.ts ./apps/engine/src/client-setup.test.ts" }
+    name: static ${{ matrix.head.name }} ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ matrix.head.sha }}
+          persist-credentials: false
+          path: repo
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Typecheck
+        working-directory: repo
+        run: bun run typecheck
+      - name: Static checks
+        if: "!cancelled()"
+        working-directory: repo
+        env:
+          BASE: ${{ matrix.head.base }}
+        run: |
+          set +e
+          bun packages/actions/clients-document.ts; g=$?
+          bun scripts/action-schema.ts --base "$BASE" ${{ matrix.head.breaks }}; w=$?
+          bun scripts/action-schema.ts --compare --base "$BASE"; a=$?
+          bun scripts/check-boundaries-api.ts --write-api-reports
+          git add -A && git diff --cached --binary > "$RUNNER_TEMP/generated.patch"; git diff --cached --stat; git reset -q
+          bun run lint; b=$?
+          bun run check:boundaries; c=$?
+          bun run check:api; d=$?
+          bun run --cwd apps/desktop check; e=$?
+          echo "document $g write $w compare $a lint $b boundaries $c api $d desktop $e"
+          exit $((g + w + a + b + c + d + e))
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: "!cancelled()"
+        with:
+          name: generated-${{ matrix.head.name }}
+          path: ${{ runner.temp }}/generated.patch
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        head:
+          - { name: answer, sha: 57b0c31850655232d3f9e059e4fef0fb675a7379, base: 07b4d17945dd010f0813db97021d6c5e74799164, breaks: "", mac: "./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-delete.test.ts ./packages/contracts ./apps/engine/src/dispatch.test.ts" }
+          - { name: grok, sha: 75d93d1bcd0f44cca44b028bb115e7fa3d45849a, base: 2e01670e6c6a19ecd9e1925df64ee790a13e0e8a, breaks: "--break \"client connect\" --break \"activity device\"", mac: "./apps/engine/src/client-connect.test.ts ./packages/actions ./apps/engine/src/clients" }
+          - { name: support, sha: 190402fda92393a247e151d03e5deb5ab37c6d3b, base: 9e83c27318d478f747417f6b4545ff8a7eaa5400, breaks: "", mac: "./apps/engine/src/doctor.test.ts ./apps/engine/src/doctor-route.test.ts ./apps/engine/src/client-setup.test.ts" }
+    name: tests ${{ matrix.head.name }} ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ matrix.head.sha }}
+          persist-credentials: false
+          path: repo
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build the SQLCipher addon and the ICU library
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: Tests
+        working-directory: repo
+        env:
+          ONLY: ${{ matrix.head.mac }}
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            bun test --timeout 120000 $ONLY
+          else
+            bun test --timeout 120000 ./api ./packages/core ./packages/actions ./packages/contracts ./packages/mirror ./packages/front ./packages/browser/proof.test.ts ./apps/engine
+          fi
+  faults:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        head:
+          - { name: answer, sha: 57b0c31850655232d3f9e059e4fef0fb675a7379, base: 07b4d17945dd010f0813db97021d6c5e74799164, breaks: "", mac: "./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-delete.test.ts ./packages/contracts ./apps/engine/src/dispatch.test.ts" }
+          - { name: grok, sha: 75d93d1bcd0f44cca44b028bb115e7fa3d45849a, base: 2e01670e6c6a19ecd9e1925df64ee790a13e0e8a, breaks: "--break \"client connect\" --break \"activity device\"", mac: "./apps/engine/src/client-connect.test.ts ./packages/actions ./apps/engine/src/clients" }
+          - { name: support, sha: 190402fda92393a247e151d03e5deb5ab37c6d3b, base: 9e83c27318d478f747417f6b4545ff8a7eaa5400, breaks: "", mac: "./apps/engine/src/doctor.test.ts ./apps/engine/src/doctor-route.test.ts ./apps/engine/src/client-setup.test.ts" }
+    name: faults ${{ matrix.head.name }} ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ matrix.head.sha }}
+          persist-credentials: false
+          path: repo
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build the SQLCipher addon and the ICU library
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: Planted faults and control
+        env:
+          REPO: ${{ github.workspace }}/repo
+        run: python3 -I probe/heads/${{ matrix.head.name }}.py
