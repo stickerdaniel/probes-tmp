@@ -21,7 +21,7 @@ faults = {
     "opening-is-the-state-of-the-handle": (SET, [(LIFE, "? last.state : \"unknown\";", "? \"ready\" : \"unknown\";")]),
     "opening-of-an-earlier-epoch": (OPEN, [(LIFE, "return state?._tag === \"Open\" && last?.key === keyText({ account, generation: state.generation, epoch: state.epoch }) ? last.state", "return state?._tag === \"Open\" && last !== undefined ? last.state")]),
     "opening-ignores-a-lock": (OPEN, [(LIFE, "if (state?._tag === \"Retired\" && state.reason === \"Locked\") return \"locked\";", "")]),
-    "a-damaged-store-ends-the-answer": (SET, [("packages/actions/clients.ts", '"key_missing", "unreadable", "unknown"', '"key_missing", "unknown"')]),
+    "a-damaged-store-reads-unknown": (SET, [(CRED, '  if (isUnreadable(error)) return "unreadable";\n', "")]),
     "missing-key-reads-locked": (OPEN, [(CRED, "error.reason === \"KeyMissing\") return \"key_missing\";", "error.reason === \"KeyMissing\") return \"locked\";")]),
     "setup-answers-an-assistant": (SET, [(ACT, "(caller._tag === \"Owner\" ? showSetup : Effect.fail(grantDenied))", "(caller._tag === \"Owner\" ? showSetup : showSetup)")]),
     "setup-waits-for-the-register": (SET, [(SETUP, "  Effect.timeoutOption(within),\n", "  Effect.map(Option.some),\n")]),
