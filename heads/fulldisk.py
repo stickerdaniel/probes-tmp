@@ -11,7 +11,7 @@ STORED = '(yield* Effect.isSuccess(Effect.andThen(fence.forgotten(account), regi
 
 faults = {
     "an-unstored-class-end-is-an-error": [(E, "yield* Effect.ignore(Effect.uninterruptible(Effect.andThen(fence.erased(account, generation, removed, next), renew(generation, next))));", "yield* Effect.uninterruptible(Effect.andThen(fence.erased(account, generation, removed, next), renew(generation, next)));")],
-    "an-unstored-last-key-is-an-error": [(C, "yield* Effect.option(erase(account, [mirrorClass]))", "Option.some(yield* erase(account, [mirrorClass]))")],
+    "an-unstored-last-key-is-an-error": [(C, "yield* Effect.option(erase(account, names))", "Option.some(yield* erase(account, names))")],
     "an-unstored-end-is-an-error": [(C, STORED, STORED.replace("yield* Effect.isSuccess(", "(yield* ").replace("))))", "))), true)"))],
     "an-unstored-end-reads-erased": [(C, 'state: stored ? state : ("deleting" as const)', "state")],
     "the-retry-knows-open-classes-only": [(D, "open.some((row) => row.account === account) || rows.some((row) => row.account === account && isDisconnected(row))", "open.some((row) => row.account === account)")],
@@ -19,7 +19,7 @@ faults = {
     "a-closed-store-is-never-opened-again": [(D, "Effect.raceFirst(fence.opened, Effect.forever(Effect.andThen(Effect.sleep(every), Effect.exit(stores.resume))))", "fence.opened")],
     "a-part-of-the-data-ends-the-account": [(C, '(row.held?._tag === "Disconnected" && !(yield* isEnding(account)))', 'false')],
     "the-last-class-does-not-name-the-end": [(C, "(present.every((name) => classes.includes(name)) ? [...new Set([...classes, ...names])] : classes)", "(present.length > 99 ? names : classes)")],
-    "an-old-deletion-counts-after-a-sign-in": [(F, "sql`DELETE FROM erasure WHERE account = ${account} AND removed IS NOT NULL`", "Effect.void")],
+    "an-old-deletion-counts-after-a-sign-in": [(F, "        yield* sql`DELETE FROM erasure WHERE account = ${account} AND removed IS NOT NULL`;\n", "")],
     "the-retry-overtakes-a-repair": [(D, "(repairs ? Effect.succeed(false) : stores.finish(account))", "(repairs ? stores.finish(account) : stores.finish(account))")],
     "a-failed-end-counts-as-done": [(C, "return (yield* closed(account)).stored;", "yield* closed(account);\n            return true;")],
 }
