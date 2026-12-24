@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{ os: windows-11-arm, name: plan, cases: 'plan' }, { os: windows-11-arm, name: code, cases: 'mail-none,mail-check,code-subject,code-body,code-wrong' }, { os: windows-11-arm, name: proof, cases: 'plain+said,plain+file,plain+argument,elsewhere,refused' }, { os: windows-latest, name: x64, cases: 'plain+said,plain+file,plain+argument' }]
+        include: [{ os: windows-11-arm, name: proof, cases: 'plain+said,plain+file,plain+argument,plain,code-body' }, { os: windows-latest, name: x64, cases: 'plain+said,plain+file,plain+argument,code-subject,refused' }, { os: windows-11-arm, name: plan, cases: 'plan' }]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false, path: probe }

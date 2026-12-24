@@ -59,7 +59,7 @@ foreach ($case in $Cases.Split(',')) {
   Tell $check @($user, $password); $check.StandardInput.Close()
   $report = @($check.StandardOutput.ReadToEnd().Trim().Split("`n") | ForEach-Object { $_.Trim() })
   $heard = ($words -join '|')
-  $here = $heard.Contains($password) -or $heard.Contains($user) -or $log.Contains($password) -or $log.Contains($user)
+  $here = $heard.Contains($password) -or $heard.Contains($user) -or $log.Contains($password) -or $log.Contains($user) -or "$heard$log".Contains($password.Substring(0, 13))
   $found = $here -or -not ($report[-1] -like '*found 0')
   $result = if ($log -match 'RESULT (\{.*\})') { $Matches[1] | ConvertFrom-Json }
   if ($fault) {

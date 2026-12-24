@@ -1,6 +1,7 @@
 param([string]$Start = 'schtasks /run /tn ownmcp-mailbox')
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
+[Console]::OutputEncoding = $utf8
 $in = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), $utf8)
 function Say([string]$words) { [Console]::Out.WriteLine($words); [Console]::Out.Flush() }
 function Reach([string]$name) {
