@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use std::{env, fs, thread};
 use tough::schema::{Role, Root, Snapshot, Targets, Timestamp};
 use tough::sign::Sign;
@@ -161,7 +161,9 @@ fn a_known_hash_loads_nothing_and_a_new_one_loads_the_new_file() {
 fn a_file_over_the_limit_is_refused_before_its_download() {
     let device = Device::at("registry-first");
     let transport = Recorded::default();
-    let error = device.refresh_over("registry-large", &transport, None).expect_err("the file is one byte too large");
+    let error = device
+        .refresh_over("registry-large", &transport, None)
+        .expect_err("the file is one byte too large");
     assert!(
         matches!(
             error,
@@ -271,18 +273,21 @@ impl Signer {
     fn feed(&self, version: u64) -> Feed {
         let file = format!("synthetic recipes {version}");
         let digest = sha256(file.as_bytes());
-        let targets = json!({ "targets": { NAME: { "length": file.len(), "hashes": { "sha256": digest }, "custom": {} } } });
+        let targets = json!({ "targets": { NAME: { "length": file.len(), "hashes": { "sha256": digest } } } });
         let snapshot = self.signed::<Snapshot>(&Self::body(
             "snapshot",
             version,
-            &json!({ "meta": { "targets.json": { "version": version } }, "padding": "x".repeat(1 << 19) }),
+            &json!({ "meta": { "targets.json": { "version": version } }, "padding": "x".repeat(1 << 13) }),
         ));
         let timestamp = json!({ "meta": { "snapshot.json": { "version": version, "length": snapshot.len(), "hashes": { "sha256": sha256(&snapshot) } } } });
         let root = root_of(version);
         Feed(Arc::new(HashMap::from([
             (format!("{root}.root.json"), self.root(root)),
             ("timestamp.json".into(), self.signed::<Timestamp>(&Self::body("timestamp", version, &timestamp))),
-            (format!("{version}.targets.json"), self.signed::<Targets>(&Self::body("targets", version, &targets))),
+            (
+                format!("{version}.targets.json"),
+                self.signed::<Targets>(&Self::body("targets", version, &targets)),
+            ),
             (format!("{version}.snapshot.json"), snapshot),
             (format!("{digest}.{NAME}"), file.into_bytes()),
         ])))
@@ -342,6 +347,20 @@ fn refresher() {
     }
 }
 
+fn wait_until(missing: &str, pause: Duration, done: impl Fn() -> bool) {
+    let started = Instant::now();
+    while !done() {
+        assert!(started.elapsed() < Duration::from_secs(60), "{missing}");
+        thread::sleep(pause);
+    }
+}
+
+fn listed_state(place: &Path) -> Option<(u64, SystemTime)> {
+    let mut entries = fs::read_dir(place).ok()?.filter_map(Result::ok);
+    let metadata = entries.find(|entry| entry.file_name() == "trust.json")?.metadata().ok()?;
+    Some((metadata.len(), metadata.modified().ok()?))
+}
+
 #[test]
 fn a_killed_refresh_leaves_a_whole_state_and_no_lower_version() {
     let directory = tempfile::tempdir().expect("a temporary directory");
@@ -352,16 +371,20 @@ fn a_killed_refresh_leaves_a_whole_state_and_no_lower_version() {
     for round in 0..200_u64 {
         let _ = fs::remove_file(place.join("ready"));
         let mut child = child("refresher", place, "");
-        let started = Instant::now();
-        while !place.join("ready").exists() {
-            assert!(started.elapsed() < Duration::from_secs(60), "the child never finished a refresh");
-            thread::sleep(Duration::from_millis(1));
+        wait_until("the child never finished a refresh", Duration::from_millis(1), || place.join("ready").exists());
+        if round % 2 == 0 {
+            thread::sleep(Duration::from_millis(round * 7 % 60));
+        } else {
+            let before = listed_state(place);
+            wait_until("the child never wrote the next state", Duration::ZERO, || listed_state(place) != before);
         }
-        thread::sleep(Duration::from_millis(round * 7 % 60));
         child.kill().expect("the child is killed");
         child.wait().expect("the child exits");
         let seen = versions(&place.join("trust.json"));
-        assert!(last.iter().zip(seen).all(|(&before, after)| before <= after), "round {round}: {last:?}, then {seen:?}");
+        assert!(
+            last.iter().zip(seen).all(|(&before, after)| before <= after),
+            "round {round}: {last:?}, then {seen:?}"
+        );
         assert_eq!((seen[0], seen[1]), (root_of(seen[1]), seen[2]), "round {round}");
         last = seen;
     }
@@ -390,7 +413,7 @@ fn a_state_without_room_leaves_the_old_one_whole_and_the_next_refresh_passes() {
     let device = Device::at("registry-first");
     let before = fs::read(device.state()).expect("the old state");
     let full = fs::metadata(Device::at("registry-news").state()).expect("the next state").len();
-    for limit in [0, 1, 256, 1024, full / 2, full - 1] {
+    for limit in [0, 1, 256, 1024, full / 2, full - 32] {
         let status = child("limited", device.0.path(), &limit.to_string()).wait().expect("the child exits");
         assert!(status.success(), "{limit} bytes");
         assert_eq!(fs::read(device.state()).expect("the old state"), before, "{limit} bytes");

@@ -57,5 +57,5 @@ export type Target = { readonly name: string; readonly bytes: Uint8Array; readon
 export const descriptor = (target: Target, lengthDelta = 0): Json => ({
   length: target.bytes.length + lengthDelta,
   hashes: { sha256: sha256(target.bytes) },
-  custom: target.custom,
+  ...(Object.keys(target.custom).length === 0 ? {} : { custom: target.custom }),
 });
