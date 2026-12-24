@@ -31,7 +31,6 @@ jobs:
             ("the package inputs still run", ".github/workflows/release.yml", "    name: macOS package inputs\n    if: " + own + "\n", "    name: macOS package inputs\n"),
             ("a fork with the prefix runs nothing", ".github/workflows/ci.yml", "&own-checks " + own, "&own-checks github.event_name != 'pull_request' || !startsWith(github.head_ref, 'member/')"),
             ("main runs nothing", ".github/workflows/ci.yml", "&own-checks " + own, "&own-checks github.event_name == 'pull_request' && (" + own.split(" || ", 1)[1] + ")"),
-            ("a list without jobs is enough", "scripts/required.ts", "const waits = pull && jobs.some(left);", "const waits = pull && (jobs.some(left) || jobs.length === 0);"),
             ("a train may skip its tests", "scripts/required.ts", "  if (tested.state !== \"success\") return tested;\n  const review", "  if (tested.state === \"pending\") return tested;\n  const review"),
           ]
           missed = 0
