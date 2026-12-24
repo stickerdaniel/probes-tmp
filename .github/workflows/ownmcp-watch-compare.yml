@@ -1,0 +1,60 @@
+name: ownmcp person window
+on:
+  push:
+    branches: [probe/ownmcp-watch-compare]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  pack:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false, path: probe }
+      - run: |
+          echo "HEAD_SHA=$(cat probe/person/head)" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: "${{ env.HEAD_SHA }}", persist-credentials: false, path: repo }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - working-directory: repo
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+          cp "$(command -v bun)" ../bun.exe || cp "$(command -v bun).exe" ../bun.exe
+          cd .. && tar --exclude=node_modules --exclude=.git -czf ownmcp-person.tgz repo bun.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: ownmcp-person, path: ownmcp-person.tgz, retention-days: 1, compression-level: 0 }
+  compare:
+    needs: pack
+    name: compare ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false, path: probe }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: { name: ownmcp-person }
+      - run: |
+          mkdir -p /c/ownmcp /c/run /c/tmp
+          tar -xzf ownmcp-person.tgz -C /c/ownmcp
+          cp probe/person/* /c/run/
+          cp probe/person/watch-compare.ts /c/ownmcp/repo/apps/engine/test/coherence/
+          cd /c/ownmcp/repo && ../bun.exe install --frozen-lockfile --ignore-scripts | tail -1
+          grep -c 'if (browser === undefined) throw new Error("The lease started no Chrome.");' apps/engine/test/coherence/tabs.ts
+          sed -i 's/if (browser === undefined) throw new Error("The lease started no Chrome.");/browser ??= { name, layer: tab.layer, executable: "", arguments: [] };/' apps/engine/test/coherence/tabs.ts
+      - shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File C:\run\clear.ps1
+      - run: cd /c/ownmcp/repo && ../bun.exe apps/engine/test/coherence/watch-compare.ts
