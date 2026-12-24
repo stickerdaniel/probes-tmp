@@ -42,7 +42,7 @@ jobs:
       - name: Tests of the release folder, the format and the recipe command
         if: github.job == 'release'
         working-directory: repo
-        run: bun test --timeout 60000 release packages/format apps/engine/src/recipe.test.ts apps/engine/src/sign-in-finding.test.ts
+        run: bun test --timeout 60000 release packages/format apps/engine/src/recipe.test.ts apps/engine/src/sign-in-finding.test.ts apps/engine/src/recipes.test.ts
       - name: Typecheck, lint, boundaries and declaration reports
         if: github.job == 'static' && !cancelled()
         working-directory: repo

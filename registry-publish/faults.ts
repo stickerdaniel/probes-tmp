@@ -2,6 +2,9 @@ import { readFile, writeFile } from "node:fs/promises";
 
 const file = "release/registry/candidate.ts";
 const faults: readonly (readonly [string, string, string])[] = [
+  ["a new recipe is checked by its format alone", "readState(state, checkRecipe)", "readState(state, readable)"],
+  ["the last reviewed recipe is checked like a new one", "readState(previous, readable)", "readState(previous, checkRecipe)"],
+  ["a served recipe is checked by its format alone", "const recipe = checkRecipe(files);", "const recipe = readable(files);"],
   ["the served digest itself does not count", "[...new Set([signInDigest(recipe), ...entry.sameId])]", "[...new Set(entry.sameId)]"],
   ["the listed digests do not count", "[...new Set([signInDigest(recipe), ...entry.sameId])]", "[signInDigest(recipe)]"],
   ["the current request counts as waiting", "new Set([signInDigest(after.recipe), ...after.entry.sameId])", "new Set(after.entry.sameId)"],
