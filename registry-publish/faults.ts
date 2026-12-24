@@ -22,6 +22,7 @@ const candidate: readonly Fault[] = [
   ["the declared read stays out of the summary", "...part(\"Sign-in requests that count as the same\", kept),", ""],
   ["a backtick ends the quoted text", ".replaceAll(\"`\", \"'\")", ""],
   ["an uncompared recipe stays out of the summary", "...part(\"Not compared\", uncompared),", ""],
+  ["an unsigned file blocks the first release", "previous === undefined && served !== undefined && Result.isSuccess(served)", "previous === undefined && served !== undefined"],
   ["a reviewed root may change", "root.name === name && root.text === text", "root.name === name"],
   ["a reviewed root may go", "!roots.some((root) => root.name === name && root.text === text)", "roots.some((root) => root.name === name && root.text !== text)"],
 ];
@@ -44,6 +45,9 @@ const site: readonly Fault[] = [
   ["the download takes what no reviewed root signed", "|| !isReadable(served, root)) throw", ") throw"],
   ["the download takes another file than the signed one", "recipes === undefined || sha256(recipes) !== hash", "recipes === undefined"],
   ["an unreadable host counts as empty", "Buffer.from(\"unreadable\")", "Buffer.from(\"\")"],
+  ["the days left ignore the public state", "const state = open ?? held;", "const state = held;"],
+  ["the days left need a public state", "const state = open ?? held;", "const state = open;"],
+  ["the days left ignore the timestamp", "[state.root, state.snapshot, state.targets, state.timestamp]", "[state.root, state.snapshot, state.targets]"],
   ["news trusts a changed tree", "if (!(await isWhole(tree, reviewed))) return true;", ""],
   ["an older tree passes", "isOlder(held, open)) return", "isOlder(open, held)) return"],
   ["an older root passes", "if (held.root.signed.version < open.root.signed.version) return true;", ""],
@@ -62,7 +66,9 @@ const site: readonly Fault[] = [
 ];
 const deployment: readonly Fault[] = [["a deployment skips the check", "        run: bun --no-install ownmcp/release/registry/site.ts check deploy served \"$ADDRESS\" registry/roots\n", "        run: echo\n"]];
 const pins: readonly Fault[] = [["another pin passes", "if [ \"$pins\" != \"  OWNMCP_SHA: \\\"$OWNMCP_SHA\\\"\" ]; then", "if [ -z \"$pins\" ]; then"]];
-const renewal: readonly Fault[] = [["the renewal skips the public state", "        run: bun --no-install ownmcp/release/registry/site.ts check renew served \"$ADDRESS\" registry/roots\n", "        run: echo\n"]];
+const renewal: readonly Fault[] = [
+  ["a red renewal shows no days", "    if: ${{ !cancelled() }}\n", ""],
+  ["the renewal skips the public state", "        run: bun --no-install ownmcp/release/registry/site.ts check renew served \"$ADDRESS\" registry/roots\n", "        run: echo\n"]];
 const roots: readonly Fault[] = [
   ["a key keeps the form of its file", "keyObject(inOneForm(publicKey))", "keyObject(publicKey)"],
   ["a root with a key in another form is joined", "  checkForms(next);\n", ""],
@@ -70,10 +76,14 @@ const roots: readonly Fault[] = [
   ["the second command prints no fingerprint", "    showKeys(unsigned);\n", ""],
   ["the fingerprint is the one of the text", "sha256(createPublicKey(pem).export({ format: \"der\", type: \"spki\" }))", "sha256(pem)"],
 ];
+const theft: readonly Fault[] = [["a stolen number holds the repair up", "isReadable(served, root)) checkOrder", "isReadable(served, reviewed[0] ?? root)) checkOrder"]];
+const vouched: readonly Fault[] = [["a registry under another first root counts", "if (other === 0 || root === undefined || !isReadable(served, root)) throw", "if (root === undefined) throw"]];
 const tests = (...names: readonly string[]) => names.map((name) => `release/registry/${name}.test.ts`);
 const groups = [
   { file: "release/registry/candidate.ts", faults: candidate, run: tests("candidate", "approval") },
   { file: "release/registry/sign.ts", faults: signer, run: tests("sign", "site") },
+  { file: "release/registry/sign.ts", faults: theft, run: tests("approval") },
+  { file: "release/registry/site.ts", faults: vouched, run: tests("approval") },
   { file: "release/registry/site.ts", faults: site, run: tests("sign", "site") },
   { file: "release/registry/root.ts", faults: roots, run: tests("root") },
   { file: workflow("check"), faults: pins, run: tests("workflows") },
