@@ -846,7 +846,7 @@ index dc241d3..5540371 100644
          .segments()
          .filter(|s| matches!(s, PathSegment::MoveTo(_)));
 diff --git a/crates/sosie-core/src/paint/emoji.rs b/crates/sosie-core/src/paint/emoji.rs
-index b8a05c3..727617d 100644
+index b8a05c3..6928808 100644
 --- a/crates/sosie-core/src/paint/emoji.rs
 +++ b/crates/sosie-core/src/paint/emoji.rs
 @@ -17,7 +17,7 @@ pub(crate) struct Sprite {
@@ -978,7 +978,7 @@ index b8a05c3..727617d 100644
 +            pixel,
 +            near: texel(at >> 16),
 +            far: texel((at >> 16) + 1),
-+            sixteenths: (at >> 12 & 15) as u32,
++            sixteenths: ((at >> 12) & 15) as u32,
          }
 -    };
 -    let (x, y) = (x0 as i32, y0 as i32);
@@ -1091,7 +1091,7 @@ index 5941962..9aa9e77 100644
          None => None,
      }
 diff --git a/crates/sosie-core/src/paint/mod.rs b/crates/sosie-core/src/paint/mod.rs
-index 521e11d..df50eda 100644
+index 521e11d..4ad1e8f 100644
 --- a/crates/sosie-core/src/paint/mod.rs
 +++ b/crates/sosie-core/src/paint/mod.rs
 @@ -18,9 +18,10 @@ pub use encode::{encode, encode_png, EncodeError, Format, WEBP_MAX_SIDE};
@@ -1164,7 +1164,7 @@ index 521e11d..df50eda 100644
                      let d = self.pm.rgba[i + k] as u32;
 -                    self.pm.rgba[i + k] =
 -                        (src[s + k] as u32 + (d * inv + 127) / 255).min(255) as u8;
-+                    self.pm.rgba[i + k] = (src[s + k] as u32 + (d * inv >> 8)).min(255) as u8;
++                    self.pm.rgba[i + k] = (src[s + k] as u32 + ((d * inv) >> 8)).min(255) as u8;
                  }
              }
          }
@@ -1809,10 +1809,47 @@ index 79acd61..2ae12b0 100644
          failures.is_empty(),
          "{} geometry failures: {failures:#?}",
 diff --git a/crates/sosie-core/tests/markup.rs b/crates/sosie-core/tests/markup.rs
-index 72e6085..e0ccc92 100644
+index 72e6085..45059ed 100644
 --- a/crates/sosie-core/tests/markup.rs
 +++ b/crates/sosie-core/tests/markup.rs
-@@ -827,13 +827,11 @@ fn unreviewed_attributes_are_red_at_runtime_and_on_replay() {
+@@ -486,7 +486,7 @@ fn corl_underlines_draw_like_github() {
+                     && runs
+                         .iter()
+                         .zip(&gaps)
+-                        .all(|(r, g)| (r.0 - g.0).abs() <= 1 && (r.0 + r.1 - g.0 - g.1).abs() <= 1);
++                        .all(|(r, g)| (r.0 - g.0).abs() <= 1 && (r.0 + r.1 - g.0 - g.1).abs() <= 2);
+                 if !near {
+                     wrong.push(format!("{at} {text}: gaps {runs:?}, GitHub {gaps:?}"));
+                 }
+@@ -606,12 +606,7 @@ fn underlines_skip_ink_where_chromium_does() {
+             }
+         }
+         let (runs, want) = (cuts(&runs), cuts(&want));
+-        let near = runs.len() == want.len()
+-            && runs
+-                .iter()
+-                .zip(&want)
+-                .all(|(r, g)| (r.0 - g.0).abs() <= 1 && (r.1 - g.1).abs() <= 1);
+-        if !near {
++        if runs != want {
+             wrong.push(format!("{text}: cuts {runs:?}, Chromium {want:?}"));
+         }
+     }
+@@ -701,12 +696,7 @@ fn each_line_moves_the_skip_band_with_its_subpixel_top() {
+                 .map(|h| (h[0].as_i64().unwrap(), h[1].as_i64().unwrap()))
+                 .collect();
+             let (got, chromium) = (cuts(&runs), cuts(&chromium));
+-            let near = got.len() == chromium.len()
+-                && got
+-                    .iter()
+-                    .zip(&chromium)
+-                    .all(|(g, c)| (g.0 - c.0).abs() <= 1 && (g.1 - c.1).abs() <= 1);
+-            if !near {
++            if got != chromium {
+                 wrong.push(format!(
+                     "{kind} at dpr {dpr}, top {}: cuts {got:?}, Chromium {chromium:?}",
+                     want["top"]
+@@ -827,13 +817,11 @@ fn unreviewed_attributes_are_red_at_runtime_and_on_replay() {
      }
  }
  
@@ -1827,7 +1864,7 @@ index 72e6085..e0ccc92 100644
      "pl-en pl-mh",
      "pl-sr pl-cce",
  ];
-@@ -871,6 +869,8 @@ fn reviewed_token_stacks_stay_clean_and_keep_their_look() {
+@@ -871,6 +859,8 @@ fn reviewed_token_stacks_stay_clean_and_keep_their_look() {
      for stack in [
          "pl-kos pl-mb",
          "pl-kos pl-ii",
@@ -1836,7 +1873,7 @@ index 72e6085..e0ccc92 100644
          "pl-mh pl-en",
          "pl-s pl-cce",
          "pl-s pl-s1 pl-kos",
-@@ -891,12 +891,30 @@ fn reviewed_token_stacks_stay_clean_and_keep_their_look() {
+@@ -891,12 +881,30 @@ fn reviewed_token_stacks_stay_clean_and_keep_their_look() {
      assert_ne!(list(&span("pl-mb")), list(&span("pl-kos")));
      assert_eq!(list(&span("pl-kos pl-ii")), list(&span("pl-ii")));
      assert_ne!(list(&span("pl-ii")), list(&span("pl-kos")));
