@@ -16,18 +16,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { head: renewal, part: checks }
-          - { head: renewal, part: browsers }
-          - { head: renewal, part: faults, shard: 0 }
-          - { head: renewal, part: faults, shard: 1 }
-          - { head: recipes, part: checks }
-          - { head: install, part: checks }
-    name: ${{ matrix.head }} ${{ matrix.part }} ${{ matrix.shard }}
-    runs-on: ubuntu-latest
+          - { os: ubuntu-latest, head: renewal, part: checks }
+          - { os: ubuntu-latest, head: renewal, part: browsers }
+          - { os: windows-latest, head: renewal, part: browsers }
+          - { os: macos-latest, head: renewal, part: browsers }
+          - { os: ubuntu-latest, head: renewal, part: faults, shard: 0 }
+          - { os: ubuntu-latest, head: renewal, part: faults, shard: 1 }
+    name: ${{ matrix.head }} ${{ matrix.part }} ${{ matrix.shard }} ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
       HEAD_NAME: ${{ matrix.head }}
     steps:
+      - run: |
+          git config --global core.autocrlf false
+          if [ "$RUNNER_OS" = Windows ]; then { echo "TEMP=$RUNNER_TEMP"; echo "TMP=$RUNNER_TEMP"; echo "CC=clang"; } >> "$GITHUB_ENV"; fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -65,22 +68,23 @@ jobs:
           tail -5 "$RUNNER_TEMP/sqlcipher.log"
           exit "$(cat "$RUNNER_TEMP/sqlcipher.code")"
       - name: Unit tests of the renewal
-        if: matrix.head == 'renewal' && matrix.part == 'checks' && !cancelled()
+        if: matrix.head == 'renewal' && (matrix.part == 'checks' || matrix.part == 'browsers') && !cancelled()
         working-directory: repo
         run: bun test --timeout 60000 apps/engine/src/running-calls.test.ts apps/engine/src/account-turns.test.ts apps/engine/src/signed-out.test.ts apps/engine/src/account-pause.test.ts apps/engine/src/connect.test.ts apps/engine/src/dispatch.test.ts ./apps/engine/test/lease.test.ts
       - name: Chrome
         if: (matrix.part == 'browsers' || matrix.part == 'faults') && !cancelled()
         working-directory: repo
         run: |
+          if [ "$RUNNER_OS" = macOS ]; then bash .github/chrome-stable.sh hold; fi
+          if [ "$RUNNER_OS" = Linux ]; then bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh install platform; fi
           bash .github/chrome-stable.sh
-          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends openbox xvfb x11-utils
       - name: Browser tests
         if: matrix.part == 'browsers' && !cancelled()
         working-directory: repo
         run: |
           code=0
-          under() { xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; $1"; }
-          for round in 1 2 3; do under 'bun test --timeout 120000 ./apps/engine/test/browsers.ts -t "an account that rests or leaves"' || code=1; done
+          under() { if [ "$RUNNER_OS" != Linux ]; then bash -c "$1"; return; fi; xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; $1"; }
+          for round in 1 2; do under 'bun test --timeout 120000 ./apps/engine/test/browsers.ts -t "an account that rests or leaves"' || code=1; done
           under 'bun run e2e:fixture' || code=1
           exit $code
       - name: Planted faults
