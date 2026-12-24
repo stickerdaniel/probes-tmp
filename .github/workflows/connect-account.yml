@@ -1,7 +1,7 @@
 name: ownmcp connect account
 on:
   push:
-    branches: [probe/ownmcp-connect-account-2]
+    branches: [probe/ownmcp-connect-account-4]
 permissions:
   contents: read
 defaults:
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [sign-in-1, sign-in-2, sign-in-3, sign-in-4, sign-in-5, tool-1, tool-2, tool-3, tool-4, tool-5, start]
+        part: [start]
     name: ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -55,6 +55,6 @@ jobs:
             git fetch -q --depth=1 origin $sha && git checkout -qf $sha && bun install --frozen-lockfile --ignore-scripts > /dev/null
             cp "$P/start.e2e.ts" apps/desktop/e2e/start.e2e.ts
             echo "== $sha"
-            (cd apps/desktop && bunx playwright test /start.e2e.ts --workers=1 | grep -E "START|passed|failed|Error" || true; du -cb dist/assets/*.js 2>/dev/null | tail -1)
+            (cd apps/desktop && bunx playwright test /start.e2e.ts --workers=1 | grep -E "START|passed|failed|Error" || true; find . -path ./node_modules -prune -o -name "*.js" -path "*assets*" -printf "%s %p\n")
             rm apps/desktop/e2e/start.e2e.ts
           done

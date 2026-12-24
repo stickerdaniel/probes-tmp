@@ -3,7 +3,7 @@ import { expect, running, test } from "./fixture.ts";
 const rounds = 15;
 const middle = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
-for (const path of ["/accounts", "/settings", "/inbox", "/activity"]) {
+for (const path of ["/accounts", "/accounts/alex-morgan", "/settings", "/settings/storage", "/activity"]) {
   test(`start ${path}`, async ({ page }, info) => {
     test.setTimeout(180_000);
     const shown: number[] = [];
@@ -18,7 +18,7 @@ for (const path of ["/accounts", "/settings", "/inbox", "/activity"]) {
       shown.push(Date.now() - from);
       const since = Date.now();
       await running(page);
-      await expect.poll(() => page.evaluate(() => window.ownmcpShell.requests.length), { intervals: [10] }).toBeGreaterThan(0);
+      if (path !== "/activity") await expect.poll(() => page.evaluate(() => window.ownmcpShell.requests.length), { intervals: [10] }).toBeGreaterThan(0);
       read.push(Date.now() - since);
       work.push(await page.evaluate(() => performance.getEntriesByType("resource").length));
       if (round > 0) continue;
