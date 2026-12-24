@@ -7,17 +7,20 @@ W = "apps/engine/src/written.ts"
 S = "apps/engine/src/settings-actions.ts"
 P = "apps/engine/src/platform.ts"
 T = 'bun test --timeout 60000 -t "the writes of|takes an erased account out of the list|keeps its limits and their changes|starts the writes of this device|activity device answers the owner|journal, beside a connected account, gone at the start" ./packages/core/journal.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/missing-store.test.ts'
-WHERE = "WHERE rowid < ${below.place} AND effect = 'write' AND (${account} IS NULL OR account = ${account})"
-LIMIT = "ORDER BY rowid DESC LIMIT ${limit + 1}`;\n      const writes"
+WHERE = "WHERE effect = 'write' AND (${account} IS NULL OR account = ${account}) AND (COALESCE(dispatched_at, created_at), rowid) < (${from.moment}, ${from.place})"
+LIMIT = "ORDER BY moment DESC, rowid DESC LIMIT ${limit + 1}"
 
 faults = {
-    "reads-are-in-the-list": [(J, WHERE, WHERE.replace(" AND effect = 'write'", ""))],
+    "reads-are-in-the-list": [(J, WHERE, WHERE.replace("effect = 'write' AND ", ""))],
     "only-the-writes-of-the-owner": [(J, WHERE, WHERE.replace("effect = 'write'", "effect = 'write' AND scope = 'local-user/local'"))],
     "the-account-is-ignored": [(J, WHERE, WHERE.replace(" AND (${account} IS NULL OR account = ${account})", ""))],
-    "a-page-counts-rows": [(J, WHERE, WHERE.replace("rowid <", "0 <")), (J, LIMIT, LIMIT.replace("${limit + 1}`", "${limit + 1} OFFSET ${cursor === undefined ? 0 : limit}`"))],
-    "a-page-skips-a-write": [(J, "(writes.at(-1)?.attemptId ?? null)", "(rows[limit]?.id ?? null)")],
-    "an-old-cursor-ends-the-list": [(J, "if (below === undefined) return yield* Effect.fail(cursorExpired);", "if (below === undefined) return { writes: [], cursor: null };")],
+    "a-page-counts-rows": [(J, WHERE, WHERE.replace("(COALESCE(dispatched_at, created_at), rowid) <", "(0, 0) <")), (J, LIMIT, LIMIT + " OFFSET ${cursor === undefined ? 0 : limit}")],
+    "a-page-skips-a-write": [(J, "rows.length > limit ? shown.at(-1) : undefined", "rows[limit]")],
+    "an-old-cursor-ends-the-list": [(J, "return row === undefined ? yield* Effect.fail(cursorExpired) :", "return row === undefined ? { moment: 0, place: 0 } :")],
     "the-list-has-the-content": [(J, "attemptId: id, ...row, state: listedState(attempt), at", "attemptId: id, ...row, attempt, state: listedState(attempt), at")],
+    "a-late-send-stands-at-the-call": [(J, "SELECT rowid AS place, COALESCE(dispatched_at, created_at) AS moment", "SELECT rowid AS place, created_at AS moment"), (J, WHERE, WHERE.replace("COALESCE(dispatched_at, created_at)", "created_at"))],
+    "a-cursor-follows-its-write": [(J, "{ readonly place: number }>`SELECT rowid AS place FROM claim WHERE id", "{ readonly place: number; readonly now: number }>`SELECT rowid AS place, COALESCE(dispatched_at, created_at) AS now FROM claim WHERE id"), (J, "{ moment: Number(moment), place: row.place }", "{ moment: Number(row.now), place: row.place }")],
+    "a-read-passes-as-a-cursor": [(J, "WHERE id = ${id} AND effect = 'write'`", "WHERE id = ${id}`")],
     "an-assistant-may-ask": [(W, '    if ((yield* Principal)._tag !== "Owner") return yield* Effect.fail(grantDenied);\n', "")],
     "a-deleted-account-is-unknown": [(W, "const { ever } = yield* Installed;", "const { known: ever } = yield* Installed;")],
     "a-missing-journal-looks-empty": [(P, "      lookup<RecordedWrites", "      Effect.orElseSucceed(lookup<RecordedWrites"), (P, 'journal.writesOf(request), "SqlError", () => Effect.fail(outcomeUnknown))),', 'journal.writesOf(request), "SqlError", () => Effect.fail(outcomeUnknown))), () => ({ writes: [], cursor: null })),')],
