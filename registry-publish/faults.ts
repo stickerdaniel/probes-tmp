@@ -52,8 +52,8 @@ const site: readonly Fault[] = [
   ["the days left ignore the public state", "const state = open ?? held;", "const state = held;"],
   ["the days left need a public state", "const state = open ?? held;", "const state = open;"],
   ["the days left ignore the timestamp", "[state.root, state.snapshot, state.targets, state.timestamp]", "[state.root, state.snapshot, state.targets]"],
-  ["news trusts a changed tree", "if (!(await isWhole(tree, reviewed))) return true;", ""],
-  ["an older tree passes", "isOlder(held, open)) return", "isOlder(open, held)) return"],
+  ["news trusts a changed tree", "=> !whole || typeof held", "=> typeof held"],
+  ["an older tree passes", "isOlder(held, open) ? \"The served", "isOlder(open, held) ? \"The served"],
   ["an older root passes", "if (held.root.signed.version < open.root.signed.version) return true;", ""],
   ["a later root excuses an older release", "if (!isReadable(open, held.root)) return false;", "if (held.root.signed.version > open.root.signed.version) return false;"],
   ["a replaced key holds a release up", "if (!isReadable(open, held.root)) return false;", ""],
@@ -63,18 +63,21 @@ const site: readonly Fault[] = [
   ["a tree with a foreign folder passes", "entry.isDirectory() ? name === \"metadata\" || name === \"targets\" : ", "entry.isDirectory() || "],
   ["a recipes file that no targets name passes", "named.has(name) && ", ""],
   ["a tree with another error page passes", " && page === notFound.text", ""],
-  ["a deployment takes any tree", "if (!(await isWhole(tree, reviewed))) return \"", "if (tree === \"\") return \""],
-  ["a renewal passes without a public state", "use === \"renew\" && open === undefined", "use === \"renew\" && open === null"],
-  ["a deployment needs a public state", "use === \"renew\" && open === undefined", "open === undefined"],
+  ["a deployment takes any tree", "if (!whole || typeof held === \"string\") return \"The served", "if (typeof held === \"string\") return \"The served"],
+  ["a renewal passes without a public state", "return use === \"renew\" ? \"The public", "return use === undefined ? \"The public"],
+  ["a deployment needs a public state", "return use === \"renew\" ? \"The public", "return use !== undefined ? \"The public"],
+  ["the clock does not stop a build", "checkClock(current, Date.now());\n    const { newest }", "const { newest }"],
+  ["the clock does not stop a renewal", "if (command === \"check-renew\") checkClock(current, Date.now());", ""],
+  ["a broken later root hides the state", "    return undefined;\n  });\n  return bytes ===", "    throw error;\n  });\n  return bytes ==="],
   ["the clean tree loses the repository", "names.filter((name) => name !== \".git\")", "names"],
   ["the clean tree keeps unsigned metadata", "document.signed.version !== Number(version) || !roots.some((root) => isSigned(document, role, root))", "document.signed.version !== Number(version)"],
   ["a recipes file with other bytes passes", " && name === `${sha256(bytes)}.${targetName}`", ""],
 ];
-const deployment: readonly Fault[] = [["a deployment skips the check", "          bun --no-install ownmcp/release/registry/site.ts check deploy served \"$ADDRESS\" registry/roots\n", ""], ["a deployment skips the roots", "          bun --no-install ownmcp/release/registry/root.ts check registry/roots \"$FIRST_ROOT\" \"$ADDRESS\"\n          bun --no-install ownmcp/release/registry/site.ts check deploy", "          bun --no-install ownmcp/release/registry/site.ts check deploy"], ["a stale build is signed", "        if: steps.newest.outputs.state == 'current'\n", ""]];
+const deployment: readonly Fault[] = [["a deployment skips the check", "        run: bun --no-install ownmcp/release/registry/state.ts check-deploy served \"$ADDRESS\" registry/roots \"$FIRST_ROOT\"\n", "        run: echo\n"], ["a stale build is signed", "        if: steps.newest.outputs.state == 'current'\n", ""]];
 const pins: readonly Fault[] = [["the check finds its own text", "'^ *OWNMCP_SHA:'", "'OWNMCP_SHA:'"], ["a pin of a job passes", "'^ *OWNMCP_SHA:'", "'^  OWNMCP_SHA:'"], ["another pin passes", "if [ \"$pins\" != \"  OWNMCP_SHA: \\\"$OWNMCP_SHA\\\"\" ]; then", "if [ -z \"$pins\" ]; then"]];
 const renewal: readonly Fault[] = [
   ["a red renewal shows no days", "    if: ${{ !cancelled() }}\n", ""],
-  ["the renewal skips the public state", "          bun --no-install ownmcp/release/registry/site.ts check renew served \"$ADDRESS\" registry/roots\n", ""]];
+  ["the renewal skips the public state", "        run: bun --no-install ownmcp/release/registry/state.ts check-renew served \"$ADDRESS\" registry/roots \"$FIRST_ROOT\"\n", "        run: echo\n"]];
 const roots: readonly Fault[] = [
   ["a signature beside another key passes", "if (joined !== text) throw", "if (joined === \"\") throw"],
   ["a root with a key in another form is joined", "  checkForms(next);\n", ""],
@@ -83,10 +86,11 @@ const roots: readonly Fault[] = [
   ["the fingerprint is the one of the text", "sha256(createPublicKey(pem).export({ format: \"der\", type: \"spki\" }))", "sha256(pem)"],
 ];
 const theft: readonly Fault[] = [["a stolen number holds the repair up", "isReadable(served, root)) checkOrder", "isReadable(served, reviewed[0] ?? root)) checkOrder"]];
-const forged: readonly Fault[] = [["another first root passes", "first !== undefined && roots[0]?.text !== first", "first === \"\""]];
-const resigned: readonly Fault[] = [["a root counts by its bytes", "bodyOf(Buffer.from((await read(`metadata/${name}`, metadataLimit)) ?? []).toString(\"utf8\")) === bodyOf(text)", "Buffer.from((await read(`metadata/${name}`, metadataLimit)) ?? []).toString(\"utf8\") === text"]];
-const removed: readonly Fault[] = [["a removed root passes", "previous !== undefined && follows(text, previous) ? version : undefined", "undefined"], ["any root on the host blocks", "previous !== undefined && follows(text, previous) ? version : undefined", "version"]];
+const forged: readonly Fault[] = [["another first root passes", "inside !== undefined && roots[0]?.text !== inside", "inside === \"\""]];
+const resigned: readonly Fault[] = [["a root counts by its bytes", "bodyOf((await rootText(read, index + 2)) ?? \"\") === bodyOf(text)", "(await rootText(read, index + 2)) === text"]];
+const removed: readonly Fault[] = [["a removed root passes", "previous !== undefined && follows(text, previous.text) ? version : undefined", "undefined"], ["any root on the host blocks", "previous !== undefined && follows(text, previous.text) ? version : undefined", "version"]];
 const vouched: readonly Fault[] = [["a registry that nobody vouches for counts", "if (root === undefined || !isReadable(served, root)) throw", "if (root === undefined) throw"], ["a release that the host does not show yet does not count", "!isOlder(held, open))) return held;", "held.recipes.byteLength === 0)) return held;"]];
+const clock: readonly Fault[] = [["a number of a replaced key stops the build", "const root = reviewed.at(-1);\n  for (const state", "const root = reviewed.at(0);\n  for (const state"]];
 const stale: readonly Fault[] = [["a release after the build does not count", "if [ \"$now\" = \"base=$BASE\" ]", "if [ -n \"$now\" ]"]];
 const daily: readonly Fault[] = [
   ["a changed workflow passes", "if (template === text) return [];", "if (text !== undefined) return [];"],
@@ -113,15 +117,19 @@ const groups = [
   { file: "scripts/registry-workflows.ts", faults: daily, run: ["scripts/registry-workflows.test.ts"] },
   { file: "scripts/github.ts", faults: issue, run: ["scripts/registry-workflows.test.ts"] },
   { file: workflow("check"), faults: pins, run: tests("workflows") },
+  { file: "release/registry/state.ts", faults: clock, run: tests("approval") },
   { file: workflow("publish"), faults: stale, run: tests("approval") },
   { file: workflow("publish"), faults: deployment, run: tests("workflows") },
   { file: workflow("refresh"), faults: renewal, run: tests("workflows") },
 ];
 const [shard, shards] = [Number(process.env.SHARD ?? 0), Number(process.env.SHARDS ?? 1)];
 let [green, count] = [0, 0];
-for (const { file, faults, run } of groups) {
-  const text = await readFile(file, "utf8");
+const pairs: Readonly<Record<string, string>> = { "release/registry/site.ts": "release/registry/state.ts" };
+for (const { file: named, faults, run } of groups) {
   for (const [name, from, to] of faults) {
+    const other = pairs[named];
+    const file = other !== undefined && (await readFile(other, "utf8")).split(from).length === 2 ? other : named;
+    const text = await readFile(file, "utf8");
     if (count++ % shards !== shard) continue;
     if (text.split(from).length !== 2) {
       green += 1;
@@ -135,7 +143,7 @@ for (const { file, faults, run } of groups) {
     await child.exited;
     if (red.length === 0) green += 1;
     console.log(`${red.length === 0 ? "GREEN" : "red"} | ${name} | ${red.join("; ")}`);
+    await writeFile(file, text);
   }
-  await writeFile(file, text);
 }
 process.exitCode = green === 0 ? 0 : 1;
