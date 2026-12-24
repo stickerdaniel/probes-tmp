@@ -1,6 +1,6 @@
 """Give every job of a workflow file a slot, so this repository runs at most JOBS jobs at once.
 
-python3 slots.py [--branch NAME] [FILE...]   write the slots, default: all files in .github/workflows
+python3 slots.py [--branch NAME] [FILE...]   write the slots, default: all files in .github/workflows but guard.yml
 python3 slots.py --check [--branch NAME] [FILE...]   only report jobs without a slot
 python3 slots.py --guard [--only PREFIX]   cancel active runs without slots, runs on main
 """
@@ -13,12 +13,15 @@ CHECK_MACOS = 1
 GUARD_JOBS = 1
 
 import argparse
+import http.client
 import json
 import os
 import pathlib
 import re
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
@@ -118,6 +121,8 @@ def parse(text):
         if "runs-on" in parts:
             _, inline, start, stop, _ = parts["runs-on"]
             runs_on = "\n".join([scalar(inline)] + [line for line in lines[start + 1 : stop] if not blank(line)])
+            if re.search(r"(^|[\s\[,])\*\w", re.sub(r"\$\{\{.*?\}\}", "", runs_on, flags=re.S)):
+                raise Unreadable(f"job {name} takes its `runs-on` from a YAML alias, write the label out")
         job = Job(name, runs_on, scalar(parts["uses"][1]) if "uses" in parts else None, "strategy" in parts, held)
         anchor = parts.get("runs-on") or parts["uses"]
         job.insert_at, job.indent = anchor[2], anchor[4]
@@ -231,10 +236,23 @@ def problems(path, branch, read, seen=()):
     return found
 
 
+FAILURES = (OSError, http.client.HTTPException)
+
+
+def fetch(request, attempts):
+    for attempt in range(1, attempts + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return response.read()
+        except FAILURES:
+            if attempt == attempts:
+                raise
+            time.sleep(attempt)
+
+
 def file_at(sha, path):
     url = f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{sha}/{urllib.parse.quote(path)}"
-    with urllib.request.urlopen(url, timeout=30) as response:
-        return response.read().decode()
+    return fetch(url, 3).decode()
 
 
 def api(path, method="GET"):
@@ -246,27 +264,43 @@ def api(path, method="GET"):
             "Accept": "application/vnd.github+json",
         },
     )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.loads(response.read() or "{}")
+    return json.loads(fetch(request, 3 if method == "GET" else 1) or "{}")
 
 
-def active_runs():
-    runs = {}
-    for status in ("queued", "pending", "waiting", "requested", "in_progress"):
-        page = 1
-        while True:
-            batch = api(f"actions/runs?status={status}&per_page=100&page={page}")["workflow_runs"]
-            runs.update((run["id"], run) for run in batch)
-            if len(batch) < 100:
-                break
-            page += 1
-    return [run for run in runs.values() if run["event"] != "workflow_run" and not run["path"].startswith("dynamic/")]
+def runs_with(status):
+    page = 1
+    while True:
+        batch = api(f"actions/runs?status={status}&per_page=100&page={page}")["workflow_runs"]
+        yield from batch
+        if len(batch) < 100:
+            return
+        page += 1
+
+
+def cancel(run):
+    accepted = False
+    for action in ("cancel", "force-cancel"):
+        try:
+            api(f"actions/runs/{run['id']}/{action}", "POST")
+            accepted = True
+        except urllib.error.HTTPError as error:
+            if error.code != 409:
+                raise
+    return accepted
 
 
 def guard(only):
     failed = False
-    for run in active_runs():
-        if str(run["id"]) == os.environ.get("GITHUB_RUN_ID"):
+    runs = {}
+    for status in ("queued", "pending", "waiting", "requested", "in_progress"):
+        try:
+            for run in runs_with(status):
+                runs[run["id"]] = run
+        except FAILURES as error:
+            failed = True
+            print(f"::error::Runs with status {status} not listed: {error!r}")
+    for run in runs.values():
+        if run["event"] == "workflow_run" or run["path"].startswith("dynamic/") or str(run["id"]) == os.environ.get("GITHUB_RUN_ID"):
             continue
         branch, sha = run["head_branch"] or "", run["head_sha"]
         name = f"{branch} {run['html_url']}"
@@ -274,17 +308,13 @@ def guard(only):
             found = problems(run["path"].split("@")[0], branch, lambda path: file_at(sha, path))
             if not found:
                 print(f"ok {name}")
-                continue
-            if not branch.startswith(only):
+            elif not branch.startswith(only):
                 print(f"would cancel {name}: {'; '.join(found)}")
-                continue
-            api(f"actions/runs/{run['id']}/cancel", "POST")
-        except OSError as error:
-            if getattr(error, "code", None) != 409:
-                failed = True
-                print(f"::error::{name}: not checked or not cancelled: {error}")
-            continue
-        print(f"::error title=Cancelled a run without slots::{name}: {'; '.join(found)}. Fix: curl -fsSL {RAW} | python3 -, commit, push.")
+            elif cancel(run):
+                print(f"::error title=Cancelled a run without slots::{name}: {'; '.join(found)}. Fix: curl -fsSL {RAW} | python3 -, commit, push.")
+        except FAILURES as error:
+            failed = True
+            print(f"::error::{name}: not checked or not cancelled: {error!r}")
     return 1 if failed else 0
 
 
@@ -304,7 +334,7 @@ def main():
     if options.guard:
         return guard(options.only)
     branch = options.branch or current_branch()
-    files = options.files or sorted(str(p) for p in pathlib.Path(".github/workflows").glob("*.y*ml"))
+    files = options.files or sorted(str(p) for p in pathlib.Path(".github/workflows").glob("*.y*ml") if p.name != "guard.yml")
     if not files:
         print("slots.py: no workflow file found, start it in the root of the checkout", file=sys.stderr)
         return 1
