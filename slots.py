@@ -1,0 +1,331 @@
+"""Give every job of a workflow file a slot, so this repository runs at most JOBS jobs at once.
+
+python3 slots.py [--branch NAME] [FILE...]   write the slots, default: all files in .github/workflows
+python3 slots.py --check [--branch NAME] [FILE...]   only report jobs without a slot
+python3 slots.py --guard [--only PREFIX]   cancel active runs without slots, runs on main
+"""
+
+JOBS = 6
+MACOS = 2
+
+CHECK_JOBS = 2
+CHECK_MACOS = 1
+GUARD_JOBS = 1
+
+import argparse
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import urllib.parse
+import urllib.request
+import zlib
+
+COUNT = {
+    "macos": MACOS - CHECK_MACOS,
+    "linux": JOBS - GUARD_JOBS - MACOS - (CHECK_JOBS - CHECK_MACOS),
+    "check-macos": CHECK_MACOS,
+    "check-linux": CHECK_JOBS - CHECK_MACOS,
+}
+if min(COUNT["macos"], COUNT["linux"]) < 1 or min(COUNT.values()) < 0:
+    sys.exit(f"slots.py: these numbers leave no slot for some jobs: {COUNT}")
+
+TABLE = 64
+KEY = re.compile(r"""^( *)(["']?)([\w.-]+)\2 *:(?: +(.*))?$""")
+SLOT = re.compile(r"slot-((?:check-)?(?:linux|macos))-(?:(\d+)|\{0\}', fromJSON\('\[([\d,]+)\]'\))")
+RAW = "https://raw.githubusercontent.com/stickerdaniel/probes-tmp/main/slots.py"
+
+
+class Unreadable(Exception):
+    pass
+
+
+class Job:
+    def __init__(self, name, runs_on, uses, matrix, concurrency):
+        self.name = name
+        self.runs_on = runs_on
+        self.uses = uses
+        self.matrix = matrix
+        self.concurrency = concurrency
+        self.insert_at = None
+        self.remove = None
+        self.indent = 0
+
+    def owns_slot(self):
+        return isinstance(self.concurrency, dict) and "slot-" in str(self.concurrency.get("group"))
+
+
+def scalar(text):
+    text = (text or "").strip()
+    if text[:1] in ("'", '"') and text[-1:] == text[:1] and len(text) > 1:
+        return text[1:-1]
+    return re.sub(r"\s+#.*$", "", text)
+
+
+def blank(line):
+    return not line.strip() or line.lstrip().startswith("#")
+
+
+def children(lines, start, end):
+    """Split lines[start:end] into (key, value, first line, end line, indent) at its smallest indent."""
+    found = []
+    indent = None
+    for i in range(start, end):
+        line = lines[i]
+        if blank(line):
+            continue
+        depth = len(line) - len(line.lstrip(" "))
+        if indent is None:
+            indent = depth
+        if depth > indent:
+            continue
+        match = KEY.match(line)
+        if depth < indent or not match:
+            if depth == indent and line.lstrip().startswith("- ") and found and not found[-1][1]:
+                continue
+            raise Unreadable(f"line {i + 1} is not a plain `key:` line: {line.strip()[:60]}")
+        if found:
+            found[-1][3] = i
+        found.append([match[3], match[4] or "", i, end, indent])
+    return found
+
+
+def parse(text):
+    if text.lstrip().startswith("{"):
+        data = json.loads(text)
+        return [
+            Job(name, json.dumps(job["runs-on"]) if "runs-on" in job else None, job.get("uses"), "strategy" in job, job.get("concurrency"))
+            for name, job in data["jobs"].items()
+        ]
+    lines = text.replace("\r\n", "\n").split("\n")
+    top = {key: (value, first, end) for key, value, first, end, _ in children(lines, 0, len(lines))}
+    if "jobs" not in top or scalar(top["jobs"][0]):
+        raise Unreadable("`jobs:` is missing or not written as a block")
+    jobs = []
+    for name, value, first, end, _ in children(lines, top["jobs"][1] + 1, top["jobs"][2]):
+        if scalar(value):
+            raise Unreadable(f"job {name} is not written as a block")
+        parts = {part[0]: part for part in children(lines, first + 1, end)}
+        if "runs-on" not in parts and "uses" not in parts:
+            raise Unreadable(f"job {name} has no `runs-on:` of its own")
+        held = None
+        if "concurrency" in parts:
+            _, inline, start, stop, _ = parts["concurrency"]
+            held = {"group": scalar(inline)} if scalar(inline) else {part[0]: scalar(part[1]) for part in children(lines, start + 1, stop)}
+        runs_on = None
+        if "runs-on" in parts:
+            _, inline, start, stop, _ = parts["runs-on"]
+            runs_on = "\n".join([scalar(inline)] + [line for line in lines[start + 1 : stop] if not blank(line)])
+        job = Job(name, runs_on, scalar(parts["uses"][1]) if "uses" in parts else None, "strategy" in parts, held)
+        anchor = parts.get("runs-on") or parts["uses"]
+        job.insert_at, job.indent = anchor[2], anchor[4]
+        if held is not None:
+            start, stop = parts["concurrency"][2], parts["concurrency"][3]
+            while blank(lines[stop - 1]):
+                stop -= 1
+            job.remove = (start, stop)
+        jobs.append(job)
+    return jobs
+
+
+def numbers(kind, start):
+    count = COUNT[kind]
+    return [(start + i + i // count) % count + 1 for i in range(TABLE if count > 1 else 1)]
+
+
+def slot(kind, job, check, start):
+    if check and COUNT["check-" + kind]:
+        kind = "check-" + kind
+    if not job.matrix:
+        return f"slot-{kind}-{start % COUNT[kind] + 1}", False
+    table = ",".join(map(str, numbers(kind, start)))
+    return f"format('slot-{kind}-{{0}}', fromJSON('[{table}]')[strategy.job-index] || 1)", True
+
+
+def group(job, check, start):
+    macos = slot("macos", job, check, start)
+    linux = slot("linux", job, check, start)
+    expressions = re.findall(r"\$\{\{(.*?)\}\}", job.runs_on, re.S)
+    outside = re.sub(r"\$\{\{.*?\}\}", "", job.runs_on, flags=re.S)
+    if "macos" in outside.lower() or not expressions:
+        text, is_expression = macos if "macos" in outside.lower() else linux
+        return f"${{{{ {text} }}}}" if is_expression else text
+    is_macos = " || ".join(f"contains(toJSON({' '.join(e.split())}), 'macos')" for e in expressions)
+    if len(expressions) > 1:
+        is_macos = f"({is_macos})"
+    yes, no = (text if is_expression else f"'{text}'" for text, is_expression in (macos, linux))
+    return f"${{{{ {is_macos} && {yes} || {no} }}}}"
+
+
+def shape(text):
+    return re.sub(r"\d+(,\d+)*", "#", text)
+
+
+def problem(job, check):
+    if job.uses:
+        if not job.uses.startswith("./"):
+            return "calls a workflow of another repository, whose jobs cannot get a slot"
+        return "holds a slot although it only calls another file" if job.owns_slot() else None
+    held = job.concurrency
+    if not isinstance(held, dict) or not job.owns_slot():
+        return "has no slot"
+    if set(held) != {"group", "queue"} or held["queue"] != "max":
+        return "needs exactly `group` and `queue: max` under `concurrency`"
+    allowed = {shape(group(job, False, 0))} | ({shape(group(job, True, 0))} if check else set())
+    if shape(held["group"]) not in allowed:
+        return "has a slot that does not fit its `runs-on` or its branch"
+    for kind, one, many in SLOT.findall(held["group"]):
+        if not all(1 <= int(n) <= COUNT[kind] for n in (one or many).split(",")):
+            return f"has a slot above the limit of {COUNT[kind]} for {kind}"
+    return None
+
+
+def stamp(text, path, branch):
+    jobs = parse(text)
+    check = branch.startswith("check/")
+    first = zlib.crc32(f"{branch}:{path}".encode())
+    wanted = {}
+    for position, job in enumerate(jobs):
+        if job.concurrency is not None and not job.owns_slot():
+            raise Unreadable(f"job {job.name} has a `concurrency` of its own. Move it to the top level of the file, a job has room for one group")
+        if job.uses and not job.uses.startswith("./"):
+            raise Unreadable(f"job {job.name} {problem(job, check)}")
+        if not job.uses:
+            wanted[job.name] = {"group": group(job, check, first + position), "queue": "max"}
+    if text.lstrip().startswith("{"):
+        data = json.loads(text)
+        for name, job in data["jobs"].items():
+            job.pop("concurrency", None)
+            if name in wanted:
+                job["concurrency"] = wanted[name]
+        return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    newline = "\r\n" if "\r\n" in text else "\n"
+    lines = text.replace("\r\n", "\n").split("\n")
+    for job in reversed(jobs):
+        block = []
+        if job.name in wanted:
+            pad = " " * job.indent
+            block = [f"{pad}concurrency:", f"{pad}  group: {wanted[job.name]['group']}", f"{pad}  queue: max"]
+        edits = [(job.insert_at, job.insert_at, block)] + ([(*job.remove, [])] if job.remove else [])
+        for start, stop, new in sorted(edits, key=lambda edit: edit[0], reverse=True):
+            lines[start:stop] = new
+    return newline.join(lines)
+
+
+def problems(path, branch, read, seen=()):
+    try:
+        jobs = parse(read(path))
+    except (Unreadable, ValueError, KeyError, TypeError, AttributeError) as error:
+        return [f"{path}: cannot be read: {error}"]
+    found = []
+    for job in jobs:
+        reason = problem(job, branch.startswith("check/"))
+        if reason:
+            found.append(f"{path}: job {job.name} {reason}")
+        elif job.uses:
+            called = job.uses[2:]
+            if called not in seen:
+                found += problems(called, branch, read, (*seen, path, called))
+    return found
+
+
+def file_at(sha, path):
+    url = f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{sha}/{urllib.parse.quote(path)}"
+    with urllib.request.urlopen(url, timeout=30) as response:
+        return response.read().decode()
+
+
+def api(path, method="GET"):
+    request = urllib.request.Request(
+        f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/{path}",
+        method=method,
+        headers={
+            "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+            "Accept": "application/vnd.github+json",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.loads(response.read() or "{}")
+
+
+def active_runs():
+    runs = {}
+    for status in ("queued", "pending", "waiting", "requested", "in_progress"):
+        page = 1
+        while True:
+            batch = api(f"actions/runs?status={status}&per_page=100&page={page}")["workflow_runs"]
+            runs.update((run["id"], run) for run in batch)
+            if len(batch) < 100:
+                break
+            page += 1
+    return [run for run in runs.values() if run["event"] != "workflow_run" and not run["path"].startswith("dynamic/")]
+
+
+def guard(only):
+    failed = False
+    for run in active_runs():
+        if str(run["id"]) == os.environ.get("GITHUB_RUN_ID"):
+            continue
+        branch, sha = run["head_branch"] or "", run["head_sha"]
+        name = f"{branch} {run['html_url']}"
+        try:
+            found = problems(run["path"].split("@")[0], branch, lambda path: file_at(sha, path))
+            if not found:
+                print(f"ok {name}")
+                continue
+            if not branch.startswith(only):
+                print(f"would cancel {name}: {'; '.join(found)}")
+                continue
+            api(f"actions/runs/{run['id']}/cancel", "POST")
+        except OSError as error:
+            if getattr(error, "code", None) != 409:
+                failed = True
+                print(f"::error::{name}: not checked or not cancelled: {error}")
+            continue
+        print(f"::error title=Cancelled a run without slots::{name}: {'; '.join(found)}. Fix: curl -fsSL {RAW} | python3 -, commit, push.")
+    return 1 if failed else 0
+
+
+def current_branch():
+    result = subprocess.run(["git", "branch", "--show-current"], stdout=subprocess.PIPE, text=True)
+    return result.stdout.strip()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("files", nargs="*")
+    parser.add_argument("--branch")
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--guard", action="store_true")
+    parser.add_argument("--only", default="")
+    options = parser.parse_args()
+    if options.guard:
+        return guard(options.only)
+    branch = options.branch or current_branch()
+    files = options.files or sorted(str(p) for p in pathlib.Path(".github/workflows").glob("*.y*ml"))
+    if not files:
+        print("slots.py: no workflow file found, start it in the root of the checkout", file=sys.stderr)
+        return 1
+    failed = False
+    for path in files:
+        file = pathlib.Path(path)
+        if not options.check:
+            try:
+                text = file.read_bytes().decode()
+                new = stamp(text, path, branch)
+                if new != text:
+                    file.write_bytes(new.encode())
+            except (Unreadable, ValueError, KeyError) as error:
+                print(f"{path}: not changed: {error}", file=sys.stderr)
+                failed = True
+                continue
+        found = problems(path, branch, lambda name: pathlib.Path(name).read_text(encoding="utf-8"))
+        failed = failed or bool(found)
+        print("\n".join(found) if found else f"{path}: every job has a slot")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

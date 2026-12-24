@@ -2,3 +2,19 @@
 
 Temporary repository for short CI measurements on GitHub-hosted runners.
 It holds probe scripts and their result files. It is deleted when the measurements are done.
+
+## Slots
+
+At most `JOBS` jobs run here at once, at most `MACOS` of them on macOS. Both numbers stand at the top of [`slots.py`](slots.py).
+Every job needs a slot. This command writes the slots into all files in `.github/workflows` of your branch, on macOS and Linux:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/stickerdaniel/probes-tmp/main/slots.py | python3 -
+```
+
+- Run it after you add or rename a job, and again when `JOBS` or `MACOS` changed.
+- A slot is a job-level `concurrency` group with `queue: max`. Waiting jobs run in the order they came. GitHub cancels a job that finds 100 others waiting for its slot.
+- A job has room for one group. Put `cancel-in-progress` at the top level of the file.
+- Branches named `check/…` get the slots in `CHECK_JOBS` for themselves.
+- [`guard.yml`](.github/workflows/guard.yml) cancels a run that has a job without a slot. The reason stands in the log of the newest [guard run](https://github.com/stickerdaniel/probes-tmp/actions/workflows/guard.yml).
+- After a change to `slots.py`, run `python3 test_slots.py`.

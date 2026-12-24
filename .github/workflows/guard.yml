@@ -1,0 +1,19 @@
+name: slot guard
+on:
+  workflow_run:
+    workflows: ["**", "!slot guard"]
+    types: [requested]
+concurrency: slot-guard
+permissions: {}
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/slots.py" | python3 - --guard --only probe/slots-
