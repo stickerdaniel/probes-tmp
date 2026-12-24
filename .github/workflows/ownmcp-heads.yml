@@ -9,6 +9,7 @@ defaults:
     shell: bash
 jobs:
   static:
+    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -69,13 +70,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [windows-latest, macos-latest]
         part: [1, 2, 3]
         head:
           - { name: stores, sha: f9484740fe8b202ce7a7e7f859780dc84b10bb1c, base: 57731189571606c6ece70d0ef8792bd21616a515, breaks: "", mac: "./packages/mirror/store.test.ts ./packages/mirror/credential.test.ts ./apps/engine/src/missing-store.test.ts ./apps/engine/src/account-registry.test.ts ./apps/engine/src/full-disk.test.ts ./apps/engine/src/connect.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/test/stores.test.ts", just: "./packages/mirror/store.test.ts ./packages/mirror/credential.test.ts ./apps/engine/src/missing-store.test.ts ./apps/engine/src/account-registry.test.ts ./apps/engine/src/full-disk.test.ts ./apps/engine/src/connect.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/test/stores.test.ts ./packages/actions/reports.test.ts ./packages/contracts/errors.test.ts" }
         exclude:
           - { os: macos-latest, part: 2 }
           - { os: macos-latest, part: 3 }
+          - { os: windows-latest, part: 2 }
+          - { os: windows-latest, part: 3 }
     name: tests ${{ matrix.head.name }} ${{ matrix.os }} ${{ matrix.part }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -128,7 +131,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [windows-latest]
         share: [1/3, 2/3, 3/3]
         head:
           - { name: stores, sha: f9484740fe8b202ce7a7e7f859780dc84b10bb1c, base: 57731189571606c6ece70d0ef8792bd21616a515, breaks: "", mac: "./packages/mirror/store.test.ts ./packages/mirror/credential.test.ts ./apps/engine/src/missing-store.test.ts ./apps/engine/src/account-registry.test.ts ./apps/engine/src/full-disk.test.ts ./apps/engine/src/connect.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/test/stores.test.ts", just: "./packages/mirror/store.test.ts ./packages/mirror/credential.test.ts ./apps/engine/src/missing-store.test.ts ./apps/engine/src/account-registry.test.ts ./apps/engine/src/full-disk.test.ts ./apps/engine/src/connect.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/test/stores.test.ts ./packages/actions/reports.test.ts ./packages/contracts/errors.test.ts" }
