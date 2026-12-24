@@ -1,0 +1,131 @@
+
+************* Preparing the environment for Debugger Extensions Gallery repositories **************
+   ExtensionRepository : Implicit
+   UseExperimentalFeatureForNugetShare : true
+   AllowNugetExeUpdate : true
+   NonInteractiveNuget : true
+   AllowNugetMSCredentialProviderInstall : true
+   AllowParallelInitializationOfLocalRepositories : true
+
+   EnableRedirectToV8JsProvider : false
+
+   -- Configuring repositories
+      ----> Repository : LocalInstalled, Enabled: true
+      ----> Repository : UserExtensions, Enabled: true
+
+>>>>>>>>>>>>> Preparing the environment for Debugger Extensions Gallery repositories completed, duration 0.000 seconds
+
+************* Waiting for Debugger Extensions Gallery to Initialize **************
+
+>>>>>>>>>>>>> Waiting for Debugger Extensions Gallery to Initialize completed, duration 0.016 seconds
+   ----> Repository : UserExtensions, Enabled: true, Packages count: 0
+   ----> Repository : LocalInstalled, Enabled: true, Packages count: 30
+
+Microsoft (R) Windows Debugger Version 10.0.26100.9457 AMD64
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+
+Loading Dump File [D:\a\front-dumps\stall-700-1798150394770-1.dmp]
+User Mini Dump File: Only registers, stack and portions of memory are available
+
+
+************* Path validation summary **************
+Response                         Time (ms)     Location
+Deferred                                       srv*D:\a\front-symbols*https://msdl.microsoft.com/download/symbols
+Symbol search path is: srv*D:\a\front-symbols*https://msdl.microsoft.com/download/symbols
+Executable search path is: 
+Windows 10 Version 26100 MP (4 procs) Free x64
+Product: Server, suite: TerminalServer DataCenter SingleUserTS
+Edition build lab: 26100.1.amd64fre.ge_release.240331-1435
+Debug session time: Thu Dec 24 22:14:10.000 2026 (UTC + 0:00)
+System Uptime: 0 days 0:09:35.473
+Process Uptime: 0 days 0:00:56.000
+.............
+
++------------------------------------------------------------------------+
+| This target supports Hardware-enforced Stack Protection. A HW based    |
+| "Shadow Stack" may be available to assist in debugging and analysis.   |
+| See aka.ms/userhsp for more info.                                      |
+|                                                                        |
+| dps @ssp                                                               |
+|                                                                        |
++------------------------------------------------------------------------+
+
+For analysis of this file, run !analyze -v
+ntdll!NtWriteFile+0x14:
+00007ff8`57802384 c3              ret
+0:000> cdb: Reading initial command '.lines -d; ~0s; .echo ==MAIN; kn 80; .echo ==ALL; ~*kn 30; .echo ==MODULES; lm; q'
+Line number information will not be loaded
+ntdll!NtWriteFile+0x14:
+00007ff8`57802384 c3              ret
+==MAIN
+ # Child-SP          RetAddr               Call Site
+00 00000003`595fbbc8 00000000`00000000     ntdll!NtWriteFile+0x14
+==ALL
+
+.  0  Id: 2bc.2718 Suspend: 0 Teb: 00000003`58298000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000003`595fbbc8 00000000`00000000     ntdll!NtWriteFile+0x14
+
+   1  Id: 2bc.dc0 Suspend: 0 Teb: 00000003`5829a000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000003`5a7ff7e8 00000000`00000000     ntdll!NtWaitForWorkViaWorkerFactory+0x14
+
+   2  Id: 2bc.1ae0 Suspend: 0 Teb: 00000003`5829c000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000003`5b9ffa38 00000000`00000000     ntdll!NtWaitForWorkViaWorkerFactory+0x14
+
+   3  Id: 2bc.500 Suspend: 0 Teb: 00000003`5829e000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000003`5cbff4d8 00000000`00000000     ntdll!NtWaitForAlertByThreadId+0x14
+
+   4  Id: 2bc.e14 Suspend: 0 Teb: 00000003`582a0000 Unfrozen "mi-scavenger"
+ # Child-SP          RetAddr               Call Site
+00 00000003`5ddffa18 00000000`00000000     ntdll!NtWaitForAlertByThreadId+0x14
+
+   5  Id: 2bc.ac4 Suspend: 0 Teb: 00000003`582a2000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000003`5efff588 00000000`00000000     ntdll!NtWaitForAlertByThreadId+0x14
+
+   6  Id: 2bc.7ec Suspend: 0 Teb: 00000003`582a4000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000003`601ff418 00000000`00000000     ntdll!NtWaitForAlertByThreadId+0x14
+
+   7  Id: 2bc.10fc Suspend: 0 Teb: 00000003`582a6000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000003`613ffa38 00000000`00000000     ntdll!NtWaitForAlertByThreadId+0x14
+
+   8  Id: 2bc.127c Suspend: 0 Teb: 00000003`582a8000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000003`625ff398 00000000`00000000     ntdll!NtWaitForAlertByThreadId+0x14
+
+   9  Id: 2bc.bc0 Suspend: 0 Teb: 00000003`582aa000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000003`637ff7e8 00000000`00000000     ntdll!NtWaitForAlertByThreadId+0x14
+==MODULES
+start             end                 module name
+00007ff6`0a7b0000 00007ff6`11a5e000   ownmcp_engine   (deferred)             
+00007ff8`475b0000 00007ff8`475ba000   wsock32    (deferred)             
+00007ff8`529a0000 00007ff8`529bb000   kernel_appcore   (deferred)             
+00007ff8`54cc0000 00007ff8`550ac000   KERNELBASE   (deferred)             
+00007ff8`55210000 00007ff8`552bc000   bcryptprimitives   (deferred)             
+00007ff8`552d0000 00007ff8`5541b000   ucrtbase   (deferred)             
+00007ff8`55b60000 00007ff8`55c07000   sechost    (deferred)             
+00007ff8`56780000 00007ff8`567fe000   ws2_32     (deferred)             
+00007ff8`570a0000 00007ff8`57149000   msvcrt     (deferred)             
+00007ff8`57220000 00007ff8`57338000   rpcrt4     (deferred)             
+00007ff8`57340000 00007ff8`573f5000   advapi32   (deferred)             
+00007ff8`57400000 00007ff8`574ca000   kernel32   (deferred)             
+00007ff8`576a0000 00007ff8`57904000   ntdll      (pdb symbols)          d:\a\front-symbols\ntdll.pdb\77323216C62B7E05A507423257FCAE1E1\ntdll.pdb
+quit:
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\atlmfc.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\ObjectiveC.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\concurrency.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\cpp_rest.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\stl.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Data.Json.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Geolocation.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Sensors.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Media.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\windows.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\winrt.natvis'

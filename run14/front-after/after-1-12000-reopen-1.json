@@ -1,0 +1,952 @@
+[
+ {
+  "site": "http://127.0.0.1:8787",
+  "lockTimeout": 2147483647,
+  "screen": [
+   1024,
+   768
+  ]
+ },
+ {
+  "scenario": "after",
+  "app": 6828,
+  "engineBehindThePipe": 6176,
+  "engineInTheJob": 6176,
+  "appRect": [
+   414,
+   0,
+   1024,
+   708
+  ]
+ },
+ {
+  "page": {
+   "url": "/accounts",
+   "title": null,
+   "text": "Toggle Sidebar\nAccounts\nAdd your first account\nSign in to Fixture site once to connect your account. Your AI assistant can then read and reply for you.\nAdd account",
+   "active": "h1"
+  }
+ },
+ {
+  "foldersAtStart": []
+ },
+ {
+  "row": "Connect, mouse, engine held {\"hold\":{\"launch\":1,\"ms\":12000}}",
+  "round": 1,
+  "tabs": 0,
+  "path": [],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 5,
+    "front": "other app"
+   },
+   {
+    "at": 152,
+    "front": "app"
+   },
+   {
+    "at": 14912,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   14913
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798148594617,
+    "command": "rpc_open",
+    "answered": 1798148594632,
+    "outcome": "ok",
+    "text": "4"
+   },
+   {
+    "at": 1798148594622,
+    "command": "rpc_open",
+    "answered": 1798148594647,
+    "outcome": "ok",
+    "text": "5"
+   },
+   {
+    "at": 1798148594642,
+    "command": "rpc_close",
+    "answered": 1798148594643,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148594644,
+    "command": "rpc_open",
+    "answered": 1798148594669,
+    "outcome": "ok",
+    "text": "6"
+   },
+   {
+    "at": 1798148594648,
+    "command": "engine_front",
+    "answered": 1798148594651,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148604662,
+    "command": "rpc_close",
+    "answered": 1798148604665,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148604689,
+    "command": "rpc_close",
+    "answered": 1798148604691,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148605674,
+    "command": "rpc_open",
+    "answered": 1798148605677,
+    "outcome": "ok",
+    "text": "7"
+   },
+   {
+    "at": 1798148606841,
+    "command": "rpc_close",
+    "answered": 1798148606843,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148606844,
+    "command": "rpc_open",
+    "answered": 1798148606846,
+    "outcome": "ok",
+    "text": "8"
+   },
+   {
+    "at": 1798148606856,
+    "command": "rpc_close",
+    "answered": 1798148606858,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148606861,
+    "command": "rpc_open",
+    "answered": 1798148606863,
+    "outcome": "ok",
+    "text": "9"
+   },
+   {
+    "at": 1798148606871,
+    "command": "rpc_close",
+    "answered": 1798148606872,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148606873,
+    "command": "rpc_open",
+    "answered": 1798148606876,
+    "outcome": "ok",
+    "text": "10"
+   },
+   {
+    "at": 1798148609287,
+    "command": "rpc_close",
+    "answered": 1798148609307,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148609308,
+    "command": "rpc_open",
+    "answered": 1798148609321,
+    "outcome": "ok",
+    "text": "11"
+   }
+  ],
+  "events": [
+   {
+    "at": 1798148594615,
+    "kind": "focus",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798148594615,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798148594618,
+    "kind": "mousedown",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798148594619,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798148594620,
+    "kind": "focus",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true
+   },
+   {
+    "at": 1798148594620,
+    "kind": "mouseup",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798148594621,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798148609215,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798148609215,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 6176 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 0,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "windowsOfTheHeldStart": 1
+ },
+ {
+  "after": "the sign-in did not finish",
+  "at": 1798148614492,
+  "page": {
+   "url": "/accounts",
+   "title": "Finish signing in to Fixture site",
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nSigning in\nContinue\nFinish signing in to Fixture site\n\nSign in to Fixture site in the browser window. Close that window once you are signed in.\n\nWindow open\nSign in\nConnected\nCancel\nShow the window",
+   "active": "dialog: Cancel"
+  },
+  "buttons": [
+   "page: Continue",
+   "dialog: Cancel",
+   "dialog: Show the window",
+   "dialog: Close"
+  ],
+  "folders": [
+   {
+    "name": "3571397072666e366a397869",
+    "holds": [
+     "chrome.json",
+     "generations",
+     "profile"
+    ]
+   }
+  ],
+  "engines": [
+   6176
+  ],
+  "chromes": [
+   {
+    "pid": 8832,
+    "parent": 6176,
+    "folder": "3571397072666e366a397869"
+   }
+  ],
+  "engineProcesses": [
+   {
+    "pid": 6176,
+    "parent": 6828
+   }
+  ],
+  "windows": [
+   {
+    "owner": 8832,
+    "title": "Fixture site - Google Chrome"
+   }
+  ]
+ },
+ {
+  "after": "the dialog is closed",
+  "at": 1798148617066,
+  "page": {
+   "url": "/accounts",
+   "title": null,
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nSigning in\nContinue",
+   "active": "h1"
+  },
+  "buttons": [
+   "page: Continue"
+  ],
+  "folders": [
+   {
+    "name": "3571397072666e366a397869",
+    "holds": [
+     "chrome.json",
+     "generations",
+     "profile"
+    ]
+   }
+  ],
+  "engines": [
+   6176
+  ],
+  "chromes": [
+   {
+    "pid": 8832,
+    "parent": 6176,
+    "folder": "3571397072666e366a397869"
+   }
+  ],
+  "engineProcesses": [
+   {
+    "pid": 6176,
+    "parent": 6828
+   }
+  ],
+  "windows": [
+   {
+    "owner": 8832,
+    "title": "Fixture site - Google Chrome"
+   }
+  ]
+ },
+ {
+  "after": "Continue opened the dialog",
+  "at": 1798148619147,
+  "page": {
+   "url": "/accounts",
+   "title": "Finish signing in to Fixture site",
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nSigning in\nContinue\nFinish signing in to Fixture site\n\nSign in to Fixture site in the browser window. Close that window once you are signed in.\n\nWindow open\nSign in\nConnected\nCancel\nShow the window",
+   "active": "div[dialog]"
+  },
+  "buttons": [
+   "page: Continue",
+   "dialog: Cancel",
+   "dialog: Show the window",
+   "dialog: Close"
+  ],
+  "folders": [
+   {
+    "name": "3571397072666e366a397869",
+    "holds": [
+     "chrome.json",
+     "generations",
+     "profile"
+    ]
+   }
+  ],
+  "engines": [
+   6176
+  ],
+  "chromes": [
+   {
+    "pid": 8832,
+    "parent": 6176,
+    "folder": "3571397072666e366a397869"
+   }
+  ],
+  "engineProcesses": [
+   {
+    "pid": 6176,
+    "parent": 6828
+   }
+  ],
+  "windows": [
+   {
+    "owner": 8832,
+    "title": "Fixture site - Google Chrome"
+   }
+  ]
+ },
+ {
+  "missing": "A button that starts",
+  "page": {
+   "url": "/accounts",
+   "title": "Finish signing in to Fixture site",
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nSigning in\nContinue\nFinish signing in to Fixture site\n\nSign in to Fixture site in the browser window. Close that window once you are signed in.\n\nWindow open\nSign in\nConnected\nCancel\nShow the window",
+   "active": "div[dialog]"
+  },
+  "events": [
+   {
+    "at": 1798148593724,
+    "kind": "focus",
+    "target": "h1",
+    "detail": 0,
+    "trusted": true,
+    "active": "h1",
+    "focused": true
+   },
+   {
+    "at": 1798148593785,
+    "kind": "click",
+    "target": "page: Add account",
+    "detail": 0,
+    "trusted": false,
+    "active": "h1",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798148593799,
+    "kind": "blur",
+    "target": "h1",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798148593801,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798148593994,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   },
+   {
+    "at": 1798148593994,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   },
+   {
+    "at": 1798148594615,
+    "kind": "focus",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798148594615,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798148594618,
+    "kind": "mousedown",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798148594619,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798148594620,
+    "kind": "focus",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true
+   },
+   {
+    "at": 1798148594620,
+    "kind": "mouseup",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798148594621,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798148609215,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798148609215,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798148615562,
+    "kind": "click",
+    "target": "dialog: Close",
+    "detail": 0,
+    "trusted": false,
+    "active": "dialog: Cancel",
+    "focused": false,
+    "prevented": false
+   },
+   {
+    "at": 1798148618141,
+    "kind": "click",
+    "target": "page: Continue",
+    "detail": 0,
+    "trusted": false,
+    "active": "h1",
+    "focused": false,
+    "prevented": false
+   }
+  ],
+  "engineLog": [
+   "timestamp=2026-12-24T21:43:12.869Z level=INFO fiber=#10 message=\"journal: ready\"",
+   "timestamp=2026-12-24T21:43:12.903Z level=INFO fiber=#1 message=\"mirror: 0 accounts, 0 refused after recovery\"",
+   "timestamp=2026-12-24T21:43:12.903Z level=INFO fiber=#1 message=\"listening on \\\\.\\pipe\\dev.ownmcp.desktop-S-1-5-21-1326781838-1725453237-3268527573-500\"",
+   "timestamp=2026-12-24T21:43:26.821Z level=WARN fiber=#96 message=\"The record of device changes in C:\\Users\\runneradmin\\AppData\\Local\\dev.ownmcp.desktop\\activity.json cannot be saved, so the next start may miss the latest one.\"",
+   "timestamp=2026-12-24T21:43:28.804Z level=INFO fiber=#112 message=\"chrome of account 01a2aa02-1bea-7490-badf-4f4a80a3eb69 stopped at step 1\"",
+   ""
+  ],
+  "processes": [
+   [
+    6828,
+    7536,
+    "ownmcp-desktop.exe",
+    "C:\\Users\\runneradmin\\AppData\\Local\\OwnMCP\\ownmcp-desktop.exe"
+   ],
+   [
+    6176,
+    6828,
+    "ownmcp-engine.exe",
+    "\"C:\\Users\\runneradmin\\AppData\\Local\\OwnMCP\\ownmcp-engine.exe\" daemon --supervised"
+   ],
+   [
+    8832,
+    6176,
+    "chrome.exe",
+    "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" \"--user-data-dir=C:\\Users\\runneradmin\\AppData\\Local\\dev.ownmcp.desktop\\browser\\3571397072666e366a397869\\"
+   ]
+  ],
+  "windows": [
+   {
+    "owner": 5572,
+    "title": "",
+    "width": 0,
+    "height": 0
+   },
+   {
+    "owner": 8576,
+    "title": "Search",
+    "width": 800,
+    "height": 742
+   },
+   {
+    "owner": 8544,
+    "title": "Start",
+    "width": 1024,
+    "height": 720
+   },
+   {
+    "owner": 5572,
+    "title": "",
+    "width": 0,
+    "height": 0
+   },
+   {
+    "owner": 5572,
+    "title": "",
+    "width": 1024,
+    "height": 48
+   },
+   {
+    "owner": 8832,
+    "title": "Fixture site - Google Chrome",
+    "width": 1004,
+    "height": 700
+   },
+   {
+    "owner": 6828,
+    "title": "OwnMCP",
+    "width": 610,
+    "height": 708
+   },
+   {
+    "owner": 6828,
+    "title": "dev.ownmcp.desktop-siw",
+    "width": 16,
+    "height": 16
+   },
+   {
+    "owner": 6828,
+    "title": "",
+    "width": 16,
+    "height": 16
+   },
+   {
+    "owner": 1800,
+    "title": "",
+    "width": 0,
+    "height": 0
+   },
+   {
+    "owner": 7736,
+    "title": "C:\\ProgramData\\GitHub\\HostedComputeAgent\\hosted-compute-agent",
+    "width": 1044,
+    "height": 635
+   },
+   {
+    "owner": 5572,
+    "title": "",
+    "width": 0,
+    "height": 0
+   },
+   {
+    "owner": 5572,
+    "title": "",
+    "width": 1009,
+    "height": 4
+   },
+   {
+    "owner": 5572,
+    "title": "",
+    "width": 0,
+    "height": 0
+   },
+   {
+    "owner": 5572,
+    "title": "",
+    "width": 0,
+    "height": 0
+   },
+   {
+    "owner": 5572,
+    "title": "",
+    "width": 0,
+    "height": 0
+   },
+   {
+    "owner": 5572,
+    "title": "",
+    "width": 0,
+    "height": 0
+   },
+   {
+    "owner": 5572,
+    "title": "Program Manager",
+    "width": 1024,
+    "height": 768
+   }
+  ],
+  "lines": [
+   "app: window hidden",
+   "app: started",
+   "pages: [[\"page\",\"http://tauri.localhost/\"]]",
+   "app: window visible",
+   "app: shown /accounts",
+   "app: window visible",
+   "app: shown /accounts",
+   "app: front 6176 1 The system could not find the environment option that was entered. (os error 203)"
+  ]
+ },
+ {
+  "after": "after Cancel",
+  "at": 1798148637231,
+  "page": {
+   "url": "/accounts",
+   "title": null,
+   "text": "Toggle Sidebar\nAccounts\nAdd your first account\nSign in to Fixture site once to connect your account. Your AI assistant can then read and reply for you.\nAdd account",
+   "active": "h1"
+  },
+  "buttons": [
+   "page: Add account"
+  ],
+  "folders": [],
+  "engines": [
+   6176
+  ],
+  "chromes": [],
+  "engineProcesses": [
+   {
+    "pid": 6176,
+    "parent": 6828
+   }
+  ],
+  "windows": []
+ },
+ {
+  "launchedAt": 1798148591841,
+  "engineLines": [
+   [
+    {
+     "kind": "start",
+     "pid": 6176,
+     "address": 2349451018240,
+     "at": 1798148592498,
+     "uptime": 155,
+     "user32": false,
+     "mode": {
+      "hold": {
+       "launch": 1,
+       "ms": 12000
+      }
+     }
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798148592744,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "dlopen advapi32.dll",
+     "at": 1798148592745,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "CreateNamedPipeW first",
+     "at": 1798148592748,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen sqlcipher",
+     "at": 1798148592756,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "dlopen advapi32.dll",
+     "at": 1798148592759,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798148592759,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen ownmcp-icu.dll",
+     "at": 1798148592834,
+     "ms": 5
+    },
+    {
+     "kind": "lag",
+     "at": 1798148592498,
+     "ms": 418
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798148594776,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen ntdll.dll",
+     "at": 1798148594776,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798148594789,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen advapi32.dll",
+     "at": 1798148594789,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "dlopen user32.dll",
+     "at": 1798148594790,
+     "ms": 3
+    },
+    {
+     "kind": "call",
+     "name": "dlopen rstrtmgr.dll",
+     "at": 1798148594793,
+     "ms": 2
+    },
+    {
+     "kind": "call",
+     "name": "CreateDesktopW",
+     "at": 1798148594796,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "CreateProcessW",
+     "at": 1798148594798,
+     "ms": 2
+    },
+    {
+     "kind": "call",
+     "name": "hold",
+     "at": 1798148594800,
+     "ms": 12000
+    },
+    {
+     "kind": "lag",
+     "at": 1798148594770,
+     "ms": 12050
+    },
+    {
+     "kind": "user32",
+     "at": 1798148606820
+    },
+    {
+     "kind": "call",
+     "name": "RmStartSession",
+     "at": 1798148608794,
+     "ms": 2
+    },
+    {
+     "kind": "call",
+     "name": "RmRegisterResources",
+     "at": 1798148608796,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "RmGetList",
+     "at": 1798148608796,
+     "ms": 4
+    },
+    {
+     "kind": "call",
+     "name": "RmEndSession",
+     "at": 1798148608800,
+     "ms": 2
+    },
+    {
+     "kind": "call",
+     "name": "CloseDesktop",
+     "at": 1798148608803,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "CreateProcessW",
+     "at": 1798148608817,
+     "ms": 2
+    },
+    {
+     "kind": "call",
+     "name": "RmStartSession",
+     "at": 1798148631602,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "RmRegisterResources",
+     "at": 1798148631603,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "RmGetList",
+     "at": 1798148631603,
+     "ms": 4
+    },
+    {
+     "kind": "call",
+     "name": "RmEndSession",
+     "at": 1798148631607,
+     "ms": 1
+    }
+   ]
+  ]
+ },
+ {
+  "after": "the app is closed",
+  "folders": [],
+  "processes": []
+ }
+]

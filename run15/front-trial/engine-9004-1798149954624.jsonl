@@ -1,0 +1,33 @@
+{"kind":"start","pid":9004,"address":1705205858304,"at":1798149954625,"uptime":143,"user32":false,"mode":{}}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798149954880,"ms":0}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798149954881,"ms":0}
+{"kind":"call","name":"CreateNamedPipeW first","at":1798149954883,"ms":0}
+{"kind":"call","name":"dlopen sqlcipher","at":1798149954892,"ms":1}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798149954895,"ms":0}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798149954895,"ms":0}
+{"kind":"call","name":"dlopen ownmcp-icu.dll","at":1798149954951,"ms":3}
+{"kind":"call","name":"sqlcipher.all COMMIT","at":1798149954968,"ms":144}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798149955129,"ms":0}
+{"kind":"call","name":"dlopen ntdll.dll","at":1798149955129,"ms":0}
+{"kind":"call","name":"fs.rmSync C:\\Users\\runneradmin\\AppData\\Local\\dev.ownmcp.desktop\\browser\\6f6777726c7a3670637a3371","at":1798149955240,"ms":143}
+{"kind":"call","name":"sqlcipher.all DELETE FROM removal WHERE folder = ?","at":1798149955388,"ms":121}
+{"kind":"lag","at":1798149954626,"ms":890}
+{"kind":"call","name":"sqlcipher.all INSERT INTO candidate (attempt, folder, generation) VALUES (","at":1798149956846,"ms":112}
+{"kind":"call","name":"sqlcipher.values COMMIT","at":1798149956973,"ms":253}
+{"kind":"call","name":"sqlcipher.all INSERT INTO \"effect_sql_migrations\" (\"migration_id\",\"name\") ","at":1798149957229,"ms":34}
+{"kind":"call","name":"sqlcipher.all COMMIT","at":1798149957271,"ms":346}
+{"kind":"lag","at":1798149956841,"ms":798}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798149957656,"ms":0}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798149957657,"ms":0}
+{"kind":"call","name":"dlopen user32.dll","at":1798149957657,"ms":2}
+{"kind":"call","name":"dlopen rstrtmgr.dll","at":1798149957659,"ms":2}
+{"kind":"call","name":"CreateDesktopW","at":1798149957662,"ms":0}
+{"kind":"call","name":"CreateProcessW","at":1798149957663,"ms":2}
+{"kind":"call","name":"fs.writeFileSync C:\\Users\\runneradmin\\AppData\\Local\\dev.ownmcp.desktop\\browser\\683331613939307030696b6d\\chrome.json.partial","at":1798149957666,"ms":101}
+{"kind":"user32","at":1798149957776}
+{"kind":"call","name":"RmStartSession","at":1798149961823,"ms":1}
+{"kind":"call","name":"RmRegisterResources","at":1798149961824,"ms":1}
+{"kind":"call","name":"RmGetList","at":1798149961825,"ms":3}
+{"kind":"call","name":"RmEndSession","at":1798149961828,"ms":1}
+{"kind":"call","name":"CloseDesktop","at":1798149961831,"ms":0}
+{"kind":"call","name":"CreateProcessW","at":1798149961847,"ms":1}

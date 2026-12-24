@@ -1,0 +1,29 @@
+{"kind":"start","pid":3252,"address":2261404188672,"at":1798150094592,"uptime":172,"user32":false,"mode":{}}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798150094878,"ms":0}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798150094878,"ms":2}
+{"kind":"call","name":"CreateNamedPipeW first","at":1798150094883,"ms":0}
+{"kind":"lag","at":1798150094594,"ms":436}
+{"kind":"call","name":"dlopen sqlcipher","at":1798150097000,"ms":2}
+{"kind":"call","name":"dlopen ownmcp-icu.dll","at":1798150097047,"ms":2}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798150097058,"ms":0}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798150097058,"ms":0}
+{"kind":"call","name":"sqlcipher.all COMMIT","at":1798150097114,"ms":21}
+{"kind":"call","name":"sqlcipher.values COMMIT","at":1798150097186,"ms":33}
+{"kind":"lag","at":1798150096981,"ms":294}
+{"kind":"call","name":"sqlcipher.all INSERT INTO candidate (attempt, folder, generation) VALUES (","at":1798150097360,"ms":26}
+{"kind":"call","name":"sqlcipher.all COMMIT","at":1798150097430,"ms":20}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798150097486,"ms":1}
+{"kind":"call","name":"dlopen ntdll.dll","at":1798150097487,"ms":0}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798150097511,"ms":1}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798150097512,"ms":0}
+{"kind":"call","name":"dlopen user32.dll","at":1798150097512,"ms":2}
+{"kind":"call","name":"dlopen rstrtmgr.dll","at":1798150097514,"ms":23}
+{"kind":"call","name":"CreateDesktopW","at":1798150097538,"ms":0}
+{"kind":"call","name":"CreateProcessW","at":1798150097540,"ms":2}
+{"kind":"user32","at":1798150097559}
+{"kind":"call","name":"RmStartSession","at":1798150105034,"ms":3}
+{"kind":"call","name":"RmRegisterResources","at":1798150105037,"ms":0}
+{"kind":"call","name":"RmGetList","at":1798150105037,"ms":5}
+{"kind":"call","name":"RmEndSession","at":1798150105042,"ms":1}
+{"kind":"call","name":"CloseDesktop","at":1798150105044,"ms":0}
+{"kind":"call","name":"CreateProcessW","at":1798150105060,"ms":2}

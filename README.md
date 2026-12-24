@@ -41,3 +41,21 @@ These runs drive the installed app of `ownmcp/ownmcp` at `116a18fc` and cover [o
 python3 table.py run12
 python3 rounds.py run13
 ```
+
+## The right before `user32.dll` is loaded, and the engine that stands still
+
+| Folder | Run | Scripts from | Product code | Cases |
+| --- | --- | --- | --- | --- |
+| `run14` | [51669065638](https://github.com/stickerdaniel/probes-tmp/actions/runs/51669065638) | `6ec908f` | `116a18fc` with `wait-for-the-pipe.patch` | the right without the app (`front-right`), a third process that asks once (`once-*`), a held engine (`after-*`), 411 first starts (`front-starts-*`) |
+| `run15` | [51675047962](https://github.com/stickerdaniel/probes-tmp/actions/runs/51675047962) | `61372af` | the same | 290 first starts on two machines, one machine with a loaded disk (`front-starts-3`), a separate process that writes 4 KB to `C:` and `D:` (`disk-*.jsonl`) |
+
+- `engine-*.jsonl` lists the calls of the engine with their duration, and the lag of its event loop.
+- `stalls.jsonl` lists each time the event loop stood still, seen from a second process.
+- The dumps in both runs stopped the engine while they were written. The stalls of 8.9 s in `run14`, and of 14.2 s and 4.1 s on the first two machines of `run15`, are longer because of that.
+- 24 rounds of `run14` have no result. Windows gave a process number a second time, and the script then missed the engine.
+
+```sh
+python3 once.py
+python3 starts.py
+python3 disk.py
+```

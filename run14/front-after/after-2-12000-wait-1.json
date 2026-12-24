@@ -1,0 +1,841 @@
+[
+ {
+  "site": "http://127.0.0.1:8787",
+  "lockTimeout": 2147483647,
+  "screen": [
+   1024,
+   768
+  ]
+ },
+ {
+  "scenario": "after",
+  "app": 6752,
+  "engineBehindThePipe": 6148,
+  "engineInTheJob": 6148,
+  "appRect": [
+   414,
+   0,
+   1024,
+   708
+  ]
+ },
+ {
+  "page": {
+   "url": "/accounts",
+   "title": null,
+   "text": "Toggle Sidebar\nAccounts\nAdd your first account\nSign in to Fixture site once to connect your account. Your AI assistant can then read and reply for you.\nAdd account",
+   "active": "h1"
+  }
+ },
+ {
+  "foldersAtStart": []
+ },
+ {
+  "row": "Connect, mouse, engine held {\"hold\":{\"launch\":2,\"ms\":12000}}",
+  "round": 1,
+  "tabs": 0,
+  "path": [],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 4,
+    "front": "other app"
+   },
+   {
+    "at": 153,
+    "front": "process 0"
+   },
+   {
+    "at": 180,
+    "front": "app"
+   },
+   {
+    "at": 14947,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   14948
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798148980635,
+    "command": "rpc_open",
+    "answered": 1798148980651,
+    "outcome": "ok",
+    "text": "4"
+   },
+   {
+    "at": 1798148980640,
+    "command": "rpc_open",
+    "answered": 1798148980666,
+    "outcome": "ok",
+    "text": "5"
+   },
+   {
+    "at": 1798148980664,
+    "command": "rpc_close",
+    "answered": 1798148980665,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148980666,
+    "command": "rpc_open",
+    "answered": 1798148980669,
+    "outcome": "ok",
+    "text": "6"
+   },
+   {
+    "at": 1798148980668,
+    "command": "engine_front",
+    "answered": 1798148980671,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148980678,
+    "command": "rpc_close",
+    "answered": 1798148980681,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148980840,
+    "command": "rpc_close",
+    "answered": 1798148980842,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148980845,
+    "command": "rpc_open",
+    "answered": 1798148980847,
+    "outcome": "ok",
+    "text": "7"
+   },
+   {
+    "at": 1798148980858,
+    "command": "rpc_close",
+    "answered": 1798148980859,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148980860,
+    "command": "rpc_open",
+    "answered": 1798148980863,
+    "outcome": "ok",
+    "text": "8"
+   },
+   {
+    "at": 1798148990888,
+    "command": "rpc_close",
+    "answered": 1798148990891,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148991899,
+    "command": "rpc_open",
+    "answered": 1798148991901,
+    "outcome": "ok",
+    "text": "9"
+   },
+   {
+    "at": 1798148994824,
+    "command": "rpc_close",
+    "answered": 1798148994827,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148994828,
+    "command": "rpc_open",
+    "answered": 1798148994830,
+    "outcome": "ok",
+    "text": "10"
+   },
+   {
+    "at": 1798148995404,
+    "command": "rpc_close",
+    "answered": 1798148995408,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148995409,
+    "command": "rpc_open",
+    "answered": 1798148995416,
+    "outcome": "ok",
+    "text": "11"
+   }
+  ],
+  "events": [
+   {
+    "at": 1798148980632,
+    "kind": "focus",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798148980633,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798148980636,
+    "kind": "mousedown",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798148980637,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798148980637,
+    "kind": "focus",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true
+   },
+   {
+    "at": 1798148980638,
+    "kind": "mouseup",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798148980638,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798148995199,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798148995199,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 6148 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 0,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "windowsOfTheHeldStart": 1
+ },
+ {
+  "after": "the sign-in did not finish",
+  "at": 1798149000544,
+  "page": {
+   "url": "/accounts",
+   "title": "Finish signing in to Fixture site",
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nSigning in\nContinue\nFinish signing in to Fixture site\n\nSign in to Fixture site in the browser window. Close that window once you are signed in.\n\nWindow open\nSign in\nConnected\nCancel\nShow the window",
+   "active": "dialog: Cancel"
+  },
+  "buttons": [
+   "page: Continue",
+   "dialog: Cancel",
+   "dialog: Show the window",
+   "dialog: Close"
+  ],
+  "folders": [
+   {
+    "name": "79366730786a6173696b7269",
+    "holds": [
+     "chrome.json",
+     "generations",
+     "profile"
+    ]
+   }
+  ],
+  "engines": [
+   6148
+  ],
+  "chromes": [
+   {
+    "pid": 2496,
+    "parent": 6148,
+    "folder": "79366730786a6173696b7269"
+   }
+  ],
+  "engineProcesses": [
+   {
+    "pid": 6148,
+    "parent": 6752
+   }
+  ],
+  "windows": [
+   {
+    "owner": 2496,
+    "title": "Fixture site - Google Chrome"
+   }
+  ]
+ },
+ {
+  "after": "5 s later, nobody clicked",
+  "at": 1798149006630,
+  "page": {
+   "url": "/accounts",
+   "title": "Finish signing in to Fixture site",
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nSigning in\nContinue\nFinish signing in to Fixture site\n\nSign in to Fixture site in the browser window. Close that window once you are signed in.\n\nWindow open\nSign in\nConnected\nCancel\nShow the window",
+   "active": "dialog: Cancel"
+  },
+  "buttons": [
+   "page: Continue",
+   "dialog: Cancel",
+   "dialog: Show the window",
+   "dialog: Close"
+  ],
+  "folders": [
+   {
+    "name": "79366730786a6173696b7269",
+    "holds": [
+     "chrome.json",
+     "generations",
+     "profile"
+    ]
+   }
+  ],
+  "engines": [
+   6148
+  ],
+  "chromes": [
+   {
+    "pid": 2496,
+    "parent": 6148,
+    "folder": "79366730786a6173696b7269"
+   }
+  ],
+  "engineProcesses": [
+   {
+    "pid": 6148,
+    "parent": 6752
+   }
+  ],
+  "windows": [
+   {
+    "owner": 2496,
+    "title": "Fixture site - Google Chrome"
+   }
+  ]
+ },
+ {
+  "after": "10 s later, nobody clicked",
+  "at": 1798149013030,
+  "page": {
+   "url": "/accounts",
+   "title": "Finish signing in to Fixture site",
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nSigning in\nContinue\nFinish signing in to Fixture site\n\nSign in to Fixture site in the browser window. Close that window once you are signed in.\n\nWindow open\nSign in\nConnected\nCancel\nShow the window",
+   "active": "dialog: Cancel"
+  },
+  "buttons": [
+   "page: Continue",
+   "dialog: Cancel",
+   "dialog: Show the window",
+   "dialog: Close"
+  ],
+  "folders": [
+   {
+    "name": "79366730786a6173696b7269",
+    "holds": [
+     "chrome.json",
+     "generations",
+     "profile"
+    ]
+   }
+  ],
+  "engines": [
+   6148
+  ],
+  "chromes": [
+   {
+    "pid": 2496,
+    "parent": 6148,
+    "folder": "79366730786a6173696b7269"
+   }
+  ],
+  "engineProcesses": [
+   {
+    "pid": 6148,
+    "parent": 6752
+   }
+  ],
+  "windows": [
+   {
+    "owner": 2496,
+    "title": "Fixture site - Google Chrome"
+   }
+  ]
+ },
+ {
+  "after": "15 s later, nobody clicked",
+  "at": 1798149019091,
+  "page": {
+   "url": "/accounts",
+   "title": "Finish signing in to Fixture site",
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nSigning in\nContinue\nFinish signing in to Fixture site\n\nSign in to Fixture site in the browser window. Close that window once you are signed in.\n\nWindow open\nSign in\nConnected\nCancel\nShow the window",
+   "active": "dialog: Cancel"
+  },
+  "buttons": [
+   "page: Continue",
+   "dialog: Cancel",
+   "dialog: Show the window",
+   "dialog: Close"
+  ],
+  "folders": [
+   {
+    "name": "79366730786a6173696b7269",
+    "holds": [
+     "chrome.json",
+     "generations",
+     "profile"
+    ]
+   }
+  ],
+  "engines": [
+   6148
+  ],
+  "chromes": [
+   {
+    "pid": 2496,
+    "parent": 6148,
+    "folder": "79366730786a6173696b7269"
+   }
+  ],
+  "engineProcesses": [
+   {
+    "pid": 6148,
+    "parent": 6752
+   }
+  ],
+  "windows": [
+   {
+    "owner": 2496,
+    "title": "Fixture site - Google Chrome"
+   }
+  ]
+ },
+ {
+  "after": "20 s later, nobody clicked",
+  "at": 1798149025163,
+  "page": {
+   "url": "/accounts",
+   "title": "Finish signing in to Fixture site",
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nSigning in\nContinue\nFinish signing in to Fixture site\n\nSign in to Fixture site in the browser window. Close that window once you are signed in.\n\nWindow open\nSign in\nConnected\nCancel\nShow the window",
+   "active": "dialog: Cancel"
+  },
+  "buttons": [
+   "page: Continue",
+   "dialog: Cancel",
+   "dialog: Show the window",
+   "dialog: Close"
+  ],
+  "folders": [
+   {
+    "name": "79366730786a6173696b7269",
+    "holds": [
+     "chrome.json",
+     "generations",
+     "profile"
+    ]
+   }
+  ],
+  "engines": [
+   6148
+  ],
+  "chromes": [
+   {
+    "pid": 2496,
+    "parent": 6148,
+    "folder": "79366730786a6173696b7269"
+   }
+  ],
+  "engineProcesses": [
+   {
+    "pid": 6148,
+    "parent": 6752
+   }
+  ],
+  "windows": [
+   {
+    "owner": 2496,
+    "title": "Fixture site - Google Chrome"
+   }
+  ]
+ },
+ {
+  "after": "25 s later, nobody clicked",
+  "at": 1798149031247,
+  "page": {
+   "url": "/accounts",
+   "title": "Finish signing in to Fixture site",
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nSigning in\nContinue\nFinish signing in to Fixture site\n\nSign in to Fixture site in the browser window. Close that window once you are signed in.\n\nWindow open\nSign in\nConnected\nCancel\nShow the window",
+   "active": "dialog: Cancel"
+  },
+  "buttons": [
+   "page: Continue",
+   "dialog: Cancel",
+   "dialog: Show the window",
+   "dialog: Close"
+  ],
+  "folders": [
+   {
+    "name": "79366730786a6173696b7269",
+    "holds": [
+     "chrome.json",
+     "generations",
+     "profile"
+    ]
+   }
+  ],
+  "engines": [
+   6148
+  ],
+  "chromes": [
+   {
+    "pid": 2496,
+    "parent": 6148,
+    "folder": "79366730786a6173696b7269"
+   }
+  ],
+  "engineProcesses": [
+   {
+    "pid": 6148,
+    "parent": 6752
+   }
+  ],
+  "windows": [
+   {
+    "owner": 2496,
+    "title": "Fixture site - Google Chrome"
+   }
+  ]
+ },
+ {
+  "after": "30 s later, nobody clicked",
+  "at": 1798149037324,
+  "page": {
+   "url": "/accounts",
+   "title": "Finish signing in to Fixture site",
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nSigning in\nContinue\nFinish signing in to Fixture site\n\nSign in to Fixture site in the browser window. Close that window once you are signed in.\n\nWindow open\nSign in\nConnected\nCancel\nShow the window",
+   "active": "dialog: Cancel"
+  },
+  "buttons": [
+   "page: Continue",
+   "dialog: Cancel",
+   "dialog: Show the window",
+   "dialog: Close"
+  ],
+  "folders": [
+   {
+    "name": "79366730786a6173696b7269",
+    "holds": [
+     "chrome.json",
+     "generations",
+     "profile"
+    ]
+   }
+  ],
+  "engines": [
+   6148
+  ],
+  "chromes": [
+   {
+    "pid": 2496,
+    "parent": 6148,
+    "folder": "79366730786a6173696b7269"
+   }
+  ],
+  "engineProcesses": [
+   {
+    "pid": 6148,
+    "parent": 6752
+   }
+  ],
+  "windows": [
+   {
+    "owner": 2496,
+    "title": "Fixture site - Google Chrome"
+   }
+  ]
+ },
+ {
+  "after": "after Cancel",
+  "at": 1798149044408,
+  "page": {
+   "url": "/accounts",
+   "title": null,
+   "text": "Toggle Sidebar\nAccounts\nAdd your first account\nSign in to Fixture site once to connect your account. Your AI assistant can then read and reply for you.\nAdd account",
+   "active": "page: Add account"
+  },
+  "buttons": [
+   "page: Add account"
+  ],
+  "folders": [],
+  "engines": [
+   6148
+  ],
+  "chromes": [],
+  "engineProcesses": [
+   {
+    "pid": 6148,
+    "parent": 6752
+   }
+  ],
+  "windows": []
+ },
+ {
+  "launchedAt": 1798148977803,
+  "engineLines": [
+   [
+    {
+     "kind": "start",
+     "pid": 6148,
+     "address": 2435350364160,
+     "at": 1798148978468,
+     "uptime": 153,
+     "user32": false,
+     "mode": {
+      "hold": {
+       "launch": 2,
+       "ms": 12000
+      }
+     }
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798148978733,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "dlopen advapi32.dll",
+     "at": 1798148978734,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "CreateNamedPipeW first",
+     "at": 1798148978737,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen sqlcipher",
+     "at": 1798148978745,
+     "ms": 2
+    },
+    {
+     "kind": "call",
+     "name": "dlopen advapi32.dll",
+     "at": 1798148978748,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798148978748,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen ownmcp-icu.dll",
+     "at": 1798148978825,
+     "ms": 4
+    },
+    {
+     "kind": "lag",
+     "at": 1798148978470,
+     "ms": 432
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798148980797,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen ntdll.dll",
+     "at": 1798148980797,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798148980811,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen advapi32.dll",
+     "at": 1798148980812,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen user32.dll",
+     "at": 1798148980812,
+     "ms": 2
+    },
+    {
+     "kind": "call",
+     "name": "dlopen rstrtmgr.dll",
+     "at": 1798148980814,
+     "ms": 2
+    },
+    {
+     "kind": "call",
+     "name": "CreateDesktopW",
+     "at": 1798148980817,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "CreateProcessW",
+     "at": 1798148980819,
+     "ms": 2
+    },
+    {
+     "kind": "user32",
+     "at": 1798148980833
+    },
+    {
+     "kind": "call",
+     "name": "RmStartSession",
+     "at": 1798148982770,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "RmRegisterResources",
+     "at": 1798148982771,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "RmGetList",
+     "at": 1798148982772,
+     "ms": 3
+    },
+    {
+     "kind": "call",
+     "name": "RmEndSession",
+     "at": 1798148982775,
+     "ms": 2
+    },
+    {
+     "kind": "call",
+     "name": "CloseDesktop",
+     "at": 1798148982779,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "CreateProcessW",
+     "at": 1798148982793,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "hold",
+     "at": 1798148982794,
+     "ms": 12000
+    },
+    {
+     "kind": "lag",
+     "at": 1798148982758,
+     "ms": 12054
+    },
+    {
+     "kind": "lag",
+     "at": 1798148995146,
+     "ms": 221
+    },
+    {
+     "kind": "call",
+     "name": "RmStartSession",
+     "at": 1798149038730,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "RmRegisterResources",
+     "at": 1798149038730,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "RmGetList",
+     "at": 1798149038730,
+     "ms": 4
+    },
+    {
+     "kind": "call",
+     "name": "RmEndSession",
+     "at": 1798149038734,
+     "ms": 1
+    }
+   ]
+  ]
+ },
+ {
+  "after": "the app is closed",
+  "folders": [],
+  "processes": []
+ }
+]

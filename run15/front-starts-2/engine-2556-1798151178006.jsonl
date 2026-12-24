@@ -1,0 +1,30 @@
+{"kind":"start","pid":2556,"address":3098922811392,"at":1798151178007,"uptime":249,"user32":false,"mode":{}}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798151178227,"ms":1}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798151178228,"ms":1}
+{"kind":"call","name":"CreateNamedPipeW first","at":1798151178230,"ms":0}
+{"kind":"call","name":"dlopen sqlcipher","at":1798151178248,"ms":2}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798151178251,"ms":0}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798151178251,"ms":1}
+{"kind":"call","name":"dlopen ownmcp-icu.dll","at":1798151178334,"ms":1}
+{"kind":"call","name":"sqlcipher.openExisting","at":1798151178343,"ms":33}
+{"kind":"call","name":"sqlcipher.all COMMIT","at":1798151178383,"ms":42}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798151178452,"ms":0}
+{"kind":"call","name":"dlopen ntdll.dll","at":1798151178452,"ms":0}
+{"kind":"call","name":"fs.rmSync C:\\Users\\runneradmin\\AppData\\Local\\dev.ownmcp.desktop\\browser\\736f623571707a7937623135","at":1798151178547,"ms":142}
+{"kind":"call","name":"sqlcipher.all DELETE FROM removal WHERE folder = ?","at":1798151178695,"ms":26}
+{"kind":"lag","at":1798151178008,"ms":715}
+{"kind":"call","name":"sqlcipher.values COMMIT","at":1798151180206,"ms":23}
+{"kind":"call","name":"sqlcipher.all COMMIT","at":1798151180246,"ms":23}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798151180311,"ms":0}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798151180311,"ms":0}
+{"kind":"call","name":"dlopen user32.dll","at":1798151180311,"ms":4}
+{"kind":"call","name":"dlopen rstrtmgr.dll","at":1798151180315,"ms":3}
+{"kind":"call","name":"CreateDesktopW","at":1798151180318,"ms":1}
+{"kind":"call","name":"CreateProcessW","at":1798151180320,"ms":5}
+{"kind":"user32","at":1798151180340}
+{"kind":"call","name":"RmStartSession","at":1798151182581,"ms":2}
+{"kind":"call","name":"RmRegisterResources","at":1798151182583,"ms":0}
+{"kind":"call","name":"RmGetList","at":1798151182583,"ms":4}
+{"kind":"call","name":"RmEndSession","at":1798151182587,"ms":1}
+{"kind":"call","name":"CloseDesktop","at":1798151182589,"ms":0}
+{"kind":"call","name":"CreateProcessW","at":1798151182606,"ms":4}

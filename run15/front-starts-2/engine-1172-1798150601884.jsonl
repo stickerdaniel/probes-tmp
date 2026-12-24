@@ -1,0 +1,33 @@
+{"kind":"start","pid":1172,"address":1842644877312,"at":1798150601885,"uptime":291,"user32":false,"mode":{}}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798150602335,"ms":0}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798150602336,"ms":1}
+{"kind":"call","name":"CreateNamedPipeW first","at":1798150602340,"ms":0}
+{"kind":"call","name":"dlopen sqlcipher","at":1798150602361,"ms":43}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798150602408,"ms":0}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798150602408,"ms":0}
+{"kind":"call","name":"dlopen ownmcp-icu.dll","at":1798150602547,"ms":2}
+{"kind":"call","name":"sqlcipher.openExisting","at":1798150602558,"ms":31}
+{"kind":"call","name":"sqlcipher.all COMMIT","at":1798150602596,"ms":20}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798150602652,"ms":0}
+{"kind":"call","name":"dlopen ntdll.dll","at":1798150602652,"ms":0}
+{"kind":"call","name":"fs.rmSync C:\\Users\\runneradmin\\AppData\\Local\\dev.ownmcp.desktop\\browser\\6f3778697374776863696a39","at":1798150602765,"ms":611}
+{"kind":"lag","at":1798150601888,"ms":1507}
+{"kind":"call","name":"sqlcipher.all INSERT INTO candidate (attempt, folder, generation) VALUES (","at":1798150604589,"ms":100}
+{"kind":"call","name":"sqlcipher.values COMMIT","at":1798150604717,"ms":1085}
+{"kind":"call","name":"sqlcipher.all INSERT INTO \"effect_sql_migrations\" (\"migration_id\",\"name\") ","at":1798150605805,"ms":56}
+{"kind":"call","name":"sqlcipher.all COMMIT","at":1798150605871,"ms":826}
+{"kind":"lag","at":1798150604587,"ms":2133}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798150606758,"ms":0}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798150606758,"ms":0}
+{"kind":"call","name":"dlopen user32.dll","at":1798150606758,"ms":5}
+{"kind":"call","name":"dlopen rstrtmgr.dll","at":1798150606763,"ms":25}
+{"kind":"call","name":"CreateDesktopW","at":1798150606793,"ms":1}
+{"kind":"call","name":"CreateProcessW","at":1798150606795,"ms":6}
+{"kind":"user32","at":1798150606833}
+{"kind":"lag","at":1798150606854,"ms":11890}
+{"kind":"call","name":"RmStartSession","at":1798150619882,"ms":2}
+{"kind":"call","name":"RmRegisterResources","at":1798150619884,"ms":1}
+{"kind":"call","name":"RmGetList","at":1798150619885,"ms":4}
+{"kind":"call","name":"RmEndSession","at":1798150619889,"ms":1}
+{"kind":"call","name":"CloseDesktop","at":1798150619892,"ms":0}
+{"kind":"call","name":"CreateProcessW","at":1798150619920,"ms":6}

@@ -1,0 +1,27 @@
+{"kind":"start","pid":7576,"address":2684458467328,"at":1798150224260,"uptime":272,"user32":false,"mode":{}}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798150224498,"ms":1}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798150224499,"ms":1}
+{"kind":"call","name":"CreateNamedPipeW first","at":1798150224502,"ms":0}
+{"kind":"call","name":"dlopen sqlcipher","at":1798150224519,"ms":1}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798150224522,"ms":0}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798150224522,"ms":0}
+{"kind":"call","name":"dlopen ownmcp-icu.dll","at":1798150224595,"ms":1}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798150224657,"ms":0}
+{"kind":"call","name":"dlopen ntdll.dll","at":1798150224657,"ms":0}
+{"kind":"call","name":"sqlcipher.all DELETE FROM removal WHERE folder = ?","at":1798150224831,"ms":27}
+{"kind":"lag","at":1798150224261,"ms":605}
+{"kind":"call","name":"sqlcipher.all COMMIT","at":1798150226482,"ms":25}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798150226549,"ms":0}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798150226549,"ms":0}
+{"kind":"call","name":"dlopen user32.dll","at":1798150226549,"ms":3}
+{"kind":"call","name":"dlopen rstrtmgr.dll","at":1798150226552,"ms":3}
+{"kind":"call","name":"CreateDesktopW","at":1798150226556,"ms":0}
+{"kind":"call","name":"CreateProcessW","at":1798150226558,"ms":5}
+{"kind":"user32","at":1798150226583}
+{"kind":"lag","at":1798150227005,"ms":602}
+{"kind":"call","name":"RmStartSession","at":1798150228837,"ms":2}
+{"kind":"call","name":"RmRegisterResources","at":1798150228839,"ms":0}
+{"kind":"call","name":"RmGetList","at":1798150228839,"ms":4}
+{"kind":"call","name":"RmEndSession","at":1798150228843,"ms":1}
+{"kind":"call","name":"CloseDesktop","at":1798150228846,"ms":0}
+{"kind":"call","name":"CreateProcessW","at":1798150228862,"ms":5}

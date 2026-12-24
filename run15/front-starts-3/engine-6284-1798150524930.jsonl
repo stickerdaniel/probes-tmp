@@ -1,0 +1,13 @@
+{"kind":"start","pid":6284,"address":2257612537856,"at":1798150524930,"uptime":115,"user32":false,"mode":{}}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798150525102,"ms":0}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798150525102,"ms":1}
+{"kind":"call","name":"CreateNamedPipeW first","at":1798150525104,"ms":0}
+{"kind":"call","name":"dlopen sqlcipher","at":1798150525111,"ms":2}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798150525114,"ms":1}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798150525115,"ms":0}
+{"kind":"call","name":"sqlcipher.openExisting","at":1798150525116,"ms":232}
+{"kind":"call","name":"sqlcipher.values PRAGMA journal_mode = WAL","at":1798150525350,"ms":899}
+{"kind":"call","name":"sqlcipher.all BEGIN IMMEDIATE","at":1798150526253,"ms":205}
+{"kind":"call","name":"dlopen ownmcp-icu.dll","at":1798150526525,"ms":0}
+{"kind":"lag","at":1798150524930,"ms":1817}
+{"kind":"lag","at":1798150526747,"ms":219}

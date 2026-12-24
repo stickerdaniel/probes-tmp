@@ -1,0 +1,677 @@
+[
+ {
+  "site": "http://127.0.0.1:8787",
+  "lockTimeout": 2147483647,
+  "screen": [
+   1024,
+   768
+  ]
+ },
+ {
+  "scenario": "starts",
+  "app": 1828,
+  "engineBehindThePipe": 700,
+  "engineInTheJob": 700,
+  "appRect": [
+   414,
+   0,
+   1024,
+   708
+  ]
+ },
+ {
+  "page": {
+   "url": "/accounts",
+   "title": null,
+   "text": "Toggle Sidebar\nAccounts\nAdd your first account\nSign in to Fixture site once to connect your account. Your AI assistant can then read and reply for you.\nAdd account",
+   "active": "h1"
+  }
+ },
+ {
+  "row": "Connect, mouse, first start of the app",
+  "round": 2,
+  "tabs": 0,
+  "path": [],
+  "clicks": 1,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 5,
+    "front": "other app"
+   },
+   {
+    "at": 153,
+    "front": "app"
+   }
+  ],
+  "windows": [],
+  "browsers": 0,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Sign-in to Fixture site did not finish",
+  "ipc": [
+   {
+    "at": 1798150470139,
+    "command": "rpc_open",
+    "answered": 1798150470152,
+    "outcome": "ok",
+    "text": "2"
+   },
+   {
+    "at": 1798150470144,
+    "command": "rpc_open",
+    "answered": 1798150470167,
+    "outcome": "ok",
+    "text": "3"
+   },
+   {
+    "at": 1798150470165,
+    "command": "rpc_close",
+    "answered": 1798150470169,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798150470169,
+    "command": "engine_front",
+    "answered": 1798150470172,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798150470170,
+    "command": "rpc_open",
+    "answered": 1798150470174,
+    "outcome": "ok",
+    "text": "4"
+   },
+   {
+    "at": 1798150470183,
+    "command": "rpc_close",
+    "answered": 1798150470184,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798150480194,
+    "command": "rpc_close",
+    "answered": 1798150480196,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798150481204,
+    "command": "rpc_open",
+    "answered": 1798150481206,
+    "outcome": "ok",
+    "text": "5"
+   },
+   {
+    "at": 1798150491224,
+    "command": "rpc_close",
+    "answered": 1798150494539,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798150494545,
+    "command": "rpc_open",
+    "answered": 1798150494548,
+    "outcome": "ok",
+    "text": "6"
+   },
+   {
+    "at": 1798150494563,
+    "command": "rpc_close",
+    "answered": 1798150494564,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798150494565,
+    "command": "rpc_open",
+    "answered": 1798150494566,
+    "outcome": "ok",
+    "text": "7"
+   },
+   {
+    "at": 1798150494584,
+    "command": "rpc_close",
+    "answered": 1798150494585,
+    "outcome": "ok",
+    "text": "null"
+   }
+  ],
+  "events": [
+   {
+    "at": 1798150470138,
+    "kind": "focus",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798150470138,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798150470141,
+    "kind": "mousedown",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798150470141,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798150470142,
+    "kind": "focus",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true
+   },
+   {
+    "at": 1798150470142,
+    "kind": "mouseup",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798150470143,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 4432 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 0,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "after": "the sign-in did not finish",
+  "at": 1798150498328,
+  "page": {
+   "url": "/accounts",
+   "title": "Sign-in to Fixture site did not finish",
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nNot connected\nTry again\n\nOwnMCP got no answer. You can select \"Try again\". Quit and reopen OwnMCP if this keeps happening.\n\nSign-in to Fixture site did not finish\n\nOwnMCP got no answer. You can select \"Try again\". Quit and reopen OwnMCP if this keeps happening.\n\nClose\nTry again",
+   "active": "dialog: Close"
+  },
+  "buttons": [
+   "page: Try again",
+   "dialog: Close",
+   "dialog: Try again",
+   "dialog: Close"
+  ],
+  "folders": [],
+  "engines": [
+   700,
+   2124,
+   4432,
+   4328
+  ],
+  "chromes": [],
+  "engineProcesses": [
+   {
+    "pid": 4328,
+    "parent": 1828
+   }
+  ],
+  "windows": []
+ },
+ {
+  "row": "second click, on Try again, again",
+  "round": 2,
+  "tabs": 0,
+  "path": [],
+  "clicks": 1,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 3,
+    "front": "other app"
+   },
+   {
+    "at": 129,
+    "front": "app"
+   }
+  ],
+  "windows": [],
+  "browsers": 0,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Sign-in to Fixture site did not finish",
+  "ipc": [
+   {
+    "at": 1798150508324,
+    "command": "rpc_open",
+    "answered": 1798150508340,
+    "outcome": "ok",
+    "text": "8"
+   },
+   {
+    "at": 1798150508328,
+    "command": "rpc_open",
+    "answered": 1798150508354,
+    "outcome": "ok",
+    "text": "9"
+   },
+   {
+    "at": 1798150508350,
+    "command": "rpc_close",
+    "answered": 1798150508353,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798150508353,
+    "command": "rpc_open",
+    "answered": 1798150508357,
+    "outcome": "ok",
+    "text": "10"
+   },
+   {
+    "at": 1798150508355,
+    "command": "engine_front",
+    "answered": 1798150508359,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798150508369,
+    "command": "rpc_close",
+    "answered": 1798150508370,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798150518370,
+    "command": "rpc_close",
+    "answered": 1798150518372,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798150519393,
+    "command": "rpc_open",
+    "answered": 1798150519395,
+    "outcome": "ok",
+    "text": "11"
+   },
+   {
+    "at": 1798150524246,
+    "command": "rpc_close",
+    "answered": 1798150524248,
+    "outcome": "ok",
+    "text": "null"
+   }
+  ],
+  "events": [
+   {
+    "at": 1798150508322,
+    "kind": "focus",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Close",
+    "focused": true
+   },
+   {
+    "at": 1798150508322,
+    "kind": "focus",
+    "target": "dialog: Close",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Close",
+    "focused": true
+   },
+   {
+    "at": 1798150508324,
+    "kind": "mousedown",
+    "target": "dialog: Try again",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Close",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798150508325,
+    "kind": "blur",
+    "target": "dialog: Close",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798150508325,
+    "kind": "focus",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true
+   },
+   {
+    "at": 1798150508326,
+    "kind": "mouseup",
+    "target": "dialog: Try again",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798150508326,
+    "kind": "click",
+    "target": "dialog: Try again",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798150508328,
+    "kind": "blur",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798150508339,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   }
+  ],
+  "appAllowed": [
+   "app: front 4328 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 0,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "after": "after the second click",
+  "at": 1798150525209,
+  "page": {
+   "url": "/accounts",
+   "title": "Sign-in to Fixture site did not finish",
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nNot connected\nTry again\n\nOwnMCP got no answer. You can select \"Try again\". Quit and reopen OwnMCP if this keeps happening.\n\nSign-in to Fixture site did not finish\n\nOwnMCP got no answer. You can select \"Try again\". Quit and reopen OwnMCP if this keeps happening.\n\nClose\nTry again",
+   "active": "div[dialog]"
+  },
+  "buttons": [
+   "page: Try again",
+   "dialog: Close",
+   "dialog: Try again",
+   "dialog: Close"
+  ],
+  "folders": [],
+  "engines": [
+   700,
+   2124,
+   4432,
+   4328,
+   6284
+  ],
+  "chromes": [],
+  "engineProcesses": [
+   {
+    "pid": 6284,
+    "parent": 1828
+   }
+  ],
+  "windows": []
+ },
+ {
+  "launchedAt": 1798150384327,
+  "engineLines": [
+   [
+    {
+     "kind": "start",
+     "pid": 700,
+     "address": 1907069386752,
+     "at": 1798150394770,
+     "uptime": 92,
+     "user32": false,
+     "mode": {}
+    }
+   ],
+   [
+    {
+     "kind": "start",
+     "pid": 2124,
+     "address": 2753177944064,
+     "at": 1798150415315,
+     "uptime": 90,
+     "user32": false,
+     "mode": {}
+    }
+   ],
+   [
+    {
+     "kind": "start",
+     "pid": 4432,
+     "address": 2757472845824,
+     "at": 1798150437821,
+     "uptime": 87,
+     "user32": false,
+     "mode": {}
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798150437954,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen advapi32.dll",
+     "at": 1798150437954,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "CreateNamedPipeW first",
+     "at": 1798150437957,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "sqlite.exec on TEXT NOT NULL REFERENCES operation (id),\n    program TEXT NOT NULL,\n    PRIMARY KEY (os_user, scope, path, alias)\n  )",
+     "at": 1798150437977,
+     "ms": 691
+    },
+    {
+     "kind": "call",
+     "name": "sqlite.exec on TEXT NOT NULL,\n    state TEXT NOT NULL CHECK (state IN ('applied', 'removed', 'absent')),\n    at INTEGER NOT NULL\n  )",
+     "at": 1798150438668,
+     "ms": 463
+    },
+    {
+     "kind": "lag",
+     "at": 1798150437822,
+     "ms": 1329
+    },
+    {
+     "kind": "lag",
+     "at": 1798150439151,
+     "ms": 3898
+    },
+    {
+     "kind": "lag",
+     "at": 1798150443049,
+     "ms": 3269
+    },
+    {
+     "kind": "call",
+     "name": "fs.existsSync C:\\Program Files\\Google\\Chrome\\Application\\159.0.8154.59\\chrome.dll",
+     "at": 1798150470460,
+     "ms": 997
+    },
+    {
+     "kind": "lag",
+     "at": 1798150470449,
+     "ms": 1011
+    }
+   ],
+   [
+    {
+     "kind": "start",
+     "pid": 4328,
+     "address": 2005853569024,
+     "at": 1798150487699,
+     "uptime": 87,
+     "user32": false,
+     "mode": {}
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798150488634,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen advapi32.dll",
+     "at": 1798150488634,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "CreateNamedPipeW first",
+     "at": 1798150488636,
+     "ms": 0
+    }
+   ],
+   [
+    {
+     "kind": "start",
+     "pid": 6284,
+     "address": 2257612537856,
+     "at": 1798150524930,
+     "uptime": 115,
+     "user32": false,
+     "mode": {}
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798150525102,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen advapi32.dll",
+     "at": 1798150525102,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "CreateNamedPipeW first",
+     "at": 1798150525104,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen sqlcipher",
+     "at": 1798150525111,
+     "ms": 2
+    },
+    {
+     "kind": "call",
+     "name": "dlopen advapi32.dll",
+     "at": 1798150525114,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798150525115,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "sqlcipher.openExisting",
+     "at": 1798150525116,
+     "ms": 232
+    },
+    {
+     "kind": "call",
+     "name": "sqlcipher.values PRAGMA journal_mode = WAL",
+     "at": 1798150525350,
+     "ms": 899
+    },
+    {
+     "kind": "call",
+     "name": "sqlcipher.all BEGIN IMMEDIATE",
+     "at": 1798150526253,
+     "ms": 205
+    },
+    {
+     "kind": "call",
+     "name": "dlopen ownmcp-icu.dll",
+     "at": 1798150526525,
+     "ms": 0
+    },
+    {
+     "kind": "lag",
+     "at": 1798150524930,
+     "ms": 1817
+    },
+    {
+     "kind": "lag",
+     "at": 1798150526747,
+     "ms": 219
+    }
+   ]
+  ]
+ }
+]

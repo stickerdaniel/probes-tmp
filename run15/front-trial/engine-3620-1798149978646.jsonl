@@ -1,0 +1,35 @@
+{"kind":"start","pid":3620,"address":2373073338368,"at":1798149978646,"uptime":152,"user32":false,"mode":{}}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798149978901,"ms":1}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798149978902,"ms":1}
+{"kind":"call","name":"CreateNamedPipeW first","at":1798149978905,"ms":0}
+{"kind":"call","name":"dlopen sqlcipher","at":1798149978913,"ms":1}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798149978916,"ms":0}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798149978916,"ms":0}
+{"kind":"call","name":"dlopen ownmcp-icu.dll","at":1798149978974,"ms":3}
+{"kind":"call","name":"sqlcipher.all COMMIT","at":1798149978991,"ms":71}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798149979078,"ms":0}
+{"kind":"call","name":"dlopen ntdll.dll","at":1798149979078,"ms":0}
+{"kind":"call","name":"fs.rmSync C:\\Users\\runneradmin\\AppData\\Local\\dev.ownmcp.desktop\\browser\\6831697379656b396f353373","at":1798149979138,"ms":137}
+{"kind":"call","name":"sqlcipher.all DELETE FROM removal WHERE folder = ?","at":1798149979280,"ms":128}
+{"kind":"lag","at":1798149978647,"ms":767}
+{"kind":"call","name":"sqlcipher.all INSERT INTO candidate (attempt, folder, generation) VALUES (","at":1798149980830,"ms":78}
+{"kind":"call","name":"sqlcipher.values COMMIT","at":1798149980922,"ms":287}
+{"kind":"call","name":"sqlcipher.all INSERT INTO \"effect_sql_migrations\" (\"migration_id\",\"name\") ","at":1798149981212,"ms":44}
+{"kind":"call","name":"sqlcipher.all COMMIT","at":1798149981265,"ms":365}
+{"kind":"lag","at":1798149980811,"ms":839}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798149981668,"ms":0}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798149981668,"ms":0}
+{"kind":"call","name":"dlopen user32.dll","at":1798149981668,"ms":3}
+{"kind":"call","name":"dlopen rstrtmgr.dll","at":1798149981671,"ms":2}
+{"kind":"call","name":"CreateDesktopW","at":1798149981674,"ms":0}
+{"kind":"call","name":"CreateProcessW","at":1798149981675,"ms":2}
+{"kind":"user32","at":1798149981731}
+{"kind":"call","name":"RmStartSession","at":1798149985981,"ms":1}
+{"kind":"call","name":"RmRegisterResources","at":1798149985982,"ms":0}
+{"kind":"call","name":"RmGetList","at":1798149985982,"ms":4}
+{"kind":"call","name":"RmEndSession","at":1798149985986,"ms":1}
+{"kind":"call","name":"CloseDesktop","at":1798149985989,"ms":0}
+{"kind":"call","name":"CreateProcessW","at":1798149986004,"ms":2}
+{"kind":"call","name":"fs.readdirSync a\\Local\\dev.ownmcp.desktop\\browser\\7a6b37617972633465626f62\\generations\\3d1d720e-aacb-4f05-be10-9805adcaba31\\crash-dumps","at":1798149987023,"ms":2545}
+{"kind":"lag","at":1798149987010,"ms":2575}
+{"kind":"lag","at":1798149989585,"ms":673}

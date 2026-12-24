@@ -1,0 +1,338 @@
+
+************* Preparing the environment for Debugger Extensions Gallery repositories **************
+   ExtensionRepository : Implicit
+   UseExperimentalFeatureForNugetShare : true
+   AllowNugetExeUpdate : true
+   NonInteractiveNuget : true
+   AllowNugetMSCredentialProviderInstall : true
+   AllowParallelInitializationOfLocalRepositories : true
+
+   EnableRedirectToV8JsProvider : false
+
+   -- Configuring repositories
+      ----> Repository : LocalInstalled, Enabled: true
+      ----> Repository : UserExtensions, Enabled: true
+
+>>>>>>>>>>>>> Preparing the environment for Debugger Extensions Gallery repositories completed, duration 0.016 seconds
+
+************* Waiting for Debugger Extensions Gallery to Initialize **************
+
+>>>>>>>>>>>>> Waiting for Debugger Extensions Gallery to Initialize completed, duration 0.187 seconds
+   ----> Repository : UserExtensions, Enabled: true, Packages count: 0
+   ----> Repository : LocalInstalled, Enabled: true, Packages count: 30
+
+Microsoft (R) Windows Debugger Version 10.0.26100.9457 AMD64
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+
+Loading Dump File [C:\front\stall-10080-1798149057195-1.dmp]
+User Mini Dump File: Only registers, stack and portions of memory are available
+
+
+************* Path validation summary **************
+Response                         Time (ms)     Location
+Deferred                                       srv*C:\front\symbols*https://msdl.microsoft.com/download/symbols
+Symbol search path is: srv*C:\front\symbols*https://msdl.microsoft.com/download/symbols
+Executable search path is: 
+Windows 10 Version 26100 MP (4 procs) Free x64
+Product: Server, suite: TerminalServer DataCenter SingleUserTS
+Edition build lab: 26100.1.amd64fre.ge_release.240331-1435
+Debug session time: Thu Dec 24 21:51:00.000 2026 (UTC + 0:00)
+System Uptime: 0 days 0:29:54.297
+Process Uptime: 0 days 0:00:08.000
+.................................
+For analysis of this file, run !analyze -v
+ntdll!NtWaitForSingleObject+0x14:
+00007ff9`50a62304 c3              ret
+0:000> cdb: Reading initial command '.lines -d; ~0s; .echo ==MAIN; kn 80; .echo ==ALL; ~*kn 30; .echo ==MODULES; lm; q'
+Line number information will not be loaded
+ntdll!NtWaitForSingleObject+0x14:
+00007ff9`50a62304 c3              ret
+==MAIN
+ # Child-SP          RetAddr               Call Site
+00 00000077`b5dfca78 00007ff9`4dc2d01f     ntdll!NtWaitForSingleObject+0x14
+01 00000077`b5dfca80 00007ff7`388c86aa     KERNELBASE!WaitForSingleObjectEx+0xaf
+02 00000077`b5dfcb20 00007ff7`366395be     ownmcp_engine!dumpBtjsTrace+0x1b2691a
+03 00000077`b5dfcba0 00007ff7`35f701cb     ownmcp_engine!uv_sleep+0x3f3a1e
+04 00000077`b5dfcc20 00000190`54003038     ownmcp_engine!napi_remove_async_cleanup_hook+0x1a920b
+05 00000077`b5dfcc70 00007ff7`39359ea1     0x00000190`54003038
+06 00000077`b5dfcc80 00007ff7`39358ca4     ownmcp_engine!bmalloc::api::forceEnablePGM+0xff231
+07 00000077`b5dfcd00 00000190`5423e4c0     ownmcp_engine!bmalloc::api::forceEnablePGM+0xfe034
+08 00000077`b5dfce70 00000190`543bc4d1     0x00000190`5423e4c0
+09 00000077`b5dfcf10 00000190`542ea4d4     0x00000190`543bc4d1
+0a 00000077`b5dfd010 00000190`5439c1aa     0x00000190`542ea4d4
+0b 00000077`b5dfd0f0 00000190`542ea36c     0x00000190`5439c1aa
+0c 00000077`b5dfd210 00000190`54378dc0     0x00000190`542ea36c
+0d 00000077`b5dfd2f0 00007ff7`393366c4     0x00000190`54378dc0
+0e 00000077`b5dfd380 00007ff7`3733e423     ownmcp_engine!bmalloc::api::forceEnablePGM+0xdba54
+0f 00000077`b5dfd410 00007ff7`35157bf4     ownmcp_engine!dumpBtjsTrace+0x59c693
+10 00000077`b5dfd5e0 00007ff7`35155c55     ownmcp_engine!uv_timer_stop+0xd03f4
+11 00000077`b5dfd7e0 00007ff7`350ed791     ownmcp_engine!uv_timer_stop+0xce455
+12 00000077`b5dfdab0 00007ff7`35154c9f     ownmcp_engine!uv_timer_stop+0x65f91
+13 00000077`b5dfdb90 00007ff7`36d5e405     ownmcp_engine!uv_timer_stop+0xcd49f
+14 00000077`b5dfdbe0 00007ff7`36904f8d     ownmcp_engine!napi_unref_threadsafe_function+0x8d415
+15 00000077`b5dfdc40 00007ff7`36cc92cc     ownmcp_engine!uv_sleep+0x6bf3ed
+16 00000077`b5dfdd10 00007ff7`36a2d089     ownmcp_engine!uv_sleep+0xa8372c
+17 00000077`b5dfded0 00007ff7`352577c6     ownmcp_engine!uv_sleep+0x7e74e9
+18 00000077`b5dfdf80 00007ff7`35254667     ownmcp_engine!uv_close+0x10b6
+19 00000077`b5dfdfe0 00007ff7`35250e75     ownmcp_engine!uv_run+0x9e7
+1a 00000077`b5dff0e0 00007ff7`36b3d1d7     ownmcp_engine!uv_poll_init_socket+0x3e395
+1b 00000077`b5dff140 00007ff7`36d5d2a3     ownmcp_engine!uv_sleep+0x8f7637
+1c 00000077`b5dff1f0 00007ff7`36d6fe8b     ownmcp_engine!napi_unref_threadsafe_function+0x8c2b3
+1d 00000077`b5dff260 00007ff7`368daa4a     ownmcp_engine!napi_unref_threadsafe_function+0x9ee9b
+1e 00000077`b5dff2d0 00007ff7`3a2c18b8     ownmcp_engine!uv_sleep+0x694eaa
+1f 00000077`b5dff4a0 00007ff7`36bd5c28     ownmcp_engine!v8::api_internal::FromJustIsNothing+0x290c8
+20 00000077`b5dffa30 00007ff7`35055050     ownmcp_engine!uv_sleep+0x990088
+21 00000077`b5dffad0 00007ff7`3a22ad34     ownmcp_engine+0x5050
+22 00000077`b5dffb20 00007ff9`4fd8dd37     ownmcp_engine!bmalloc::Mutex::lockSlowCase+0x3bc614
+23 00000077`b5dffb60 00007ff9`5093f2dc     kernel32!BaseThreadInitThunk+0x17
+24 00000077`b5dffb90 00000000`00000000     ntdll!RtlUserThreadStart+0x2c
+==ALL
+
+.  0  Id: 2760.3c0 Suspend: 0 Teb: 00000077`b4a41000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000077`b5dfca78 00007ff9`4dc2d01f     ntdll!NtWaitForSingleObject+0x14
+01 00000077`b5dfca80 00007ff7`388c86aa     KERNELBASE!WaitForSingleObjectEx+0xaf
+02 00000077`b5dfcb20 00007ff7`366395be     ownmcp_engine!dumpBtjsTrace+0x1b2691a
+03 00000077`b5dfcba0 00007ff7`35f701cb     ownmcp_engine!uv_sleep+0x3f3a1e
+04 00000077`b5dfcc20 00000190`54003038     ownmcp_engine!napi_remove_async_cleanup_hook+0x1a920b
+05 00000077`b5dfcc70 00007ff7`39359ea1     0x00000190`54003038
+06 00000077`b5dfcc80 00007ff7`39358ca4     ownmcp_engine!bmalloc::api::forceEnablePGM+0xff231
+07 00000077`b5dfcd00 00000190`5423e4c0     ownmcp_engine!bmalloc::api::forceEnablePGM+0xfe034
+08 00000077`b5dfce70 00000190`543bc4d1     0x00000190`5423e4c0
+09 00000077`b5dfcf10 00000190`542ea4d4     0x00000190`543bc4d1
+0a 00000077`b5dfd010 00000190`5439c1aa     0x00000190`542ea4d4
+0b 00000077`b5dfd0f0 00000190`542ea36c     0x00000190`5439c1aa
+0c 00000077`b5dfd210 00000190`54378dc0     0x00000190`542ea36c
+0d 00000077`b5dfd2f0 00007ff7`393366c4     0x00000190`54378dc0
+0e 00000077`b5dfd380 00007ff7`3733e423     ownmcp_engine!bmalloc::api::forceEnablePGM+0xdba54
+0f 00000077`b5dfd410 00007ff7`35157bf4     ownmcp_engine!dumpBtjsTrace+0x59c693
+10 00000077`b5dfd5e0 00007ff7`35155c55     ownmcp_engine!uv_timer_stop+0xd03f4
+11 00000077`b5dfd7e0 00007ff7`350ed791     ownmcp_engine!uv_timer_stop+0xce455
+12 00000077`b5dfdab0 00007ff7`35154c9f     ownmcp_engine!uv_timer_stop+0x65f91
+13 00000077`b5dfdb90 00007ff7`36d5e405     ownmcp_engine!uv_timer_stop+0xcd49f
+14 00000077`b5dfdbe0 00007ff7`36904f8d     ownmcp_engine!napi_unref_threadsafe_function+0x8d415
+15 00000077`b5dfdc40 00007ff7`36cc92cc     ownmcp_engine!uv_sleep+0x6bf3ed
+16 00000077`b5dfdd10 00007ff7`36a2d089     ownmcp_engine!uv_sleep+0xa8372c
+17 00000077`b5dfded0 00007ff7`352577c6     ownmcp_engine!uv_sleep+0x7e74e9
+18 00000077`b5dfdf80 00007ff7`35254667     ownmcp_engine!uv_close+0x10b6
+19 00000077`b5dfdfe0 00007ff7`35250e75     ownmcp_engine!uv_run+0x9e7
+1a 00000077`b5dff0e0 00007ff7`36b3d1d7     ownmcp_engine!uv_poll_init_socket+0x3e395
+1b 00000077`b5dff140 00007ff7`36d5d2a3     ownmcp_engine!uv_sleep+0x8f7637
+1c 00000077`b5dff1f0 00007ff7`36d6fe8b     ownmcp_engine!napi_unref_threadsafe_function+0x8c2b3
+1d 00000077`b5dff260 00007ff7`368daa4a     ownmcp_engine!napi_unref_threadsafe_function+0x9ee9b
+1e 00000077`b5dff2d0 00007ff7`3a2c18b8     ownmcp_engine!uv_sleep+0x694eaa
+1f 00000077`b5dff4a0 00007ff7`36bd5c28     ownmcp_engine!v8::api_internal::FromJustIsNothing+0x290c8
+20 00000077`b5dffa30 00007ff7`35055050     ownmcp_engine!uv_sleep+0x990088
+21 00000077`b5dffad0 00007ff7`3a22ad34     ownmcp_engine+0x5050
+22 00000077`b5dffb20 00007ff9`4fd8dd37     ownmcp_engine!bmalloc::Mutex::lockSlowCase+0x3bc614
+23 00000077`b5dffb60 00007ff9`5093f2dc     kernel32!BaseThreadInitThunk+0x17
+24 00000077`b5dffb90 00000000`00000000     ntdll!RtlUserThreadStart+0x2c
+
+   1  Id: 2760.bd4 Suspend: 0 Teb: 00000077`b4a43000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000077`b6fff7b8 00007ff9`50984965     ntdll!NtWaitForWorkViaWorkerFactory+0x14
+01 00000077`b6fff7c0 00007ff9`4fd8dd37     ntdll!TppWorkerThread+0x375
+02 00000077`b6fffac0 00007ff9`5093f2dc     kernel32!BaseThreadInitThunk+0x17
+03 00000077`b6fffaf0 00000000`00000000     ntdll!RtlUserThreadStart+0x2c
+
+   2  Id: 2760.2508 Suspend: 0 Teb: 00000077`b4a45000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000077`b81ff498 00007ff9`50984965     ntdll!NtWaitForWorkViaWorkerFactory+0x14
+01 00000077`b81ff4a0 00007ff9`4fd8dd37     ntdll!TppWorkerThread+0x375
+02 00000077`b81ff7a0 00007ff9`5093f2dc     kernel32!BaseThreadInitThunk+0x17
+03 00000077`b81ff7d0 00000000`00000000     ntdll!RtlUserThreadStart+0x2c
+
+   3  Id: 2760.1124 Suspend: 0 Teb: 00000077`b4a47000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000077`b93ffa58 00007ff9`5099a13e     ntdll!NtWaitForAlertByThreadId+0x14
+01 00000077`b93ffa60 00007ff9`4dc33bd8     ntdll!RtlSleepConditionVariableSRW+0x1de
+02 00000077`b93ffb00 00007ff7`3521cbd4     KERNELBASE!SleepConditionVariableSRW+0x38
+03 00000077`b93ffb40 00007ff7`397b4bb3     ownmcp_engine!uv_poll_init_socket+0xa0f4
+04 00000077`b93ffcc0 00007ff7`352187c1     ownmcp_engine!bmalloc::api::forceEnablePGM+0x559f43
+05 00000077`b93ffde0 00007ff7`3521863f     ownmcp_engine!uv_poll_init_socket+0x5ce1
+06 00000077`b93ffe50 00007ff7`3a23540f     ownmcp_engine!uv_poll_init_socket+0x5b5f
+07 00000077`b93ffe80 00007ff9`4fd8dd37     ownmcp_engine!bmalloc::Mutex::lockSlowCase+0x3c6cef
+08 00000077`b93ffeb0 00007ff9`5093f2dc     kernel32!BaseThreadInitThunk+0x17
+09 00000077`b93ffee0 00000000`00000000     ntdll!RtlUserThreadStart+0x2c
+
+   4  Id: 2760.2428 Suspend: 0 Teb: 00000077`b4a49000 Unfrozen "mi-scavenger"
+ # Child-SP          RetAddr               Call Site
+00 00000077`ba5ff678 00007ff9`50935303     ntdll!NtWaitForAlertByThreadId+0x14
+01 00000077`ba5ff680 00007ff9`4dcdfe28     ntdll!RtlWaitOnAddress+0x213
+02 00000077`ba5ff6f0 00007ff7`3521984e     KERNELBASE!WaitOnAddress+0x38
+03 00000077`ba5ff730 00007ff9`4fd8dd37     ownmcp_engine!uv_poll_init_socket+0x6d6e
+04 00000077`ba5ff7d0 00007ff9`5093f2dc     kernel32!BaseThreadInitThunk+0x17
+05 00000077`ba5ff800 00000000`00000000     ntdll!RtlUserThreadStart+0x2c
+
+   5  Id: 2760.1b50 Suspend: 0 Teb: 00000077`b4a4b000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000077`bb7ff498 00007ff9`5099a13e     ntdll!NtWaitForAlertByThreadId+0x14
+01 00000077`bb7ff4a0 00007ff9`4dc33bd8     ntdll!RtlSleepConditionVariableSRW+0x1de
+02 00000077`bb7ff540 00007ff7`3521cbd4     KERNELBASE!SleepConditionVariableSRW+0x38
+03 00000077`bb7ff580 00007ff7`397b4bb3     ownmcp_engine!uv_poll_init_socket+0xa0f4
+04 00000077`bb7ff700 00007ff7`352187c1     ownmcp_engine!bmalloc::api::forceEnablePGM+0x559f43
+05 00000077`bb7ff820 00007ff7`3521863f     ownmcp_engine!uv_poll_init_socket+0x5ce1
+06 00000077`bb7ff890 00007ff7`3a23540f     ownmcp_engine!uv_poll_init_socket+0x5b5f
+07 00000077`bb7ff8c0 00007ff9`4fd8dd37     ownmcp_engine!bmalloc::Mutex::lockSlowCase+0x3c6cef
+08 00000077`bb7ff8f0 00007ff9`5093f2dc     kernel32!BaseThreadInitThunk+0x17
+09 00000077`bb7ff920 00000000`00000000     ntdll!RtlUserThreadStart+0x2c
+
+   6  Id: 2760.240 Suspend: 0 Teb: 00000077`b4a4d000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000077`bc9ff4a8 00007ff9`5099a13e     ntdll!NtWaitForAlertByThreadId+0x14
+01 00000077`bc9ff4b0 00007ff9`4dc33bd8     ntdll!RtlSleepConditionVariableSRW+0x1de
+02 00000077`bc9ff550 00007ff7`3521cbd4     KERNELBASE!SleepConditionVariableSRW+0x38
+03 00000077`bc9ff590 00007ff7`397b4bb3     ownmcp_engine!uv_poll_init_socket+0xa0f4
+04 00000077`bc9ff710 00007ff7`352187c1     ownmcp_engine!bmalloc::api::forceEnablePGM+0x559f43
+05 00000077`bc9ff830 00007ff7`3521863f     ownmcp_engine!uv_poll_init_socket+0x5ce1
+06 00000077`bc9ff8a0 00007ff7`3a23540f     ownmcp_engine!uv_poll_init_socket+0x5b5f
+07 00000077`bc9ff8d0 00007ff9`4fd8dd37     ownmcp_engine!bmalloc::Mutex::lockSlowCase+0x3c6cef
+08 00000077`bc9ff900 00007ff9`5093f2dc     kernel32!BaseThreadInitThunk+0x17
+09 00000077`bc9ff930 00000000`00000000     ntdll!RtlUserThreadStart+0x2c
+
+   7  Id: 2760.6f8 Suspend: 0 Teb: 00000077`b4a4f000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000077`bdbffaa8 00007ff9`5099a13e     ntdll!NtWaitForAlertByThreadId+0x14
+01 00000077`bdbffab0 00007ff9`4dc33bd8     ntdll!RtlSleepConditionVariableSRW+0x1de
+02 00000077`bdbffb50 00007ff7`3521cbd4     KERNELBASE!SleepConditionVariableSRW+0x38
+03 00000077`bdbffb90 00007ff7`397b4bb3     ownmcp_engine!uv_poll_init_socket+0xa0f4
+04 00000077`bdbffd10 00007ff7`352187c1     ownmcp_engine!bmalloc::api::forceEnablePGM+0x559f43
+05 00000077`bdbffe30 00007ff7`3521863f     ownmcp_engine!uv_poll_init_socket+0x5ce1
+06 00000077`bdbffea0 00007ff7`3a23540f     ownmcp_engine!uv_poll_init_socket+0x5b5f
+07 00000077`bdbffed0 00007ff9`4fd8dd37     ownmcp_engine!bmalloc::Mutex::lockSlowCase+0x3c6cef
+08 00000077`bdbfff00 00007ff9`5093f2dc     kernel32!BaseThreadInitThunk+0x17
+09 00000077`bdbfff30 00000000`00000000     ntdll!RtlUserThreadStart+0x2c
+
+   8  Id: 2760.12f0 Suspend: 0 Teb: 00000077`b4a51000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000077`bedffad8 00007ff9`5099a13e     ntdll!NtWaitForAlertByThreadId+0x14
+01 00000077`bedffae0 00007ff9`4dc33bd8     ntdll!RtlSleepConditionVariableSRW+0x1de
+02 00000077`bedffb80 00007ff7`3521cbd4     KERNELBASE!SleepConditionVariableSRW+0x38
+03 00000077`bedffbc0 00007ff7`397b4bb3     ownmcp_engine!uv_poll_init_socket+0xa0f4
+04 00000077`bedffd40 00007ff7`352187c1     ownmcp_engine!bmalloc::api::forceEnablePGM+0x559f43
+05 00000077`bedffe60 00007ff7`3521863f     ownmcp_engine!uv_poll_init_socket+0x5ce1
+06 00000077`bedffed0 00007ff7`3a23540f     ownmcp_engine!uv_poll_init_socket+0x5b5f
+07 00000077`bedfff00 00007ff9`4fd8dd37     ownmcp_engine!bmalloc::Mutex::lockSlowCase+0x3c6cef
+08 00000077`bedfff30 00007ff9`5093f2dc     kernel32!BaseThreadInitThunk+0x17
+09 00000077`bedfff60 00000000`00000000     ntdll!RtlUserThreadStart+0x2c
+
+   9  Id: 2760.fc4 Suspend: 0 Teb: 00000077`b4a53000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000077`bffff698 00007ff9`5099a13e     ntdll!NtWaitForAlertByThreadId+0x14
+01 00000077`bffff6a0 00007ff9`4dc33bd8     ntdll!RtlSleepConditionVariableSRW+0x1de
+02 00000077`bffff740 00007ff7`3521cbd4     KERNELBASE!SleepConditionVariableSRW+0x38
+03 00000077`bffff780 00007ff7`397b4bb3     ownmcp_engine!uv_poll_init_socket+0xa0f4
+04 00000077`bffff900 00007ff7`352187c1     ownmcp_engine!bmalloc::api::forceEnablePGM+0x559f43
+05 00000077`bffffa20 00007ff7`3521863f     ownmcp_engine!uv_poll_init_socket+0x5ce1
+06 00000077`bffffa90 00007ff7`3a23540f     ownmcp_engine!uv_poll_init_socket+0x5b5f
+07 00000077`bffffac0 00007ff9`4fd8dd37     ownmcp_engine!bmalloc::Mutex::lockSlowCase+0x3c6cef
+08 00000077`bffffaf0 00007ff9`5093f2dc     kernel32!BaseThreadInitThunk+0x17
+09 00000077`bffffb20 00000000`00000000     ntdll!RtlUserThreadStart+0x2c
+
+  10  Id: 2760.2174 Suspend: 0 Teb: 00000077`b4a55000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000077`c11ff638 00007ff9`50984965     ntdll!NtWaitForWorkViaWorkerFactory+0x14
+01 00000077`c11ff640 00007ff9`4fd8dd37     ntdll!TppWorkerThread+0x375
+02 00000077`c11ff940 00007ff9`5093f2dc     kernel32!BaseThreadInitThunk+0x17
+03 00000077`c11ff970 00000000`00000000     ntdll!RtlUserThreadStart+0x2c
+
+  11  Id: 2760.5dc Suspend: 0 Teb: 00000077`b4a57000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000077`c23fed08 00007ff9`50935303     ntdll!NtWaitForAlertByThreadId+0x14
+01 00000077`c23fed10 00007ff7`3a2e436f     ntdll!RtlWaitOnAddress+0x213
+02 00000077`c23fed80 00007ff7`36f392d1     ownmcp_engine!v8::api_internal::FromJustIsNothing+0x4bb7f
+03 00000077`c23fedc0 00007ff7`36f37e49     ownmcp_engine!dumpBtjsTrace+0x197541
+04 00000077`c23fee30 00007ff7`36f387a8     ownmcp_engine!dumpBtjsTrace+0x1960b9
+05 00000077`c23fee90 00007ff7`36f36f2e     ownmcp_engine!dumpBtjsTrace+0x196a18
+06 00000077`c23ff7b0 00007ff7`388c9317     ownmcp_engine!dumpBtjsTrace+0x19519e
+07 00000077`c23ff830 00007ff9`4fd8dd37     ownmcp_engine!dumpBtjsTrace+0x1b27587
+08 00000077`c23ff8b0 00007ff9`5093f2dc     kernel32!BaseThreadInitThunk+0x17
+09 00000077`c23ff8e0 00000000`00000000     ntdll!RtlUserThreadStart+0x2c
+
+  12  Id: 2760.720 Suspend: 0 Teb: 00000077`b4a59000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000077`c35ff308 00007ff9`50935303     ntdll!NtWaitForAlertByThreadId+0x14
+01 00000077`c35ff310 00007ff7`3a2e436f     ntdll!RtlWaitOnAddress+0x213
+02 00000077`c35ff380 00007ff7`36f392d1     ownmcp_engine!v8::api_internal::FromJustIsNothing+0x4bb7f
+03 00000077`c35ff3c0 00007ff7`36f37e49     ownmcp_engine!dumpBtjsTrace+0x197541
+04 00000077`c35ff430 00007ff7`36f387a8     ownmcp_engine!dumpBtjsTrace+0x1960b9
+05 00000077`c35ff490 00007ff7`36f36f2e     ownmcp_engine!dumpBtjsTrace+0x196a18
+06 00000077`c35ffdb0 00007ff7`388c9317     ownmcp_engine!dumpBtjsTrace+0x19519e
+07 00000077`c35ffe30 00007ff9`4fd8dd37     ownmcp_engine!dumpBtjsTrace+0x1b27587
+08 00000077`c35ffeb0 00007ff9`5093f2dc     kernel32!BaseThreadInitThunk+0x17
+09 00000077`c35ffee0 00000000`00000000     ntdll!RtlUserThreadStart+0x2c
+
+  13  Id: 2760.1254 Suspend: 0 Teb: 00000077`b4a5b000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000077`c47ff2b8 00007ff9`50935303     ntdll!NtWaitForAlertByThreadId+0x14
+01 00000077`c47ff2c0 00007ff7`3a2e436f     ntdll!RtlWaitOnAddress+0x213
+02 00000077`c47ff330 00007ff7`36f392d1     ownmcp_engine!v8::api_internal::FromJustIsNothing+0x4bb7f
+03 00000077`c47ff370 00007ff7`36f37e49     ownmcp_engine!dumpBtjsTrace+0x197541
+04 00000077`c47ff3e0 00007ff7`36f387a8     ownmcp_engine!dumpBtjsTrace+0x1960b9
+05 00000077`c47ff440 00007ff7`36f36f2e     ownmcp_engine!dumpBtjsTrace+0x196a18
+06 00000077`c47ffd60 00007ff7`388c9317     ownmcp_engine!dumpBtjsTrace+0x19519e
+07 00000077`c47ffde0 00007ff9`4fd8dd37     ownmcp_engine!dumpBtjsTrace+0x1b27587
+08 00000077`c47ffe60 00007ff9`5093f2dc     kernel32!BaseThreadInitThunk+0x17
+09 00000077`c47ffe90 00000000`00000000     ntdll!RtlUserThreadStart+0x2c
+
+  14  Id: 2760.c6c Suspend: 0 Teb: 00000077`b4a5d000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000077`c59ff7a8 00007ff9`50984965     ntdll!NtWaitForWorkViaWorkerFactory+0x14
+01 00000077`c59ff7b0 00007ff9`4fd8dd37     ntdll!TppWorkerThread+0x375
+02 00000077`c59ffab0 00007ff9`5093f2dc     kernel32!BaseThreadInitThunk+0x17
+03 00000077`c59ffae0 00000000`00000000     ntdll!RtlUserThreadStart+0x2c
+
+  15  Id: 2760.262c Suspend: 0 Teb: 00000077`b4a5f000 Unfrozen
+ # Child-SP          RetAddr               Call Site
+00 00000077`c6bff598 00007ff9`50984965     ntdll!NtWaitForWorkViaWorkerFactory+0x14
+01 00000077`c6bff5a0 00007ff9`4fd8dd37     ntdll!TppWorkerThread+0x375
+02 00000077`c6bff8a0 00007ff9`5093f2dc     kernel32!BaseThreadInitThunk+0x17
+03 00000077`c6bff8d0 00000000`00000000     ntdll!RtlUserThreadStart+0x2c
+==MODULES
+start             end                 module name
+00007ff7`35050000 00007ff7`3c2fe000   ownmcp_engine   (export symbols)       ownmcp-engine.exe
+00007ff9`28980000 00007ff9`28b77000   ownmcp_icu   (deferred)             
+00007ff9`412f0000 00007ff9`41334000   RstrtMgr   (deferred)             
+00007ff9`41340000 00007ff9`414e4000   ownmcp_sqlcipher   (deferred)             
+00007ff9`437a0000 00007ff9`437aa000   wsock32    (deferred)             
+00007ff9`4b5a0000 00007ff9`4b64c000   uxtheme    (deferred)             
+00007ff9`4bc00000 00007ff9`4bc1b000   kernel_appcore   (deferred)             
+00007ff9`4c810000 00007ff9`4c846000   ntmarta    (deferred)             
+00007ff9`4ceb0000 00007ff9`4cebc000   CRYPTBASE   (deferred)             
+00007ff9`4d0e0000 00007ff9`4d11f000   ntasn1     (deferred)             
+00007ff9`4d150000 00007ff9`4d180000   ncrypt     (deferred)             
+00007ff9`4d850000 00007ff9`4d864000   umpdc      (deferred)             
+00007ff9`4d8a0000 00007ff9`4d8fe000   powrprof   (deferred)             
+00007ff9`4d910000 00007ff9`4d93a000   bcrypt     (deferred)             
+00007ff9`4dac0000 00007ff9`4dbed000   gdi32full   (deferred)             
+00007ff9`4dc00000 00007ff9`4dfec000   KERNELBASE   (pdb symbols)          c:\front\symbols\kernelbase.pdb\F4E58A0E286990F75FB519D4503669621\kernelbase.pdb
+00007ff9`4e190000 00007ff9`4e23c000   bcryptprimitives   (deferred)             
+00007ff9`4e450000 00007ff9`4e59b000   ucrtbase   (deferred)             
+00007ff9`4e5a0000 00007ff9`4e5c7000   win32u     (deferred)             
+00007ff9`4e5d0000 00007ff9`4e673000   msvcp_win   (deferred)             
+00007ff9`4e680000 00007ff9`4e758000   oleaut32   (deferred)             
+00007ff9`4e9b0000 00007ff9`4ea57000   sechost    (deferred)             
+00007ff9`4ea70000 00007ff9`4edf7000   combase    (deferred)             
+00007ff9`4fb10000 00007ff9`4fb41000   imm32      (deferred)             
+00007ff9`4fb60000 00007ff9`4fb8b000   gdi32      (deferred)             
+00007ff9`4fb90000 00007ff9`4fd55000   user32     (deferred)             
+00007ff9`4fd60000 00007ff9`4fe2a000   kernel32   (pdb symbols)          c:\front\symbols\kernel32.pdb\937C086E9566620D82671748C32487E51\kernel32.pdb
+00007ff9`50030000 00007ff9`500e5000   advapi32   (deferred)             
+00007ff9`500f0000 00007ff9`5016e000   ws2_32     (deferred)             
+00007ff9`50460000 00007ff9`505f7000   ole32      (deferred)             
+00007ff9`50660000 00007ff9`50778000   rpcrt4     (deferred)             
+00007ff9`50810000 00007ff9`508b9000   msvcrt     (deferred)             
+00007ff9`50900000 00007ff9`50b64000   ntdll      (pdb symbols)          c:\front\symbols\ntdll.pdb\77323216C62B7E05A507423257FCAE1E1\ntdll.pdb
+quit:
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\atlmfc.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\ObjectiveC.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\concurrency.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\cpp_rest.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\stl.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Data.Json.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Geolocation.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Sensors.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Media.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\windows.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\winrt.natvis'

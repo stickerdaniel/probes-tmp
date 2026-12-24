@@ -1,0 +1,402 @@
+[
+ {
+  "site": "http://127.0.0.1:8787",
+  "lockTimeout": 2147483647,
+  "screen": [
+   1024,
+   768
+  ]
+ },
+ {
+  "scenario": "starts",
+  "app": 1240,
+  "engineBehindThePipe": 6792,
+  "engineInTheJob": 6792,
+  "appRect": [
+   414,
+   0,
+   1024,
+   708
+  ]
+ },
+ {
+  "page": {
+   "url": "/accounts",
+   "title": null,
+   "text": "Toggle Sidebar\nAccounts\nAdd your first account\nSign in to Fixture site once to connect your account. Your AI assistant can then read and reply for you.\nAdd account",
+   "active": "h1"
+  }
+ },
+ {
+  "row": "Connect, mouse, first start of the app",
+  "round": 38,
+  "tabs": 0,
+  "path": [],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 8,
+    "front": "other app"
+   },
+   {
+    "at": 178,
+    "front": "app"
+   },
+   {
+    "at": 3596,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   3597
+  ],
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798147947476,
+    "command": "rpc_open",
+    "answered": 1798147947495,
+    "outcome": "ok",
+    "text": "4"
+   },
+   {
+    "at": 1798147947482,
+    "command": "rpc_open",
+    "answered": 1798147947495,
+    "outcome": "ok",
+    "text": "5"
+   },
+   {
+    "at": 1798147947498,
+    "command": "engine_front",
+    "answered": 1798147947502,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798147947511,
+    "command": "rpc_close",
+    "answered": 1798147947513,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798147947514,
+    "command": "rpc_open",
+    "answered": 1798147947516,
+    "outcome": "ok",
+    "text": "6"
+   },
+   {
+    "at": 1798147947529,
+    "command": "rpc_close",
+    "answered": 1798147947531,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798147947722,
+    "command": "rpc_close",
+    "answered": 1798147947727,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798147947730,
+    "command": "rpc_open",
+    "answered": 1798147947733,
+    "outcome": "ok",
+    "text": "7"
+   },
+   {
+    "at": 1798147947744,
+    "command": "rpc_close",
+    "answered": 1798147947746,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798147947747,
+    "command": "rpc_open",
+    "answered": 1798147947750,
+    "outcome": "ok",
+    "text": "8"
+   },
+   {
+    "at": 1798147950713,
+    "command": "rpc_close",
+    "answered": 1798147950811,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798147950813,
+    "command": "rpc_open",
+    "answered": 1798147950818,
+    "outcome": "ok",
+    "text": "9"
+   }
+  ],
+  "events": [
+   {
+    "at": 1798147947474,
+    "kind": "focus",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798147947474,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798147947478,
+    "kind": "mousedown",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798147947479,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798147947480,
+    "kind": "focus",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true
+   },
+   {
+    "at": 1798147947480,
+    "kind": "mouseup",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798147947480,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798147950682,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798147950682,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 6792 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 0,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "launchedAt": 1798147944431,
+  "engineLines": [
+   [
+    {
+     "kind": "start",
+     "pid": 6792,
+     "address": 2351866937344,
+     "at": 1798147945423,
+     "uptime": 271,
+     "user32": false,
+     "mode": {}
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798147945655,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen advapi32.dll",
+     "at": 1798147945655,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "CreateNamedPipeW first",
+     "at": 1798147945658,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen sqlcipher",
+     "at": 1798147945674,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "dlopen advapi32.dll",
+     "at": 1798147945677,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798147945677,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen ownmcp-icu.dll",
+     "at": 1798147945745,
+     "ms": 4
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798147945817,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen ntdll.dll",
+     "at": 1798147945817,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "fs.rmSync C:\\Users\\runneradmin\\AppData\\Local\\dev.ownmcp.desktop\\browser\\3039687477736877797a6e73",
+     "at": 1798147945902,
+     "ms": 100
+    },
+    {
+     "kind": "lag",
+     "at": 1798147945438,
+     "ms": 587
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798147947689,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen advapi32.dll",
+     "at": 1798147947689,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen user32.dll",
+     "at": 1798147947689,
+     "ms": 4
+    },
+    {
+     "kind": "call",
+     "name": "dlopen rstrtmgr.dll",
+     "at": 1798147947693,
+     "ms": 3
+    },
+    {
+     "kind": "call",
+     "name": "CreateDesktopW",
+     "at": 1798147947697,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "CreateProcessW",
+     "at": 1798147947699,
+     "ms": 5
+    },
+    {
+     "kind": "user32",
+     "at": 1798147947718
+    },
+    {
+     "kind": "lag",
+     "at": 1798147948513,
+     "ms": 364
+    },
+    {
+     "kind": "call",
+     "name": "RmStartSession",
+     "at": 1798147950211,
+     "ms": 2
+    },
+    {
+     "kind": "call",
+     "name": "RmRegisterResources",
+     "at": 1798147950214,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "RmGetList",
+     "at": 1798147950214,
+     "ms": 3
+    },
+    {
+     "kind": "call",
+     "name": "RmEndSession",
+     "at": 1798147950217,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "CloseDesktop",
+     "at": 1798147950219,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "CreateProcessW",
+     "at": 1798147950236,
+     "ms": 5
+    }
+   ]
+  ]
+ }
+]

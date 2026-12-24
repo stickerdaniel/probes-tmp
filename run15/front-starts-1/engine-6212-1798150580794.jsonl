@@ -1,0 +1,35 @@
+{"kind":"start","pid":6212,"address":2223120941056,"at":1798150580794,"uptime":170,"user32":false,"mode":{}}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798150581077,"ms":1}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798150581078,"ms":1}
+{"kind":"call","name":"CreateNamedPipeW first","at":1798150581080,"ms":0}
+{"kind":"call","name":"dlopen sqlcipher","at":1798150581089,"ms":2}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798150581093,"ms":0}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798150581093,"ms":0}
+{"kind":"call","name":"dlopen ownmcp-icu.dll","at":1798150581153,"ms":4}
+{"kind":"call","name":"sqlcipher.all COMMIT","at":1798150581174,"ms":305}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798150581498,"ms":0}
+{"kind":"call","name":"dlopen ntdll.dll","at":1798150581499,"ms":0}
+{"kind":"call","name":"fs.rmSync C:\\Users\\runneradmin\\AppData\\Local\\dev.ownmcp.desktop\\browser\\6a7479307236656538367735","at":1798150581576,"ms":341}
+{"kind":"call","name":"sqlcipher.all DELETE FROM removal WHERE folder = ?","at":1798150581925,"ms":207}
+{"kind":"lag","at":1798150580795,"ms":1344}
+{"kind":"lag","at":1798150582139,"ms":226}
+{"kind":"call","name":"sqlcipher.values COMMIT","at":1798150583421,"ms":167}
+{"kind":"call","name":"sqlcipher.all INSERT INTO \"effect_sql_migrations\" (\"migration_id\",\"name\") ","at":1798150583592,"ms":55}
+{"kind":"call","name":"sqlcipher.all COMMIT","at":1798150583659,"ms":980}
+{"kind":"lag","at":1798150583387,"ms":1271}
+{"kind":"call","name":"dlopen kernel32.dll","at":1798150584688,"ms":1}
+{"kind":"call","name":"dlopen advapi32.dll","at":1798150584689,"ms":0}
+{"kind":"call","name":"dlopen user32.dll","at":1798150584689,"ms":2}
+{"kind":"call","name":"dlopen rstrtmgr.dll","at":1798150584691,"ms":2}
+{"kind":"call","name":"CreateDesktopW","at":1798150584694,"ms":0}
+{"kind":"call","name":"CreateProcessW","at":1798150584696,"ms":2}
+{"kind":"call","name":"fs.writeFileSync C:\\Users\\runneradmin\\AppData\\Local\\dev.ownmcp.desktop\\browser\\707171346a63626b6d7a6668\\chrome.json.partial","at":1798150584699,"ms":199}
+{"kind":"lag","at":1798150584658,"ms":251}
+{"kind":"user32","at":1798150584909}
+{"kind":"call","name":"RmStartSession","at":1798150592295,"ms":1}
+{"kind":"call","name":"RmRegisterResources","at":1798150592297,"ms":0}
+{"kind":"call","name":"RmGetList","at":1798150592297,"ms":3}
+{"kind":"call","name":"RmEndSession","at":1798150592300,"ms":1}
+{"kind":"call","name":"CloseDesktop","at":1798150592303,"ms":0}
+{"kind":"call","name":"CreateProcessW","at":1798150592322,"ms":2}
+{"kind":"lag","at":1798150592706,"ms":368}

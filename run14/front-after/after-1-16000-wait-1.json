@@ -1,0 +1,562 @@
+[
+ {
+  "site": "http://127.0.0.1:8787",
+  "lockTimeout": 2147483647,
+  "screen": [
+   1024,
+   768
+  ]
+ },
+ {
+  "scenario": "after",
+  "app": 2456,
+  "engineBehindThePipe": 1200,
+  "engineInTheJob": 1200,
+  "appRect": [
+   414,
+   0,
+   1024,
+   708
+  ]
+ },
+ {
+  "page": {
+   "url": "/accounts",
+   "title": null,
+   "text": "Toggle Sidebar\nAccounts\nAdd your first account\nSign in to Fixture site once to connect your account. Your AI assistant can then read and reply for you.\nAdd account",
+   "active": "h1"
+  }
+ },
+ {
+  "foldersAtStart": []
+ },
+ {
+  "row": "Connect, mouse, engine held {\"hold\":{\"launch\":1,\"ms\":16000}}",
+  "round": 1,
+  "tabs": 0,
+  "path": [],
+  "clicks": 1,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 5,
+    "front": "other app"
+   },
+   {
+    "at": 155,
+    "front": "app"
+   }
+  ],
+  "windows": [],
+  "browsers": 0,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Sign-in to Fixture site did not finish",
+  "ipc": [
+   {
+    "at": 1798148815535,
+    "command": "rpc_open",
+    "answered": 1798148815552,
+    "outcome": "ok",
+    "text": "4"
+   },
+   {
+    "at": 1798148815542,
+    "command": "rpc_open",
+    "answered": 1798148815566,
+    "outcome": "ok",
+    "text": "5"
+   },
+   {
+    "at": 1798148815562,
+    "command": "rpc_close",
+    "answered": 1798148815564,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148815564,
+    "command": "rpc_open",
+    "answered": 1798148815588,
+    "outcome": "ok",
+    "text": "6"
+   },
+   {
+    "at": 1798148815568,
+    "command": "engine_front",
+    "answered": 1798148815572,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148825589,
+    "command": "rpc_close",
+    "answered": 1798148825592,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148825604,
+    "command": "rpc_close",
+    "answered": 1798148825605,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798148826601,
+    "command": "rpc_open",
+    "answered": 1798148826603,
+    "outcome": "ok",
+    "text": "7"
+   },
+   {
+    "at": 1798148830312,
+    "command": "rpc_close",
+    "answered": 1798148830314,
+    "outcome": "ok",
+    "text": "null"
+   }
+  ],
+  "events": [
+   {
+    "at": 1798148815533,
+    "kind": "focus",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798148815534,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798148815537,
+    "kind": "mousedown",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798148815538,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798148815539,
+    "kind": "focus",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true
+   },
+   {
+    "at": 1798148815540,
+    "kind": "mouseup",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798148815540,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 1200 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 0,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "windowsOfTheHeldStart": 0
+ },
+ {
+  "after": "the sign-in did not finish",
+  "at": 1798148831157,
+  "page": {
+   "url": "/accounts",
+   "title": "Sign-in to Fixture site did not finish",
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nNot connected\nTry again\n\nOwnMCP got no answer. You can select \"Try again\". Quit and reopen OwnMCP if this keeps happening.\n\nSign-in to Fixture site did not finish\n\nOwnMCP got no answer. You can select \"Try again\". Quit and reopen OwnMCP if this keeps happening.\n\nClose\nTry again",
+   "active": "dialog: Close"
+  },
+  "buttons": [
+   "page: Try again",
+   "dialog: Close",
+   "dialog: Try again",
+   "dialog: Close"
+  ],
+  "folders": [
+   {
+    "name": "6b307434656831346b6a6475",
+    "holds": [
+     "generations",
+     "profile"
+    ]
+   }
+  ],
+  "engines": [
+   1200,
+   10200
+  ],
+  "chromes": [],
+  "engineProcesses": [
+   {
+    "pid": 10200,
+    "parent": 2456
+   }
+  ],
+  "windows": []
+ },
+ {
+  "after": "5 s later, nobody clicked",
+  "at": 1798148837313,
+  "page": {
+   "url": "/accounts",
+   "title": "Sign-in to Fixture site did not finish",
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nNot connected\nTry again\n\nOwnMCP got no answer. You can select \"Try again\". Quit and reopen OwnMCP if this keeps happening.\n\nSign-in to Fixture site did not finish\n\nOwnMCP got no answer. You can select \"Try again\". Quit and reopen OwnMCP if this keeps happening.\n\nClose\nTry again",
+   "active": "dialog: Close"
+  },
+  "buttons": [
+   "page: Try again",
+   "dialog: Close",
+   "dialog: Try again",
+   "dialog: Close"
+  ],
+  "folders": [],
+  "engines": [
+   1200,
+   10200
+  ],
+  "chromes": [],
+  "engineProcesses": [
+   {
+    "pid": 10200,
+    "parent": 2456
+   }
+  ],
+  "windows": []
+ },
+ {
+  "after": "10 s later, nobody clicked",
+  "at": 1798148843383,
+  "page": {
+   "url": "/accounts",
+   "title": "Sign-in to Fixture site did not finish",
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nNot connected\nTry again\n\nOwnMCP got no answer. You can select \"Try again\". Quit and reopen OwnMCP if this keeps happening.\n\nSign-in to Fixture site did not finish\n\nOwnMCP got no answer. You can select \"Try again\". Quit and reopen OwnMCP if this keeps happening.\n\nClose\nTry again",
+   "active": "dialog: Close"
+  },
+  "buttons": [
+   "page: Try again",
+   "dialog: Close",
+   "dialog: Try again",
+   "dialog: Close"
+  ],
+  "folders": [],
+  "engines": [
+   1200,
+   10200
+  ],
+  "chromes": [],
+  "engineProcesses": [
+   {
+    "pid": 10200,
+    "parent": 2456
+   }
+  ],
+  "windows": []
+ },
+ {
+  "after": "15 s later, nobody clicked",
+  "at": 1798148849442,
+  "page": {
+   "url": "/accounts",
+   "title": "Sign-in to Fixture site did not finish",
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nNot connected\nTry again\n\nOwnMCP got no answer. You can select \"Try again\". Quit and reopen OwnMCP if this keeps happening.\n\nSign-in to Fixture site did not finish\n\nOwnMCP got no answer. You can select \"Try again\". Quit and reopen OwnMCP if this keeps happening.\n\nClose\nTry again",
+   "active": "dialog: Close"
+  },
+  "buttons": [
+   "page: Try again",
+   "dialog: Close",
+   "dialog: Try again",
+   "dialog: Close"
+  ],
+  "folders": [],
+  "engines": [
+   1200,
+   10200
+  ],
+  "chromes": [],
+  "engineProcesses": [
+   {
+    "pid": 10200,
+    "parent": 2456
+   }
+  ],
+  "windows": []
+ },
+ {
+  "after": "20 s later, nobody clicked",
+  "at": 1798148855494,
+  "page": {
+   "url": "/accounts",
+   "title": "Sign-in to Fixture site did not finish",
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nNot connected\nTry again\n\nOwnMCP got no answer. You can select \"Try again\". Quit and reopen OwnMCP if this keeps happening.\n\nSign-in to Fixture site did not finish\n\nOwnMCP got no answer. You can select \"Try again\". Quit and reopen OwnMCP if this keeps happening.\n\nClose\nTry again",
+   "active": "dialog: Close"
+  },
+  "buttons": [
+   "page: Try again",
+   "dialog: Close",
+   "dialog: Try again",
+   "dialog: Close"
+  ],
+  "folders": [],
+  "engines": [
+   1200,
+   10200
+  ],
+  "chromes": [],
+  "engineProcesses": [
+   {
+    "pid": 10200,
+    "parent": 2456
+   }
+  ],
+  "windows": []
+ },
+ {
+  "after": "25 s later, nobody clicked",
+  "at": 1798148861557,
+  "page": {
+   "url": "/accounts",
+   "title": "Sign-in to Fixture site did not finish",
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nNot connected\nTry again\n\nOwnMCP got no answer. You can select \"Try again\". Quit and reopen OwnMCP if this keeps happening.\n\nSign-in to Fixture site did not finish\n\nOwnMCP got no answer. You can select \"Try again\". Quit and reopen OwnMCP if this keeps happening.\n\nClose\nTry again",
+   "active": "dialog: Close"
+  },
+  "buttons": [
+   "page: Try again",
+   "dialog: Close",
+   "dialog: Try again",
+   "dialog: Close"
+  ],
+  "folders": [],
+  "engines": [
+   1200,
+   10200
+  ],
+  "chromes": [],
+  "engineProcesses": [
+   {
+    "pid": 10200,
+    "parent": 2456
+   }
+  ],
+  "windows": []
+ },
+ {
+  "after": "30 s later, nobody clicked",
+  "at": 1798148867623,
+  "page": {
+   "url": "/accounts",
+   "title": "Sign-in to Fixture site did not finish",
+   "text": "Toggle Sidebar\nAccounts\nAdd account\n\nFixture site\n\nNew account\n\nNot connected\nTry again\n\nOwnMCP got no answer. You can select \"Try again\". Quit and reopen OwnMCP if this keeps happening.\n\nSign-in to Fixture site did not finish\n\nOwnMCP got no answer. You can select \"Try again\". Quit and reopen OwnMCP if this keeps happening.\n\nClose\nTry again",
+   "active": "dialog: Close"
+  },
+  "buttons": [
+   "page: Try again",
+   "dialog: Close",
+   "dialog: Try again",
+   "dialog: Close"
+  ],
+  "folders": [],
+  "engines": [
+   1200,
+   10200
+  ],
+  "chromes": [],
+  "engineProcesses": [
+   {
+    "pid": 10200,
+    "parent": 2456
+   }
+  ],
+  "windows": []
+ },
+ {
+  "launchedAt": 1798148812727,
+  "engineLines": [
+   [
+    {
+     "kind": "start",
+     "pid": 1200,
+     "address": 2038636249088,
+     "at": 1798148813402,
+     "uptime": 162,
+     "user32": false,
+     "mode": {
+      "hold": {
+       "launch": 1,
+       "ms": 16000
+      }
+     }
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798148813656,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen advapi32.dll",
+     "at": 1798148813656,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "CreateNamedPipeW first",
+     "at": 1798148813659,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen sqlcipher",
+     "at": 1798148813668,
+     "ms": 2
+    },
+    {
+     "kind": "call",
+     "name": "dlopen advapi32.dll",
+     "at": 1798148813672,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798148813672,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen ownmcp-icu.dll",
+     "at": 1798148813746,
+     "ms": 5
+    },
+    {
+     "kind": "lag",
+     "at": 1798148813402,
+     "ms": 425
+    }
+   ],
+   [
+    {
+     "kind": "start",
+     "pid": 10200,
+     "address": 2272141541376,
+     "at": 1798148831013,
+     "uptime": 133,
+     "user32": false,
+     "mode": {
+      "hold": {
+       "launch": 1,
+       "ms": 16000
+      }
+     }
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798148831239,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "dlopen advapi32.dll",
+     "at": 1798148831240,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "CreateNamedPipeW first",
+     "at": 1798148831242,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "dlopen sqlcipher",
+     "at": 1798148831251,
+     "ms": 2
+    },
+    {
+     "kind": "call",
+     "name": "dlopen advapi32.dll",
+     "at": 1798148831255,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798148831255,
+     "ms": 0
+    },
+    {
+     "kind": "call",
+     "name": "dlopen ownmcp-icu.dll",
+     "at": 1798148831335,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "dlopen kernel32.dll",
+     "at": 1798148831441,
+     "ms": 1
+    },
+    {
+     "kind": "call",
+     "name": "dlopen ntdll.dll",
+     "at": 1798148831442,
+     "ms": 0
+    },
+    {
+     "kind": "lag",
+     "at": 1798148831013,
+     "ms": 459
+    }
+   ]
+  ]
+ },
+ {
+  "after": "the app is closed",
+  "folders": [],
+  "processes": []
+ }
+]
