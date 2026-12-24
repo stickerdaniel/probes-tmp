@@ -45,8 +45,8 @@ jobs:
         working-directory: repo/apps/desktop
         run: |
           bun ../../scripts/apt-sources.ts && bun ../../scripts/apt-get.ts update
-          bun ../../scripts/apt-get.ts install --no-install-recommends libasound2t64 libavif16 libevent-2.1-7t64 libgraphene-1.0-0 libgstreamer-plugins-bad1.0-0 libgtk-4-1 libmanette-0.2-0 libx264-165 fonts-wqy-microhei
-          bunx playwright install webkit chromium
+          bunx playwright install --with-deps webkit chromium
+          sudo apt-get install -y -q fonts-wqy-microhei
       - if: matrix.part == 'e2e'
         working-directory: repo/apps/desktop
         run: bun run e2e --workers=4
