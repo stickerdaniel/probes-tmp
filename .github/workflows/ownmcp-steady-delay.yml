@@ -1,0 +1,130 @@
+name: ownmcp steady on train 15
+on:
+  push:
+    branches: [probe/ownmcp-steady-delay]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  rounds:
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [after]
+        copy: [1]
+    name: ${{ matrix.side }} ${{ matrix.copy }} windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - run: |
+          echo "HEAD_SHA=$(cat probe/steady/${{ matrix.side }})" >> "$GITHUB_ENV"
+          { echo "TEMP=$RUNNER_TEMP"; echo "TMP=$RUNNER_TEMP"; echo "CC=clang"; } >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          path: repo
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: |
+          git log -1 --format='%H %s'
+          bun install --frozen-lockfile --ignore-scripts
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: 30 rounds of both, one busy process per core
+        working-directory: repo
+        run: |
+          cores=$(nproc)
+          echo "cores $cores"
+          for _ in $(seq "$cores"); do bun -e 'const end = Date.now() + 25 * 60_000; while (Date.now() < end) Math.sqrt(Math.random());' & done
+          first=0
+          second=0
+          bun test --timeout 60000 --rerun-each 30 apps/engine/src/device-activity.test.ts || first=$?
+          bun test --timeout 60000 --rerun-each 30 apps/engine/src/connect.test.ts -t "tells each caller of a change" || second=$?
+          jobs -p | xargs kill || true
+          echo "device-activity $first, connect $second"
+          test "$first$second" = 00
+  static:
+    name: static and both files linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - run: echo "HEAD_SHA=$(cat probe/steady/after)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          path: repo
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: |
+          git log -1 --format='%H %s'
+          bun install --frozen-lockfile --ignore-scripts
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: Typecheck
+        working-directory: repo
+        run: bun run typecheck
+      - name: Lint
+        if: always()
+        working-directory: repo
+        run: bun run lint
+      - name: Both files and the other users of the test engine
+        if: always()
+        working-directory: repo
+        run: bun test --timeout 60000 apps/engine/src/device-activity.test.ts apps/engine/src/connect.test.ts apps/engine/src/signed-out.test.ts
+      - name: Planted faults
+        if: always()
+        working-directory: repo
+        run: bun ../probe/steady/faults.ts .
+  delay:
+    name: delay linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - run: echo "HEAD_SHA=$(cat probe/steady/after)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          path: repo
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: |
+          git log -1 --format='%H %s'
+          bun install --frozen-lockfile --ignore-scripts
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: 30 rounds with an answer that is 1.5 s late
+        working-directory: repo
+        run: |
+          bun ../probe/steady/delay.ts
+          git --no-pager diff
+          bun test --timeout 60000 --rerun-each 30 apps/engine/src/connect.test.ts -t "tells each caller of a change"
