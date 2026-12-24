@@ -70,9 +70,13 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        part: [1, 2, 3]
         head:
           - { name: limits, sha: cf1e042829f350c428e2fd5febede046afc51665, base: 7ac6828f973286451afe4200c8e480811324a77b, breaks: "", mac: "./packages/core ./apps/engine/src/saved-accounts.test.ts ./apps/engine/src/connect.test.ts ./api" }
-    name: tests ${{ matrix.head.name }} ${{ matrix.os }}
+        exclude:
+          - { os: macos-latest, part: 2 }
+          - { os: macos-latest, part: 3 }
+    name: tests ${{ matrix.head.name }} ${{ matrix.os }} ${{ matrix.part }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -107,11 +111,15 @@ jobs:
         working-directory: repo
         env:
           ONLY: ${{ matrix.head.mac }}
+          PART: ${{ matrix.part }}
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
             bun test --timeout 120000 $ONLY
           else
-            bun test --timeout 120000 ./api ./packages/core ./packages/actions ./packages/contracts ./packages/mirror ./packages/front ./packages/browser/proof.test.ts ./apps/engine
+            find ./api ./packages/core ./packages/actions ./packages/contracts ./packages/mirror ./packages/front ./packages/browser/proof.test.ts ./apps/engine -name node_modules -prune -o -type f \( -name '*.test.ts' -o -name '*.test.tsx' \) -print | LC_ALL=C sort > "$RUNNER_TEMP/every.txt"
+            awk -v part="$PART" 'NR % 3 == part % 3' "$RUNNER_TEMP/every.txt" > "$RUNNER_TEMP/mine.txt"
+            echo "files: $(wc -l < "$RUNNER_TEMP/mine.txt") of $(wc -l < "$RUNNER_TEMP/every.txt")"
+            xargs bun test --timeout 120000 < "$RUNNER_TEMP/mine.txt"
           fi
   faults:
     strategy:
