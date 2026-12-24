@@ -33,7 +33,7 @@ const claudeFile = path.join(homedir(), ".claude.json");
 const registryPath = () => Bun.spawnSync(["powershell.exe", "-NoProfile", "-Command", "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')"]).stdout.toString().trim();
 const terminalEnv = () => {
   const known = windows
-    ? /^(ALLUSERSPROFILE|APPDATA|CommonProgram.*|COMPUTERNAME|ComSpec|DriverData|HOMEDRIVE|HOMEPATH|LOCALAPPDATA|LOGONSERVER|NUMBER_OF_PROCESSORS|OS|PATHEXT|PROCESSOR_.*|ProgramData|ProgramFiles.*|ProgramW6432|PUBLIC|SESSIONNAME|SystemDrive|SystemRoot|TEMP|TMP|USERDOMAIN.*|USERNAME|USERPROFILE|windir)$/iu
+    ? /^(ALLUSERSPROFILE|APPDATA|CommonProgram.*|COMPUTERNAME|ComSpec|DriverData|HOMEDRIVE|HOMEPATH|LOCALAPPDATA|LOGONSERVER|NUMBER_OF_PROCESSORS|OS|PATHEXT|PROCESSOR_.*|PSModuleAnalysisCachePath|ProgramData|ProgramFiles.*|ProgramW6432|PUBLIC|SESSIONNAME|SystemDrive|SystemRoot|TEMP|TMP|USERDOMAIN.*|USERNAME|USERPROFILE|windir)$/iu
     : /^(HOME|USER|LOGNAME|LANG|LC_.*|DISPLAY|XAUTHORITY|DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR|XDG_DATA_DIRS|XDG_SESSION_TYPE|GNOME_KEYRING_CONTROL)$/u;
   const kept = Object.entries(process.env).filter(([name]) => known.test(name));
   return { ...Object.fromEntries(kept), PATH: windows ? registryPath() : "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin" } as Record<string, string>;
@@ -182,7 +182,10 @@ fact("before: other assistants", [".codex", ".grok"].filter((name) => existsSync
 await typed("empty-terminal", windows ? "$null" : "true");
 await typed("claude-version", "claude --version");
 await typed("claude-list-before", "claude mcp list");
-if (windows) await typed("status-without-the-line", status);
+if (windows) {
+  await typed("the-line-alone", preparation.join("\n"));
+  await typed("status-without-the-line", status);
+}
 else await typed("where-is-ownmcp", "command -v ownmcp");
 
 await typed("status-app-closed", status, preparation);
@@ -325,8 +328,9 @@ if (entry !== undefined) {
     }
   })();
   void child.stderr.text().then((error) => appendFileSync(mcp, `error output: ${error}\n`));
-  const send = (message: object) => {
-    const line = JSON.stringify({ jsonrpc: "2.0", ...message });
+  const meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "claude-code", version: "walk" }, "io.modelcontextprotocol/clientCapabilities": {} };
+  const send = (message: { id: number; method: string; params: object }) => {
+    const line = JSON.stringify({ jsonrpc: "2.0", ...message, params: { ...message.params, _meta: meta } });
     appendFileSync(mcp, `[${since(Date.now())}] > ${line}\n`);
     child.stdin.write(`${line}\n`);
     child.stdin.flush();
@@ -337,9 +341,8 @@ if (entry !== undefined) {
     send({ id: mine, method, params });
     return until(() => replies.get(mine), 120_000);
   };
-  const greeted = await ask("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "claude-code", version: "walk" } });
-  fact("mcp: initialize", { ms: Date.now() - at, server: greeted?.result?.serverInfo, error: greeted?.error });
-  send({ method: "notifications/initialized" });
+  const greeted = await ask("server/discover", {});
+  fact("mcp: server/discover", { ms: Date.now() - at, answered: greeted?.result !== undefined, error: greeted?.error });
   const tools: ReadonlyArray<any> = (await ask("tools/list", {}))?.result?.tools ?? [];
   fact("mcp: tools", tools.map(({ name }) => name));
   const named = (word: string) => tools.find(({ name }) => name.endsWith(word));
@@ -375,8 +378,8 @@ const presses = async (name: string, x: number, y: number) => {
   await Bun.sleep(3_000);
   shot(`app-${name.replaceAll(" ", "-")}`);
 };
-await presses("Assistants", Number(process.env["ASSISTANTS_X"] ?? 100), Number(process.env["ASSISTANTS_Y"] ?? 150));
-await presses("Claude Code", Number(process.env["CLAUDE_X"] ?? 600), Number(process.env["CLAUDE_Y"] ?? 300));
+await presses("Assistants", 162, 252);
+await presses("claude-code", 800, 234);
 
 if (way === "stays") {
   for (const name of ["grok-build", "codex-cli", "codex-desktop", "claude-desktop", "grok-terminal"]) await typed(`connect-${name}`, client.replace("claude-code", name), preparation);
@@ -390,6 +393,17 @@ if (way === "stays") {
   const code = await Promise.race([piped.exited, Bun.sleep(40_000).then(() => "still running")]);
   const exitMs = Date.now() - at;
   fact("status show into a pipe with the app closed", { code, exitMs, pipeEndedMs: await Promise.race([ended, Bun.sleep(20_000).then(() => "still open 20 s after the exit")]) });
+}
+if (windows && way === "after") {
+  Bun.spawnSync(["taskkill", "/F", "/T", "/IM", "ownmcp-desktop.exe"]);
+  await Bun.sleep(3_000);
+  fact("closed for the pipe: processes", tally());
+  const at = Date.now();
+  const piped = Bun.spawn(["powershell.exe", "-NoProfile", "-Command", `${[...preparation, status].join("\n")}\nexit $LASTEXITCODE`], { env: terminalEnv(), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  const ended = piped.stdout.text().then(() => Date.now() - at);
+  const code = await Promise.race([piped.exited, Bun.sleep(60_000).then(() => "still running")]);
+  const exitMs = Date.now() - at;
+  fact("PowerShell with status show into a pipe, the app closed", { code, exitMs, pipeEndedMs: await Promise.race([ended, Bun.sleep(30_000).then(() => "still open 30 s after the exit")]) });
 }
 if (way === "auto" || way === "before") {
   for (const seconds of [570, 630]) {
