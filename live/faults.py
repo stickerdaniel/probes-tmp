@@ -17,7 +17,7 @@ faults=[
 ('an unexpected status is no stop',L,'(reply.status < 200 || reply.status > 299) && !also.includes(reply.status)','reply.status === 1',U),
 ('a write leaves',L,'prepare: () => paused','prepare: executor.prepare',U),
 ('a reply from the store is shown',L,'input, fresh: true }','input }',C),
-('the engine does not hear the reply',L,'request.heard?.(reply) ?? Effect.void','Effect.void',C),
+('the engine does not hear the reply',L,'request.heard?.(reply) ?? Effect.void','Effect.void',U),
 ('a redirect is no stop',L,'Effect.tapError((failure) => Effect.sync(() => stop(','Effect.tapError((failure) => Effect.sync(() => void (',C),
 ('the run goes on after a stop',L,'if (reason !== undefined) {','if (reason === "") {',C),
 ('the data of the account stays',L,'await callAction(live.engine.target, "account delete-data", { account, classes: ["browser", "mirror"] });','',C),
