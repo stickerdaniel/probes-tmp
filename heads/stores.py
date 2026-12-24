@@ -14,6 +14,7 @@ engine = "./apps/engine/src/missing-store.test.ts"
 credential = "./packages/mirror/credential.test.ts"
 store = "./packages/mirror/store.test.ts"
 registry = "./apps/engine/src/account-registry.test.ts"
+erasure = "./apps/engine/src/account-delete.test.ts"
 answers = "of the key service is never a lost key"
 LOST = 'yield* new StoreRefused({ reason: "KeyMissing", detail: "" })'
 UNAVAILABLE = '      case "Unavailable":\n        return yield*'
@@ -45,11 +46,13 @@ faults = {
     "a-full-disk-has-no-reason": ([(P, '(limit === undefined ? null : "storage_full")', "(limit === undefined ? null : null)")], engine, "tells a full disk for each store"),
     "a-full-list-has-no-reason": ([(P, 'isStorageFull(error) ? "storage_full" :', "isStorageFull(error) ? null :")], engine, "tells a full disk for each store"),
     "the-register-has-no-reason": ([(P, 'state._tag === "Unavailable" ? yield* reasonOf(fence, state.cause) : null', "null")], engine, "tells a full disk for each store"),
+    "one-account-takes-the-files-of-all": ([(A, '(rows.every((row) => row.account === account || row.held?._tag === "Erased") ? setAside : () => [])', "(rows.length > 0 ? setAside : () => [])")], erasure, "leaves the files that storage renew put aside"),
+    "files-stay-beside-an-erased-account": ([(A, 'row.account === account || row.held?._tag === "Erased"', "row.account === account")], erasure, "leaves the files that storage renew put aside"),
     "a-deletion-leaves-the-old-file": ([(A, "removeCredential, besides, classes", "removeCredential, classes")], engine, "the old file counts in the storage"),
     "the-old-file-does-not-count": ([(SD, "if (holdsSetAside(kept))", "if (holdsSetAside(browser))")], engine, "the old file counts in the storage"),
     "a-ready-device-asks-the-key-service": ([(P, 'before.some(({ state, restartFirst }) => state !== "ready" && !restartFirst) ? yield* attempted : undefined', "yield* attempted")], engine, "without a question to the key service"),
     "a-hanging-service-holds-the-answer": ([(P, 'const lookLimit = "4 seconds";', 'const lookLimit = "12 seconds";')], engine, "within 5 seconds"),
-    "two-calls-ask-twice": ([(P, "Effect.forkIn(Effect.ensuring(shared, renewed), lifetime)", "Effect.forkIn(Effect.andThen(renewed, Effect.ensuring(shared, renewed)), lifetime)")], engine, "within 5 seconds"),
+    "two-calls-ask-twice": ([(P, "const attempt = yield* Effect.forkIn(shared, lifetime);", "const attempt = yield* Effect.forkIn(Effect.andThen(forgotten, shared), lifetime);")], engine, "within 5 seconds"),
     "a-broken-key-can-be-renewed": ([(P, ' && state !== "key_malformed" && !restartFirst', " && !restartFirst")], engine, "with a broken key"),
     "a-broken-key-of-the-register-is-forgotten": ([(P, "registerKeyFails = stillMalformed(registerKeyFails, error);", "registerKeyFails = false;")], engine, "a broken key for accounts"),
     "a-broken-key-of-the-journal-is-forgotten": ([(P, 'failsOnKey(current.exit) ? "key_malformed" : stateOf(held)', "stateOf(held)")], engine, "a broken key for journal"),
