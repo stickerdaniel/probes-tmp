@@ -5,7 +5,7 @@ dry = "--dry" in sys.argv
 E = "packages/mirror/erase.ts"
 C = "apps/engine/src/account-erasers.ts"
 D = "apps/engine/src/account-data.ts"
-F = "packages/mirror/fence.ts"
+S = "apps/engine/src/saved-accounts.ts"
 T = "bun test --timeout 300000 ./apps/engine/src/full-deletion.test.ts ./apps/engine/src/account-data.test.ts ./apps/engine/src/account-delete-repair.test.ts"
 STORED = '(yield* Effect.isSuccess(Effect.andThen(fence.forgotten(account), registry.apply(account, { _tag: state === "deleting" ? "Forget" : "Erase" }))))'
 
@@ -20,8 +20,8 @@ faults = {
     "a-part-of-the-data-ends-the-account": [(C, '(row.held?._tag === "Disconnected" && !(yield* isEnding(account)))', 'false')],
     "the-last-class-does-not-name-the-end": [(C, "takesAll ? [...new Set([...classes, ...names])] : classes", "takesAll ? classes : classes")],
     "an-answer-names-a-class-nobody-asked-for": [(C, "classes.includes(name) || result", "asked.includes(name) || result")],
-    "an-old-deletion-counts-after-a-sign-in": [(F, "          sql`UPDATE lifetime SET state = 'open', generation = ${generation}, epoch = ${epoch} WHERE account = ${account}`,\n          sql`DELETE FROM erasure WHERE account = ${account} AND removed IS NOT NULL`,\n", "          sql`UPDATE lifetime SET state = 'open', generation = ${generation}, epoch = ${epoch} WHERE account = ${account}`,\n          Effect.void,\n")],
-    "a-repair-keeps-the-old-deletion": [(F, "          sql`UPDATE lifetime SET state = 'open', generation = ${generation}, epoch = ${epoch} WHERE account = ${account}`,\n          sql`DELETE FROM erasure WHERE account = ${account} AND removed IS NOT NULL`,\n", "          sql`UPDATE lifetime SET state = 'open', generation = ${generation}, epoch = ${epoch} WHERE account = ${account}`,\n          Effect.void,\n"), (F, 'former = ${former.folder} WHERE attempt = ${attempt}`;\n        return "written" as const;', 'former = ${former.folder} WHERE attempt = ${attempt}`;\n        yield* sql`DELETE FROM erasure WHERE account = ${account} AND removed IS NOT NULL`;\n        return "written" as const;')],
+    "an-old-deletion-counts-after-a-sign-in": [(S, 'Effect.andThen(fence.use((held) => held.superseded(account)), inGeneration(account, (generation) => stores.create(account, generation)))', 'inGeneration(account, (generation) => stores.create(account, generation))')],
+    "a-connection-is-stored-before-the-old-deletion-goes": [(S, 'Effect.andThen(fence.use((held) => held.superseded(account)), inGeneration(account, (generation) => stores.create(account, generation)))', 'inGeneration(account, (generation) => stores.create(account, generation))'), (S, 'const opened = (account: string) => inGeneration(account, (generation) => stores.connect(account, generation));', 'const opened = (account: string) => Effect.andThen(inGeneration(account, (generation) => stores.connect(account, generation)), fence.use((held) => held.superseded(account)));')],
     "the-retry-overtakes-a-repair": [(D, "(repairs ? Effect.succeed(false) : stores.finish(account))", "(repairs ? stores.finish(account) : stores.finish(account))")],
     "a-failed-end-counts-as-done": [(C, "return (yield* closed(account)).stored;", "yield* closed(account);\n            return true;")],
 }
