@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
@@ -29,10 +29,12 @@ const local = path.join(homedir(), ".local", "bin");
 const env = { ...process.env, PATH: [local, process.env["PATH"] ?? ""].join(path.delimiter), TERM: "dumb" } as Record<string, string>;
 delete env["CI"];
 type Ran = { readonly code: number | null; readonly said: string };
+let turn = 0;
 const typed = async (line: string): Promise<Ran> => {
+  turn += 1;
   const text = `${[...preparation, line].join("\n")}\n`;
   const command = platform === "win32" ? ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", `${text}exit $LASTEXITCODE`] : platform === "darwin" ? ["/bin/zsh", "-f"] : ["/bin/sh"];
-  const [first, second] = [path.join(out, "stdout.tmp"), path.join(out, "stderr.tmp")];
+  const [first, second] = [path.join(out, `${turn}.stdout.txt`), path.join(out, `${turn}.stderr.txt`)];
   const child = Bun.spawn(command, { env, cwd: homedir(), stdin: platform === "win32" ? "ignore" : Buffer.from(text), stdout: Bun.file(first), stderr: Bun.file(second), timeout: 120_000 });
   const code = await child.exited;
   const said = `${readFileSync(first, "utf8")}${readFileSync(second, "utf8")}`.replaceAll("\r", "").trim();
@@ -125,8 +127,9 @@ check("the assistant has its access again after a new connect", works(await trie
 mkdirSync(path.dirname(codexFile), { recursive: true });
 const shared = await typed("ownmcp client connect --client codex-cli --profile claude-code");
 check("a second assistant connects to the same profile", shared.code === 0);
-const added = /with this content:\n\n([\s\S]*?)\n\n\S/u.exec(shared.said)?.[1] ?? /existing entries\.[^\n]*\n\n([\s\S]*?)\n\n\S/u.exec(shared.said)?.[1];
-if (codexEntry() === undefined && added !== undefined) writeFileSync(codexFile, `${added.replaceAll(/^ {2}/gmu, "")}\n`);
+const codexStep = stepIn(shared);
+check("the answer names the step for Codex", codexStep?.startsWith("codex mcp add ownmcp ") === true, shared.said);
+if (codexStep !== undefined) check("the step for Codex runs", (await typed(codexStep)).code === 0);
 check("Codex has the entry", codexEntry() !== undefined, shared.said);
 check("the second assistant works", works(await tried(codexEntry(), "codex")));
 const asked = await typed(undo);
@@ -134,7 +137,12 @@ check("undo changes nothing at first and names the other assistant", asked.said.
 check("the first assistant still works", works(await tried(claudeEntry(), "claude-code")));
 const both = await typed(`${undo} --others true`);
 check("undo with --others true disconnects both", both.code === 0 && both.said.includes("Claude Code is disconnected from OwnMCP.") && both.said.includes("Codex"), both.said);
-for (const [name, held] of [["claude-code", claudeEntry() ?? entry], ["codex", codexEntry()]] as const) check(`${name} has no access any more`, !works(await tried(held, name)));
+const [firstEntry, secondEntry] = [claudeEntry(), codexEntry()];
+check("both entries are still there for the last check", firstEntry !== undefined && secondEntry !== undefined, { firstEntry, secondEntry });
+for (const [name, held] of [["claude-code", claudeEntry() ?? entry], ["codex", codexEntry()]] as const) {
+  const answer = await tried(held, name);
+  check(`${name} has no access any more`, JSON.stringify(answer).includes("AssistantDisconnected"), answer);
+}
 
 for (const other of ["grok-build", "codex-cli", "codex-desktop"]) {
   const answer = await typed(undo.replace("claude-code", other));
