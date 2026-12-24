@@ -8,11 +8,15 @@ T = 'bun test --timeout 60000 ./packages/core/journal.test.ts ./apps/engine/src/
 TAKE = "if (deleted.length > 0) yield* Effect.mapError(journal.use((held) => held.takeOver(account, deleted)), storeLockedBy);"
 
 faults = {
-    "a-second-takeover-adds-again": [(J, "DO UPDATE SET spent = excluded.spent, taken = excluded.taken", "DO UPDATE SET spent = spent + excluded.spent, taken = taken + excluded.taken")],
+    "a-second-takeover-adds-again": [(J, "DO UPDATE SET spent = spent - taken + excluded.spent", "DO UPDATE SET spent = spent + excluded.spent")],
     "only-the-largest-count": [(J, "starts, SUM(spent), SUM(spent) FROM counter", "starts, MAX(spent), MAX(spent) FROM counter")],
-    "the-earliest-hold": [(J, "origin, MAX(until), until_origin FROM cooldown", "origin, MIN(until), until_origin FROM cooldown")],
+    "its-own-use-is-lost": [(J, "DO UPDATE SET spent = spent - taken + excluded.spent", "DO UPDATE SET spent = excluded.spent")],
+    "only-one-hold": [(J, "of holds) yield* coolDownIn(account", "of holds.slice(0, 1)) yield* coolDownIn(account")],
+    "the-shorter-hold-wins": [(J, "for (const { origin, until, until_origin } of holds)", "yield* sql`DELETE FROM cooldown WHERE account = ${account}`;\n        for (const { origin, until, until_origin } of holds)")],
+    "a-returning-account-takes-over": [(S, "row === undefined ? deletedOn(rows, integration) : []", "deletedOn(rows, integration)")],
+    "cleared-by-a-second-look": [(S, "journal.use((held) => held.passedOn(deleted))", "Effect.flatMap(registry.known, (later) => journal.use((held) => held.passedOn(deletedOn(later, integration))))")],
     "nothing-is-passed-on": [(J, "sql`DELETE FROM counter WHERE account IN", "sql`DELETE FROM counter WHERE 0 AND account IN")],
-    "no-hold": [(J, "AND until > ${now} GROUP BY origin", "AND 0 GROUP BY origin")],
+    "no-hold": [(J, "for (const { origin, until, until_origin } of holds)", "for (const { origin, until, until_origin } of holds.slice(0, 0))")],
     "nothing-is-taken-over": [(S, TAKE, "")],
     "another-site-counts": [(S, "(integration === site && (", "(integration !== \"\" && (")],
     "a-disconnected-account-counts": [(S, 'held?._tag === "Erased") ? [account]', 'held?._tag === "Erased" || held?._tag === "Disconnected") ? [account]')],
