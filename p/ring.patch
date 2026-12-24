@@ -20,7 +20,7 @@ index a52c65e..1b5ac7d 100644
  apply_contrast and the correcting LUT of src/core/SkMaskGamma.cpp. They
  were generated in f32 with contrast 0.2, power gamma 1.2 and source
 diff --git a/SPEC.md b/SPEC.md
-index a685095..0c32403 100644
+index a685095..8bf2464 100644
 --- a/SPEC.md
 +++ b/SPEC.md
 @@ -74,9 +74,11 @@ This file states what the core guarantees, how each guarantee is checked, and th
@@ -72,7 +72,7 @@ index a685095..0c32403 100644
  - Last edited marker: on an issue page, `Comment::editor` draws GitHub's edit history button left of the badges: "Last edited by " in 12 px weight 500 and the editor's login in weight 600 on a 19.5 px line in `fgColor-muted`, then 4 px apart the 16 px `triangle-down` octicon, in a 28 px button with 9 px before the text and 5 px after the caret. The button belongs to the right block, so it narrows the author column below 768 px, and from 768 px the avatar and the column shrink by its width. Below 544 px the author column keeps half the width, the button runs left, and GitHub's `EditsContainer` clips its text and the caret's triangle to the space from 8 px after the author column to the badges; sosie draws no button when that space is empty. An edited comment without an editor draws no marker and adds `header-special-unsupported` with the element `edit-history`. `tests/fixtures/github/last-edited.json` holds 72 headers measured logged out on github.com in the reference Chromium, with equal layout in light and dark: a 4- and a 34-character author with a 7- and a 34-character editor, each with no badge, `Member`, and `Member` and `Author`, at 330, 390, 544, 568, 600 and 800 px. `an_issue_comment_draws_last_edited_by_where_github_draws_it` compares the button, the header, the avatar, the author, the menu and the badges within 0.5 px, the visible part of the caret within 1 px and the text color. `a_narrow_issue_header_paints_nothing_of_the_marker_left_of_its_container` rasterizes each header below 544 px with and without the marker and compares the pixels left of the `EditsContainer`. `an_author_column_clips_the_login_past_its_width` rasterizes each header from 544 px whose login is wider than its column and finds no ink of it past the column.
  - Bot authors: on a pull request page, in a review summary and in a review thread, a bot's login drops its `[bot]` suffix and the `Bot` label follows it inline after a space, 1 px below the top of the 21 px line; the other badges stay on the right. The login wraps anywhere, as the class `css-overflow-wrap-anywhere` sets, in the width left of the badges and the menu, and the time label then takes the next row. A review thread draws a bot's avatar as a square with a 6 px radius, as GitHub's `avatar` class without `circle` does. An issue page drops the suffix too and draws the `Bot` label 4 px after the login, centered on the login's lines; the login then wraps anywhere in the author column, and the avatar stays a circle. `tests/fixtures/github/author-header.json` holds 116 headers measured logged out on github.com in the reference Chromium at 390 and 800 px, and issue comments also at 600 px, equal in light and dark: thread comments, pull request comments and issue comments of a bot and of a 34-character login with each set of `Contributor`, `Member`, `Owner` and `Author`, and the review summary line of both. The bot's issue comments carry " – with GitHub Actions". `author_headers_sit_where_github_draws_them` compares the login lines, the `Bot` label, the time label, the app name, the badges and the avatar within 0.5 px, and `header_labels_never_cover_the_author_or_the_time_at_any_width` renders these headers at every third width from 200 to 1,000 px, an issue comment from 544 px, and allows a 1 px touch, as between a login line and the time below it on GitHub. Below 544 px GitHub's issue page lets wide badges run left over the author column, and sosie draws them the same way. `an_issue_time_label_is_12_px_below_a_768_px_page_and_14_px_from_it` checks the time label's font size from 390 to 800 px.
 -- A comment on an issue page without avatar bytes draws a placeholder in the avatar's shape and adds `avatar-missing`. The avatar decodes under the image limits, scales bilinearly and is clipped as GitHub's `border-radius: 50%` clips it: a circle at 24 px, and an ellipse with half the width and half the height as radii when the header shrinks the avatar. Its 1 px ring is the `box-shadow` spread of those radii: a radius r of at least 1 px grows to r + 1, a smaller one to r + 1 + (r - 1)³, as CSS spreads a shadow, so a 0 px wide avatar keeps a square-cornered ring 2 px wide. `tests/fixtures/github/avatar-ellipse.json` holds 36 avatars with a solid red image, measured logged out on github.com in the reference Chromium at 544, 563, 564, 565, 568, 768 and 800 px: 35 shrunk to between 0 and 23.98 px, and one 24 px circle. Each case has the red coverage of each device row and the ink the ring adds. `a_shrunken_issue_avatar_clips_to_an_ellipse_like_github` compares each row within 1 device px, and `an_issue_avatar_ring_spreads_its_radii_like_a_css_box_shadow` compares the ring's ink within 3 % for the 10 avatars narrower than 1 px. At 563 px a 0.92 px avatar's ring differs from r + 1 by only 0.02 of ink, so `a_ring_around_an_avatar_narrower_than_its_spread_takes_the_css_shadow_radius` checks its corner instead: 1.3042 px across and 13 px down, as the CSS rule gives for r = 0.4609 px. Around a wider avatar sosie's ring adds up to 9 % more ink than Chromium's, the 24 px circle included.
-+- A comment on an issue page without avatar bytes draws a placeholder in the avatar's shape and adds `avatar-missing`. The avatar decodes under the image limits, scales bilinearly and is clipped as GitHub's `border-radius: 50%` clips it: a circle at 24 px, and an ellipse with half the width and half the height as radii when the header shrinks the avatar. Its 1 px ring is the `box-shadow` spread of those radii: a radius r of at least 1 px grows to r + 1, a smaller one to r + 1 + (r - 1)³, as CSS spreads a shadow, so a 0 px wide avatar keeps a square-cornered ring 2 px wide. `tests/fixtures/github/avatar-ellipse.json` holds 36 avatars with a solid red image, measured logged out on github.com in the reference Chromium at 544, 563, 564, 565, 568, 768 and 800 px: 35 shrunk to between 0 and 23.98 px, and one 24 px circle. Each case has the red coverage of each device row and the ink the ring adds. `a_shrunken_issue_avatar_clips_to_an_ellipse_like_github` compares each row within 1 device px, and `an_issue_avatar_ring_spreads_its_radii_like_a_css_box_shadow` compares the ring's ink within 3 %. At 563 px a 0.92 px avatar's ring differs from r + 1 by only 0.02 of ink, so `a_ring_around_an_avatar_narrower_than_its_spread_takes_the_css_shadow_radius` checks its corner instead: 1.3042 px across and 13 px down, as the CSS rule gives for r = 0.4609 px. In light the shadow is a full oval under the image, because the avatar's background is opaque on GitHub. In dark it is a ring, as Blink clips a shadow out of a box with a translucent background.
++- A comment on an issue page without avatar bytes draws a placeholder in the avatar's shape and adds `avatar-missing`. The avatar decodes under the image limits, scales bilinearly and is clipped as GitHub's `border-radius: 50%` clips it: a circle at 24 px, and an ellipse with half the width and half the height as radii when the header shrinks the avatar. Its 1 px ring is the `box-shadow` spread of those radii: a radius r of at least 1 px grows to r + 1, a smaller one to r + 1 + (r - 1)³, as CSS spreads a shadow, so a 0 px wide avatar keeps a square-cornered ring 2 px wide. `tests/fixtures/github/avatar-ellipse.json` holds 36 avatars with a solid red image, measured logged out on github.com in the reference Chromium at 544, 563, 564, 565, 568, 768 and 800 px: 35 shrunk to between 0 and 23.98 px, and one 24 px circle. Each case has the red coverage of each device row and the ink the ring adds. `a_shrunken_issue_avatar_clips_to_an_ellipse_like_github` compares each row within 1 device px, and `an_issue_avatar_ring_spreads_its_radii_like_a_css_box_shadow` compares the ring's ink within 3 %. At 563 px a 0.92 px avatar's ring differs from r + 1 by only 0.02 of ink, so `a_ring_around_an_avatar_narrower_than_its_spread_takes_the_css_shadow_radius` checks its corner instead: 1.3042 px across and 13 px down, as the CSS rule gives for r = 0.4609 px. The shadow is under the image, and its coverage is multiplied by the inverse of the avatar's, as Blink clips a shadow out of its box. The avatar of a review in light has an opaque background on GitHub, so its shadow is a full circle.
  - Reactions: `Comment::reactions` holds the count of each of GitHub's eight reactions. A pull request page draws them as a row 16 px below the body, at the body's left edge, and the box grows by the 26 px row and 16 px below it. Each reaction with a count above 0 draws a 26 px pill in the order 👍 👎 😄 🎉 😕 ❤️ 🚀 👀, 4 px apart, with a 1 px `borderColor-default` border, the 12 px emoji image at (7, 6) and the full count, such as 1237, in 12 px `fgColor-muted` text at x 27; the pill is 36 px plus the count's width. The images are GitHub's own fallback PNGs for these emoji, kept as near-lossless WebP in `assets/github/reactions`. When the pills would take more than 40 px of height in the row's width, the box width minus 18, sosie follows the script on GitHub's page: it keeps the pills that fit, in order, into 70 % of that width minus the 80 px of an "All reactions" link in 14 px `fgColor-accent` weight 500, and draws the link 4 px after the last pill kept. An issue page draws a Primer bar 12 px below the body instead: 28 px pills filled #eff2f5 in light and #212830 in dark, with the emoji as 12 px text, a 4 px gap in both directions and wrapping, and the box grows by the bar's height. Neither page draws the add-reaction button, which GitHub shows only to signed-in viewers. `tests/fixtures/github/reactions.json` holds 34 rows of comments, review bodies, threads and issue comments measured on github.com at 390 and 800 px, and `reaction_rows_sit_where_github_draws_them` compares each pill and link within 0.5 px.
  - Linked comment: `options.linked` draws the comment as GitHub draws the target of a link. The box gets a 1 px ring outside its border, `box-shadow: 0 0 0 1px` in `fgColor-accent` (`#0969da` light, `#4493f8` dark) with radius 7, and the surface grows by 1 px on each side to hold it. On a pull request page the border also takes `borderColor-accent-emphasis` (`#0969da` light, `#1f6feb` dark), as the rule `:target .timeline-comment` sets; an issue page keeps the default border. `tests/fixtures/github/outline.json` holds the ring and border colors and edge pixels read from github.com at 390 and 800 px in light and dark on 2026-12-10.
  - `Origin::MarkdownEndpoint` marks HTML from `POST /markdown`. sosie draws the same spacing as in the posted comment. GitHub adds the copy-content attribute to `div.highlight`. Outside highlights, the raw `pre` blocks in [the Dioxus table](https://github.com/DioxusLabs/dioxus/pull/6171) stay bare. In [github/markup issue 1017](https://github.com/github/markup/issues/1017), the first table has a `pre` with both `code` and `p` children and no wrapper. In the second table, `code` is the only element child of `pre`, so the clipboard wrapper keeps the 16 px margin.
@@ -369,7 +369,7 @@ index ea30dfd..607cd4e 100644
          },
      ]
 diff --git a/crates/sosie-core/src/github/comment.rs b/crates/sosie-core/src/github/comment.rs
-index 84c8cb2..eca49dd 100644
+index 84c8cb2..ef1a619 100644
 --- a/crates/sosie-core/src/github/comment.rs
 +++ b/crates/sosie-core/src/github/comment.rs
 @@ -125,6 +125,7 @@ pub(crate) struct Chrome {
@@ -409,7 +409,7 @@ index 84c8cb2..eca49dd 100644
                  ) {
                      self.items.push(Item::Fill {
                          shape: Shape {
-@@ -386,6 +395,33 @@ impl Painter<'_> {
+@@ -386,6 +395,34 @@ impl Painter<'_> {
          }
      }
  
@@ -418,6 +418,7 @@ index 84c8cb2..eca49dd 100644
 +        rect: Rect,
 +        radii: Radii,
 +        bitmap: Option<Arc<Bitmap>>,
++        background: Rgba,
 +        chrome: &Chrome,
 +    ) {
 +        let oval = Shape {
@@ -425,7 +426,7 @@ index 84c8cb2..eca49dd 100644
 +            radii,
 +        };
 +        self.items
-+            .push(oval.shadow(1.0, chrome.avatar_ring, chrome.avatar_background));
++            .push(oval.shadow(1.0, chrome.avatar_ring, background));
 +        self.items.push(match bitmap {
 +            Some(bitmap) => Item::Image {
 +                rect: oval.rect,
@@ -443,7 +444,7 @@ index 84c8cb2..eca49dd 100644
      pub(crate) fn part(&mut self, role: Role, rect: Rect, text: &str) {
          self.parts.push(Part {
              role,
-@@ -597,7 +633,7 @@ impl LastEdited {
+@@ -597,7 +634,7 @@ impl LastEdited {
          let caret = x + EDIT_LEFT + self.text.width + EDIT_CARET_GAP;
          let cx = (caret * p.dpr).round() / p.dpr;
          let cy = p.snap(top + (ISSUE_CONTROL - CARET) / 2.0 + p.origin);
@@ -452,7 +453,7 @@ index 84c8cb2..eca49dd 100644
              .iter()
              .map(|polygon| half_plane(&half_plane(polygon, clip.0, 1.0), clip.1, -1.0))
              .filter(|polygon| polygon.len() >= 3)
-@@ -682,7 +718,7 @@ impl Edited {
+@@ -682,7 +719,7 @@ impl Edited {
          let cx = ((x + caret.x) * p.dpr).round() / p.dpr;
          let cy = p.snap(top + caret.y + p.origin);
          p.items.push(Item::Polygons {
@@ -461,7 +462,7 @@ index 84c8cb2..eca49dd 100644
              color: chrome.muted,
          });
          p.part(
-@@ -1101,37 +1137,8 @@ fn issue_header(
+@@ -1101,37 +1138,8 @@ fn issue_header(
          w: avatar_w,
          h: ISSUE_AVATAR,
      };
@@ -497,7 +498,7 @@ index 84c8cb2..eca49dd 100644
 -    });
 -    p.part(Role::Avatar, avatar_rect, "");
 +    let radii = Radii::ellipse(avatar_w / 2.0, ISSUE_AVATAR / 2.0);
-+    p.avatar(avatar_rect, radii, avatar, chrome);
++    p.avatar(avatar_rect, radii, avatar, Rgba::TRANSPARENT, chrome);
  
      let (nx, ny) = at(lx, name_top);
      let clipped = author_w > name_w;
@@ -1085,7 +1086,7 @@ index 652474a..c36cfdf 100644
          p.paint_text(&emoji, at + BAR_PADDING, top + 5.0, None);
          p.paint_text(
 diff --git a/crates/sosie-core/src/github/review.rs b/crates/sosie-core/src/github/review.rs
-index 726af63..32be4fc 100644
+index 726af63..eedb95e 100644
 --- a/crates/sosie-core/src/github/review.rs
 +++ b/crates/sosie-core/src/github/review.rs
 @@ -22,6 +22,7 @@ use crate::limits::LimitError;
@@ -1140,7 +1141,7 @@ index 726af63..32be4fc 100644
      p.items.push(Item::Polygons { polygons, color });
  }
  
-@@ -318,42 +311,13 @@ fn avatar_image(
+@@ -318,42 +311,20 @@ fn avatar_image(
      x: f32,
      y: f32,
  ) {
@@ -1181,11 +1182,18 @@ index 726af63..32be4fc 100644
 -        color: chrome.avatar_ring,
 -    });
 -    p.part(Role::Avatar, r, "");
-+    p.avatar(rect, Radii::all(radius), bitmap.cloned(), chrome);
++    let background = chrome.avatar_background;
++    p.avatar(
++        rect,
++        Radii::all(radius),
++        bitmap.cloned(),
++        background,
++        chrome,
++    );
  }
  
  fn soft_wraps(path: &str) -> bool {
-@@ -1416,7 +1380,19 @@ pub fn render_review(
+@@ -1416,7 +1387,19 @@ pub fn render_review(
          w: BADGE,
          h: BADGE,
      };
@@ -1518,7 +1526,7 @@ index a27a3da..b82603d 100644
      let (width, height) = ((w / 2).max(1), (h / 2).max(1));
      let mut out = Vec::with_capacity(width as usize * height as usize * 4);
 diff --git a/crates/sosie-core/src/paint/mod.rs b/crates/sosie-core/src/paint/mod.rs
-index 521e11d..c48a357 100644
+index 521e11d..4d38162 100644
 --- a/crates/sosie-core/src/paint/mod.rs
 +++ b/crates/sosie-core/src/paint/mod.rs
 @@ -7,6 +7,7 @@ mod encode;
@@ -1541,7 +1549,16 @@ index 521e11d..c48a357 100644
  
  #[derive(Clone, Debug, PartialEq, Eq)]
  pub struct Pixmap {
-@@ -335,6 +337,16 @@ impl Renderer<'_> {
+@@ -327,7 +329,7 @@ impl Renderer<'_> {
+                     shapes::path(&scale_shape(shape, d)),
+                     shapes::path(&scale_shape(clip, d)),
+                 ) {
+-                    self.clipped_fill(&p, &c, FillRule::Winding, *color, |_, _| true);
++                    self.clipped_fill(&p, &c, FillRule::Winding, *color, |_, _, c| c);
+                 }
+             }
+             Item::Border {
+@@ -335,6 +337,22 @@ impl Renderer<'_> {
                  width,
                  color,
              } => self.border(shape, *width, *color),
@@ -1550,15 +1567,21 @@ index 521e11d..c48a357 100644
 +                inner,
 +                color,
 +            } => {
-+                let [outer, inner] = [outer, inner].map(|s| scale_shape(s, self.dpr));
-+                if let Some(ring) = shapes::ring(&outer, &inner) {
-+                    self.fill(&ring, *color, FillRule::EvenOdd);
++                let [outer, inner] =
++                    [outer, inner].map(|s| shapes::path(&scale_shape(s, self.dpr)));
++                match (outer, inner) {
++                    (Some(outer), Some(inner)) => {
++                        let outside = |_, _, c| 255 - c;
++                        self.clipped_fill(&outer, &inner, FillRule::Winding, *color, outside);
++                    }
++                    (Some(outer), None) => self.fill(&outer, *color, FillRule::Winding),
++                    _ => {}
 +                }
 +            }
              Item::OpenLeftBorder {
                  rect,
                  right_radius,
-@@ -417,32 +429,26 @@ impl Renderer<'_> {
+@@ -417,32 +435,26 @@ impl Renderer<'_> {
          else {
              return;
          };
@@ -1607,7 +1630,7 @@ index 521e11d..c48a357 100644
                  }
              }
          }
-@@ -465,16 +471,8 @@ impl Renderer<'_> {
+@@ -465,15 +477,7 @@ impl Renderer<'_> {
              },
              radii: fitted.map(|v| (v - bw).max(0.0)),
          };
@@ -1620,13 +1643,11 @@ index 521e11d..c48a357 100644
 -            pb.push_path(&i);
 -        }
 -        if let Some(ring) = pb.finish() {
--            self.fill(&ring, color, FillRule::EvenOdd);
-+        if let Some(border) = shapes::border(&outer, &inner) {
-+            self.fill(&border, color, FillRule::EvenOdd);
++        if let Some(ring) = shapes::ring(&outer, &inner) {
+             self.fill(&ring, color, FillRule::EvenOdd);
          }
      }
- 
-@@ -490,16 +488,26 @@ impl Renderer<'_> {
+@@ -490,16 +494,26 @@ impl Renderer<'_> {
              return;
          }
          let d = self.dpr;
@@ -1647,17 +1668,56 @@ index 521e11d..c48a357 100644
 +        };
          let (Some(ring), Some(c)) = (
 -            shapes::open_left_ring(outer, fitted.tr, fitted.br, width * d),
-+            shapes::border(&Shape { rect, radii }, &inner),
++            shapes::ring(&Shape { rect, radii }, &inner),
              shapes::path(&scale_shape(clip, d)),
          ) else {
              return;
          };
 -        self.clipped_fill(&ring, &c, FillRule::Winding, color, |_, _| true);
-+        self.clipped_fill(&ring, &c, FillRule::EvenOdd, color, |_, _| true);
++        self.clipped_fill(&ring, &c, FillRule::EvenOdd, color, |_, _, c| c);
      }
  
      fn hatch(&mut self, shape: &Shape, clip: &Shape, color: Rgba, stripe: f32, period: f32) {
-@@ -671,11 +679,10 @@ impl Renderer<'_> {
+@@ -515,9 +529,13 @@ impl Renderer<'_> {
+             return;
+         };
+         let (x0, y0) = (shape.rect.x * d, shape.rect.y * d);
+-        self.clipped_fill(&p, &c, FillRule::Winding, color, |x, y| {
++        self.clipped_fill(&p, &c, FillRule::Winding, color, |x, y, c| {
+             let along = (x + 0.5 - x0 + (y + 0.5 - y0)) / d * std::f32::consts::FRAC_1_SQRT_2;
+-            along - (along / period).floor() * period < stripe
++            if along - (along / period).floor() * period < stripe {
++                c
++            } else {
++                0
++            }
+         });
+     }
+ 
+@@ -555,7 +573,7 @@ impl Renderer<'_> {
+         clip: &Path,
+         rule: FillRule,
+         color: Rgba,
+-        paints: impl Fn(f32, f32) -> bool,
++        share: impl Fn(f32, f32, u8) -> u8,
+     ) {
+         if color.a == 0 {
+             return;
+@@ -571,11 +589,8 @@ impl Renderer<'_> {
+         };
+         for (i, (a, b)) in cov.iter_mut().zip(clip).enumerate() {
+             let (x, y) = ((i as u32 % r.w) as f32, (i as u32 / r.w) as f32);
+-            *a = if paints(r.left + x, r.top + y) {
+-                ((*a as u32 * b as u32 + 127) / 255) as u8
+-            } else {
+-                0
+-            };
++            let b = share(r.left + x, r.top + y, b);
++            *a = ((*a as u32 * b as u32 + 127) / 255) as u8;
+         }
+         self.blit(&cov, r.w, r.h, r.left as i64, r.top as i64, color, None);
+     }
+@@ -671,11 +686,10 @@ impl Renderer<'_> {
                      continue;
                  }
                  let i = ((py * pw + px) * 4) as usize;
@@ -1757,7 +1817,7 @@ index 0000000..9ed3eb0
 +    std::array::from_fn(|k| (four.iter().map(|(t, w)| t[k] * w).sum::<u32>() >> 8) as u8)
 +}
 diff --git a/crates/sosie-core/src/paint/shapes.rs b/crates/sosie-core/src/paint/shapes.rs
-index f530f17..6976cd8 100644
+index f530f17..86966c8 100644
 --- a/crates/sosie-core/src/paint/shapes.rs
 +++ b/crates/sosie-core/src/paint/shapes.rs
 @@ -1,9 +1,13 @@
@@ -1775,7 +1835,7 @@ index f530f17..6976cd8 100644
  
  pub(crate) fn scale_radii(w: f32, h: f32, r: Radii) -> Radii {
      let r = r.map(|v| v.max(0.0));
-@@ -19,50 +23,49 @@ pub(crate) fn scale_radii(w: f32, h: f32, r: Radii) -> Radii {
+@@ -19,50 +23,41 @@ pub(crate) fn scale_radii(w: f32, h: f32, r: Radii) -> Radii {
      r.map(|v| v * f)
  }
  
@@ -1818,10 +1878,6 @@ index f530f17..6976cd8 100644
 -    let inset = |c: Corner| c.map(|v| (v - width).max(0.0));
 -    let (itr, ibr) = (inset(tr), inset(br));
 +pub(crate) fn ring(outer: &Shape, inner: &Shape) -> Option<Path> {
-+    hollow(outer, inner, Contour::Ring)
-+}
-+
-+pub(crate) fn border(outer: &Shape, inner: &Shape) -> Option<Path> {
 +    let width = inner.rect.x - outer.rect.x;
 +    let Radii { tl, tr, br, bl } = outer.radii;
 +    let stroked = [tl, tr, br, bl]
@@ -1832,10 +1888,6 @@ index f530f17..6976cd8 100644
 +    } else {
 +        Contour::Ring
 +    };
-+    hollow(outer, inner, kind)
-+}
-+
-+fn hollow(outer: &Shape, inner: &Shape, kind: Contour) -> Option<Path> {
      let mut p = PathBuilder::new();
 -    p.move_to(l, t);
 -    top_right(&mut p, rr, t, tr);
@@ -1860,7 +1912,7 @@ index f530f17..6976cd8 100644
      p.finish()
  }
  
-@@ -78,19 +81,59 @@ fn square(c: Corner) -> Corner {
+@@ -78,19 +73,59 @@ fn square(c: Corner) -> Corner {
      }
  }
  
@@ -1931,7 +1983,7 @@ index f530f17..6976cd8 100644
      }
  }
  
-@@ -103,6 +146,26 @@ pub(crate) fn scale_rect(r: Rect, dpr: f32) -> Rect {
+@@ -103,6 +138,26 @@ pub(crate) fn scale_rect(r: Rect, dpr: f32) -> Rect {
      }
  }
  
@@ -1958,7 +2010,7 @@ index f530f17..6976cd8 100644
  pub(crate) fn polygons(polygons: &[Vec<[f32; 2]>], dpr: f32) -> Option<Path> {
      let mut p = PathBuilder::new();
      for points in polygons.iter().filter(|points| points.len() >= 3) {
-@@ -114,14 +177,14 @@ pub(crate) fn polygons(polygons: &[Vec<[f32; 2]>], dpr: f32) -> Option<Path> {
+@@ -114,14 +169,14 @@ pub(crate) fn polygons(polygons: &[Vec<[f32; 2]>], dpr: f32) -> Option<Path> {
          }
          p.close();
      }
@@ -1975,7 +2027,7 @@ index f530f17..6976cd8 100644
      let radii = Radii {
          tl: square(radii.tl),
          tr: square(radii.tr),
-@@ -132,21 +195,27 @@ fn round_rect(r: Rect, radii: Radii) -> Option<Path> {
+@@ -132,21 +187,27 @@ fn round_rect(r: Rect, radii: Radii) -> Option<Path> {
          return rect_path(r);
      }
      let (l, t, rr, b) = (r.x, r.y, r.x + r.w, r.y + r.h);
@@ -2204,7 +2256,7 @@ index c0152b9..21d21bf 100644
          }
          let strut_style = resolve(fonts, &para.strut);
 diff --git a/crates/sosie-core/tests/avatar_ellipse.rs b/crates/sosie-core/tests/avatar_ellipse.rs
-index 9d70a24..c4d1ab7 100644
+index 9d70a24..d5058f8 100644
 --- a/crates/sosie-core/tests/avatar_ellipse.rs
 +++ b/crates/sosie-core/tests/avatar_ellipse.rs
 @@ -95,16 +95,17 @@ fn render(fonts: &Fonts, case: &Case, png: &[u8], created_at: Instant, now: Inst
@@ -2214,7 +2266,7 @@ index 9d70a24..c4d1ab7 100644
 -    let ring_corner = out.list.items.iter().find_map(|item| match item {
 -        Item::Border { shape, .. } if around(shape.rect) => Some(shape.radii.tl),
 +    let ring = |item: &Item| match item {
-+        Item::Fill { shape, .. } if around(shape.rect) => Some(shape.radii.tl),
++        Item::Ring { outer, .. } if around(outer.rect) => Some(outer.radii.tl),
          _ => None,
 -    });
 +    };
