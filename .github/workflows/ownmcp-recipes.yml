@@ -1,0 +1,100 @@
+name: ownmcp recipes
+on:
+  push:
+    branches: [probe/ownmcp-recipes]
+permissions:
+  contents: read
+concurrency:
+  group: ownmcp-recipes
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  engine:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { head: renewal, part: checks }
+          - { head: renewal, part: browsers }
+          - { head: renewal, part: faults, shard: 0 }
+          - { head: renewal, part: faults, shard: 1 }
+          - { head: recipes, part: checks }
+          - { head: install, part: checks }
+    name: ${{ matrix.head }} ${{ matrix.part }} ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      HEAD_NAME: ${{ matrix.head }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - run: echo "HEAD_SHA=$(grep "^$HEAD_NAME " probe/recipes/heads | cut -d' ' -f2)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          path: repo
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: |
+          git log -1 --format='%H %s'
+          bun install --frozen-lockfile --ignore-scripts
+      - name: Typecheck, lint, boundaries and declaration reports
+        if: matrix.part == 'checks' && !cancelled()
+        working-directory: repo
+        run: |
+          code=0
+          for name in typecheck lint check:boundaries check:api; do echo "::group::$name"; bun run "$name" || { echo "::endgroup::"; echo "::error::$name failed"; code=1; }; echo "::endgroup::"; done
+          git diff --stat
+          exit $code
+      - name: Native libraries
+        if: '!cancelled()'
+        working-directory: repo
+        run: |
+          (bun packages/sqlcipher/build.ts build > "$RUNNER_TEMP/sqlcipher.log" 2>&1; echo $? > "$RUNNER_TEMP/sqlcipher.code") &
+          bun packages/icu/build.ts fetch && bun packages/icu/build.ts build
+          wait
+          tail -5 "$RUNNER_TEMP/sqlcipher.log"
+          exit "$(cat "$RUNNER_TEMP/sqlcipher.code")"
+      - name: Unit tests of the renewal
+        if: matrix.head == 'renewal' && matrix.part == 'checks' && !cancelled()
+        working-directory: repo
+        run: bun test --timeout 60000 apps/engine/src/running-calls.test.ts apps/engine/src/account-turns.test.ts apps/engine/src/signed-out.test.ts apps/engine/src/account-pause.test.ts apps/engine/src/connect.test.ts apps/engine/src/dispatch.test.ts ./apps/engine/test/lease.test.ts
+      - name: Chrome
+        if: (matrix.part == 'browsers' || matrix.part == 'faults') && !cancelled()
+        working-directory: repo
+        run: |
+          bash .github/chrome-stable.sh
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends openbox xvfb x11-utils
+      - name: Browser tests
+        if: matrix.part == 'browsers' && !cancelled()
+        working-directory: repo
+        run: |
+          code=0
+          under() { xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; $1"; }
+          for round in 1 2 3; do under 'bun test --timeout 120000 ./apps/engine/test/browsers.ts -t "an account that rests or leaves"' || code=1; done
+          under 'bun run e2e:fixture' || code=1
+          exit $code
+      - name: Planted faults
+        if: matrix.part == 'faults' && !cancelled()
+        working-directory: repo
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: 2
+        run: bun ../probe/recipes/faults.ts
+      - name: Tests of the core, the format and the stores
+        if: matrix.head != 'renewal' && !cancelled()
+        working-directory: repo
+        run: bun test --timeout 60000 packages/core packages/format packages/mirror packages/contracts packages/actions
+      - name: Tests of the engine
+        if: matrix.head != 'renewal' && !cancelled()
+        working-directory: repo
+        run: bun test --timeout 60000 apps/engine
