@@ -14,7 +14,7 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         head:
-          - { name: answer, sha: 930332d84c6600edbd4346783c86740715d18e6a, base: 987c6d65e25c2726ea2b31498f19ec4ac3d9b9e9, breaks: "", mac: "./packages/contracts ./packages/format ./packages/actions ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/dispatch.test.ts", just: "" }
+          - { name: answer, sha: 013083b50896eca7b048e4a6223553713d36269b, base: 987c6d65e25c2726ea2b31498f19ec4ac3d9b9e9, breaks: "", mac: "./packages/contracts ./packages/format ./packages/actions ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/dispatch.test.ts", just: "" }
     name: static ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -53,13 +53,13 @@ jobs:
           bun scripts/action-schema.ts --base "$BASE" ${{ matrix.head.breaks }}; w=$?
           bun scripts/action-schema.ts --compare --base "$BASE"; a=$?
           bun scripts/check-boundaries-api.ts --write-api-reports
-          git add -A && git diff --cached --binary > "$RUNNER_TEMP/generated.patch"; git diff --cached --stat; git reset -q
+          git add -A && git diff --cached --binary > "$RUNNER_TEMP/generated.patch"; git diff --cached --stat; git diff --cached --quiet; f=$?; git reset -q
           bun run lint; b=$?
           bun run check:boundaries; c=$?
           bun run check:api; d=$?
           bun run --cwd apps/desktop check; e=$?
-          echo "document $g write $w compare $a lint $b boundaries $c api $d desktop $e"
-          exit $((g + w + a + b + c + d + e))
+          echo "document $g write $w compare $a lint $b boundaries $c api $d desktop $e generated $f"
+          exit $((g + w + a + b + c + d + e + f))
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: "!cancelled()"
         with:
@@ -72,7 +72,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         part: [1, 2, 3]
         head:
-          - { name: answer, sha: 930332d84c6600edbd4346783c86740715d18e6a, base: 987c6d65e25c2726ea2b31498f19ec4ac3d9b9e9, breaks: "", mac: "./packages/contracts ./packages/format ./packages/actions ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/dispatch.test.ts", just: "" }
+          - { name: answer, sha: 013083b50896eca7b048e4a6223553713d36269b, base: 987c6d65e25c2726ea2b31498f19ec4ac3d9b9e9, breaks: "", mac: "./packages/contracts ./packages/format ./packages/actions ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/dispatch.test.ts", just: "" }
         exclude:
           - { os: macos-latest, part: 2 }
           - { os: macos-latest, part: 3 }
@@ -130,7 +130,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         head:
-          - { name: answer, sha: 930332d84c6600edbd4346783c86740715d18e6a, base: 987c6d65e25c2726ea2b31498f19ec4ac3d9b9e9, breaks: "", mac: "./packages/contracts ./packages/format ./packages/actions ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/dispatch.test.ts", just: "" }
+          - { name: answer, sha: 013083b50896eca7b048e4a6223553713d36269b, base: 987c6d65e25c2726ea2b31498f19ec4ac3d9b9e9, breaks: "", mac: "./packages/contracts ./packages/format ./packages/actions ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/dispatch.test.ts", just: "" }
     name: faults ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
