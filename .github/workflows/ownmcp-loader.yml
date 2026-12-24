@@ -1,0 +1,70 @@
+name: ownmcp loader
+on:
+  push:
+    branches: [probe/ownmcp-loader]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  part:
+    name: ${{ matrix.part }} ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{ os: ubuntu-latest, part: static }, { os: ubuntu-latest, part: unit }, { os: windows-latest, part: unit }, { os: ubuntu-latest, part: faults0 }, { os: ubuntu-latest, part: faults1 }]
+    env:
+      PART: ${{ matrix.part }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false, path: probe }
+      - run: |
+          echo "HEAD_SHA=$(cat probe/live/head)" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: "${{ env.HEAD_SHA }}", persist-credentials: false, path: repo, fetch-depth: 4 }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - working-directory: repo
+        run: git rev-parse HEAD && bun install --frozen-lockfile --ignore-scripts
+      - if: matrix.part != 'static'
+        working-directory: repo
+        run: |
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: matrix.part == 'unit'
+        working-directory: repo
+        run: bun test --timeout 60000 packages/format/directory.test.ts packages/core/recipe.test.ts apps/engine/src/recipe.test.ts apps/engine/src/recipes.test.ts apps/engine/build.test.ts apps/engine/preview.test.ts
+      - if: matrix.part == 'chrome' && runner.os == 'Linux'
+        working-directory: repo
+        run: |
+          bun scripts/apt-sources.ts && bun scripts/apt-get.ts update
+          sudo apt-get install -y -q openbox xvfb xauth x11-utils xdotool
+      - if: matrix.part == 'chrome'
+        working-directory: repo
+        run: |
+          bash .github/chrome-stable.sh
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 180000 ./apps/engine/test/fixture/live-reads.ts"
+          else
+            bun test --timeout 180000 ./apps/engine/test/fixture/live-reads.ts
+          fi
+      - if: startsWith(matrix.part, 'faults')
+        working-directory: repo
+        run: python3 -I ../probe/live/faults.py "$PWD" "${PART#faults}/2"
+      - if: matrix.part == 'static'
+        working-directory: repo
+        run: |
+          set +e
+          bun run typecheck; a=$?
+          bun run lint; b=$?
+          bun run check:boundaries; c=$?
+          bun run check:api; d=$?
+          echo "typecheck $a lint $b boundaries $c api $d"
+          exit $((a + b + c + d))
