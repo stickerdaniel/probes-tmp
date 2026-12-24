@@ -1,0 +1,32 @@
+name: guide commands
+on:
+  push:
+    branches: [probe/ownmcp-guide-commands]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: guide-commands-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  SOURCE: 0a6de74dffe842959572dc119185f30788ff0336
+  PACKAGES: "51672083697"
+jobs:
+  linux:
+    concurrency:
+      group: slot-linux-11
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 0a6de74dffe842959572dc119185f30788ff0336, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: probe, persist-credentials: false }
+      - name: Get the package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mkdir -p out bundle && gh run download "$PACKAGES" -R ownmcp/ownmcp -n "positive-$RUNNER_OS" -D bundle && find bundle -type f | tee out/package.txt
