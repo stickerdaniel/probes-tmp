@@ -59,10 +59,12 @@ const groups = [
   { file: workflow("check"), faults: pins, run: tests("workflows") },
   { file: workflow("refresh"), faults: renewal, run: tests("workflows") },
 ];
-let green = 0;
+const [shard, shards] = [Number(process.env.SHARD ?? 0), Number(process.env.SHARDS ?? 1)];
+let [green, count] = [0, 0];
 for (const { file, faults, run } of groups) {
   const text = await readFile(file, "utf8");
   for (const [name, from, to] of faults) {
+    if (count++ % shards !== shard) continue;
     if (text.split(from).length !== 2) {
       green += 1;
       console.log(`ABSENT | ${name}`);
