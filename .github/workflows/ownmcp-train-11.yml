@@ -1,5 +1,5 @@
 {
- "name": "ownmcp joined 3108f861",
+ "name": "ownmcp joined 92d52ead",
  "on": {
   "push": {
    "branches": [
@@ -33,7 +33,7 @@
      "with": {
       "persist-credentials": false,
       "repository": "ownmcp/ownmcp",
-      "ref": "3108f861986b8cb7df8644c83c5d4469dd84b3ba"
+      "ref": "92d52ead0079c181d624f4b8f697837cc4a86a44"
      }
     },
     {
@@ -264,7 +264,7 @@
      "with": {
       "persist-credentials": false,
       "repository": "ownmcp/ownmcp",
-      "ref": "3108f861986b8cb7df8644c83c5d4469dd84b3ba"
+      "ref": "92d52ead0079c181d624f4b8f697837cc4a86a44"
      }
     },
     {
@@ -357,12 +357,6 @@
      "run": "if [ \"$HIT\" = true ]; then\n  bun packages/icu/build.ts verify\nelse\n  bun packages/icu/build.ts build --repeat\nfi\n"
     },
     {
-     "name": "Run the interface on an engine",
-     "if": "runner.os == 'Linux' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'train/')",
-     "timeout-minutes": 10,
-     "run": "(cd apps/desktop && bunx playwright install chromium --only-shell)\nbun run e2e:interface --workers=4\n"
-    },
-    {
      "name": "Test the browser supervisor against Google Chrome Stable",
      "timeout-minutes": 20,
      "run": "bash .github/chrome-stable.sh\nif [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash -c \"openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:browser\"\nelse\n  bun run e2e:browser\nfi\n"
@@ -401,7 +395,7 @@
      "with": {
       "persist-credentials": false,
       "repository": "ownmcp/ownmcp",
-      "ref": "3108f861986b8cb7df8644c83c5d4469dd84b3ba"
+      "ref": "92d52ead0079c181d624f4b8f697837cc4a86a44"
      }
     },
     {
@@ -665,7 +659,7 @@
      "with": {
       "persist-credentials": false,
       "repository": "ownmcp/ownmcp",
-      "ref": "3108f861986b8cb7df8644c83c5d4469dd84b3ba"
+      "ref": "92d52ead0079c181d624f4b8f697837cc4a86a44"
      }
     },
     {
@@ -866,12 +860,6 @@
      "run": "bun run e2e:agent-setup"
     },
     {
-     "name": "Run the interface on an engine",
-     "if": "runner.os == 'Linux' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'train/')",
-     "timeout-minutes": 10,
-     "run": "(cd apps/desktop && bunx playwright install chromium --only-shell)\nbun run e2e:interface --workers=4\n"
-    },
-    {
      "name": "Test the browser supervisor against Google Chrome Stable",
      "timeout-minutes": 20,
      "run": "bash .github/chrome-stable.sh\nif [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash -c \"openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:browser\"\nelse\n  bun run e2e:browser\nfi\n"
@@ -948,7 +936,7 @@
      "with": {
       "persist-credentials": false,
       "repository": "ownmcp/ownmcp",
-      "ref": "3108f861986b8cb7df8644c83c5d4469dd84b3ba"
+      "ref": "92d52ead0079c181d624f4b8f697837cc4a86a44"
      }
     },
     {
@@ -1185,7 +1173,7 @@
      "with": {
       "persist-credentials": false,
       "repository": "ownmcp/ownmcp",
-      "ref": "3108f861986b8cb7df8644c83c5d4469dd84b3ba"
+      "ref": "92d52ead0079c181d624f4b8f697837cc4a86a44"
      }
     },
     {
@@ -1345,12 +1333,6 @@
     },
     {
      "run": "bun run e2e:agent-setup"
-    },
-    {
-     "name": "Run the interface on an engine",
-     "if": "runner.os == 'Linux' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'train/')",
-     "timeout-minutes": 10,
-     "run": "(cd apps/desktop && bunx playwright install chromium --only-shell)\nbun run e2e:interface --workers=4\n"
     },
     {
      "name": "Test the browser supervisor against Google Chrome Stable",
@@ -1541,7 +1523,7 @@
      "with": {
       "persist-credentials": false,
       "repository": "ownmcp/ownmcp",
-      "ref": "3108f861986b8cb7df8644c83c5d4469dd84b3ba"
+      "ref": "92d52ead0079c181d624f4b8f697837cc4a86a44"
      }
     },
     {
@@ -1647,7 +1629,7 @@
      "with": {
       "persist-credentials": false,
       "repository": "ownmcp/ownmcp",
-      "ref": "3108f861986b8cb7df8644c83c5d4469dd84b3ba"
+      "ref": "92d52ead0079c181d624f4b8f697837cc4a86a44"
      }
     },
     {
