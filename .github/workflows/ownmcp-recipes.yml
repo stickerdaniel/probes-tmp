@@ -16,9 +16,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, head: recipes, part: checks }
-          - { os: ubuntu-latest, head: recipes, part: engine, shard: 0 }
-          - { os: ubuntu-latest, head: recipes, part: engine, shard: 1 }
+          - { os: ubuntu-latest, head: recipes, part: faults, shard: 0 }
+          - { os: ubuntu-latest, head: recipes, part: faults, shard: 1 }
+          - { os: ubuntu-latest, head: recipes, part: faults, shard: 2 }
           - { os: ubuntu-latest, head: install, part: checks }
           - { os: ubuntu-latest, head: install, part: engine, shard: 0 }
           - { os: ubuntu-latest, head: install, part: engine, shard: 1 }
