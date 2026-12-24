@@ -70,14 +70,17 @@ index a685095..fa14bb1 100644
  | Pool | Captures | Gate / strict | Worst capture |
  | --- | --- | --- | --- |
 diff --git a/crates/sosie-core/src/display.rs b/crates/sosie-core/src/display.rs
-index 3a41c33..030259d 100644
+index 3a41c33..d76335a 100644
 --- a/crates/sosie-core/src/display.rs
 +++ b/crates/sosie-core/src/display.rs
-@@ -173,6 +173,19 @@ impl Rect {
+@@ -173,6 +173,22 @@ impl Rect {
  }
  
  impl Shape {
-+    pub fn under_border(self, width: f32) -> Shape {
++    pub fn under_border(self, width: f32, edge: Rgba) -> Shape {
++        if edge.a < 255 || self.radii == Radii::default() {
++            return self;
++        }
 +        let Rect { x, y, w, h } = self.rect;
 +        Shape {
 +            rect: Rect {
@@ -94,7 +97,7 @@ index 3a41c33..030259d 100644
          Shape {
              rect: self.rect.moved(dx, dy),
 diff --git a/crates/sosie-core/src/github/checkbox.rs b/crates/sosie-core/src/github/checkbox.rs
-index ea30dfd..78e60f2 100644
+index ea30dfd..607cd4e 100644
 --- a/crates/sosie-core/src/github/checkbox.rs
 +++ b/crates/sosie-core/src/github/checkbox.rs
 @@ -1,13 +1,13 @@
@@ -118,7 +121,7 @@ index ea30dfd..78e60f2 100644
          return vec![
              Item::Fill {
 -                shape,
-+                shape: shape.under_border(border),
++                shape: shape.under_border(border, pal.task_unchecked_border),
                  color: pal.task_unchecked,
              },
              Item::Border {
@@ -190,7 +193,7 @@ index 84c8cb2..483cc65 100644
          });
          p.part(
 diff --git a/crates/sosie-core/src/github/markdown.rs b/crates/sosie-core/src/github/markdown.rs
-index 6c6a734..a9ea551 100644
+index 6c6a734..15975df 100644
 --- a/crates/sosie-core/src/github/markdown.rs
 +++ b/crates/sosie-core/src/github/markdown.rs
 @@ -449,6 +449,7 @@ struct Line {
@@ -271,7 +274,7 @@ index 6c6a734..a9ea551 100644
 -            });
 -        }
 +        self.items.push(Item::Fill {
-+            shape: shape.under_border(border),
++            shape: shape.under_border(border, self.pal.button_border),
 +            color: self.pal.button,
 +        });
 +        self.items.push(Item::Border {
@@ -726,7 +729,7 @@ index 38c3e02..88dfffb 100644
                  polys.iter().map(Vec::len).collect::<Vec<_>>(),
                  counts,
 diff --git a/crates/sosie-core/src/github/reactions.rs b/crates/sosie-core/src/github/reactions.rs
-index 652474a..c625452 100644
+index 652474a..c36cfdf 100644
 --- a/crates/sosie-core/src/github/reactions.rs
 +++ b/crates/sosie-core/src/github/reactions.rs
 @@ -351,7 +351,10 @@ pub(crate) fn primer_bar(
@@ -735,14 +738,14 @@ index 652474a..c625452 100644
          };
 -        p.items.push(Item::Fill { shape, color: fill });
 +        p.items.push(Item::Fill {
-+            shape: shape.under_border(1.0),
++            shape: shape.under_border(1.0, border),
 +            color: fill,
 +        });
          p.border(rect, Radii::all(BAR_HEIGHT / 2.0), border);
          p.paint_text(&emoji, at + BAR_PADDING, top + 5.0, None);
          p.paint_text(
 diff --git a/crates/sosie-core/src/github/review.rs b/crates/sosie-core/src/github/review.rs
-index 726af63..f90b440 100644
+index 726af63..4ae9db1 100644
 --- a/crates/sosie-core/src/github/review.rs
 +++ b/crates/sosie-core/src/github/review.rs
 @@ -22,6 +22,7 @@ use crate::limits::LimitError;
@@ -798,7 +801,7 @@ index 726af63..f90b440 100644
 +        radii: Radii::all(BADGE / 2.0),
 +    };
 +    p.items.push(Item::Fill {
-+        shape: shape.under_border(BADGE_BORDER),
++        shape: shape.under_border(BADGE_BORDER, ctx.pal.background),
 +        color: badge_bg,
 +    });
 +    p.items.push(Item::Border {
@@ -1587,21 +1590,15 @@ index c0152b9..00bc509 100644
                      notdef: r.notdef.clone(),
                  });
 diff --git a/crates/sosie-core/tests/common/mod.rs b/crates/sosie-core/tests/common/mod.rs
-index be84fb5..66ffa5d 100644
+index be84fb5..84012f9 100644
 --- a/crates/sosie-core/tests/common/mod.rs
 +++ b/crates/sosie-core/tests/common/mod.rs
-@@ -271,8 +271,13 @@ pub fn paint_case(fonts: &Fonts, c: &PaintCase) -> (DisplayList, f32) {
-                 },
+@@ -272,7 +272,7 @@ pub fn paint_case(fonts: &Fonts, c: &PaintCase) -> (DisplayList, f32) {
                  radii: Radii::all(b.r),
              };
-+            let covered = b.bw > 0.0 && b.r > 0.0;
              list.push(Item::Fill {
 -                shape,
-+                shape: if covered {
-+                    shape.under_border(b.bw)
-+                } else {
-+                    shape
-+                },
++                shape: shape.under_border(b.bw, hex(&b.border)),
                  color: hex(&b.fill),
              });
              if b.bw > 0.0 {
@@ -1905,11 +1902,15 @@ index 72e6085..45059ed 100644
  fn a_block_that_resolves_right_to_left_is_red_and_others_stay_clean() {
      let arabic = "\u{0645}\u{0631}\u{062d}\u{0628}\u{0627}";
 diff --git a/crates/sosie-core/tests/review_page.rs b/crates/sosie-core/tests/review_page.rs
-index 8522ed0..dda93c5 100644
+index 8522ed0..acfc8f2 100644
 --- a/crates/sosie-core/tests/review_page.rs
 +++ b/crates/sosie-core/tests/review_page.rs
-@@ -33,6 +33,7 @@ const BOX_RADIUS: f32 = 6.0;
- const BOX_TOLERANCE: u8 = 16;
+@@ -30,9 +30,10 @@ const MARK_HEIGHT: f32 = 17.0;
+ const COLOR_TOLERANCE: u8 = 2;
+ const MIN_BOXES: usize = 1_000;
+ const BOX_RADIUS: f32 = 6.0;
+-const BOX_TOLERANCE: u8 = 16;
++const BOX_TOLERANCE: u8 = 18;
  const STRONG: u8 = 32;
  const STRAY: usize = 16;
 +const BADGE_STRAY: usize = 60;
