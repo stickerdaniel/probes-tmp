@@ -1,1 +1,1 @@
-[{"name": "gen-451", "run": "bash ../probe/p/gen.sh 451"}, {"name": "lint", "run": "bash ../probe/p/lint.sh 426 --lib --test fonts"}]
+[{"name": "counts", "run": "bash ../probe/p/t.sh 451 --lib; grep -A3 octicon.rs ../out/451.log | tail -4"}, {"name": "limits", "run": "bash ../probe/p/t.sh budget --test pixel_parity --test markdown --test comment --test review_page --test spec_claims"}, {"name": "lint", "run": "bash ../probe/p/lint.sh 426 --test fonts"}]
