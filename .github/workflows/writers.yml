@@ -1,0 +1,78 @@
+name: writers
+on: push
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  writers:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, lane: suites }
+          - { os: ubuntu-latest, lane: faults }
+          - { os: ubuntu-latest, lane: red }
+          - { os: windows-latest, lane: red }
+          - { os: windows-latest, lane: all }
+          - { os: macos-latest, lane: all }
+    name: ${{ matrix.lane }} ${{ matrix.os }}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[10,11,12,13,1,2,3,4,5,6,7,8,9,11,12,13,1,2,3,4,5,6,7,8,9,10,12,13,1,2,3,4,5,6,7,8,9,10,11,13,1,2,3,4,5,6,7,8,9,10,11,12,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: probe, persist-credentials: false }
+      - id: base
+        run: echo "sha=$(cat probe/sha)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: "${{ steps.base.outputs.sha }}", path: own, persist-credentials: false, fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = Windows ]; then echo "CC=clang" >> "$GITHUB_ENV"; fi
+      - working-directory: own
+        run: |
+          if [ '${{ matrix.lane }}' = red ]; then git checkout -q ee68cf20327d057fa848735c2d56fc696066554b; git apply --whitespace=nowarn ../probe/red.diff; fi
+          git log -1 --format='HEAD %H tree %T'
+          bun install --frozen-lockfile --ignore-scripts
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: matrix.lane == 'all' && runner.os == 'Windows'
+        working-directory: own
+        run: bun run e2e:agent-setup
+      - if: (matrix.lane == 'suites' || matrix.lane == 'all') && !cancelled()
+        run: |
+          npm install -g @openai/codex@0.180.0 @anthropic-ai/claude-code@2.1.358
+          prefix=$(npm prefix -g)
+          if [ "$RUNNER_OS" = Windows ]; then echo "VENDOR_BIN=$(cygpath -w "$prefix")" >> "$GITHUB_ENV"; else echo "VENDOR_BIN=$prefix/bin" >> "$GITHUB_ENV"; fi
+          cp probe/vendor-real.ts own/apps/engine/test/vendor-real.ts
+      - if: (matrix.lane == 'suites' || matrix.lane == 'all') && !cancelled()
+        working-directory: own
+        env: { CHAIN: "yes", ROUNDS: "2" }
+        run: |
+          bun apps/engine/test/vendor-real.ts; code=$?; rm apps/engine/test/vendor-real.ts; exit $code
+      - if: matrix.lane == 'red'
+        working-directory: own
+        run: bun test --timeout 60000 apps/engine/src/profiles.test.ts apps/engine/src/client-connect.test.ts packages/actions/reports.test.ts ./apps/engine/test/connect-client.ts
+      - if: matrix.lane == 'faults'
+        working-directory: own
+        run: bun ../probe/faults.ts
+      - if: (matrix.lane == 'suites' || matrix.lane == 'all') && !cancelled()
+        working-directory: own
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sh ../probe/gen.sh; git diff > ../generated.diff; git diff --stat; fi
+          bash ../probe/steps.sh
+      - if: matrix.lane == 'suites' && runner.os == 'Linux' && !cancelled()
+        uses: actions/upload-artifact@v4
+        with: { name: generated, path: generated.diff }
