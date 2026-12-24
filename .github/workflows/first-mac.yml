@@ -1,20 +1,62 @@
-name: platform
-on:
-  push:
-    branches: [probe/first-mac]
-permissions:
-  contents: read
-jobs:
-  platform:
-    name: ${{ matrix.request }}
-    if: ${{ github.event_name != 'push' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        request: ${{ fromJSON(github.event_name == 'pull_request' && '["platform", "platform 2", "platform 3"]' || '["platform"]') }}
-    permissions:
-      actions: read
-      contents: read
-    uses: ./.github/workflows/called.yml
-    with:
-      platform: true
+{
+ "name": "platform",
+ "on": {
+  "push": {
+   "branches": [
+    "probe/first-mac"
+   ]
+  }
+ },
+ "permissions": {
+  "contents": "read"
+ },
+ "jobs": {
+  "tested": {
+   "name": "tested tree",
+   "runs-on": "ubuntu-latest",
+   "steps": [
+    {
+     "run": "true"
+    }
+   ]
+  },
+  "platform": {
+   "name": "platform",
+   "needs": "tested",
+   "permissions": {
+    "actions": "read",
+    "contents": "read"
+   },
+   "uses": "./.github/workflows/called.yml",
+   "with": {
+    "platform": true
+   }
+  },
+  "platform_2": {
+   "name": "platform 2",
+   "needs": "tested",
+   "permissions": {
+    "actions": "read",
+    "contents": "read"
+   },
+   "uses": "./.github/workflows/called.yml",
+   "with": {
+    "platform": true,
+    "request": 2
+   }
+  },
+  "platform_3": {
+   "name": "platform 3",
+   "needs": "tested",
+   "permissions": {
+    "actions": "read",
+    "contents": "read"
+   },
+   "uses": "./.github/workflows/called.yml",
+   "with": {
+    "platform": true,
+    "request": 3
+   }
+  }
+ }
+}
