@@ -1,0 +1,37 @@
+import subprocess,sys,re
+root=sys.argv[1]
+L='apps/engine/test/live-reads.ts'; F='apps/engine/test/live-folder.ts'; U='./apps/engine/test/live-reads.test.ts'; C='./apps/engine/test/fixture/live-reads.ts'
+faults=[
+('an eleventh read is taken',L,'reads.length > readsAtMost','reads.length > 99',U),
+('a write is taken',L,'summary.success.effect === "write"','summary.success.effect === "none"',U),
+('403 can be expected',L,'[401, 403, 429, 999]','[401, 429, 999]',U),
+('the program runs in CI',L,'process.env["CI"] !== undefined','process.env["NO_CI"] !== undefined',U),
+('the folder of the app is taken',F,'holds(installed, folder) || holds(folder, installed)','installed === folder',U),
+('a repository is taken',F,'".git"','".hg"',U),
+('a link hides the folder',F,'if (existsSync(at)) return realpathSync(at);','if (existsSync(at)) return at;',U),
+('others can open the folder',F,'(mode & 0o077) === 0','mode > 0',U),
+('foreign files stay unseen',F,'readdirSync(folder).length > 0','readdirSync(folder).length > 99',U),
+('a value stands as a field name',L,'plainName.test(name) ? name : "<key>"','name',U),
+('the pace forgets the details',L,'role.multiplicity : 0','1 : 0',U),
+('no check before each request',L,'unpaused: Effect.andThen(open, request.unpaused ?? Effect.void)','unpaused: request.unpaused ?? Effect.void',U),
+('an unexpected status is no stop',L,'(reply.status < 200 || reply.status > 299) && !also.includes(reply.status)','reply.status === 1',U),
+('a write leaves',L,'prepare: () => paused','prepare: executor.prepare',U),
+('a reply from the store is shown',L,'input, fresh: true }','input }',C),
+('the engine does not hear the reply',L,'request.heard?.(reply) ?? Effect.void','Effect.void',C),
+('a redirect is no stop',L,'Effect.tapError((failure) => Effect.sync(() => stop(','Effect.tapError((failure) => Effect.sync(() => void (',C),
+('the run goes on after a stop',L,'if (reason !== undefined) {','if (reason === "") {',C),
+('the data of the account stays',L,'await callAction(live.engine.target, "account delete-data", { account, classes: ["browser", "mirror"] });','',C),
+('the keys of the folder stay',F,'await Effect.runPromise(Effect.forEach(keys, (ref) => keyring.remove(ref)));','',C),
+('the sign-in has no date',L,'  noteSignIn(folder);\n','',C),
+]
+part,parts=map(int,sys.argv[2].split('/')); missed=0
+for name,file,old,new,test in faults[part::parts]:
+    p=f'{root}/{file}'; s=open(p).read(); n=s.count(old)
+    if n!=1: print(f'BROKEN {name}: {n} places'); missed+=1; continue
+    open(p,'w').write(s.replace(old,new))
+    try:
+        r=subprocess.run(['bun','test','--timeout','180000',test],cwd=root,capture_output=True,text=True,errors='replace'); out=r.stdout+r.stderr
+        failed=sorted(set(x.split(' [')[0] for x in re.findall(r'^\(fail\) (.*)$',out,re.M)))
+        print(('CAUGHT ' if r.returncode else 'MISSED ')+name+' | '+(' ; '.join(f[:120] for f in failed) or out[-300:].replace('\n',' ')),flush=True); missed+=r.returncode==0
+    finally: open(p,'w').write(s)
+print('missed',missed)
