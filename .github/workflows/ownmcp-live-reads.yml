@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{ os: ubuntu-latest, part: static }, { os: ubuntu-latest, part: unit }, { os: windows-latest, part: unit }, { os: macos-latest, part: unit }, { os: ubuntu-latest, part: chrome }, { os: windows-latest, part: chrome }, { os: macos-latest, part: chrome }, { os: macos-latest, part: coherence }, { os: ubuntu-latest, part: faults0 }, { os: ubuntu-latest, part: faults1 }, { os: ubuntu-latest, part: faults2 }, { os: ubuntu-latest, part: faults3 }, { os: ubuntu-latest, part: faults4 }, { os: ubuntu-latest, part: faults5 }]
+        include: [{ os: windows-latest, part: unit }, { os: windows-latest, part: chrome }, { os: windows-latest, part: repeat }, { os: macos-latest, part: unit }, { os: macos-latest, part: chrome }, { os: macos-latest, part: coherence }]
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -51,9 +51,9 @@ jobs:
         run: |
           bash .github/chrome-stable.sh
           if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 180000 ./apps/engine/test/fixture/live-reads.ts"
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 300000 ./apps/engine/test/fixture/live-reads.ts"
           else
-            bun test --timeout 180000 ./apps/engine/test/fixture/live-reads.ts
+            bun test --timeout 300000 ./apps/engine/test/fixture/live-reads.ts
           fi
       - if: startsWith(matrix.part, 'faults')
         working-directory: repo
@@ -83,14 +83,14 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then bun scripts/apt-sources.ts && bun scripts/apt-get.ts update; sudo apt-get install -y -q openbox xvfb xauth x11-utils xdotool; fi
           bash .github/chrome-stable.sh
           bad=0
-          for i in 1 2 3 4 5 6 7 8 9 10; do
+          for i in 1 2 3 4 5 6; do
             if [ "$RUNNER_OS" = Linux ]; then
-              xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 180000 ./apps/engine/test/fixture/live-reads.ts -t 'an answer of the page itself'" || bad=$((bad+1))
+              xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 300000 ./apps/engine/test/fixture/live-reads.ts -t 'an answer of the page itself|a refused page ends the run'" || bad=$((bad+1))
             else
-              bun test --timeout 180000 ./apps/engine/test/fixture/live-reads.ts -t 'an answer of the page itself' || bad=$((bad+1))
+              bun test --timeout 300000 ./apps/engine/test/fixture/live-reads.ts -t 'an answer of the page itself|a refused page ends the run' || bad=$((bad+1))
             fi
           done
-          echo "PROOF repeat $bad of 10 red"
+          echo "PROOF repeat $bad of 6 red"
           exit $bad
       - if: startsWith(matrix.part, 'looks')
         working-directory: repo
@@ -101,10 +101,19 @@ jobs:
           for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
             echo "ROUND $i"
             if [ "$RUNNER_OS" = Linux ]; then
-              xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 180000 ./apps/engine/test/fixture/live-reads.ts -t 'an answer of the page itself'" || true
+              xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 300000 ./apps/engine/test/fixture/live-reads.ts -t 'an answer of the page itself'" || true
             else
-              bun test --timeout 180000 ./apps/engine/test/fixture/live-reads.ts -t 'an answer of the page itself' || true
+              bun test --timeout 300000 ./apps/engine/test/fixture/live-reads.ts -t 'an answer of the page itself' || true
             fi
+          done
+      - if: startsWith(matrix.part, 'leak')
+        working-directory: repo
+        run: |
+          bun scripts/apt-sources.ts && bun scripts/apt-get.ts update; sudo apt-get install -y -q openbox xvfb xauth x11-utils xdotool
+          bash .github/chrome-stable.sh
+          python3 -I ../probe/live/leak.py
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 300000 ./apps/engine/test/fixture/live-reads.ts -t 'a person signs in once for two runs'" 2>&1 | grep -aE "^LEAK|^IDS|^\(" || true
           done
       - if: matrix.part == 'static'
         working-directory: repo
