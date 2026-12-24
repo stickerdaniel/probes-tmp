@@ -13,6 +13,8 @@ faults=[
 ('a line break of a name reaches the log','apps/engine/src/terminal.ts','text.replace(/[\\p{Cc}\\p{Zl}\\p{Zp}]|\\p{Bidi_Control}/gu, written)','text.replace(steering, written)',TL),
 ('a long name fills the log','apps/engine/src/terminal.ts','line.length > length ?','line.length > 1e9 ?',TL),
 ('every refusal is in the log',L,'refusals.slice(0, refusalsNamed)','refusals.slice(0, 1e9)',TL),
+('a refused recipe clears the earlier ones',L,'        const checked = checkRecipe(bytes);\n','        const checked = checkRecipe(bytes);\n        if (Result.isFailure(checked)) held.clear();\n',TL),
+('the source of the engine is lost','apps/engine/src/engine.ts','options.recipes ?? noRecipes','noRecipes',TL),
 ('loader ends at a refused recipe',L,'if (Result.isFailure(checked)) yield*','if (Result.isFailure(checked)) break; else if (held.size < 0) yield*',TL),
 ('second recipe replaces the first',L,'else if (held.has(checked.success.document.id))','else if (held.size < 0)',TL),
 ('loader forgets the logo',L,'logo: new TextDecoder().decode(bytes.logo)','logo: ""',TL),

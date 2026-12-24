@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{ os: ubuntu-latest, part: static }, { os: ubuntu-latest, part: unit }, { os: windows-latest, part: unit }]
+        include: [{ os: ubuntu-latest, part: static }, { os: ubuntu-latest, part: unit }, { os: windows-latest, part: unit }, { os: macos-latest, part: unit }, { os: ubuntu-latest, part: skeleton }, { os: windows-latest, part: skeleton }, { os: ubuntu-latest, part: command }, { os: ubuntu-latest, part: faults0 }, { os: ubuntu-latest, part: faults1 }, { os: ubuntu-latest, part: cases }]
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -58,6 +58,18 @@ jobs:
       - if: startsWith(matrix.part, 'faults')
         working-directory: repo
         run: python3 -I ../probe/live/faults.py "$PWD" "${PART#faults}/2"
+      - if: matrix.part == 'skeleton'
+        working-directory: repo
+        run: bun run e2e:skeleton
+      - if: matrix.part == 'command'
+        working-directory: repo
+        run: bun run e2e:command
+      - if: matrix.part == 'cases'
+        working-directory: repo
+        run: |
+          git fetch -q --depth 5 origin $(cat ../probe/live/cases) && git checkout -q --detach $(cat ../probe/live/cases) && git log --oneline -2
+          bun install --frozen-lockfile --ignore-scripts
+          bun test --timeout 60000 ./apps/engine/test/recipe-cases.test.ts ./packages/core/recipe.test.ts && bun run typecheck && bun run lint && bun run check:boundaries && bun run check:api && echo "cases static ok"
       - if: matrix.part == 'static'
         working-directory: repo
         run: |
