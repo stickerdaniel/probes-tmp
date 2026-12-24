@@ -17,9 +17,11 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.4.5, no-cache: true }
       - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun packages/sqlcipher/build.ts build
+      - run: bun packages/icu/build.ts fetch && bun packages/icu/build.ts build
       - name: Faults
         run: |
-          check() { bun test ./apps/engine/src/guides.test.ts -t 'name every assistant|are named only when' > out.txt 2>&1; echo "$1: exit $?"; grep -E '^(\(fail\)|[-+] )|^ *[0-9]+ (pass|fail)$' out.txt || true; git checkout -q .; }
+          check() { bun test ./apps/engine/src/guides.test.ts -t 'name every assistant|are named only when' > out.txt 2>&1; echo "$1: exit $?"; grep -vE '^$' out.txt | tail -25; git checkout -q .; }
           set +e
           check "no fault"
           sed -i 's/^- codex-cli: .*/&\n- grok-terminal: Grok Build in the terminal/' docs/guides/local.md; check "the guide offers grok-terminal"
