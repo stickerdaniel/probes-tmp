@@ -16,6 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, macos-26, windows-latest, ubuntu-latest]
+        part: [tests, app]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     env:
@@ -33,37 +34,38 @@ jobs:
       - run: bun run --cwd apps/desktop build
       - run: mkdir -p "$RUNNER_TEMP/results"
       - name: Clippy
+        if: ${{ matrix.part == 'tests' }}
         working-directory: apps/desktop
         run: |
           set -o pipefail; cargo clippy --locked --workspace --all-targets 2>&1 | tee "$RUNNER_TEMP/results/clippy.txt"
       - name: The whole workspace
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'tests' }}
         working-directory: apps/desktop
         run: |
           set -o pipefail; cargo test --locked --workspace --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/results/workspace.txt"
       - name: The registry tests ten more times
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'tests' }}
         working-directory: apps/desktop
         run: |
           set -o pipefail; failed=0; for round in $(seq 10); do cargo test --locked -p ownmcp --bin ownmcp registry:: 2>&1 || { echo "ROUND $round FAILED"; failed=1; }; done | tee "$RUNNER_TEMP/results/repeated.txt"; ! grep -q "ROUND .* FAILED" "$RUNNER_TEMP/results/repeated.txt"
       - name: Build the engine and the app
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'app' }}
         run: bun run build:engine && cd apps/desktop && cargo build --locked -p ownmcp --features custom-protocol
       - name: The real app with its engine
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'app' }}
         working-directory: apps/desktop
         run: |
           set -o pipefail; ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"' || '' }} cargo test --locked -p ownmcp --features custom-protocol --test runtime --test owner 2>&1 | tee "$RUNNER_TEMP/results/runtime.txt"
       - name: Grants, links and sidebar
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'app' }}
         working-directory: apps/desktop
         run: |
           set -o pipefail; ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"' || '' }} cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test grants --test links --test sidebar 2>&1 | tee "$RUNNER_TEMP/results/grants.txt"
       - name: Pause under the tray
-        if: ${{ !cancelled() && runner.os != 'Linux' }}
+        if: ${{ !cancelled() && runner.os != 'Linux' && matrix.part == 'app' }}
         working-directory: apps/desktop
         run: |
           set -o pipefail; cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test pause -- --nocapture 2>&1 | tee "$RUNNER_TEMP/results/pause.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with: { name: "results-${{ matrix.os }}", path: "${{ runner.temp }}/results" }
+        with: { name: "results-${{ matrix.os }}-${{ matrix.part }}", path: "${{ runner.temp }}/results" }
