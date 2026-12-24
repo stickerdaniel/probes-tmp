@@ -450,6 +450,12 @@ def live_queues(check):
     return Queues({kind: [length for name, length in zip(names, lengths) if name[0] == kind] for kind in asked}, random.randrange(1000))
 
 
+def waits_for_a_person(path):
+    """Tell files that no push starts, so that they choose their slots last."""
+    file = pathlib.Path(path)
+    return file.is_file() and not re.search(rb"\b(push|pull_request)\b", file.read_bytes())
+
+
 def current_branch():
     result = subprocess.run(["git", "branch", "--show-current"], stdout=subprocess.PIPE, text=True)
     return result.stdout.strip()
@@ -472,7 +478,7 @@ def main():
         return 1
     failed = False
     queues = None if options.check else live_queues(branch.startswith("check/"))
-    for path in files:
+    for path in sorted(files, key=waits_for_a_person):
         file = pathlib.Path(path)
         if not options.check:
             try:

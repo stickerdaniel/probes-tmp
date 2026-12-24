@@ -174,6 +174,17 @@ class Choice(unittest.TestCase):
         self.assertEqual({chosen["macos"][1], chosen["macos"][3]}, set(range(1, slots.COUNT["macos"] + 1)))
         self.assertEqual(found({"a.yml": stamped}), [])
 
+    def test_files_that_a_push_starts_choose_first(self):
+        job = "jobs:\n  a:\n    runs-on: ubuntu-latest\n"
+        queues = slots.Queues({"linux": [0 if i == 1 else 1 for i in range(slots.COUNT["linux"])]}, 0)
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()), mock.patch.object(slots, "live_queues", return_value=queues):
+            files = [pathlib.Path(folder) / name for name in ("a.yml", "b.yml")]
+            files[0].write_text("on: workflow_dispatch\n" + job)
+            files[1].write_text("on: push\n" + job)
+            with mock.patch("sys.argv", ["slots.py", "--branch", "probe/x", *map(str, files)]):
+                self.assertEqual(slots.main(), 0)
+            self.assertIn("group: slot-linux-2\n", files[1].read_text())
+
     def test_computed_matrix_still_gets_slots(self):
         text = "jobs:\n  a:\n    strategy:\n      matrix: ${{ fromJSON(needs.plan.outputs.cases) }}\n    runs-on: ${{ matrix.os }}\n"
         stamped = slots.stamp(text, "a.yml", "check/x", slots.Queues({}, 3))
