@@ -187,15 +187,18 @@ const chosen = async (name: string) => {
 await available("Add account", 120_000);
 say({ page: await evaluate("front.state()") });
 
-const third = run("other.ts", "0", "560", "300", "140", "1");
-const thirdReader = third.stdout.pipeThrough(new TextDecoderStream()).getReader();
-const thirdSays = async () => JSON.parse((await thirdReader.read()).value ?? "{}");
+const alone = scenario === "first";
+const third = alone ? undefined : run("other.ts", "0", "560", "300", "140", "1");
+const thirdReader = third?.stdout.pipeThrough(new TextDecoderStream()).getReader();
+const thirdSays = async () => JSON.parse((await thirdReader?.read())?.value ?? "{}");
 await thirdSays();
 const thirdStarts = async () => {
+  if (third === undefined) return;
   third.stdin.write("start\n");
   await third.stdin.flush();
 };
 const thirdStops = async (): Promise<{ readonly tries: number; readonly answered: number; readonly front: number }> => {
+  if (third === undefined) return { tries: 0, answered: 0, front: 0 };
   third.stdin.write("stop\n");
   await third.stdin.flush();
   return thirdSays();
@@ -313,7 +316,7 @@ const measured = async ({ row, round, button, input, way, opens }: Case) => {
     events: await evaluate(`front.events.slice(${events}, ${events} + 60)`),
     appAllowed: appFronts().slice(appBefore),
     engineAllowed: engineFronts().slice(engineBefore),
-    third: { ...rival, everInFront: rival.front > 0 || rival.answered > 0 || seen.some((one) => one.pid === third.pid) },
+    third: { ...rival, everInFront: rival.front > 0 || rival.answered > 0 || seen.some((one) => one.pid === third?.pid) },
   });
   await other.close();
   return windows.size;
@@ -342,7 +345,11 @@ const cancelled = async () => {
   chrome = 0;
 };
 
-if (scenario === "calls") {
+if (scenario === "first") {
+  await chosen("Add account");
+  await measured({ row: "Connect, mouse, first start of the app, no third process", round: rounds, button: "Connect", input: "mouse", way: "pointer", opens: true });
+  await cancelled();
+} else if (scenario === "calls") {
   for (const calls of [2, 3])
     for (let round = 1; round <= rounds; round += 1) {
       const answers: ReadonlyArray<string> = await evaluate(`front.burst(${calls})`);
@@ -384,7 +391,7 @@ if (scenario === "calls") {
     }
   await cancelled();
 }
-third.kill();
+third?.kill();
 
 const names = [...new Set(rows.flatMap(({ row }) => (typeof row === "string" ? [row] : [])))];
 const table = names.map((name) => {
