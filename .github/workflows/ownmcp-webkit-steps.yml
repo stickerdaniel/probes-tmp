@@ -8,35 +8,44 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  steps:
-    name: one plain step in both browsers
+  linux:
+    name: one style at a time on Linux
     concurrency:
-      group: slot-linux-12
+      group: slot-linux-7
       queue: max
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { path: probe, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 52f079b1b1a19df8ae61a8881976117fb43d463b, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 52f079b1b1a19df8ae61a8881976117fb43d463b, path: ownmcp, persist-credentials: false }
+        with: { path: probe, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.4.5 }
-      - working-directory: ownmcp
-        run: bun install --frozen-lockfile --ignore-scripts
-      - working-directory: ownmcp/apps/desktop
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - working-directory: apps/desktop
         run: |
           bunx playwright install --with-deps webkit chromium
-          cp ../../../probe/steps/step.e2e.ts e2e/
-          echo 'import base from "./playwright.config.ts"; export default { ...base, webServer: { command: "bun run preview:gate", url: "http://localhost:4173", reuseExistingServer: false } };' > steps.config.ts
+          sudo apt-get install -y --no-install-recommends xvfb xauth python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1
           bun run build:gate
-      - working-directory: ownmcp/apps/desktop
+      - run: bash probe/steps/linux.sh "$PWD/apps/desktop"
+  mac:
+    name: the page as it is on macOS
+    concurrency:
+      group: slot-macos-2
+      queue: max
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 52f079b1b1a19df8ae61a8881976117fb43d463b, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: probe, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - working-directory: apps/desktop
         run: |
-          nproc
-          for block in '0|1|2' '3|4|5' '6|7|8' '9|10|11' '12|13|14' '15|16|17' '18|19|20' '21|22|23' '24|25|26' '27|28|29'; do
-            for browser in webkit chromium; do
-              echo "BLOCK $block $browser load $(cut -d' ' -f1 /proc/loadavg)"
-              bunx playwright test --config steps.config.ts --workers=1 --project=$browser e2e/step.e2e.ts -g "one plain step ($block)\$" 2>&1 | tee -a steps.log | grep -E 'STEP|✘|Error|passed|failed' || true
-            done
-          done
-          python3 ../../../probe/steps/step.py steps.log
+          bunx playwright install webkit
+          bun run build:gate
+      - run: bash probe/steps/mac.sh "$PWD/apps/desktop"

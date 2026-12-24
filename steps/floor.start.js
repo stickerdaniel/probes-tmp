@@ -1,0 +1,1 @@
+addEventListener("load", () => window.steps({"rounds":1,"variants":[{"name":"as it is","css":""}],"more":0}).then((result) => (document.title = "STEPS " + JSON.stringify(result)), (error) => (document.title = "STEPS " + JSON.stringify({ error: String(error) }))));
