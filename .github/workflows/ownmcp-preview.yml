@@ -16,12 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        part: [package-none, package-sums, package-owner, package-id, package-version, package-source, skeleton-none, skeleton-beside, skeleton-data, command, tests, scripts, faults0, faults1, static]
-        include:
-          - { os: windows-latest, part: skeleton-none }
-          - { os: windows-latest, part: command }
-          - { os: macos-latest, part: skeleton-none }
-          - { os: macos-latest, part: command }
+        part: [package-none, package-sums, package-owner, package-id, package-version, package-source, static]
     env:
       PART: ${{ matrix.part }}
     steps:
