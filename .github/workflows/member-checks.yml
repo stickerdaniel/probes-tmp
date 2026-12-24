@@ -1,46 +1,91 @@
-name: ownmcp finish landing
-on:
-  push:
-    branches: [probe/finish-landing]
-permissions:
-  contents: read
-defaults:
-  run:
-    shell: bash
-jobs:
-  static:
-    name: static and faults
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 6523ee3fa97b026d6241b254786465452d245f8c, persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with: { bun-version: 1.4.5 }
-      - run: bun scripts/rust-toolchain.ts && bun install --frozen-lockfile --ignore-scripts
-      - { if: "!cancelled()", run: bun run typecheck }
-      - { if: "!cancelled()", run: bun --bun eslint scripts }
-      - { if: "!cancelled()", run: bun run test scripts/ }
-      - if: "!cancelled()"
-        run: |
-          cat > /tmp/faults.py <<'P'
-          import subprocess, sys
-          faults = [
-            ("one try only", "scripts/train.ts", "const tries = 5;", "const tries = 1;"),
-            ("a second try without a look at the pull request", "scripts/train.ts", "attempt === 1 ? pull : await readPull(depot, pull.number)", "pull"),
-            ("a new train beside a half landed one", "scripts/train.ts", ", ...(await halfLanded(depot))]", "]"),
-            ("an open member counts as landed", "scripts/train.ts", ' && typeof field(pull, "merged_at") === "string"', ""),
-            ("no pause between the tries", "scripts/train.ts", "      await pause(betweenTries);\n", ""),
-            ("a lost connection stays another error", "scripts/github.ts", "throw new GitHubError(`GitHub gave no answer", "throw new Error(`GitHub had no answer"),
-            ("the landed member is named as missing", "scripts/train.ts", "steps.slice(index)", "steps.slice(0)"),
-          ]
-          missed = 0
-          for name, path, a, b in faults:
-              before = open(path).read(); assert before.count(a) == 1, (name, before.count(a))
-              open(path, "w").write(before.replace(a, b))
-              r = subprocess.run(["bun", "test", "scripts/train.test.ts", "scripts/github.test.ts"], capture_output=True, text=True)
-              red = sorted({l for l in r.stderr.splitlines() if l.startswith("(fail)")}); missed += r.returncode == 0
-              print("found" if r.returncode else "MISSED", "|", name, "|", len(red), "red:", red[:2], flush=True); open(path, "w").write(before)
-          sys.exit(missed)
-          P
-          python3 /tmp/faults.py
+{
+ "name": "ownmcp tested-main",
+ "on": {
+  "push": {
+   "branches": [
+    "probe/tested-main"
+   ]
+  }
+ },
+ "permissions": {
+  "contents": "read"
+ },
+ "defaults": {
+  "run": {
+   "shell": "bash"
+  }
+ },
+ "jobs": {
+  "static": {
+   "name": "static",
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 25,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "repository": "ownmcp/ownmcp",
+      "ref": "865dfbd0b550c0859c42ba0f6905560cb906cec4",
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+     "with": {
+      "bun-version": "1.4.5"
+     }
+    },
+    {
+     "run": "bun scripts/rust-toolchain.ts && bun install --frozen-lockfile --ignore-scripts"
+    },
+    {
+     "if": "!cancelled()",
+     "run": "bun run typecheck"
+    },
+    {
+     "if": "!cancelled()",
+     "run": "bun --bun eslint scripts"
+    },
+    {
+     "if": "!cancelled()",
+     "run": "bun run test scripts/"
+    },
+    {
+     "if": "!cancelled()",
+     "name": "Verify the action lock",
+     "env": {
+      "GH_TOKEN": "${{ github.token }}"
+     },
+     "run": "gh release download v0.5.1 --repo github/gh-actions-lock --pattern linux-amd64 --output \"$RUNNER_TEMP/gh-actions-lock\"\necho \"94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a  $RUNNER_TEMP/gh-actions-lock\" | sha256sum --check --strict\nchmod +x \"$RUNNER_TEMP/gh-actions-lock\" && \"$RUNNER_TEMP/gh-actions-lock\" --no-narrow --verify"
+    }
+   ]
+  },
+  "faults": {
+   "name": "planted faults",
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "repository": "ownmcp/ownmcp",
+      "ref": "865dfbd0b550c0859c42ba0f6905560cb906cec4",
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+     "with": {
+      "bun-version": "1.4.5"
+     }
+    },
+    {
+     "run": "bun install --frozen-lockfile --ignore-scripts"
+    },
+    {
+     "run": "cat > /tmp/faults.py <<'PROBE'\nimport json, subprocess, sys\nmissed = 0\nfor name, path, a, b in json.loads(\"[[\\\"any branch counts as a train\\\", \\\"scripts/tested-trees.ts\\\", \\\"!isTrain(repo, field(run, \\\\\\\"head_branch\\\\\\\"), field(field(run, \\\\\\\"head_repository\\\\\\\"), \\\\\\\"full_name\\\\\\\"))\\\", \\\"false\\\"], [\\\"another tree counts\\\", \\\"scripts/tested-trees.ts\\\", \\\"field(field(run, \\\\\\\"head_commit\\\\\\\"), \\\\\\\"tree_id\\\\\\\") !== tree\\\", \\\"false\\\"], [\\\"a skipped Mac counts\\\", \\\"scripts/tested-trees.ts\\\", \\\"field(job, \\\\\\\"conclusion\\\\\\\") === \\\\\\\"success\\\\\\\"\\\", \\\"[\\\\\\\"success\\\\\\\", \\\\\\\"skipped\\\\\\\"].includes(String(field(job, \\\\\\\"conclusion\\\\\\\")))\\\"], [\\\"one of the two jobs is enough\\\", \\\"scripts/tested-trees.ts\\\", \\\"jobs.every(passed)\\\", \\\"jobs.some(passed)\\\"], [\\\"a job may be listed twice\\\", \\\"scripts/tested-trees.ts\\\", \\\"more.length === 0 && \\\", \\\"\\\"], [\\\"a red run counts\\\", \\\"scripts/tested-trees.ts\\\", \\\"field(run, \\\\\\\"conclusion\\\\\\\") !== \\\\\\\"success\\\\\\\" || \\\", \\\"\\\"], [\\\"the report on main forgets the train\\\", \\\"scripts/main-packages.ts\\\", \\\"  if (train !== undefined) runs.push(train);\\\\n\\\", \\\"\\\"], [\\\"a push runs the Mac in every case\\\", \\\".github/workflows/release.yml\\\", \\\"startsWith(github.head_ref, 'train/')) && (needs.inputs.result != 'success' || needs.inputs.outputs.macos != 'false') }}\\\", \\\"startsWith(github.head_ref, 'train/') && (needs.inputs.result != 'success' || needs.inputs.outputs.macos != 'false')) }}\\\"], [\\\"no decision means no Mac\\\", \\\".github/workflows/release.yml\\\", \\\"(needs.inputs.result != 'success' || needs.inputs.outputs.macos != 'false')\\\", \\\"needs.inputs.outputs.macos == 'true'\\\"]]\"):\n    before = open(path).read(); assert before.count(a) >= 1, (name, before.count(a))\n    open(path, \"w\").write(before.replace(a, b))\n    r = subprocess.run([\"bun\", \"test\", *['scripts/tested-trees.test.ts', 'scripts/main-packages.test.ts', 'scripts/member-jobs.test.ts', 'scripts/macos-jobs.test.ts']], capture_output=True, text=True)\n    red = sorted({l for l in r.stderr.splitlines() if l.startswith(\"(fail)\")}); missed += r.returncode == 0\n    print(\"found\" if r.returncode else \"MISSED\", \"|\", name, \"|\", len(red), \"red:\", red[:2], flush=True); open(path, \"w\").write(before)\nsys.exit(missed)\nPROBE\npython3 /tmp/faults.py"
+    }
+   ]
+  }
+ }
+}
