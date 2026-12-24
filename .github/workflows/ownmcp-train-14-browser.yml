@@ -1,0 +1,160 @@
+{
+ "name": "ownmcp joined 946d9a55",
+ "on": {
+  "push": {
+   "branches": [
+    "probe/ownmcp-train-14-browser"
+   ]
+  }
+ },
+ "concurrency": {
+  "group": "${{ github.ref }}",
+  "cancel-in-progress": true
+ },
+ "permissions": {
+  "contents": "read"
+ },
+ "env": {
+  "BUN_PIN": "1.4.5"
+ },
+ "defaults": {
+  "run": {
+   "shell": "bash"
+  }
+ },
+ "jobs": {
+  "browser_windows": {
+   "name": "browser windows-latest",
+   "runs-on": "windows-latest",
+   "timeout-minutes": 45,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "persist-credentials": false,
+      "repository": "ownmcp/ownmcp",
+      "ref": "946d9a552b234d1c9f2411c738ee6eda3250cf18"
+     }
+    },
+    {
+     "run": "git log -1 --format='%H %T'"
+    },
+    {
+     "name": "Require the lockfile and an exact Bun pin",
+     "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+    },
+    {
+     "name": "Keep temporary files on the workspace volume",
+     "run": "echo \"TEMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\necho \"TMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\n"
+    },
+    {
+     "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+     "with": {
+      "bun-version": "${{ env.BUN_PIN }}"
+     }
+    },
+    {
+     "name": "Compare the installed Bun with the pin",
+     "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": "~/.bun/install/cache",
+      "key": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}",
+      "restore-keys": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
+     }
+    },
+    {
+     "run": "bun install --frozen-lockfile --ignore-scripts"
+    },
+    {
+     "name": "Describe the inputs of the SQLCipher addon",
+     "id": "sqlcipher",
+     "run": "if [ \"$RUNNER_OS\" = Windows ]; then export CC=clang; fi\nkey=$(bun packages/sqlcipher/build.ts key)\necho \"key=sqlcipher-$key\" >> \"$GITHUB_OUTPUT\"\n"
+    },
+    {
+     "id": "sqlcipher-cache",
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": "packages/sqlcipher/build",
+      "key": "${{ steps.sqlcipher.outputs.key }}"
+     }
+    },
+    {
+     "name": "Build or verify the SQLCipher addon",
+     "env": {
+      "HIT": "${{ steps.sqlcipher-cache.outputs.cache-hit }}"
+     },
+     "run": "if [ \"$RUNNER_OS\" = Windows ]; then export CC=clang; fi\nif [ \"$HIT\" = true ]; then\n  bun packages/sqlcipher/build.ts verify\nelse\n  bun packages/sqlcipher/build.ts build --repeat\nfi\n"
+    },
+    {
+     "name": "Describe the pinned ICU4C 79.1 release assets",
+     "id": "icu-assets",
+     "run": "echo \"key=icu-assets-$(bun packages/icu/build.ts assets-key)\" >> \"$GITHUB_OUTPUT\""
+    },
+    {
+     "id": "icu-assets-cache",
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": "packages/icu/build/assets",
+      "key": "${{ steps.icu-assets.outputs.key }}"
+     }
+    },
+    {
+     "name": "Fetch the ICU4C assets and check their digests, md5 lists and signatures",
+     "run": "bun packages/icu/build.ts fetch"
+    },
+    {
+     "name": "Describe the inputs of the ICU library",
+     "id": "icu",
+     "run": "echo \"key=icu-$(bun packages/icu/build.ts key)\" >> \"$GITHUB_OUTPUT\"\n"
+    },
+    {
+     "id": "icu-cache",
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": "packages/icu/build/${{ runner.os == 'Windows' && 'win32' || runner.os == 'macOS' && 'darwin' || 'linux' }}-*",
+      "key": "${{ steps.icu.outputs.key }}"
+     }
+    },
+    {
+     "name": "Build or verify the ICU library",
+     "env": {
+      "HIT": "${{ steps.icu-cache.outputs.cache-hit }}"
+     },
+     "run": "if [ \"$HIT\" = true ]; then\n  bun packages/icu/build.ts verify\nelse\n  bun packages/icu/build.ts build --repeat\nfi\n"
+    },
+    {
+     "name": "Run the interface on an engine",
+     "if": "runner.os == 'Linux' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'train/')",
+     "timeout-minutes": 10,
+     "run": "(cd apps/desktop && bunx playwright install chromium --only-shell)\nbun run e2e:interface --workers=4\n"
+    },
+    {
+     "name": "Test the browser supervisor against Google Chrome Stable",
+     "timeout-minutes": 20,
+     "run": "bash .github/chrome-stable.sh\nif [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash -c \"openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:browser\"\nelse\n  bun run e2e:browser\nfi\n"
+    },
+    {
+     "name": "Test the Chrome executor against the fixture site",
+     "timeout-minutes": 10,
+     "run": "if [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bun run e2e:executor\nelse\n  bun run e2e:executor\nfi\n"
+    },
+    {
+     "name": "Test one Chrome per account against the fixture site",
+     "timeout-minutes": 30,
+     "run": "if [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash -c \"openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:fixture\"\nelse\n  bun run e2e:fixture\nfi\n"
+    },
+    {
+     "name": "Record the tested candidate",
+     "if": "always()",
+     "env": {
+      "STATUS": "${{ job.status }}"
+     },
+     "run": "{\n  echo \"| Commit | Event | Result | System | Architecture | Image | Bun |\"\n  echo \"| --- | --- | --- | --- | --- | --- | --- |\"\n  echo \"| $(git rev-parse HEAD) | $GITHUB_EVENT_NAME | $STATUS | $RUNNER_OS | $RUNNER_ARCH | ${ImageOS:-none} ${ImageVersion:-none} | $(bun --version 2>/dev/null || echo none) |\"\n} >> \"$GITHUB_STEP_SUMMARY\"\n"
+    }
+   ]
+  }
+ }
+}
