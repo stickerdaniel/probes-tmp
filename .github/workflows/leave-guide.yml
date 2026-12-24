@@ -22,7 +22,7 @@ jobs:
           - bun test ./fixtures/site/routes.test.ts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: d9d4a876028cd7849fd073446b1a7e009f09588e, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 0206a38205cc7360c58f8bde695e3c43ca2ab976, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.4.5, no-cache: true }
       - run: bun install --frozen-lockfile --ignore-scripts
@@ -39,7 +39,7 @@ jobs:
           - { os: ubuntu-latest, name: guides-linux, run: "bun test --timeout 60000 ./apps/engine/src/guides.test.ts" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: d9d4a876028cd7849fd073446b1a7e009f09588e, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 0206a38205cc7360c58f8bde695e3c43ca2ab976, persist-credentials: false }
       - run: |
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
