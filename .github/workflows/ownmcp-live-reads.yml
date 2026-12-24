@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{ os: ubuntu-latest, part: static }, { os: ubuntu-latest, part: unit }, { os: windows-latest, part: unit }, { os: macos-latest, part: unit }, { os: ubuntu-latest, part: chrome }, { os: windows-latest, part: chrome }, { os: macos-latest, part: chrome }, { os: ubuntu-latest, part: faults0 }, { os: ubuntu-latest, part: faults1 }, { os: ubuntu-latest, part: faults2 }]
+        include: [{ os: ubuntu-latest, part: static }, { os: ubuntu-latest, part: unit }, { os: windows-latest, part: unit }, { os: macos-latest, part: unit }, { os: ubuntu-latest, part: chrome }, { os: windows-latest, part: chrome }, { os: macos-latest, part: chrome }, { os: ubuntu-latest, part: coherence }, { os: macos-latest, part: coherence }, { os: ubuntu-latest, part: faults0 }, { os: ubuntu-latest, part: faults1 }, { os: ubuntu-latest, part: faults2 }]
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -60,6 +60,23 @@ jobs:
         run: |
           bash .github/chrome-stable.sh
           xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c 'openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; do sleep 0.1; done; python3 -I ../probe/live/faults.py "$PWD" "${PART#faults}/3"'
+      - if: matrix.part == 'coherence'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with: { go-version: 1.26.9, cache: false }
+      - if: matrix.part == 'coherence'
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            bun scripts/apt-sources.ts && sudo apt-get update -q
+            sudo apt-get install -y -q --no-install-recommends xvfb openbox xauth libpcap-dev
+          else
+            defaults write com.apple.dock tilesize -int 24; killall Dock
+          fi
+          bash .github/chrome-stable.sh
+          bun apps/engine/test/coherence/tools.ts "$RUNNER_TEMP/coherence-tools"
+          sed -i.bak 's#^import { Effect, Schema } from "effect";#import type { Generation } from "@ownmcp/browser/supervisor";\nimport { Effect, Schema, Scope } from "effect";\nimport { makeWatch } from "../live-reads.ts";#' apps/engine/test/coherence/coherence.ts
+          cat ../probe/live/coherence-extra.ts >> apps/engine/test/coherence/coherence.ts
+          COHERENCE_TOOLS="$RUNNER_TEMP/coherence-tools" COHERENCE_OUTPUT="$RUNNER_TEMP/coherence" bun test ./apps/engine/test/coherence/coherence.ts -t 'no difference between|sign-in window'
       - if: matrix.part == 'static'
         working-directory: repo
         run: |
