@@ -18,7 +18,7 @@ jobs:
         os: [ubuntu-latest]
         part: [package-none]
         way: [bare, desktop]
-        turn: [1, 2, 3, 4]
+        turn: [1, 2, 3]
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -53,8 +53,13 @@ jobs:
           bun scripts/apt-sources.ts && bun scripts/apt-get.ts update
           sudo apt-get install -y -q gnome-keyring libsecret-1-0 dbus openbox xvfb xauth
           export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"; nproc; uptime
-          for i in 1 2 3; do
+          sectors() { awk '$3 ~ /^(sd[a-z]|nvme[0-9]+n[0-9]+)$/ { r += $6; t += $7 } END { print r, t }' /proc/diskstats; }
+          for i in first warm dropped warm dropped warm; do
+            if [ "$i" = dropped ]; then sync; echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null; fi
+            read -r r0 t0 < <(sectors)
             if [ "${{ matrix.way }}" = bare ]; then env -u DISPLAY dbus-run-session -- bun run e2e:preview "$RUNNER_TEMP/bundle"; else dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c 'openbox & sleep 1; bun run e2e:preview $RUNNER_TEMP/bundle'; fi
+            read -r r1 t1 < <(sectors)
+            echo "DISK $i read $(( (r1 - r0) / 2048 )) MB, readers waited $(( t1 - t0 )) ms"
           done
       - if: startsWith(matrix.part, 'skeleton')
         working-directory: repo
