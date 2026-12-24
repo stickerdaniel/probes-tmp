@@ -17,3 +17,27 @@ Run the tables from this folder:
 for file in run6/*/*.json; do python3 run6/table.py "$file"; done
 python3 run7/table.py
 ```
+
+## The real buttons of the sign-in dialog
+
+These runs drive the installed app of `ownmcp/ownmcp` at `116a18fc` and cover [ownmcp/ownmcp#619](https://github.com/ownmcp/ownmcp/issues/619). The old package is that commit. The fixed package adds `wait-for-the-pipe.patch`. The third package adds `two-instances.patch` and keeps the old `dial`.
+
+| Folder | Run | Scripts from | Cases |
+| --- | --- | --- | --- |
+| `run8` | [51654483200](https://github.com/stickerdaniel/probes-tmp/actions/runs/51654483200) | `648315b` | old package, first series |
+| `run9` | [51659126168](https://github.com/stickerdaniel/probes-tmp/actions/runs/51659126168), cancelled | `6095842` | old package with a log of each pipe call |
+| `run10` | [51659828968](https://github.com/stickerdaniel/probes-tmp/actions/runs/51659828968), cancelled | `260dbfe` | one trial round |
+| `run11` | [51660980206](https://github.com/stickerdaniel/probes-tmp/actions/runs/51660980206) | `a627a44` | old package, tests of the fix in `fix.log` |
+| `run12` | [51663608247](https://github.com/stickerdaniel/probes-tmp/actions/runs/51663608247) | `a5dd57c` | all three packages, planted faults in `faults.log` |
+| `run13` | [51666524620](https://github.com/stickerdaniel/probes-tmp/actions/runs/51666524620) | `db4e464` | fixed package, 20 clicks on "Connect", each in a freshly started app, no third process |
+
+- `clicks` counts the clicks that reached the button. `starts` counts the sign-ins that the app sent.
+- `ipc` lists each call of the page to the app with its times and its answer.
+- Rounds named `any` give the right to every process on purpose.
+- `run13/front-first-2/first-2-10.json` is the one round without a sign-in window. The app closed the silent connection after 10.0 s, and the next call found no free pipe instance for 2.0 s.
+- The job in `run11/fix.log` ended red in the step with the planted faults, because its script searched for the wrong line ends. `run12/faults.log` holds the repeated step.
+
+```sh
+python3 table.py run12
+python3 rounds.py run13
+```

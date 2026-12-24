@@ -1,0 +1,64 @@
+[
+ {
+  "site": "http://127.0.0.1:8787",
+  "lockTimeout": 2147483647,
+  "screen": [
+   1024,
+   768
+  ]
+ },
+ {
+  "scenario": "any",
+  "app": 2652,
+  "engineBehindThePipe": 8272,
+  "engineInTheJob": 8272,
+  "appRect": [
+   414,
+   0,
+   1024,
+   708
+  ]
+ },
+ {
+  "page": {
+   "url": "/accounts",
+   "title": null,
+   "text": "Toggle Sidebar\nAccounts\nAdd your first account\nSign in to Fixture site once to connect your account. Your AI assistant can then read and reply for you.\nAdd account",
+   "active": "h1"
+  }
+ },
+ {
+  "note": "a start by script opened no window",
+  "title": "Connect Fixture site",
+  "ipc": [
+   {
+    "at": 1798143227349,
+    "command": "rpc_open",
+    "answered": 1798143227352,
+    "outcome": "ok",
+    "text": "2"
+   },
+   {
+    "at": 1798143227361,
+    "command": "rpc_close",
+    "answered": 1798143227363,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798143227363,
+    "command": "rpc_open",
+    "answered": 1798143227365,
+    "outcome": "ok",
+    "text": "3"
+   },
+   {
+    "at": 1798143227374,
+    "command": "rpc_close",
+    "answered": 1798143227375,
+    "outcome": "ok",
+    "text": "null"
+   }
+  ]
+ }
+]

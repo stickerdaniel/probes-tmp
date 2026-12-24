@@ -1,0 +1,8050 @@
+[
+ {
+  "site": "http://127.0.0.1:8787",
+  "lockTimeout": 2147483647,
+  "screen": [
+   1024,
+   768
+  ]
+ },
+ {
+  "scenario": "open",
+  "app": 6656,
+  "engineBehindThePipe": 9864,
+  "engineInTheJob": 9864,
+  "appRect": [
+   414,
+   0,
+   1024,
+   708
+  ]
+ },
+ {
+  "page": {
+   "url": "/accounts",
+   "title": null,
+   "text": "Toggle Sidebar\nAccounts\nAdd your first account\nSign in to Fixture site once to connect your account. Your AI assistant can then read and reply for you.\nAdd account",
+   "active": "h1"
+  }
+ },
+ {
+  "row": "Connect, mouse",
+  "round": 1,
+  "tabs": 0,
+  "path": [],
+  "clicks": 1,
+  "inFront": false,
+  "front": "process 1712",
+  "seen": [
+   {
+    "at": 4,
+    "front": "other app"
+   },
+   {
+    "at": 155,
+    "front": "app"
+   },
+   {
+    "at": 177,
+    "front": "process 1712"
+   },
+   {
+    "at": 10315,
+    "front": "sign-in window"
+   },
+   {
+    "at": 10345,
+    "front": "process 1712"
+   }
+  ],
+  "windows": [
+   10323
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145028234,
+    "command": "rpc_open",
+    "answered": 1798145028252,
+    "outcome": "ok",
+    "text": "4"
+   },
+   {
+    "at": 1798145028242,
+    "command": "rpc_open",
+    "answered": 1798145028252,
+    "outcome": "ok",
+    "text": "5"
+   },
+   {
+    "at": 1798145028255,
+    "command": "engine_front",
+    "answered": 1798145028258,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145028271,
+    "command": "rpc_close",
+    "answered": 1798145028272,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145028272,
+    "command": "rpc_open",
+    "answered": 1798145028274,
+    "outcome": "ok",
+    "text": "6"
+   },
+   {
+    "at": 1798145028286,
+    "command": "rpc_close",
+    "answered": 1798145028287,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145029513,
+    "command": "rpc_close",
+    "answered": 1798145029515,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145029517,
+    "command": "rpc_open",
+    "answered": 1798145029518,
+    "outcome": "ok",
+    "text": "7"
+   },
+   {
+    "at": 1798145029596,
+    "command": "rpc_close",
+    "answered": 1798145029597,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145029598,
+    "command": "rpc_open",
+    "answered": 1798145029600,
+    "outcome": "ok",
+    "text": "8"
+   },
+   {
+    "at": 1798145038532,
+    "command": "rpc_close",
+    "answered": 1798145038534,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145038536,
+    "command": "rpc_open",
+    "answered": 1798145038546,
+    "outcome": "ok",
+    "text": "9"
+   }
+  ],
+  "events": [
+   {
+    "at": 1798145028232,
+    "kind": "focus",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145028232,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145028237,
+    "kind": "mousedown",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145028238,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145028238,
+    "kind": "focus",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true
+   },
+   {
+    "at": 1798145028241,
+    "kind": "mouseup",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145028241,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145028267,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798145028267,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 9205,
+   "answered": 9101,
+   "front": 9101,
+   "everInFront": true
+  }
+ },
+ {
+  "row": "Try again, mouse",
+  "round": 1,
+  "tabs": 0,
+  "path": [],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 4,
+    "front": "other app"
+   },
+   {
+    "at": 150,
+    "front": "app"
+   },
+   {
+    "at": 2681,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   2682
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145045920,
+    "command": "rpc_open",
+    "answered": 1798145045936,
+    "outcome": "ok",
+    "text": "11"
+   },
+   {
+    "at": 1798145045925,
+    "command": "rpc_open",
+    "answered": 1798145045970,
+    "outcome": "ok",
+    "text": "13"
+   },
+   {
+    "at": 1798145045943,
+    "command": "rpc_close",
+    "answered": 1798145045945,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145045945,
+    "command": "rpc_open",
+    "answered": 1798145045947,
+    "outcome": "ok",
+    "text": "12"
+   },
+   {
+    "at": 1798145045955,
+    "command": "rpc_close",
+    "answered": 1798145045957,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145045971,
+    "command": "engine_front",
+    "answered": 1798145045974,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145046080,
+    "command": "rpc_close",
+    "answered": 1798145046082,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145046084,
+    "command": "rpc_open",
+    "answered": 1798145046086,
+    "outcome": "ok",
+    "text": "14"
+   },
+   {
+    "at": 1798145046094,
+    "command": "rpc_close",
+    "answered": 1798145046095,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145046096,
+    "command": "rpc_open",
+    "answered": 1798145046097,
+    "outcome": "ok",
+    "text": "15"
+   },
+   {
+    "at": 1798145048439,
+    "command": "rpc_close",
+    "answered": 1798145048441,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145048442,
+    "command": "rpc_open",
+    "answered": 1798145048446,
+    "outcome": "ok",
+    "text": "16"
+   }
+  ],
+  "events": [
+   {
+    "at": 1798145045919,
+    "kind": "focus",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Close",
+    "focused": true
+   },
+   {
+    "at": 1798145045919,
+    "kind": "focus",
+    "target": "dialog: Close",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Close",
+    "focused": true
+   },
+   {
+    "at": 1798145045922,
+    "kind": "mousedown",
+    "target": "dialog: Try again",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Close",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145045923,
+    "kind": "blur",
+    "target": "dialog: Close",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145045923,
+    "kind": "focus",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true
+   },
+   {
+    "at": 1798145045924,
+    "kind": "mouseup",
+    "target": "dialog: Try again",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145045924,
+    "kind": "click",
+    "target": "dialog: Try again",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145045926,
+    "kind": "blur",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145045934,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145048381,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   },
+   {
+    "at": 1798145048381,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4001,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Connect, Enter",
+  "round": 1,
+  "tabs": 1,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Connect",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 3,
+    "front": "app"
+   },
+   {
+    "at": 2277,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   2312
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145055382,
+    "command": "rpc_open",
+    "answered": 1798145055390,
+    "outcome": "ok",
+    "text": "22"
+   },
+   {
+    "at": 1798145055391,
+    "command": "engine_front",
+    "answered": 1798145055395,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145055507,
+    "command": "rpc_close",
+    "answered": 1798145055509,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145055511,
+    "command": "rpc_open",
+    "answered": 1798145055512,
+    "outcome": "ok",
+    "text": "23"
+   },
+   {
+    "at": 1798145055524,
+    "command": "rpc_close",
+    "answered": 1798145055525,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145055526,
+    "command": "rpc_open",
+    "answered": 1798145055529,
+    "outcome": "ok",
+    "text": "24"
+   },
+   {
+    "at": 1798145057678,
+    "command": "rpc_close",
+    "answered": 1798145057686,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145057688,
+    "command": "rpc_open",
+    "answered": 1798145057699,
+    "outcome": "ok",
+    "text": "25"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145055380,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145055460,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145055461,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145055380,
+    "kind": "keydown",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145055381,
+    "kind": "keypress",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145055381,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145055461,
+    "kind": "keyup",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145057639,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798145057639,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 3681,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Try again, Enter",
+  "round": 1,
+  "tabs": 2,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Close",
+    "focused": true
+   },
+   {
+    "name": "dialog: Try again",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 4,
+    "front": "app"
+   },
+   {
+    "at": 2835,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   2835
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145065768,
+    "command": "rpc_open",
+    "answered": 1798145065781,
+    "outcome": "ok",
+    "text": "31"
+   },
+   {
+    "at": 1798145065783,
+    "command": "engine_front",
+    "answered": 1798145065785,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145065903,
+    "command": "rpc_close",
+    "answered": 1798145065905,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145065907,
+    "command": "rpc_open",
+    "answered": 1798145065909,
+    "outcome": "ok",
+    "text": "32"
+   },
+   {
+    "at": 1798145065916,
+    "command": "rpc_close",
+    "answered": 1798145065917,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145065918,
+    "command": "rpc_open",
+    "answered": 1798145065921,
+    "outcome": "ok",
+    "text": "33"
+   },
+   {
+    "at": 1798145068665,
+    "command": "rpc_close",
+    "answered": 1798145068669,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145068670,
+    "command": "rpc_open",
+    "answered": 1798145068678,
+    "outcome": "ok",
+    "text": "34"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145065766,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145065847,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145065848,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145065767,
+    "kind": "keydown",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145065767,
+    "kind": "keypress",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145065767,
+    "kind": "click",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145065768,
+    "kind": "blur",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145065780,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145065848,
+    "kind": "keyup",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145068510,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   },
+   {
+    "at": 1798145068510,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4095,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Connect, Enter held 1 s with key repeat",
+  "round": 1,
+  "tabs": 1,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Connect",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 3,
+    "front": "app"
+   },
+   {
+    "at": 3417,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   3421
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145075608,
+    "command": "rpc_open",
+    "answered": 1798145075625,
+    "outcome": "ok",
+    "text": "40"
+   },
+   {
+    "at": 1798145075626,
+    "command": "engine_front",
+    "answered": 1798145075629,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145075915,
+    "command": "rpc_close",
+    "answered": 1798145075917,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145075919,
+    "command": "rpc_open",
+    "answered": 1798145075921,
+    "outcome": "ok",
+    "text": "41"
+   },
+   {
+    "at": 1798145075928,
+    "command": "rpc_close",
+    "answered": 1798145075931,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145075932,
+    "command": "rpc_open",
+    "answered": 1798145075934,
+    "outcome": "ok",
+    "text": "42"
+   },
+   {
+    "at": 1798145079078,
+    "command": "rpc_close",
+    "answered": 1798145079081,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145079082,
+    "command": "rpc_open",
+    "answered": 1798145079086,
+    "outcome": "ok",
+    "text": "43"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145075606,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145076625,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145076627,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145075606,
+    "kind": "keydown",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145075607,
+    "kind": "keypress",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145075607,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145076108,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145076142,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145076176,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145076210,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145076244,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145076278,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145076312,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145076347,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145076381,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145076415,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145076449,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145076486,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145076520,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145076555,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145076589,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145076627,
+    "kind": "keyup",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145078984,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798145078985,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4359,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Try again, Enter held 1 s with key repeat",
+  "round": 1,
+  "tabs": 2,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Close",
+    "focused": true
+   },
+   {
+    "name": "dialog: Try again",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 3,
+    "front": "app"
+   },
+   {
+    "at": 2081,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   2081
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145086643,
+    "command": "rpc_open",
+    "answered": 1798145086657,
+    "outcome": "ok",
+    "text": "49"
+   },
+   {
+    "at": 1798145086659,
+    "command": "engine_front",
+    "answered": 1798145086670,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145086772,
+    "command": "rpc_close",
+    "answered": 1798145086774,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145086776,
+    "command": "rpc_open",
+    "answered": 1798145086777,
+    "outcome": "ok",
+    "text": "50"
+   },
+   {
+    "at": 1798145086785,
+    "command": "rpc_close",
+    "answered": 1798145086786,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145086787,
+    "command": "rpc_open",
+    "answered": 1798145086789,
+    "outcome": "ok",
+    "text": "51"
+   },
+   {
+    "at": 1798145087412,
+    "command": "rpc_open",
+    "answered": 1798145087415,
+    "outcome": "ok",
+    "text": "52"
+   },
+   {
+    "at": 1798145087426,
+    "command": "rpc_close",
+    "answered": 1798145087429,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145087429,
+    "command": "rpc_open",
+    "answered": 1798145087431,
+    "outcome": "ok",
+    "text": "53"
+   },
+   {
+    "at": 1798145087453,
+    "command": "rpc_close",
+    "answered": 1798145087458,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145088825,
+    "command": "rpc_close",
+    "answered": 1798145088829,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145088831,
+    "command": "rpc_open",
+    "answered": 1798145088834,
+    "outcome": "ok",
+    "text": "54"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145086640,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145087649,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145087650,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145086641,
+    "kind": "keydown",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145086641,
+    "kind": "keypress",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145086641,
+    "kind": "click",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145086643,
+    "kind": "blur",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145086656,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145087143,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145087176,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145087210,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145087244,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145087284,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145087324,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145087358,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145087396,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145087465,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145087511,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145087545,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145087580,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145087613,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145087650,
+    "kind": "keyup",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145088700,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   },
+   {
+    "at": 1798145088700,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 3606,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Connect, mouse",
+  "round": 2,
+  "tabs": 0,
+  "path": [],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 4,
+    "front": "other app"
+   },
+   {
+    "at": 154,
+    "front": "app"
+   },
+   {
+    "at": 2737,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   2737
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145095552,
+    "command": "rpc_open",
+    "answered": 1798145095563,
+    "outcome": "ok",
+    "text": "58"
+   },
+   {
+    "at": 1798145095558,
+    "command": "rpc_open",
+    "answered": 1798145095606,
+    "outcome": "ok",
+    "text": "60"
+   },
+   {
+    "at": 1798145095576,
+    "command": "rpc_close",
+    "answered": 1798145095579,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145095579,
+    "command": "rpc_open",
+    "answered": 1798145095581,
+    "outcome": "ok",
+    "text": "59"
+   },
+   {
+    "at": 1798145095588,
+    "command": "rpc_close",
+    "answered": 1798145095590,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145095607,
+    "command": "engine_front",
+    "answered": 1798145095610,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145095710,
+    "command": "rpc_close",
+    "answered": 1798145095712,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145095714,
+    "command": "rpc_open",
+    "answered": 1798145095715,
+    "outcome": "ok",
+    "text": "61"
+   },
+   {
+    "at": 1798145095723,
+    "command": "rpc_close",
+    "answered": 1798145095725,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145095726,
+    "command": "rpc_open",
+    "answered": 1798145095728,
+    "outcome": "ok",
+    "text": "62"
+   },
+   {
+    "at": 1798145098218,
+    "command": "rpc_close",
+    "answered": 1798145098220,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145098221,
+    "command": "rpc_open",
+    "answered": 1798145098224,
+    "outcome": "ok",
+    "text": "63"
+   }
+  ],
+  "events": [
+   {
+    "at": 1798145095551,
+    "kind": "focus",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145095551,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145095555,
+    "kind": "mousedown",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145095556,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145095556,
+    "kind": "focus",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true
+   },
+   {
+    "at": 1798145095556,
+    "kind": "mouseup",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145095556,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145098149,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798145098150,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4052,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Try again, mouse",
+  "round": 2,
+  "tabs": 0,
+  "path": [],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 4,
+    "front": "other app"
+   },
+   {
+    "at": 132,
+    "front": "app"
+   },
+   {
+    "at": 2677,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   2729
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145106079,
+    "command": "rpc_open",
+    "answered": 1798145106093,
+    "outcome": "ok",
+    "text": "67"
+   },
+   {
+    "at": 1798145106082,
+    "command": "rpc_open",
+    "answered": 1798145106107,
+    "outcome": "ok",
+    "text": "68"
+   },
+   {
+    "at": 1798145106105,
+    "command": "rpc_close",
+    "answered": 1798145106106,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145106107,
+    "command": "rpc_open",
+    "answered": 1798145106111,
+    "outcome": "ok",
+    "text": "69"
+   },
+   {
+    "at": 1798145106108,
+    "command": "engine_front",
+    "answered": 1798145106114,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145106118,
+    "command": "rpc_close",
+    "answered": 1798145106119,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145106221,
+    "command": "rpc_close",
+    "answered": 1798145106222,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145106224,
+    "command": "rpc_open",
+    "answered": 1798145106226,
+    "outcome": "ok",
+    "text": "70"
+   },
+   {
+    "at": 1798145106233,
+    "command": "rpc_close",
+    "answered": 1798145106234,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145106235,
+    "command": "rpc_open",
+    "answered": 1798145106239,
+    "outcome": "ok",
+    "text": "71"
+   },
+   {
+    "at": 1798145108655,
+    "command": "rpc_close",
+    "answered": 1798145108670,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145108671,
+    "command": "rpc_open",
+    "answered": 1798145108677,
+    "outcome": "ok",
+    "text": "72"
+   }
+  ],
+  "events": [
+   {
+    "at": 1798145106077,
+    "kind": "focus",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Close",
+    "focused": true
+   },
+   {
+    "at": 1798145106077,
+    "kind": "focus",
+    "target": "dialog: Close",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Close",
+    "focused": true
+   },
+   {
+    "at": 1798145106080,
+    "kind": "mousedown",
+    "target": "dialog: Try again",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Close",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145106080,
+    "kind": "blur",
+    "target": "dialog: Close",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145106081,
+    "kind": "focus",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true
+   },
+   {
+    "at": 1798145106081,
+    "kind": "mouseup",
+    "target": "dialog: Try again",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145106081,
+    "kind": "click",
+    "target": "dialog: Try again",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145106083,
+    "kind": "blur",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145106092,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145108609,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   },
+   {
+    "at": 1798145108609,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 3995,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Connect, Enter",
+  "round": 2,
+  "tabs": 1,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Connect",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 4,
+    "front": "app"
+   },
+   {
+    "at": 3859,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   3865
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145115632,
+    "command": "rpc_open",
+    "answered": 1798145115641,
+    "outcome": "ok",
+    "text": "78"
+   },
+   {
+    "at": 1798145115643,
+    "command": "engine_front",
+    "answered": 1798145115645,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145115779,
+    "command": "rpc_close",
+    "answered": 1798145115782,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145115784,
+    "command": "rpc_open",
+    "answered": 1798145115786,
+    "outcome": "ok",
+    "text": "79"
+   },
+   {
+    "at": 1798145115796,
+    "command": "rpc_close",
+    "answered": 1798145115798,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145115799,
+    "command": "rpc_open",
+    "answered": 1798145115802,
+    "outcome": "ok",
+    "text": "80"
+   },
+   {
+    "at": 1798145119563,
+    "command": "rpc_close",
+    "answered": 1798145119570,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145119571,
+    "command": "rpc_open",
+    "answered": 1798145119574,
+    "outcome": "ok",
+    "text": "81"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145115630,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145115710,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145115712,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145115631,
+    "kind": "keydown",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145115631,
+    "kind": "keypress",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145115631,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145115712,
+    "kind": "keyup",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145119475,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798145119475,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4778,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Try again, Enter",
+  "round": 2,
+  "tabs": 2,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Close",
+    "focused": true
+   },
+   {
+    "name": "dialog: Try again",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 3,
+    "front": "app"
+   },
+   {
+    "at": 2930,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   2932
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145127268,
+    "command": "rpc_open",
+    "answered": 1798145127282,
+    "outcome": "ok",
+    "text": "87"
+   },
+   {
+    "at": 1798145127284,
+    "command": "engine_front",
+    "answered": 1798145127287,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145127416,
+    "command": "rpc_close",
+    "answered": 1798145127418,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145127420,
+    "command": "rpc_open",
+    "answered": 1798145127422,
+    "outcome": "ok",
+    "text": "88"
+   },
+   {
+    "at": 1798145127429,
+    "command": "rpc_close",
+    "answered": 1798145127430,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145127431,
+    "command": "rpc_open",
+    "answered": 1798145127433,
+    "outcome": "ok",
+    "text": "89"
+   },
+   {
+    "at": 1798145130225,
+    "command": "rpc_close",
+    "answered": 1798145130229,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145130230,
+    "command": "rpc_open",
+    "answered": 1798145130241,
+    "outcome": "ok",
+    "text": "90"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145127266,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145127347,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145127348,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145127267,
+    "kind": "keydown",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145127267,
+    "kind": "keypress",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145127267,
+    "kind": "click",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145127269,
+    "kind": "blur",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145127281,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145127348,
+    "kind": "keyup",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145130170,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   },
+   {
+    "at": 1798145130170,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4249,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Connect, Enter held 1 s with key repeat",
+  "round": 2,
+  "tabs": 1,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Connect",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 3,
+    "front": "app"
+   },
+   {
+    "at": 2998,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   2999
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145137266,
+    "command": "rpc_open",
+    "answered": 1798145137282,
+    "outcome": "ok",
+    "text": "96"
+   },
+   {
+    "at": 1798145137283,
+    "command": "engine_front",
+    "answered": 1798145137287,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145137753,
+    "command": "rpc_close",
+    "answered": 1798145137755,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145137756,
+    "command": "rpc_open",
+    "answered": 1798145137758,
+    "outcome": "ok",
+    "text": "97"
+   },
+   {
+    "at": 1798145137766,
+    "command": "rpc_close",
+    "answered": 1798145137768,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145137769,
+    "command": "rpc_open",
+    "answered": 1798145137770,
+    "outcome": "ok",
+    "text": "98"
+   },
+   {
+    "at": 1798145140368,
+    "command": "rpc_close",
+    "answered": 1798145140371,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145140372,
+    "command": "rpc_open",
+    "answered": 1798145140380,
+    "outcome": "ok",
+    "text": "99"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145137265,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145138299,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145138319,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145137265,
+    "kind": "keydown",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145137265,
+    "kind": "keypress",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145137265,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145137766,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145137801,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145137834,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145137874,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145137936,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145137975,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145138013,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145138054,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145138094,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145138195,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145138230,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145138316,
+    "kind": "keyup",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145140242,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798145140242,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4138,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Try again, Enter held 1 s with key repeat",
+  "round": 2,
+  "tabs": 2,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Close",
+    "focused": true
+   },
+   {
+    "name": "dialog: Try again",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 4,
+    "front": "app"
+   },
+   {
+    "at": 3251,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   3258
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145147789,
+    "command": "rpc_open",
+    "answered": 1798145147800,
+    "outcome": "ok",
+    "text": "107"
+   },
+   {
+    "at": 1798145147801,
+    "command": "engine_front",
+    "answered": 1798145147803,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145147903,
+    "command": "rpc_close",
+    "answered": 1798145147904,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145147906,
+    "command": "rpc_open",
+    "answered": 1798145147907,
+    "outcome": "ok",
+    "text": "108"
+   },
+   {
+    "at": 1798145147915,
+    "command": "rpc_close",
+    "answered": 1798145147925,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145147926,
+    "command": "rpc_open",
+    "answered": 1798145147929,
+    "outcome": "ok",
+    "text": "109"
+   },
+   {
+    "at": 1798145151195,
+    "command": "rpc_close",
+    "answered": 1798145151199,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145151200,
+    "command": "rpc_open",
+    "answered": 1798145151212,
+    "outcome": "ok",
+    "text": "110"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145147787,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145148792,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145148793,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145147788,
+    "kind": "keydown",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145147788,
+    "kind": "keypress",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145147788,
+    "kind": "click",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145147789,
+    "kind": "blur",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145147799,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145148289,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145148323,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145148358,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145148396,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145148433,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145148472,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145148507,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145148542,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145148600,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145148634,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145148682,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145148716,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145148751,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145148794,
+    "kind": "keyup",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145151028,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   },
+   {
+    "at": 1798145151028,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4369,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Connect, mouse",
+  "round": 3,
+  "tabs": 0,
+  "path": [],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 4,
+    "front": "other app"
+   },
+   {
+    "at": 152,
+    "front": "app"
+   },
+   {
+    "at": 3834,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   3834
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145157876,
+    "command": "rpc_open",
+    "answered": 1798145157892,
+    "outcome": "ok",
+    "text": "114"
+   },
+   {
+    "at": 1798145157881,
+    "command": "rpc_open",
+    "answered": 1798145157907,
+    "outcome": "ok",
+    "text": "115"
+   },
+   {
+    "at": 1798145157902,
+    "command": "rpc_close",
+    "answered": 1798145157904,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145157905,
+    "command": "rpc_open",
+    "answered": 1798145157908,
+    "outcome": "ok",
+    "text": "116"
+   },
+   {
+    "at": 1798145157908,
+    "command": "engine_front",
+    "answered": 1798145157911,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145157920,
+    "command": "rpc_close",
+    "answered": 1798145157922,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145158074,
+    "command": "rpc_close",
+    "answered": 1798145158076,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145158078,
+    "command": "rpc_open",
+    "answered": 1798145158080,
+    "outcome": "ok",
+    "text": "117"
+   },
+   {
+    "at": 1798145158085,
+    "command": "rpc_close",
+    "answered": 1798145158087,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145158088,
+    "command": "rpc_open",
+    "answered": 1798145158090,
+    "outcome": "ok",
+    "text": "118"
+   },
+   {
+    "at": 1798145161600,
+    "command": "rpc_close",
+    "answered": 1798145161604,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145161606,
+    "command": "rpc_open",
+    "answered": 1798145161618,
+    "outcome": "ok",
+    "text": "119"
+   }
+  ],
+  "events": [
+   {
+    "at": 1798145157874,
+    "kind": "focus",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145157874,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145157877,
+    "kind": "mousedown",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145157878,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145157878,
+    "kind": "focus",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true
+   },
+   {
+    "at": 1798145157880,
+    "kind": "mouseup",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145157880,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145161562,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798145161562,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4676,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Try again, mouse",
+  "round": 3,
+  "tabs": 0,
+  "path": [],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 8,
+    "front": "other app"
+   },
+   {
+    "at": 168,
+    "front": "app"
+   },
+   {
+    "at": 2366,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   2379
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145169710,
+    "command": "rpc_open",
+    "answered": 1798145169719,
+    "outcome": "ok",
+    "text": "123"
+   },
+   {
+    "at": 1798145169714,
+    "command": "rpc_open",
+    "answered": 1798145169739,
+    "outcome": "ok",
+    "text": "125"
+   },
+   {
+    "at": 1798145169729,
+    "command": "rpc_close",
+    "answered": 1798145169730,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145169731,
+    "command": "rpc_open",
+    "answered": 1798145169732,
+    "outcome": "ok",
+    "text": "124"
+   },
+   {
+    "at": 1798145169739,
+    "command": "rpc_close",
+    "answered": 1798145169744,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145169741,
+    "command": "engine_front",
+    "answered": 1798145169746,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145169924,
+    "command": "rpc_close",
+    "answered": 1798145169926,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145169927,
+    "command": "rpc_open",
+    "answered": 1798145169929,
+    "outcome": "ok",
+    "text": "126"
+   },
+   {
+    "at": 1798145169938,
+    "command": "rpc_close",
+    "answered": 1798145169939,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145169940,
+    "command": "rpc_open",
+    "answered": 1798145169942,
+    "outcome": "ok",
+    "text": "127"
+   },
+   {
+    "at": 1798145172029,
+    "command": "rpc_close",
+    "answered": 1798145172032,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145172033,
+    "command": "rpc_open",
+    "answered": 1798145172043,
+    "outcome": "ok",
+    "text": "128"
+   }
+  ],
+  "events": [
+   {
+    "at": 1798145169709,
+    "kind": "focus",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Close",
+    "focused": true
+   },
+   {
+    "at": 1798145169709,
+    "kind": "focus",
+    "target": "dialog: Close",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Close",
+    "focused": true
+   },
+   {
+    "at": 1798145169712,
+    "kind": "mousedown",
+    "target": "dialog: Try again",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Close",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145169712,
+    "kind": "blur",
+    "target": "dialog: Close",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145169712,
+    "kind": "focus",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true
+   },
+   {
+    "at": 1798145169713,
+    "kind": "mouseup",
+    "target": "dialog: Try again",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145169713,
+    "kind": "click",
+    "target": "dialog: Try again",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145169714,
+    "kind": "blur",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145169718,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145171906,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   },
+   {
+    "at": 1798145171906,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 3786,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Connect, Enter",
+  "round": 3,
+  "tabs": 1,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Connect",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 3,
+    "front": "app"
+   },
+   {
+    "at": 8045,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   8057
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145179379,
+    "command": "rpc_open",
+    "answered": 1798145179394,
+    "outcome": "ok",
+    "text": "134"
+   },
+   {
+    "at": 1798145179395,
+    "command": "engine_front",
+    "answered": 1798145179398,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145181072,
+    "command": "rpc_close",
+    "answered": 1798145181074,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145181075,
+    "command": "rpc_open",
+    "answered": 1798145181077,
+    "outcome": "ok",
+    "text": "135"
+   },
+   {
+    "at": 1798145181101,
+    "command": "rpc_close",
+    "answered": 1798145181103,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145181104,
+    "command": "rpc_open",
+    "answered": 1798145181106,
+    "outcome": "ok",
+    "text": "136"
+   },
+   {
+    "at": 1798145187449,
+    "command": "rpc_close",
+    "answered": 1798145187455,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145187456,
+    "command": "rpc_open",
+    "answered": 1798145187480,
+    "outcome": "ok",
+    "text": "137"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145179377,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145179457,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145179458,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145179377,
+    "kind": "keydown",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145179377,
+    "kind": "keypress",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145179377,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145179459,
+    "kind": "keyup",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145187419,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798145187419,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 7155,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Try again, Enter",
+  "round": 3,
+  "tabs": 2,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Close",
+    "focused": true
+   },
+   {
+    "name": "dialog: Try again",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 4,
+    "front": "app"
+   },
+   {
+    "at": 2757,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   2757
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145195519,
+    "command": "rpc_open",
+    "answered": 1798145195534,
+    "outcome": "ok",
+    "text": "143"
+   },
+   {
+    "at": 1798145195535,
+    "command": "engine_front",
+    "answered": 1798145195545,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145195842,
+    "command": "rpc_close",
+    "answered": 1798145195844,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145195846,
+    "command": "rpc_open",
+    "answered": 1798145195847,
+    "outcome": "ok",
+    "text": "144"
+   },
+   {
+    "at": 1798145195854,
+    "command": "rpc_close",
+    "answered": 1798145195856,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145195856,
+    "command": "rpc_open",
+    "answered": 1798145195858,
+    "outcome": "ok",
+    "text": "145"
+   },
+   {
+    "at": 1798145198384,
+    "command": "rpc_close",
+    "answered": 1798145198395,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145198396,
+    "command": "rpc_open",
+    "answered": 1798145198411,
+    "outcome": "ok",
+    "text": "146"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145195516,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145195598,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145195599,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145195518,
+    "kind": "keydown",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145195518,
+    "kind": "keypress",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145195518,
+    "kind": "click",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145195519,
+    "kind": "blur",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145195532,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145195599,
+    "kind": "keyup",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145198250,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   },
+   {
+    "at": 1798145198250,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4015,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Connect, Enter held 1 s with key repeat",
+  "round": 3,
+  "tabs": 1,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Connect",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 3,
+    "front": "app"
+   },
+   {
+    "at": 2765,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   2766
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145205283,
+    "command": "rpc_open",
+    "answered": 1798145205299,
+    "outcome": "ok",
+    "text": "152"
+   },
+   {
+    "at": 1798145205300,
+    "command": "engine_front",
+    "answered": 1798145205303,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145205408,
+    "command": "rpc_close",
+    "answered": 1798145205410,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145205412,
+    "command": "rpc_open",
+    "answered": 1798145205413,
+    "outcome": "ok",
+    "text": "153"
+   },
+   {
+    "at": 1798145205420,
+    "command": "rpc_close",
+    "answered": 1798145205422,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145205423,
+    "command": "rpc_open",
+    "answered": 1798145205425,
+    "outcome": "ok",
+    "text": "154"
+   },
+   {
+    "at": 1798145207416,
+    "command": "rpc_open",
+    "answered": 1798145207418,
+    "outcome": "ok",
+    "text": "155"
+   },
+   {
+    "at": 1798145207424,
+    "command": "rpc_close",
+    "answered": 1798145207425,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145207425,
+    "command": "rpc_open",
+    "answered": 1798145207427,
+    "outcome": "ok",
+    "text": "156"
+   },
+   {
+    "at": 1798145207434,
+    "command": "rpc_close",
+    "answered": 1798145207435,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145208047,
+    "command": "rpc_close",
+    "answered": 1798145208054,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145208055,
+    "command": "rpc_open",
+    "answered": 1798145208059,
+    "outcome": "ok",
+    "text": "157"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145205281,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145206309,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145206310,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145205281,
+    "kind": "keydown",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145205282,
+    "kind": "keypress",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145205282,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145205816,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145205856,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145205892,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145205928,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145205967,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145206003,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145206037,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145206070,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145206104,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145206138,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145206172,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145206206,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145206240,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145206274,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145206310,
+    "kind": "keyup",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145208018,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798145208018,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4078,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Try again, Enter held 1 s with key repeat",
+  "round": 3,
+  "tabs": 2,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Close",
+    "focused": true
+   },
+   {
+    "name": "dialog: Try again",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 3,
+    "front": "app"
+   },
+   {
+    "at": 3231,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   3209
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145215713,
+    "command": "rpc_open",
+    "answered": 1798145215722,
+    "outcome": "ok",
+    "text": "163"
+   },
+   {
+    "at": 1798145215724,
+    "command": "engine_front",
+    "answered": 1798145215726,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145215906,
+    "command": "rpc_close",
+    "answered": 1798145215909,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145215910,
+    "command": "rpc_open",
+    "answered": 1798145215912,
+    "outcome": "ok",
+    "text": "164"
+   },
+   {
+    "at": 1798145215918,
+    "command": "rpc_close",
+    "answered": 1798145215920,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145215921,
+    "command": "rpc_open",
+    "answered": 1798145215922,
+    "outcome": "ok",
+    "text": "165"
+   },
+   {
+    "at": 1798145218919,
+    "command": "rpc_close",
+    "answered": 1798145218967,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145218969,
+    "command": "rpc_open",
+    "answered": 1798145218983,
+    "outcome": "ok",
+    "text": "166"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145215711,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145216738,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145216739,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145215712,
+    "kind": "keydown",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145215712,
+    "kind": "keypress",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145215712,
+    "kind": "click",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145215714,
+    "kind": "blur",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145215721,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145216224,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145216260,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145216294,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145216328,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145216362,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145216396,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145216430,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145216465,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145216516,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145216553,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145216587,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145216621,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145216656,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145216690,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145216739,
+    "kind": "keyup",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145218902,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   },
+   {
+    "at": 1798145218903,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4280,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Connect, mouse",
+  "round": 4,
+  "tabs": 0,
+  "path": [],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 4,
+    "front": "other app"
+   },
+   {
+    "at": 152,
+    "front": "app"
+   },
+   {
+    "at": 3886,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   3886
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145225778,
+    "command": "rpc_open",
+    "answered": 1798145225799,
+    "outcome": "ok",
+    "text": "170"
+   },
+   {
+    "at": 1798145225784,
+    "command": "rpc_open",
+    "answered": 1798145225809,
+    "outcome": "ok",
+    "text": "171"
+   },
+   {
+    "at": 1798145225806,
+    "command": "rpc_close",
+    "answered": 1798145225808,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145225808,
+    "command": "rpc_open",
+    "answered": 1798145225832,
+    "outcome": "ok",
+    "text": "172"
+   },
+   {
+    "at": 1798145225810,
+    "command": "engine_front",
+    "answered": 1798145225813,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145226007,
+    "command": "rpc_close",
+    "answered": 1798145226010,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145226008,
+    "command": "rpc_close",
+    "answered": 1798145226011,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145226012,
+    "command": "rpc_open",
+    "answered": 1798145226014,
+    "outcome": "ok",
+    "text": "173"
+   },
+   {
+    "at": 1798145226020,
+    "command": "rpc_close",
+    "answered": 1798145226021,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145226022,
+    "command": "rpc_open",
+    "answered": 1798145226024,
+    "outcome": "ok",
+    "text": "174"
+   },
+   {
+    "at": 1798145229518,
+    "command": "rpc_close",
+    "answered": 1798145229528,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145229529,
+    "command": "rpc_open",
+    "answered": 1798145229532,
+    "outcome": "ok",
+    "text": "175"
+   }
+  ],
+  "events": [
+   {
+    "at": 1798145225777,
+    "kind": "focus",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145225777,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145225782,
+    "kind": "mousedown",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145225782,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145225783,
+    "kind": "focus",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true
+   },
+   {
+    "at": 1798145225783,
+    "kind": "mouseup",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145225783,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145229423,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798145229423,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4790,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Try again, mouse",
+  "round": 4,
+  "tabs": 0,
+  "path": [],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 4,
+    "front": "other app"
+   },
+   {
+    "at": 154,
+    "front": "app"
+   },
+   {
+    "at": 3140,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   3140
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145237002,
+    "command": "rpc_open",
+    "answered": 1798145237018,
+    "outcome": "ok",
+    "text": "179"
+   },
+   {
+    "at": 1798145237010,
+    "command": "rpc_open",
+    "answered": 1798145237034,
+    "outcome": "ok",
+    "text": "181"
+   },
+   {
+    "at": 1798145237025,
+    "command": "rpc_close",
+    "answered": 1798145237026,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145237027,
+    "command": "rpc_open",
+    "answered": 1798145237028,
+    "outcome": "ok",
+    "text": "180"
+   },
+   {
+    "at": 1798145237035,
+    "command": "engine_front",
+    "answered": 1798145237039,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145237037,
+    "command": "rpc_close",
+    "answered": 1798145237041,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145237143,
+    "command": "rpc_close",
+    "answered": 1798145237144,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145237146,
+    "command": "rpc_open",
+    "answered": 1798145237147,
+    "outcome": "ok",
+    "text": "182"
+   },
+   {
+    "at": 1798145237154,
+    "command": "rpc_close",
+    "answered": 1798145237156,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145237157,
+    "command": "rpc_open",
+    "answered": 1798145237161,
+    "outcome": "ok",
+    "text": "183"
+   },
+   {
+    "at": 1798145240061,
+    "command": "rpc_close",
+    "answered": 1798145240074,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145240075,
+    "command": "rpc_open",
+    "answered": 1798145240081,
+    "outcome": "ok",
+    "text": "184"
+   }
+  ],
+  "events": [
+   {
+    "at": 1798145237001,
+    "kind": "focus",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Close",
+    "focused": true
+   },
+   {
+    "at": 1798145237001,
+    "kind": "focus",
+    "target": "dialog: Close",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Close",
+    "focused": true
+   },
+   {
+    "at": 1798145237008,
+    "kind": "mousedown",
+    "target": "dialog: Try again",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Close",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145237009,
+    "kind": "blur",
+    "target": "dialog: Close",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145237009,
+    "kind": "focus",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true
+   },
+   {
+    "at": 1798145237009,
+    "kind": "mouseup",
+    "target": "dialog: Try again",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145237009,
+    "kind": "click",
+    "target": "dialog: Try again",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145237011,
+    "kind": "blur",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145237017,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145239997,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   },
+   {
+    "at": 1798145239997,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4332,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Connect, Enter",
+  "round": 4,
+  "tabs": 1,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Connect",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 3,
+    "front": "app"
+   },
+   {
+    "at": 2831,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   2831
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145246943,
+    "command": "rpc_open",
+    "answered": 1798145246957,
+    "outcome": "ok",
+    "text": "190"
+   },
+   {
+    "at": 1798145246958,
+    "command": "engine_front",
+    "answered": 1798145246961,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145247053,
+    "command": "rpc_close",
+    "answered": 1798145247054,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145247056,
+    "command": "rpc_open",
+    "answered": 1798145247058,
+    "outcome": "ok",
+    "text": "191"
+   },
+   {
+    "at": 1798145247065,
+    "command": "rpc_close",
+    "answered": 1798145247067,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145247068,
+    "command": "rpc_open",
+    "answered": 1798145247070,
+    "outcome": "ok",
+    "text": "192"
+   },
+   {
+    "at": 1798145249828,
+    "command": "rpc_close",
+    "answered": 1798145249831,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145249832,
+    "command": "rpc_open",
+    "answered": 1798145249835,
+    "outcome": "ok",
+    "text": "193"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145246940,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145247021,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145247022,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145246941,
+    "kind": "keydown",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145246941,
+    "kind": "keypress",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145246942,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145247022,
+    "kind": "keyup",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145249742,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798145249742,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4095,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Try again, Enter",
+  "round": 4,
+  "tabs": 2,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Close",
+    "focused": true
+   },
+   {
+    "name": "dialog: Try again",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 3,
+    "front": "app"
+   },
+   {
+    "at": 3091,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   3118
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145258111,
+    "command": "rpc_open",
+    "answered": 1798145258116,
+    "outcome": "ok",
+    "text": "199"
+   },
+   {
+    "at": 1798145258117,
+    "command": "engine_front",
+    "answered": 1798145258119,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145258374,
+    "command": "rpc_close",
+    "answered": 1798145258376,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145258377,
+    "command": "rpc_open",
+    "answered": 1798145258379,
+    "outcome": "ok",
+    "text": "200"
+   },
+   {
+    "at": 1798145258386,
+    "command": "rpc_close",
+    "answered": 1798145258388,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145258389,
+    "command": "rpc_open",
+    "answered": 1798145258390,
+    "outcome": "ok",
+    "text": "201"
+   },
+   {
+    "at": 1798145261212,
+    "command": "rpc_close",
+    "answered": 1798145261251,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145261254,
+    "command": "rpc_open",
+    "answered": 1798145261263,
+    "outcome": "ok",
+    "text": "202"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145258110,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145258190,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145258191,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145258110,
+    "kind": "keydown",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145258110,
+    "kind": "keypress",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145258110,
+    "kind": "click",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145258112,
+    "kind": "blur",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145258115,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145258191,
+    "kind": "keyup",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145261191,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   },
+   {
+    "at": 1798145261191,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4216,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Connect, Enter held 1 s with key repeat",
+  "round": 4,
+  "tabs": 1,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Connect",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 3,
+    "front": "app"
+   },
+   {
+    "at": 3230,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   3234
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145268204,
+    "command": "rpc_open",
+    "answered": 1798145268208,
+    "outcome": "ok",
+    "text": "210"
+   },
+   {
+    "at": 1798145268209,
+    "command": "engine_front",
+    "answered": 1798145268212,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145268322,
+    "command": "rpc_close",
+    "answered": 1798145268324,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145268325,
+    "command": "rpc_open",
+    "answered": 1798145268327,
+    "outcome": "ok",
+    "text": "211"
+   },
+   {
+    "at": 1798145268334,
+    "command": "rpc_close",
+    "answered": 1798145268335,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145268336,
+    "command": "rpc_open",
+    "answered": 1798145268338,
+    "outcome": "ok",
+    "text": "212"
+   },
+   {
+    "at": 1798145271500,
+    "command": "rpc_close",
+    "answered": 1798145271506,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145271508,
+    "command": "rpc_open",
+    "answered": 1798145271510,
+    "outcome": "ok",
+    "text": "213"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145268202,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145269255,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145269257,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145268203,
+    "kind": "keydown",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145268203,
+    "kind": "keypress",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145268203,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145268705,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145268744,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145268788,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145268823,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145268856,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145268890,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145268925,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145268959,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145268993,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145269027,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145269061,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145269096,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145269129,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145269163,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145269197,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145269257,
+    "kind": "keyup",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145271407,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798145271407,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4363,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Try again, Enter held 1 s with key repeat",
+  "round": 4,
+  "tabs": 2,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Close",
+    "focused": true
+   },
+   {
+    "name": "dialog: Try again",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 3,
+    "front": "app"
+   },
+   {
+    "at": 2731,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   2742
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145280471,
+    "command": "rpc_open",
+    "answered": 1798145280476,
+    "outcome": "ok",
+    "text": "219"
+   },
+   {
+    "at": 1798145280477,
+    "command": "engine_front",
+    "answered": 1798145280479,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145280606,
+    "command": "rpc_close",
+    "answered": 1798145280608,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145280609,
+    "command": "rpc_open",
+    "answered": 1798145280611,
+    "outcome": "ok",
+    "text": "220"
+   },
+   {
+    "at": 1798145280618,
+    "command": "rpc_close",
+    "answered": 1798145280620,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145280620,
+    "command": "rpc_open",
+    "answered": 1798145280623,
+    "outcome": "ok",
+    "text": "221"
+   },
+   {
+    "at": 1798145283236,
+    "command": "rpc_close",
+    "answered": 1798145283269,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145283270,
+    "command": "rpc_open",
+    "answered": 1798145283333,
+    "outcome": "ok",
+    "text": "222"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145280469,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145281500,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145281501,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145280470,
+    "kind": "keydown",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145280470,
+    "kind": "keypress",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145280470,
+    "kind": "click",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145280472,
+    "kind": "blur",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145280475,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145280971,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145281005,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145281039,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145281073,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145281109,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145281144,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145281177,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145281211,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145281246,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145281280,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145281314,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145281348,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145281382,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145281417,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145281453,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145281501,
+    "kind": "keyup",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145283190,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   },
+   {
+    "at": 1798145283190,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4057,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Connect, mouse",
+  "round": 5,
+  "tabs": 0,
+  "path": [],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 4,
+    "front": "other app"
+   },
+   {
+    "at": 153,
+    "front": "app"
+   },
+   {
+    "at": 2806,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   2813
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145290022,
+    "command": "rpc_open",
+    "answered": 1798145290035,
+    "outcome": "ok",
+    "text": "226"
+   },
+   {
+    "at": 1798145290027,
+    "command": "rpc_open",
+    "answered": 1798145290075,
+    "outcome": "ok",
+    "text": "228"
+   },
+   {
+    "at": 1798145290045,
+    "command": "rpc_close",
+    "answered": 1798145290048,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145290048,
+    "command": "rpc_open",
+    "answered": 1798145290050,
+    "outcome": "ok",
+    "text": "227"
+   },
+   {
+    "at": 1798145290058,
+    "command": "rpc_close",
+    "answered": 1798145290060,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145290076,
+    "command": "engine_front",
+    "answered": 1798145290078,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145290489,
+    "command": "rpc_close",
+    "answered": 1798145290491,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145290492,
+    "command": "rpc_open",
+    "answered": 1798145290494,
+    "outcome": "ok",
+    "text": "229"
+   },
+   {
+    "at": 1798145290501,
+    "command": "rpc_close",
+    "answered": 1798145290503,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145290503,
+    "command": "rpc_open",
+    "answered": 1798145290505,
+    "outcome": "ok",
+    "text": "230"
+   },
+   {
+    "at": 1798145292804,
+    "command": "rpc_close",
+    "answered": 1798145292806,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145292807,
+    "command": "rpc_open",
+    "answered": 1798145292820,
+    "outcome": "ok",
+    "text": "231"
+   }
+  ],
+  "events": [
+   {
+    "at": 1798145290021,
+    "kind": "focus",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145290021,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145290025,
+    "kind": "mousedown",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145290025,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145290026,
+    "kind": "focus",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true
+   },
+   {
+    "at": 1798145290026,
+    "kind": "mouseup",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145290026,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145292690,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798145292690,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4021,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Try again, mouse",
+  "round": 5,
+  "tabs": 0,
+  "path": [],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 4,
+    "front": "other app"
+   },
+   {
+    "at": 152,
+    "front": "app"
+   },
+   {
+    "at": 3640,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   3647
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145300049,
+    "command": "rpc_open",
+    "answered": 1798145300067,
+    "outcome": "ok",
+    "text": "235"
+   },
+   {
+    "at": 1798145300054,
+    "command": "rpc_open",
+    "answered": 1798145300080,
+    "outcome": "ok",
+    "text": "236"
+   },
+   {
+    "at": 1798145300079,
+    "command": "rpc_close",
+    "answered": 1798145300083,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145300082,
+    "command": "engine_front",
+    "answered": 1798145300087,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145300084,
+    "command": "rpc_open",
+    "answered": 1798145300089,
+    "outcome": "ok",
+    "text": "237"
+   },
+   {
+    "at": 1798145300097,
+    "command": "rpc_close",
+    "answered": 1798145300098,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145300235,
+    "command": "rpc_close",
+    "answered": 1798145300237,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145300239,
+    "command": "rpc_open",
+    "answered": 1798145300241,
+    "outcome": "ok",
+    "text": "238"
+   },
+   {
+    "at": 1798145300248,
+    "command": "rpc_close",
+    "answered": 1798145300250,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145300251,
+    "command": "rpc_open",
+    "answered": 1798145300253,
+    "outcome": "ok",
+    "text": "239"
+   },
+   {
+    "at": 1798145303650,
+    "command": "rpc_close",
+    "answered": 1798145303654,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145303655,
+    "command": "rpc_open",
+    "answered": 1798145303659,
+    "outcome": "ok",
+    "text": "240"
+   }
+  ],
+  "events": [
+   {
+    "at": 1798145300048,
+    "kind": "focus",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Close",
+    "focused": true
+   },
+   {
+    "at": 1798145300048,
+    "kind": "focus",
+    "target": "dialog: Close",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Close",
+    "focused": true
+   },
+   {
+    "at": 1798145300051,
+    "kind": "mousedown",
+    "target": "dialog: Try again",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Close",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145300052,
+    "kind": "blur",
+    "target": "dialog: Close",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145300052,
+    "kind": "focus",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true
+   },
+   {
+    "at": 1798145300053,
+    "kind": "mouseup",
+    "target": "dialog: Try again",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145300053,
+    "kind": "click",
+    "target": "dialog: Try again",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145300055,
+    "kind": "blur",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145300065,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145303554,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   },
+   {
+    "at": 1798145303554,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4598,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Connect, Enter",
+  "round": 5,
+  "tabs": 1,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Connect",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 3,
+    "front": "app"
+   },
+   {
+    "at": 4129,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   4146
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145310478,
+    "command": "rpc_open",
+    "answered": 1798145310491,
+    "outcome": "ok",
+    "text": "246"
+   },
+   {
+    "at": 1798145310492,
+    "command": "engine_front",
+    "answered": 1798145310496,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145310909,
+    "command": "rpc_close",
+    "answered": 1798145310920,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145310922,
+    "command": "rpc_open",
+    "answered": 1798145310925,
+    "outcome": "ok",
+    "text": "247"
+   },
+   {
+    "at": 1798145310935,
+    "command": "rpc_close",
+    "answered": 1798145310937,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145310937,
+    "command": "rpc_open",
+    "answered": 1798145310940,
+    "outcome": "ok",
+    "text": "248"
+   },
+   {
+    "at": 1798145314540,
+    "command": "rpc_close",
+    "answered": 1798145314564,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145314566,
+    "command": "rpc_open",
+    "answered": 1798145314569,
+    "outcome": "ok",
+    "text": "249"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145310476,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145310557,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145310558,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145310476,
+    "kind": "keydown",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145310477,
+    "kind": "keypress",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145310477,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145310558,
+    "kind": "keyup",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145314493,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798145314493,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4899,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Try again, Enter",
+  "round": 5,
+  "tabs": 2,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Close",
+    "focused": true
+   },
+   {
+    "name": "dialog: Try again",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 3,
+    "front": "app"
+   },
+   {
+    "at": 3173,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   3195
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145322772,
+    "command": "rpc_open",
+    "answered": 1798145322787,
+    "outcome": "ok",
+    "text": "255"
+   },
+   {
+    "at": 1798145322788,
+    "command": "engine_front",
+    "answered": 1798145322790,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145322893,
+    "command": "rpc_close",
+    "answered": 1798145322895,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145322897,
+    "command": "rpc_open",
+    "answered": 1798145322899,
+    "outcome": "ok",
+    "text": "256"
+   },
+   {
+    "at": 1798145322916,
+    "command": "rpc_close",
+    "answered": 1798145322919,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145322920,
+    "command": "rpc_open",
+    "answered": 1798145322922,
+    "outcome": "ok",
+    "text": "257"
+   },
+   {
+    "at": 1798145326010,
+    "command": "rpc_close",
+    "answered": 1798145326014,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145326015,
+    "command": "rpc_open",
+    "answered": 1798145326026,
+    "outcome": "ok",
+    "text": "258"
+   },
+   {
+    "at": 1798145327430,
+    "command": "rpc_open",
+    "answered": 1798145327433,
+    "outcome": "ok",
+    "text": "259"
+   },
+   {
+    "at": 1798145327438,
+    "command": "rpc_close",
+    "answered": 1798145327439,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145327440,
+    "command": "rpc_open",
+    "answered": 1798145327441,
+    "outcome": "ok",
+    "text": "260"
+   },
+   {
+    "at": 1798145327448,
+    "command": "rpc_close",
+    "answered": 1798145327450,
+    "outcome": "ok",
+    "text": "null"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145322770,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145322851,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145322852,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145322770,
+    "kind": "keydown",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145322771,
+    "kind": "keypress",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145322771,
+    "kind": "click",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145322772,
+    "kind": "blur",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145322785,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145322852,
+    "kind": "keyup",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145325930,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   },
+   {
+    "at": 1798145325930,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 4289,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Connect, Enter held 1 s with key repeat",
+  "round": 5,
+  "tabs": 1,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Connect",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 3,
+    "front": "app"
+   },
+   {
+    "at": 4260,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   4268
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145332943,
+    "command": "rpc_open",
+    "answered": 1798145332959,
+    "outcome": "ok",
+    "text": "266"
+   },
+   {
+    "at": 1798145332960,
+    "command": "engine_front",
+    "answered": 1798145332962,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145333216,
+    "command": "rpc_close",
+    "answered": 1798145333218,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145333220,
+    "command": "rpc_open",
+    "answered": 1798145333221,
+    "outcome": "ok",
+    "text": "267"
+   },
+   {
+    "at": 1798145333229,
+    "command": "rpc_close",
+    "answered": 1798145333230,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145333231,
+    "command": "rpc_open",
+    "answered": 1798145333233,
+    "outcome": "ok",
+    "text": "268"
+   },
+   {
+    "at": 1798145337277,
+    "command": "rpc_close",
+    "answered": 1798145337279,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145337280,
+    "command": "rpc_open",
+    "answered": 1798145337282,
+    "outcome": "ok",
+    "text": "269"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145332941,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145333956,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145333956,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145332942,
+    "kind": "keydown",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145332942,
+    "kind": "keypress",
+    "target": "dialog: Connect",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145332942,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145333443,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145333479,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145333511,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145333546,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145333579,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145333614,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145333648,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145333682,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145333716,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145333749,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145333784,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145333818,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145333852,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145333886,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145333920,
+    "kind": "keydown",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145333957,
+    "kind": "keyup",
+    "target": "dialog: Cancel",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145337186,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798145337186,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 5005,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ },
+ {
+  "row": "Try again, Enter held 1 s with key repeat",
+  "round": 5,
+  "tabs": 2,
+  "path": [
+   {
+    "name": "div[dialog]",
+    "focused": true
+   },
+   {
+    "name": "dialog: Close",
+    "focused": true
+   },
+   {
+    "name": "dialog: Try again",
+    "focused": true
+   }
+  ],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 3,
+    "front": "app"
+   },
+   {
+    "at": 2363,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   2373
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798145344897,
+    "command": "rpc_open",
+    "answered": 1798145344913,
+    "outcome": "ok",
+    "text": "275"
+   },
+   {
+    "at": 1798145344915,
+    "command": "engine_front",
+    "answered": 1798145344918,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145345040,
+    "command": "rpc_close",
+    "answered": 1798145345044,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145345046,
+    "command": "rpc_open",
+    "answered": 1798145345048,
+    "outcome": "ok",
+    "text": "276"
+   },
+   {
+    "at": 1798145345058,
+    "command": "rpc_close",
+    "answered": 1798145345060,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145345061,
+    "command": "rpc_open",
+    "answered": 1798145345062,
+    "outcome": "ok",
+    "text": "277"
+   },
+   {
+    "at": 1798145347364,
+    "command": "rpc_close",
+    "answered": 1798145347367,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798145347369,
+    "command": "rpc_open",
+    "answered": 1798145347391,
+    "outcome": "ok",
+    "text": "278"
+   }
+  ],
+  "keyboard": {
+   "before": {
+    "at": 1798145344895,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "during": {
+    "at": 1798145345898,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   },
+   "after": {
+    "at": 1798145345898,
+    "front": 6656,
+    "focus": "131616",
+    "owner": 3728,
+    "name": "Chrome_WidgetWin_1"
+   }
+  },
+  "events": [
+   {
+    "at": 1798145344896,
+    "kind": "keydown",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145344896,
+    "kind": "keypress",
+    "target": "dialog: Try again",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145344896,
+    "kind": "click",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Try again",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145344898,
+    "kind": "blur",
+    "target": "dialog: Try again",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798145344912,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798145345397,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145345432,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145345469,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145345504,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145345541,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145345575,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145345610,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145345644,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145345685,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145345719,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145345754,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145345789,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145345825,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145345859,
+    "kind": "keydown",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": true,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": true
+   },
+   {
+    "at": 1798145345899,
+    "kind": "keyup",
+    "target": "div[dialog]",
+    "key": "Enter",
+    "repeat": false,
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798145347245,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   },
+   {
+    "at": 1798145347245,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 9864 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 3769,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ }
+]

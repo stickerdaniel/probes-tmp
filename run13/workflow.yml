@@ -1,0 +1,75 @@
+name: front
+permissions:
+  contents: read
+  actions: read
+env:
+  BUN_PIN: 1.4.5
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: '0'
+  CANDIDATE: 116a18fcd757fb9d45f06f5d8c206127258c472c
+defaults:
+  run:
+    shell: bash
+jobs:
+  first:
+    name: first start ${{ matrix.machine }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: ownmcp/ownmcp
+        ref: ${{ env.CANDIDATE }}
+        persist-credentials: false
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: probes
+        persist-credentials: false
+    - name: Keep temporary files on the workspace volume
+      run: |
+        echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+        echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: ${{ env.BUN_PIN }}
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - run: bash .github/chrome-stable.sh
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: setup-fixed
+        path: setup-fixed
+        run-id: '51660980206'
+        github-token: ${{ github.token }}
+    - name: Install the app
+      run: |
+        cp -r probes/probe front
+        cat > front/install.sh <<'END'
+        powershell.exe -NoProfile -NonInteractive -Command "\$run = Start-Process (Get-Item $1/*-setup.exe).FullName -ArgumentList '/S' -Wait -PassThru; exit \$run.ExitCode"
+        sha256sum "$(cygpath -u "$LOCALAPPDATA")/OwnMCP/ownmcp-desktop.exe"
+        END
+    - name: Measure
+      run: |
+        bash front/install.sh setup-fixed
+        failed=0
+        for round in $(seq 10); do
+          bun front/drive.ts first "$round" "first-${{ matrix.machine }}-$round" || { failed=$((failed + 1)); echo "failed: round $round"; }
+          if [ "$round" = 1 ] && [ "$failed" = 1 ]; then exit 1; fi
+          sleep 3
+        done
+        exit "$failed"
+    - if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: front-first-${{ matrix.machine }}
+        path: front/out
+        if-no-files-found: warn
+    strategy:
+      fail-fast: false
+      matrix:
+        machine:
+        - 1
+        - 2
+'on':
+  push:
+    branches:
+    - probe/ownmcp-front-buttons

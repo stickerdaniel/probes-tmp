@@ -1,0 +1,34 @@
+diff --git a/apps/desktop/src-tauri/Cargo.toml b/apps/desktop/src-tauri/Cargo.toml
+index ffa089bc..a093bb29 100644
+--- a/apps/desktop/src-tauri/Cargo.toml
++++ b/apps/desktop/src-tauri/Cargo.toml
+@@ -25,7 +25,7 @@ tauri-plugin-deep-link.workspace = true
+ tauri-plugin-single-instance.workspace = true
+ tauri-plugin-updater.workspace = true
+ log = { workspace = true, optional = true }
+-tokio = { workspace = true, features = ["io-util", "net", "sync"] }
++tokio = { workspace = true, features = ["io-util", "net", "sync", "time"] }
+ tough = { workspace = true, features = ["http"] }
+ url.workspace = true
+ 
+diff --git a/apps/desktop/src-tauri/src/bridge.rs b/apps/desktop/src-tauri/src/bridge.rs
+index 02c39fbf..56bc7687 100644
+--- a/apps/desktop/src-tauri/src/bridge.rs
++++ b/apps/desktop/src-tauri/src/bridge.rs
+@@ -52,7 +52,15 @@ async fn dial(endpoint: &str) -> std::io::Result<(Stream, Option<Engine>)> {
+ 
+ #[cfg(windows)]
+ async fn dial(endpoint: &str) -> std::io::Result<(Stream, Option<Engine>)> {
+-    let pipe = tokio::net::windows::named_pipe::ClientOptions::new().open(endpoint)?;
++    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
++    let pipe = loop {
++        match tokio::net::windows::named_pipe::ClientOptions::new().open(endpoint) {
++            Err(error) if error.raw_os_error() == Some(windows_sys::Win32::Foundation::ERROR_PIPE_BUSY as i32) && tokio::time::Instant::now() < deadline => {
++                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
++            }
++            opened => break opened?,
++        }
++    };
+     match crate::pipe::engine_of(endpoint, &pipe) {
+         Some(engine) => Ok((pipe, Some(engine))),
+         None => Err(std::io::Error::new(

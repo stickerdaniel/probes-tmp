@@ -1,0 +1,229 @@
+name: front
+permissions:
+  contents: read
+  actions: read
+env:
+  BUN_PIN: 1.4.5
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: '0'
+  CANDIDATE: 116a18fcd757fb9d45f06f5d8c206127258c472c
+defaults:
+  run:
+    shell: bash
+jobs:
+  fix:
+    name: fix
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: ownmcp/ownmcp
+        ref: 8f0784b954debc964a0725cc8d76b04b47acf279
+        persist-credentials: false
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: probes
+        persist-credentials: false
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: ${{ env.BUN_PIN }}
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - run: bun scripts/rust-toolchain.ts
+    - run: bun run --cwd apps/desktop build
+    - name: Build and lint
+      working-directory: apps/desktop
+      run: |
+        cargo fmt --all --check
+        cargo clippy --locked --workspace --all-targets
+    - name: Test the shell
+      working-directory: apps/desktop
+      run: |
+        cargo test --locked -p ownmcp --bin ownmcp
+    - name: Install PowerShell for the pipe fixture
+      if: runner.os == 'Windows'
+      env:
+        PWSH_VERSION: 7.7.0
+        PWSH_SHA256: 7c74e03b20a75b59715847439d046a6214b1863ee79b187872980f139bb4a05f
+        PWSH_HOME: C:\Users\Public\ownmcp-pwsh-7.7.0
+      run: |
+        archive="$RUNNER_TEMP/pwsh-$PWSH_VERSION.zip"
+        curl -fsSL --retry 3 -o "$archive" "https://github.com/PowerShell/PowerShell/releases/download/v$PWSH_VERSION/PowerShell-$PWSH_VERSION-win-x64.zip"
+        echo "$PWSH_SHA256  $archive" | sha256sum --check --strict
+        mkdir -p "$(cygpath -u "$PWSH_HOME")"
+        /c/Windows/System32/tar.exe -xf "$(cygpath -w "$archive")" -C "$PWSH_HOME"
+        echo "OWNMCP_PWSH=$(cygpath -u "$PWSH_HOME")/pwsh.exe" >> "$GITHUB_ENV"
+    - name: Serve a pipe as a second user
+      run: |
+        "$OWNMCP_PWSH" -NoProfile -NonInteractive -File apps/desktop/src-tauri/tests/foreign-pipe.ps1 -Action Start
+    - name: Test the pipe of the second user
+      working-directory: apps/desktop
+      run: |
+        cargo test --locked -p ownmcp --bin ownmcp -- --ignored bridge::tests::
+    - name: Start the fixture again
+      run: |
+        "$OWNMCP_PWSH" -NoProfile -NonInteractive -File apps/desktop/src-tauri/tests/foreign-pipe.ps1 -Action Stop
+        "$OWNMCP_PWSH" -NoProfile -NonInteractive -File apps/desktop/src-tauri/tests/foreign-pipe.ps1 -Action Start
+    - name: Skip the check after a retry at the pipe of the second user
+      if: ${{ !cancelled() }}
+      working-directory: apps/desktop
+      run: |
+        bun ../../probes/probe/faults.ts "no check after a retry" --ignored
+    - name: Plant the faults
+      if: ${{ !cancelled() }}
+      working-directory: apps/desktop
+      run: |
+        bun ../../probes/probe/faults.ts
+    - name: Repeat the pipe tests 20 times
+      if: ${{ !cancelled() }}
+      working-directory: apps/desktop
+      run: |
+        git diff --exit-code -- src-tauri
+        for round in $(seq 20); do cargo test --locked -q -p ownmcp --bin ownmcp -- bridge::tests:: 2>&1 | grep "test result"; done
+    - name: Remove the second user
+      if: always()
+      run: |
+        if [ -n "${OWNMCP_PWSH:-}" ]; then "$OWNMCP_PWSH" -NoProfile -NonInteractive -File apps/desktop/src-tauri/tests/foreign-pipe.ps1 -Action Stop; fi
+  measure:
+    name: old package
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: ownmcp/ownmcp
+        ref: ${{ env.CANDIDATE }}
+        persist-credentials: false
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: probes
+        persist-credentials: false
+    - name: Keep temporary files on the workspace volume
+      run: |
+        echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+        echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: ${{ env.BUN_PIN }}
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - run: bash .github/chrome-stable.sh
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: setup
+        path: setup
+        run-id: '51654483200'
+        github-token: ${{ github.token }}
+    - name: Install the app
+      run: |
+        cp -r probes/probe front
+        cat > front/install.sh <<'END'
+        powershell.exe -NoProfile -NonInteractive -Command "\$run = Start-Process (Get-Item $1/*-setup.exe).FullName -ArgumentList '/S' -Wait -PassThru; exit \$run.ExitCode"
+        sha256sum "$(cygpath -u "$LOCALAPPDATA")/OwnMCP/ownmcp-desktop.exe"
+        END
+        bash front/install.sh setup
+    - name: Measure
+      run: |
+        set -e
+        for scenario in calls show open; do bun front/drive.ts "$scenario" 1 "trial-$scenario"; sleep 5; done
+        bun front/drive.ts calls 100 old-calls; sleep 5
+        bun front/drive.ts show 50 old-show-1; sleep 5
+        bun front/drive.ts any 3 old-any
+    - if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: front-old-1
+        path: front/out
+        if-no-files-found: warn
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      TRIPLE: x86_64-pc-windows-msvc
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: ownmcp/ownmcp
+        ref: ${{ env.CANDIDATE }}
+        persist-credentials: false
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: probes
+        persist-credentials: false
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: ${{ env.BUN_PIN }}
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - run: bun scripts/rust-toolchain.ts
+    - name: Give the engine the fixture site and open the debugging port
+      run: |
+        cp probes/probe/recipes.ts apps/engine/src/front-recipes.ts
+        sed -i 's/Layer.merge(layerRegistered, layerNoRecipes)/Layer.merge(layerRegistered, layerFixtureRecipes)/; 1i import { layerFixtureRecipes } from "./front-recipes.ts";' apps/engine/src/engine.ts
+        sed -i 's/"visible": false,/"visible": false, "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9333 --remote-allow-origins=*",/' apps/desktop/src-tauri/tauri.conf.json
+        sed -i 's/^    unsafe { \(windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow\)(process) };$/    let target = if std::env::var_os("FRONT_ANY").is_some() { u32::MAX } else { process };\n    let allowed = unsafe { \1(target) };\n    eprintln!("front {process} {allowed} {}", std::io::Error::last_os_error());/' apps/desktop/src-tauri/src/main.rs
+        sed -i 's/^export const allowForeground = .*$/export const allowForeground = (pid: number) => { const allowed = user.AllowSetForegroundWindow(pid) !== 0; console.error(`engine front ${pid} ${allowed}`); return allowed; };/' packages/browser/windows.ts
+        git apply probes/probe/wait-for-the-pipe.patch
+        git diff
+        test "$(git diff --numstat | awk '{ print $1 "-" $2 }' | sort | paste -sd ' ')" = "$EXPECTED"
+      env:
+        EXPECTED: 1-1 1-1 1-2 180-21 19-12 2-1 3-1
+    - run: |
+        nsis=$(bun scripts/release/nsis.ts install "$RUNNER_TEMP")
+        echo "NSIS_PATH=$nsis" >> "$GITHUB_ENV"
+    - run: |
+        CC=clang bun packages/sqlcipher/build.ts build --repeat
+        git worktree add /d/a/ownmcp/ownmcp "$CANDIDATE"
+        (
+          cd /d/a/ownmcp/ownmcp
+          bun install --frozen-lockfile --ignore-scripts
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build --repeat
+        )
+        cp -r /d/a/ownmcp/ownmcp/packages/icu/build packages/icu/
+        bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json
+        bun packages/mirror/selection.ts check-unicode packages/icu/build/*-*/build-record.json
+    - run: bun run build:engine
+    - name: Bundle the app
+      run: |
+        mkdir -p apps/desktop/src-tauri/binaries apps/desktop/src-tauri/native
+        cp apps/engine/dist/ownmcp-engine.exe "apps/desktop/src-tauri/binaries/ownmcp-engine-$TRIPLE.exe"
+        cp packages/sqlcipher/build/*/sqlcipher.node apps/desktop/src-tauri/native/ownmcp-sqlcipher.node
+        cp packages/icu/build/*-*/ownmcp-icu.dll apps/desktop/src-tauri/native/ownmcp-icu.dll
+        cp packages/icu/build/assets/icudt79l.dat apps/desktop/src-tauri/native/icudt79l.dat
+        cp apps/engine/dist/ownmcp.exe apps/engine/dist/ownmcp-stdio.exe apps/desktop/src-tauri/native/
+        echo '{"bundle":{"resources":{"native/ownmcp-sqlcipher.node":"ownmcp-sqlcipher.node","native/ownmcp-icu.dll":"ownmcp-icu.dll","native/icudt79l.dat":"icudt79l.dat","native/ownmcp.exe":"ownmcp.exe","native/ownmcp-stdio.exe":"ownmcp-stdio.exe"}}}' > "$RUNNER_TEMP/native.json"
+        cd apps/desktop
+        bun run tauri build --ci --no-sign --config src-tauri/tauri.release.json --config "$RUNNER_TEMP/native.json" --bundles nsis --features fixture-root -- --locked
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: setup-fixed
+        path: apps/desktop/target/release/bundle/nsis/*-setup.exe
+        if-no-files-found: error
+        retention-days: 7
+    - name: Go back to the old dial and give the engine two free instances
+      run: |
+        git apply -R probes/probe/wait-for-the-pipe.patch
+        git apply probes/probe/two-instances.patch
+        git diff --stat
+        bun run build:engine
+        rm -r apps/desktop/target/release/bundle
+    - name: Bundle the app with two free instances
+      run: |
+        mkdir -p apps/desktop/src-tauri/binaries apps/desktop/src-tauri/native
+        cp apps/engine/dist/ownmcp-engine.exe "apps/desktop/src-tauri/binaries/ownmcp-engine-$TRIPLE.exe"
+        cp packages/sqlcipher/build/*/sqlcipher.node apps/desktop/src-tauri/native/ownmcp-sqlcipher.node
+        cp packages/icu/build/*-*/ownmcp-icu.dll apps/desktop/src-tauri/native/ownmcp-icu.dll
+        cp packages/icu/build/assets/icudt79l.dat apps/desktop/src-tauri/native/icudt79l.dat
+        cp apps/engine/dist/ownmcp.exe apps/engine/dist/ownmcp-stdio.exe apps/desktop/src-tauri/native/
+        echo '{"bundle":{"resources":{"native/ownmcp-sqlcipher.node":"ownmcp-sqlcipher.node","native/ownmcp-icu.dll":"ownmcp-icu.dll","native/icudt79l.dat":"icudt79l.dat","native/ownmcp.exe":"ownmcp.exe","native/ownmcp-stdio.exe":"ownmcp-stdio.exe"}}}' > "$RUNNER_TEMP/native.json"
+        cd apps/desktop
+        bun run tauri build --ci --no-sign --config src-tauri/tauri.release.json --config "$RUNNER_TEMP/native.json" --bundles nsis --features fixture-root -- --locked
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: setup-two
+        path: apps/desktop/target/release/bundle/nsis/*-setup.exe
+        if-no-files-found: error
+        retention-days: 7
+'on':
+  push:
+    branches:
+    - probe/ownmcp-front-buttons

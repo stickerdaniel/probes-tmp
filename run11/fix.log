@@ -1,0 +1,1695 @@
+﻿2026-12-24T20:23:47.7748984Z Current runner version: '2.338.2'
+2026-12-24T20:23:47.7976060Z ##[group]Runner Image Provisioner
+2026-12-24T20:23:47.7976920Z Hosted Compute Agent
+2026-12-24T20:23:47.7977485Z Version: 20261207.648
+2026-12-24T20:23:47.7978066Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-24T20:23:47.7978702Z Build Date: 2026-12-07T12:11:09Z
+2026-12-24T20:23:47.7979413Z Worker ID: {60b84bcb-bfe9-4237-a260-2b8dae55497e}
+2026-12-24T20:23:47.7980068Z Region: centralus
+2026-12-24T20:23:47.7980603Z Cloud: Azure
+2026-12-24T20:23:47.7981178Z ##[endgroup]
+2026-12-24T20:23:47.7982356Z ##[group]Operating System
+2026-12-24T20:23:47.7982980Z Microsoft Windows Server 2025
+2026-12-24T20:23:47.7983565Z 10.0.26100
+2026-12-24T20:23:47.7984052Z Datacenter
+2026-12-24T20:23:47.7984531Z ##[endgroup]
+2026-12-24T20:23:47.7985046Z ##[group]Runner Image
+2026-12-24T20:23:47.7985635Z Image: windows-2025-vs2026
+2026-12-24T20:23:47.7986190Z Version: 20261213.340.1
+2026-12-24T20:23:47.7987784Z Included Software: https://github.com/actions/runner-images/blob/win25-vs2026/20261213.340/images/windows/Windows2025-VS2026-Readme.md
+2026-12-24T20:23:47.7989375Z Image Release: https://github.com/actions/runner-images/releases/tag/win25-vs2026%2F20261213.340
+2026-12-24T20:23:47.7990269Z ##[endgroup]
+2026-12-24T20:23:47.7991350Z ##[group]GITHUB_TOKEN Permissions
+2026-12-24T20:23:47.7993144Z Actions: read
+2026-12-24T20:23:47.7993637Z Contents: read
+2026-12-24T20:23:47.7994105Z Metadata: read
+2026-12-24T20:23:47.7995280Z ##[endgroup]
+2026-12-24T20:23:47.7997307Z Secret source: Actions
+2026-12-24T20:23:47.7998225Z Cache mode: write
+2026-12-24T20:23:47.7998859Z Prepare workflow directory
+2026-12-24T20:23:47.9031914Z Prepare all required actions
+2026-12-24T20:23:47.9102871Z Getting action download info
+2026-12-24T20:23:48.2028527Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-24T20:23:48.3555675Z Download action repository 'oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6' (SHA:0c5077e51419868618aeaa5fe8019c62421857d6)
+2026-12-24T20:23:48.9496506Z Complete job name: fix
+2026-12-24T20:23:49.4129894Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-12-24T20:23:49.4132201Z with:
+2026-12-24T20:23:49.4132742Z   repository: ownmcp/ownmcp
+2026-12-24T20:23:49.4133715Z   ref: 8f0784b954debc964a0725cc8d76b04b47acf279
+2026-12-24T20:23:49.4134734Z   persist-credentials: false
+2026-12-24T20:23:49.4141022Z   token: ***
+2026-12-24T20:23:49.4141558Z   ssh-strict: true
+2026-12-24T20:23:49.4142120Z   ssh-user: git
+2026-12-24T20:23:49.4142660Z   clean: true
+2026-12-24T20:23:49.4143230Z   sparse-checkout-cone-mode: true
+2026-12-24T20:23:49.4143927Z   fetch-depth: 1
+2026-12-24T20:23:49.4144441Z   fetch-tags: false
+2026-12-24T20:23:49.4144986Z   show-progress: true
+2026-12-24T20:23:49.4145552Z   lfs: false
+2026-12-24T20:23:49.4146091Z   submodules: false
+2026-12-24T20:23:49.4146729Z   set-safe-directory: true
+2026-12-24T20:23:49.4147397Z   allow-unsafe-pr-checkout: false
+2026-12-24T20:23:49.4148439Z env:
+2026-12-24T20:23:49.4148935Z   BUN_PIN: 1.4.5
+2026-12-24T20:23:49.4149612Z   CARGO_TERM_COLOR: never
+2026-12-24T20:23:49.4150283Z   CARGO_INCREMENTAL: 0
+2026-12-24T20:23:49.4150949Z   CANDIDATE: 116a18fcd757fb9d45f06f5d8c206127258c472c
+2026-12-24T20:23:49.4151723Z ##[endgroup]
+2026-12-24T20:23:49.5682952Z Syncing repository: ownmcp/ownmcp
+2026-12-24T20:23:49.5685015Z ##[group]Getting Git version info
+2026-12-24T20:23:49.5685864Z Working directory is 'D:\a\probes-tmp\probes-tmp'
+2026-12-24T20:23:49.6422890Z [command]"C:\Program Files\Git\bin\git.exe" version
+2026-12-24T20:23:50.2764058Z git version 2.56.1.windows.2
+2026-12-24T20:23:50.2815468Z ##[endgroup]
+2026-12-24T20:23:50.2833159Z Temporarily overriding HOME='D:\a\_temp\ab46f685-4e14-4b68-930d-d8e03668affa' before making global git config changes
+2026-12-24T20:23:50.2834886Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-24T20:23:50.2845780Z [command]"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\probes-tmp\probes-tmp
+2026-12-24T20:23:50.3640595Z Deleting the contents of 'D:\a\probes-tmp\probes-tmp'
+2026-12-24T20:23:50.3648865Z ##[group]Determining repository object format
+2026-12-24T20:23:50.3650951Z ##[endgroup]
+2026-12-24T20:23:50.3652815Z ##[group]Initializing the repository
+2026-12-24T20:23:50.3664437Z [command]"C:\Program Files\Git\bin\git.exe" init D:\a\probes-tmp\probes-tmp
+2026-12-24T20:23:50.5359927Z Initialized empty Git repository in D:/a/probes-tmp/probes-tmp/.git/
+2026-12-24T20:23:50.5420108Z [command]"C:\Program Files\Git\bin\git.exe" remote add origin https://github.com/ownmcp/ownmcp
+2026-12-24T20:23:50.6897616Z ##[endgroup]
+2026-12-24T20:23:50.6899940Z ##[group]Disabling automatic garbage collection
+2026-12-24T20:23:50.6907864Z [command]"C:\Program Files\Git\bin\git.exe" config --local gc.auto 0
+2026-12-24T20:23:50.7282479Z ##[endgroup]
+2026-12-24T20:23:50.7284239Z ##[group]Setting up auth
+2026-12-24T20:23:50.7285413Z Removing SSH command configuration
+2026-12-24T20:23:50.7295317Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-24T20:23:50.7672459Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-24T20:23:52.6706318Z Removing HTTP extra header
+2026-12-24T20:23:52.6717708Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-24T20:23:52.7091843Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-24T20:23:53.2568820Z Removing includeIf entries pointing to credentials config files
+2026-12-24T20:23:53.2583343Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-24T20:23:53.2954849Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-24T20:23:53.8464418Z [command]"C:\Program Files\Git\bin\git.exe" config --file D:\a\_temp\git-credentials-d9d825cf-bfa0-422b-a321-fa865f7d3d1c.config http.https://github.com/.extraheader "AUTHORIZATION: basic ***"
+2026-12-24T20:23:53.8832171Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:D:/a/probes-tmp/probes-tmp/.git.path D:\a\_temp\git-credentials-d9d825cf-bfa0-422b-a321-fa865f7d3d1c.config
+2026-12-24T20:23:53.9192651Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:D:/a/probes-tmp/probes-tmp/.git/worktrees/*.path D:\a\_temp\git-credentials-d9d825cf-bfa0-422b-a321-fa865f7d3d1c.config
+2026-12-24T20:23:53.9602224Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-d9d825cf-bfa0-422b-a321-fa865f7d3d1c.config
+2026-12-24T20:23:53.9972162Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-d9d825cf-bfa0-422b-a321-fa865f7d3d1c.config
+2026-12-24T20:23:54.0332468Z ##[endgroup]
+2026-12-24T20:23:54.0333219Z ##[group]Fetching the repository
+2026-12-24T20:23:54.0343699Z [command]"C:\Program Files\Git\bin\git.exe" -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin 8f0784b954debc964a0725cc8d76b04b47acf279
+2026-12-24T20:23:55.4997231Z From https://github.com/ownmcp/ownmcp
+2026-12-24T20:23:55.4998275Z  * branch            8f0784b954debc964a0725cc8d76b04b47acf279 -> FETCH_HEAD
+2026-12-24T20:23:55.5052080Z [command]"C:\Program Files\Git\bin\git.exe" rev-parse --verify --quiet 8f0784b954debc964a0725cc8d76b04b47acf279^{object}
+2026-12-24T20:23:55.5443937Z 8f0784b954debc964a0725cc8d76b04b47acf279
+2026-12-24T20:23:55.5485055Z ##[endgroup]
+2026-12-24T20:23:55.5485802Z ##[group]Determining the checkout info
+2026-12-24T20:23:55.5486666Z ##[endgroup]
+2026-12-24T20:23:55.5492668Z [command]"C:\Program Files\Git\bin\git.exe" sparse-checkout disable
+2026-12-24T20:23:55.5984177Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset-all extensions.worktreeConfig
+2026-12-24T20:23:55.6338421Z ##[group]Checking out the ref
+2026-12-24T20:23:55.6345722Z [command]"C:\Program Files\Git\bin\git.exe" checkout --progress --force 8f0784b954debc964a0725cc8d76b04b47acf279
+2026-12-24T20:23:56.0722283Z Note: switching to '8f0784b954debc964a0725cc8d76b04b47acf279'.
+2026-12-24T20:23:56.0722954Z 
+2026-12-24T20:23:56.0723373Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-12-24T20:23:56.0723917Z changes and commit them, and you can discard any commits you make in this
+2026-12-24T20:23:56.0725233Z state without impacting any branches by switching back to a branch.
+2026-12-24T20:23:56.0725637Z 
+2026-12-24T20:23:56.0725919Z If you want to create a new branch to retain commits you create, you may
+2026-12-24T20:23:56.0726926Z do so (now or later) by using -c with the switch command. Example:
+2026-12-24T20:23:56.0727240Z 
+2026-12-24T20:23:56.0727711Z   git switch -c <new-branch-name>
+2026-12-24T20:23:56.0728004Z 
+2026-12-24T20:23:56.0728203Z Or undo this operation with:
+2026-12-24T20:23:56.0728444Z 
+2026-12-24T20:23:56.0728591Z   git switch -
+2026-12-24T20:23:56.0728839Z 
+2026-12-24T20:23:56.0729152Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-12-24T20:23:56.0729640Z 
+2026-12-24T20:23:56.0730321Z HEAD is now at 8f0784b fix(desktop): Wait for a free engine pipe
+2026-12-24T20:23:56.0852324Z ##[endgroup]
+2026-12-24T20:23:56.1339338Z [command]"C:\Program Files\Git\bin\git.exe" log -1 --format=%H
+2026-12-24T20:23:56.1664699Z 8f0784b954debc964a0725cc8d76b04b47acf279
+2026-12-24T20:23:56.1707308Z ##[group]Removing auth
+2026-12-24T20:23:56.1708607Z Removing SSH command configuration
+2026-12-24T20:23:56.1718952Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-24T20:23:56.2090497Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-24T20:23:56.7572907Z Removing HTTP extra header
+2026-12-24T20:23:56.7580222Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-24T20:23:56.7945146Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-24T20:23:57.3598521Z Removing includeIf entries pointing to credentials config files
+2026-12-24T20:23:57.3607923Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-24T20:23:57.3925444Z includeif.gitdir:D:/a/probes-tmp/probes-tmp/.git.path
+2026-12-24T20:23:57.3926867Z includeif.gitdir:D:/a/probes-tmp/probes-tmp/.git/worktrees/*.path
+2026-12-24T20:23:57.3927731Z includeif.gitdir:/github/workspace/.git.path
+2026-12-24T20:23:57.3928213Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-24T20:23:57.3973142Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:D:/a/probes-tmp/probes-tmp/.git.path
+2026-12-24T20:23:57.4293286Z D:\a\_temp\git-credentials-d9d825cf-bfa0-422b-a321-fa865f7d3d1c.config
+2026-12-24T20:23:57.4338507Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:D:/a/probes-tmp/probes-tmp/.git.path D\:\\a\\_temp\\git\-credentials\-d9d825cf\-bfa0\-422b\-a321\-fa865f7d3d1c\.config
+2026-12-24T20:23:57.4698115Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:D:/a/probes-tmp/probes-tmp/.git/worktrees/*.path
+2026-12-24T20:23:57.5079658Z D:\a\_temp\git-credentials-d9d825cf-bfa0-422b-a321-fa865f7d3d1c.config
+2026-12-24T20:23:57.5134158Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:D:/a/probes-tmp/probes-tmp/.git/worktrees/*.path D\:\\a\\_temp\\git\-credentials\-d9d825cf\-bfa0\-422b\-a321\-fa865f7d3d1c\.config
+2026-12-24T20:23:57.5502041Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-24T20:23:57.5832105Z /github/runner_temp/git-credentials-d9d825cf-bfa0-422b-a321-fa865f7d3d1c.config
+2026-12-24T20:23:57.5879407Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-d9d825cf\-bfa0\-422b\-a321\-fa865f7d3d1c\.config
+2026-12-24T20:23:57.6261946Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-24T20:23:57.6595191Z /github/runner_temp/git-credentials-d9d825cf-bfa0-422b-a321-fa865f7d3d1c.config
+2026-12-24T20:23:57.6643320Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-d9d825cf\-bfa0\-422b\-a321\-fa865f7d3d1c\.config
+2026-12-24T20:23:57.7014480Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-24T20:23:58.2569046Z Removing credentials config 'D:\a\_temp\git-credentials-d9d825cf-bfa0-422b-a321-fa865f7d3d1c.config'
+2026-12-24T20:23:58.2582900Z ##[endgroup]
+2026-12-24T20:23:58.3026157Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-12-24T20:23:58.3026816Z with:
+2026-12-24T20:23:58.3027124Z   path: probes
+2026-12-24T20:23:58.3027466Z   persist-credentials: false
+2026-12-24T20:23:58.3027813Z   repository: stickerdaniel/probes-tmp
+2026-12-24T20:23:58.3030265Z   token: ***
+2026-12-24T20:23:58.3030559Z   ssh-strict: true
+2026-12-24T20:23:58.3030846Z   ssh-user: git
+2026-12-24T20:23:58.3031132Z   clean: true
+2026-12-24T20:23:58.3031424Z   sparse-checkout-cone-mode: true
+2026-12-24T20:23:58.3031732Z   fetch-depth: 1
+2026-12-24T20:23:58.3032022Z   fetch-tags: false
+2026-12-24T20:23:58.3032344Z   show-progress: true
+2026-12-24T20:23:58.3032626Z   lfs: false
+2026-12-24T20:23:58.3032889Z   submodules: false
+2026-12-24T20:23:58.3033151Z   set-safe-directory: true
+2026-12-24T20:23:58.3033489Z   allow-unsafe-pr-checkout: false
+2026-12-24T20:23:58.3033804Z env:
+2026-12-24T20:23:58.3034052Z   BUN_PIN: 1.4.5
+2026-12-24T20:23:58.3034466Z   CARGO_TERM_COLOR: never
+2026-12-24T20:23:58.3034749Z   CARGO_INCREMENTAL: 0
+2026-12-24T20:23:58.3035093Z   CANDIDATE: 116a18fcd757fb9d45f06f5d8c206127258c472c
+2026-12-24T20:23:58.3035453Z ##[endgroup]
+2026-12-24T20:23:58.4191392Z Syncing repository: stickerdaniel/probes-tmp
+2026-12-24T20:23:58.4198100Z ##[group]Getting Git version info
+2026-12-24T20:23:58.4198685Z Working directory is 'D:\a\probes-tmp\probes-tmp\probes'
+2026-12-24T20:23:58.4813229Z [command]"C:\Program Files\Git\bin\git.exe" version
+2026-12-24T20:23:58.5151301Z git version 2.56.1.windows.2
+2026-12-24T20:23:58.5195734Z ##[endgroup]
+2026-12-24T20:23:58.5209671Z Temporarily overriding HOME='D:\a\_temp\b1090880-0e8c-4885-b856-c38c85835838' before making global git config changes
+2026-12-24T20:23:58.5210465Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-24T20:23:58.5218701Z [command]"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\probes-tmp\probes-tmp\probes
+2026-12-24T20:23:58.5577341Z ##[group]Determining repository object format
+2026-12-24T20:23:58.5579497Z ##[endgroup]
+2026-12-24T20:23:58.5580309Z ##[group]Initializing the repository
+2026-12-24T20:23:58.5588341Z [command]"C:\Program Files\Git\bin\git.exe" init D:\a\probes-tmp\probes-tmp\probes
+2026-12-24T20:23:58.5972107Z Initialized empty Git repository in D:/a/probes-tmp/probes-tmp/probes/.git/
+2026-12-24T20:23:58.6019060Z [command]"C:\Program Files\Git\bin\git.exe" remote add origin https://github.com/stickerdaniel/probes-tmp
+2026-12-24T20:23:58.6384541Z ##[endgroup]
+2026-12-24T20:23:58.6385128Z ##[group]Disabling automatic garbage collection
+2026-12-24T20:23:58.6394728Z [command]"C:\Program Files\Git\bin\git.exe" config --local gc.auto 0
+2026-12-24T20:23:58.6763867Z ##[endgroup]
+2026-12-24T20:23:58.6764643Z ##[group]Setting up auth
+2026-12-24T20:23:58.6765214Z Removing SSH command configuration
+2026-12-24T20:23:58.6775217Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-24T20:23:58.7212874Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-24T20:23:59.2769081Z Removing HTTP extra header
+2026-12-24T20:23:59.2778527Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-24T20:23:59.3134583Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-24T20:23:59.8650045Z Removing includeIf entries pointing to credentials config files
+2026-12-24T20:23:59.8660392Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-24T20:23:59.9064932Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-24T20:24:00.4658216Z [command]"C:\Program Files\Git\bin\git.exe" config --file D:\a\_temp\git-credentials-0db896d6-a306-4f48-808f-49cd2c847c61.config http.https://github.com/.extraheader "AUTHORIZATION: basic ***"
+2026-12-24T20:24:00.5015841Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:D:/a/probes-tmp/probes-tmp/probes/.git.path D:\a\_temp\git-credentials-0db896d6-a306-4f48-808f-49cd2c847c61.config
+2026-12-24T20:24:00.5364846Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:D:/a/probes-tmp/probes-tmp/probes/.git/worktrees/*.path D:\a\_temp\git-credentials-0db896d6-a306-4f48-808f-49cd2c847c61.config
+2026-12-24T20:24:00.5714692Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:/github/workspace/probes/.git.path /github/runner_temp/git-credentials-0db896d6-a306-4f48-808f-49cd2c847c61.config
+2026-12-24T20:24:00.6063773Z [command]"C:\Program Files\Git\bin\git.exe" config --local includeIf.gitdir:/github/workspace/probes/.git/worktrees/*.path /github/runner_temp/git-credentials-0db896d6-a306-4f48-808f-49cd2c847c61.config
+2026-12-24T20:24:00.6417404Z ##[endgroup]
+2026-12-24T20:24:00.6418135Z ##[group]Fetching the repository
+2026-12-24T20:24:00.6429177Z [command]"C:\Program Files\Git\bin\git.exe" -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +a627a44241a19e8454bdbb44f64081e91f714da2:refs/remotes/origin/probe/ownmcp-front-buttons
+2026-12-24T20:24:01.0322212Z From https://github.com/stickerdaniel/probes-tmp
+2026-12-24T20:24:01.0323012Z  * [new ref]         a627a44241a19e8454bdbb44f64081e91f714da2 -> origin/probe/ownmcp-front-buttons
+2026-12-24T20:24:01.0375594Z [command]"C:\Program Files\Git\bin\git.exe" branch --list --remote origin/probe/ownmcp-front-buttons
+2026-12-24T20:24:01.0801212Z   origin/probe/ownmcp-front-buttons
+2026-12-24T20:24:01.0848536Z [command]"C:\Program Files\Git\bin\git.exe" rev-parse refs/remotes/origin/probe/ownmcp-front-buttons
+2026-12-24T20:24:01.1166112Z a627a44241a19e8454bdbb44f64081e91f714da2
+2026-12-24T20:24:01.1245643Z ##[endgroup]
+2026-12-24T20:24:01.1246427Z ##[group]Determining the checkout info
+2026-12-24T20:24:01.1247137Z ##[endgroup]
+2026-12-24T20:24:01.1255632Z [command]"C:\Program Files\Git\bin\git.exe" sparse-checkout disable
+2026-12-24T20:24:01.1640672Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset-all extensions.worktreeConfig
+2026-12-24T20:24:01.1986541Z ##[group]Checking out the ref
+2026-12-24T20:24:01.1994885Z [command]"C:\Program Files\Git\bin\git.exe" checkout --progress --force -B probe/ownmcp-front-buttons refs/remotes/origin/probe/ownmcp-front-buttons
+2026-12-24T20:24:01.2478191Z Switched to a new branch 'probe/ownmcp-front-buttons'
+2026-12-24T20:24:01.2489884Z branch 'probe/ownmcp-front-buttons' set up to track 'origin/probe/ownmcp-front-buttons'.
+2026-12-24T20:24:01.2530915Z ##[endgroup]
+2026-12-24T20:24:01.2904124Z [command]"C:\Program Files\Git\bin\git.exe" log -1 --format=%H
+2026-12-24T20:24:01.3225945Z a627a44241a19e8454bdbb44f64081e91f714da2
+2026-12-24T20:24:01.3272565Z ##[group]Removing auth
+2026-12-24T20:24:01.3273138Z Removing SSH command configuration
+2026-12-24T20:24:01.3281544Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-24T20:24:01.3668855Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-24T20:24:01.9127024Z Removing HTTP extra header
+2026-12-24T20:24:01.9136905Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-24T20:24:01.9527358Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-24T20:24:02.4921258Z Removing includeIf entries pointing to credentials config files
+2026-12-24T20:24:02.4929722Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-24T20:24:02.5252509Z includeif.gitdir:D:/a/probes-tmp/probes-tmp/probes/.git.path
+2026-12-24T20:24:02.5254107Z includeif.gitdir:D:/a/probes-tmp/probes-tmp/probes/.git/worktrees/*.path
+2026-12-24T20:24:02.5254790Z includeif.gitdir:/github/workspace/probes/.git.path
+2026-12-24T20:24:02.5255307Z includeif.gitdir:/github/workspace/probes/.git/worktrees/*.path
+2026-12-24T20:24:02.5297924Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:D:/a/probes-tmp/probes-tmp/probes/.git.path
+2026-12-24T20:24:02.5626202Z D:\a\_temp\git-credentials-0db896d6-a306-4f48-808f-49cd2c847c61.config
+2026-12-24T20:24:02.5674676Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:D:/a/probes-tmp/probes-tmp/probes/.git.path D\:\\a\\_temp\\git\-credentials\-0db896d6\-a306\-4f48\-808f\-49cd2c847c61\.config
+2026-12-24T20:24:02.6062275Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:D:/a/probes-tmp/probes-tmp/probes/.git/worktrees/*.path
+2026-12-24T20:24:02.6385625Z D:\a\_temp\git-credentials-0db896d6-a306-4f48-808f-49cd2c847c61.config
+2026-12-24T20:24:02.6434965Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:D:/a/probes-tmp/probes-tmp/probes/.git/worktrees/*.path D\:\\a\\_temp\\git\-credentials\-0db896d6\-a306\-4f48\-808f\-49cd2c847c61\.config
+2026-12-24T20:24:02.6807813Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:/github/workspace/probes/.git.path
+2026-12-24T20:24:02.7123012Z /github/runner_temp/git-credentials-0db896d6-a306-4f48-808f-49cd2c847c61.config
+2026-12-24T20:24:02.7168580Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:/github/workspace/probes/.git.path \/github\/runner_temp\/git\-credentials\-0db896d6\-a306\-4f48\-808f\-49cd2c847c61\.config
+2026-12-24T20:24:02.7538779Z [command]"C:\Program Files\Git\bin\git.exe" config --local --get-all includeif.gitdir:/github/workspace/probes/.git/worktrees/*.path
+2026-12-24T20:24:02.7853129Z /github/runner_temp/git-credentials-0db896d6-a306-4f48-808f-49cd2c847c61.config
+2026-12-24T20:24:02.7895525Z [command]"C:\Program Files\Git\bin\git.exe" config --local --unset includeif.gitdir:/github/workspace/probes/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-0db896d6\-a306\-4f48\-808f\-49cd2c847c61\.config
+2026-12-24T20:24:02.8243388Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-24T20:24:03.3473873Z Removing credentials config 'D:\a\_temp\git-credentials-0db896d6-a306-4f48-808f-49cd2c847c61.config'
+2026-12-24T20:24:03.3484819Z ##[endgroup]
+2026-12-24T20:24:03.3835858Z ##[group]Run oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+2026-12-24T20:24:03.3836453Z with:
+2026-12-24T20:24:03.3836751Z   bun-version: 1.4.5
+2026-12-24T20:24:03.3837128Z   no-cache: false
+2026-12-24T20:24:03.3839507Z   token: ***
+2026-12-24T20:24:03.3839766Z env:
+2026-12-24T20:24:03.3840042Z   BUN_PIN: 1.4.5
+2026-12-24T20:24:03.3840329Z   CARGO_TERM_COLOR: never
+2026-12-24T20:24:03.3840658Z   CARGO_INCREMENTAL: 0
+2026-12-24T20:24:03.3840984Z   CANDIDATE: 116a18fcd757fb9d45f06f5d8c206127258c472c
+2026-12-24T20:24:03.3841408Z ##[endgroup]
+2026-12-24T20:24:03.8439453Z Cache hit for: bun-gbUMhvmo9k5FESMW9y5sxWxdQnE=
+2026-12-24T20:24:04.8168590Z Received 53111546 of 53111546 (100.0%), 62.3 MBs/sec
+2026-12-24T20:24:04.8172015Z Cache Size: ~51 MB (53111546 B)
+2026-12-24T20:24:04.8256697Z [command]"C:\Program Files\Git\usr\bin\tar.exe" -xf D:/a/_temp/d1638d2f-82c9-4d58-95f9-b26c2fd1289d/cache.tzst -P -C D:/a/probes-tmp/probes-tmp --force-local --use-compress-program "zstd -d"
+2026-12-24T20:24:05.1269887Z Cache restored successfully
+2026-12-24T20:24:05.1337784Z [command]C:\Users\runneradmin\.bun\bin\bun.exe --revision
+2026-12-24T20:24:06.7390006Z 1.4.5+a7733435c
+2026-12-24T20:24:06.7405190Z Using a cached version of Bun: 1.4.5+a7733435c
+2026-12-24T20:24:06.7802607Z ##[group]Run bun install --frozen-lockfile --ignore-scripts
+2026-12-24T20:24:06.7803389Z bun install --frozen-lockfile --ignore-scripts
+2026-12-24T20:24:06.7826281Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-24T20:24:06.7826755Z env:
+2026-12-24T20:24:06.7827045Z   BUN_PIN: 1.4.5
+2026-12-24T20:24:06.7827337Z   CARGO_TERM_COLOR: never
+2026-12-24T20:24:06.7827704Z   CARGO_INCREMENTAL: 0
+2026-12-24T20:24:06.7828053Z   CANDIDATE: 116a18fcd757fb9d45f06f5d8c206127258c472c
+2026-12-24T20:24:06.7828408Z ##[endgroup]
+2026-12-24T20:24:06.9652533Z bun install v1.4.5 (a7733435c)
+2026-12-24T20:24:06.9786139Z Resolving dependencies
+2026-12-24T20:24:06.9790305Z Resolved, downloaded and extracted [1]
+2026-12-24T20:24:29.7195361Z 
+2026-12-24T20:24:29.7196062Z + @effect/tsgo@0.74.1
+2026-12-24T20:24:29.7196462Z + @microsoft/api-extractor@7.60.2
+2026-12-24T20:24:29.7196909Z + ajv@8.20.0
+2026-12-24T20:24:29.7200574Z + bun-types@1.4.5
+2026-12-24T20:24:29.7201385Z + effect@4.2.0
+2026-12-24T20:24:29.7201721Z + eslint@10.16.0
+2026-12-24T20:24:29.7202118Z + typescript@6.0.3
+2026-12-24T20:24:29.7202512Z + typescript-eslint@8.74.0
+2026-12-24T20:24:29.7202841Z 
+2026-12-24T20:24:29.7203066Z 207 packages installed [22.76s]
+2026-12-24T20:24:29.7507151Z ##[group]Run bun scripts/rust-toolchain.ts
+2026-12-24T20:24:29.7507609Z bun scripts/rust-toolchain.ts
+2026-12-24T20:24:29.7519424Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-24T20:24:29.7519903Z env:
+2026-12-24T20:24:29.7520210Z   BUN_PIN: 1.4.5
+2026-12-24T20:24:29.7520506Z   CARGO_TERM_COLOR: never
+2026-12-24T20:24:29.7520836Z   CARGO_INCREMENTAL: 0
+2026-12-24T20:24:29.7521188Z   CANDIDATE: 116a18fcd757fb9d45f06f5d8c206127258c472c
+2026-12-24T20:24:29.7521758Z ##[endgroup]
+2026-12-24T20:24:30.9598138Z info: syncing channel updates for 1.100.1-x86_64-pc-windows-msvc
+2026-12-24T20:24:31.5725130Z info: latest update on 2026-11-27 for version 1.100.1 (20ddd0171 2026-11-25)
+2026-12-24T20:24:31.5816566Z info: downloading 5 components
+2026-12-24T20:24:41.3267663Z info: the active toolchain `1.100.1-x86_64-pc-windows-msvc` has been installed
+2026-12-24T20:24:41.3269076Z info: it's active because: overridden by 'D:\a\probes-tmp\probes-tmp\apps\desktop\rust-toolchain.toml'
+2026-12-24T20:24:46.8499001Z ##[group]Run bun run --cwd apps/desktop build
+2026-12-24T20:24:46.8499519Z bun run --cwd apps/desktop build
+2026-12-24T20:24:46.8512340Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-24T20:24:46.8512795Z env:
+2026-12-24T20:24:46.8513122Z   BUN_PIN: 1.4.5
+2026-12-24T20:24:46.8513406Z   CARGO_TERM_COLOR: never
+2026-12-24T20:24:46.8513695Z   CARGO_INCREMENTAL: 0
+2026-12-24T20:24:46.8514069Z   CANDIDATE: 116a18fcd757fb9d45f06f5d8c206127258c472c
+2026-12-24T20:24:46.8514472Z ##[endgroup]
+2026-12-24T20:24:46.9079565Z $ vite build
+2026-12-24T20:24:51.1658169Z vite v8.4.1 building client environment for production...
+2026-12-24T20:24:51.1789554Z transforming...
+2026-12-24T20:24:51.6206765Z ✓ 660 modules transformed.
+2026-12-24T20:24:51.6907366Z rendering chunks...
+2026-12-24T20:24:51.9654412Z computing gzip size...
+2026-12-24T20:24:51.9811603Z dist/index.html                                0.41 kB │ gzip:   0.28 kB
+2026-12-24T20:24:51.9812364Z dist/assets/geist-latin-wght-BGnTDqni.woff2   29.28 kB
+2026-12-24T20:24:51.9813185Z dist/assets/index-DDFZ-88_.css               100.83 kB │ gzip:  16.81 kB
+2026-12-24T20:24:51.9813998Z dist/assets/index-BEGdJUaR.js                875.98 kB │ gzip: 292.14 kB
+2026-12-24T20:24:51.9814378Z 
+2026-12-24T20:24:51.9820080Z [plugin builtin:vite-reporter] 
+2026-12-24T20:24:51.9820913Z (!) Some chunks are larger than 500 kB after minification. Consider:
+2026-12-24T20:24:51.9821733Z - Using dynamic import() to code-split the application
+2026-12-24T20:24:51.9822833Z - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+2026-12-24T20:24:51.9824123Z - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+2026-12-24T20:24:51.9827156Z ✓ built in 815ms
+2026-12-24T20:24:52.4041921Z ##[group]Run cargo fmt --all --check
+2026-12-24T20:24:52.4042577Z cargo fmt --all --check
+2026-12-24T20:24:52.4042980Z cargo clippy --locked --workspace --all-targets
+2026-12-24T20:24:52.4054833Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-24T20:24:52.4055294Z env:
+2026-12-24T20:24:52.4055596Z   BUN_PIN: 1.4.5
+2026-12-24T20:24:52.4055944Z   CARGO_TERM_COLOR: never
+2026-12-24T20:24:52.4056251Z   CARGO_INCREMENTAL: 0
+2026-12-24T20:24:52.4056670Z   CANDIDATE: 116a18fcd757fb9d45f06f5d8c206127258c472c
+2026-12-24T20:24:52.4057008Z ##[endgroup]
+2026-12-24T20:24:53.5707682Z     Updating crates.io index
+2026-12-24T20:24:54.9952852Z  Downloading crates ...
+2026-12-24T20:24:55.1179051Z   Downloaded adler2 v2.0.1
+2026-12-24T20:24:55.1298316Z   Downloaded alloc-stdlib v0.3.0
+2026-12-24T20:24:55.1445857Z   Downloaded alloc-no-stdlib v3.0.0
+2026-12-24T20:24:55.1625731Z   Downloaded rustc_version v0.4.1
+2026-12-24T20:24:55.1757382Z   Downloaded cargo-platform v0.3.3
+2026-12-24T20:24:55.1844854Z   Downloaded cpufeatures v0.3.1
+2026-12-24T20:24:55.1952532Z   Downloaded atomic-waker v1.1.2
+2026-12-24T20:24:55.2092860Z   Downloaded bit-vec v0.10.2
+2026-12-24T20:24:55.2257370Z   Downloaded borrow-or-share v0.2.4
+2026-12-24T20:24:55.2395682Z   Downloaded darling_macro v0.24.1
+2026-12-24T20:24:55.2479811Z   Downloaded siphasher v1.0.4
+2026-12-24T20:24:55.2601146Z   Downloaded dunce v1.0.5
+2026-12-24T20:24:55.2697364Z   Downloaded serde_plain v1.0.2
+2026-12-24T20:24:55.2823335Z   Downloaded block-buffer v0.12.1
+2026-12-24T20:24:55.2918604Z   Downloaded cfg-if v1.0.5
+2026-12-24T20:24:55.3029382Z   Downloaded fnv v1.0.7
+2026-12-24T20:24:55.3099259Z   Downloaded bit-set v0.8.0
+2026-12-24T20:24:55.3207590Z   Downloaded futures-sink v0.3.34
+2026-12-24T20:24:55.3268542Z   Downloaded hex v0.4.3
+2026-12-24T20:24:55.3414018Z   Downloaded heck v0.5.0
+2026-12-24T20:24:55.3520289Z   Downloaded serde_repr v0.1.21
+2026-12-24T20:24:55.3672147Z   Downloaded futures-io v0.3.34
+2026-12-24T20:24:55.3736993Z   Downloaded equivalent v1.0.3
+2026-12-24T20:24:55.3801630Z   Downloaded form_urlencoded v1.2.3
+2026-12-24T20:24:55.3853122Z   Downloaded dirs v7.0.0
+2026-12-24T20:24:55.3941160Z   Downloaded crypto-common v0.2.2
+2026-12-24T20:24:55.4027743Z   Downloaded dirs-sys v0.5.0
+2026-12-24T20:24:55.4116647Z   Downloaded dtoa-short v0.3.5
+2026-12-24T20:24:55.4268108Z   Downloaded futures-core v0.3.34
+2026-12-24T20:24:55.4358403Z   Downloaded futures-macro v0.3.34
+2026-12-24T20:24:55.4427058Z   Downloaded futures-task v0.3.34
+2026-12-24T20:24:55.4521712Z   Downloaded strsim v0.11.1
+2026-12-24T20:24:55.4602690Z   Downloaded async-trait v0.1.92
+2026-12-24T20:24:55.4904678Z   Downloaded bit-set v0.11.1
+2026-12-24T20:24:55.4990868Z   Downloaded bytecount v0.6.9
+2026-12-24T20:24:55.5109484Z   Downloaded byteorder v1.5.0
+2026-12-24T20:24:55.5195567Z   Downloaded cmake v0.1.58
+2026-12-24T20:24:55.5281622Z   Downloaded constant_time_eq v0.6.2
+2026-12-24T20:24:55.5413902Z   Downloaded num-iter v0.1.46
+2026-12-24T20:24:55.5476944Z   Downloaded aho-corasick v1.1.5
+2026-12-24T20:24:55.5762202Z   Downloaded bit-vec v0.8.0
+2026-12-24T20:24:55.5872387Z   Downloaded dyn-clone v1.0.20
+2026-12-24T20:24:55.5971234Z   Downloaded fdeflate v0.3.7
+2026-12-24T20:24:55.6096230Z   Downloaded serialize-to-javascript-impl v0.1.2
+2026-12-24T20:24:55.6147318Z   Downloaded auto-launch v0.6.0
+2026-12-24T20:24:55.6233184Z   Downloaded displaydoc v0.2.7
+2026-12-24T20:24:55.6383456Z   Downloaded async-recursion v1.2.0
+2026-12-24T20:24:56.0921518Z   Downloaded cargo_metadata v0.23.1
+2026-12-24T20:24:56.1044983Z   Downloaded cssparser-macros v0.7.1
+2026-12-24T20:24:56.1123138Z   Downloaded data-encoding v2.11.1
+2026-12-24T20:24:56.1176441Z   Downloaded digest v0.11.3
+2026-12-24T20:24:56.1362659Z   Downloaded dpi v0.1.2
+2026-12-24T20:24:56.1430082Z   Downloaded dtoa v1.0.11
+2026-12-24T20:24:56.1519665Z   Downloaded erased-serde v0.4.11
+2026-12-24T20:24:56.1672736Z   Downloaded fastrand v2.5.0
+2026-12-24T20:24:56.1753565Z   Downloaded foldhash v0.2.0
+2026-12-24T20:24:56.1832742Z   Downloaded fs_extra v1.3.0
+2026-12-24T20:24:56.1913768Z   Downloaded serde_derive_internals v0.29.1
+2026-12-24T20:24:56.2018106Z   Downloaded serde_spanned v1.1.3
+2026-12-24T20:24:56.2100305Z   Downloaded static_vcruntime v3.0.0
+2026-12-24T20:24:56.2188987Z   Downloaded try-lock v0.2.5
+2026-12-24T20:24:56.2249658Z   Downloaded anyhow v1.0.105
+2026-12-24T20:24:56.2587322Z   Downloaded autocfg v1.5.1
+2026-12-24T20:24:56.2729053Z   Downloaded bs58 v0.5.1
+2026-12-24T20:24:56.2856630Z   Downloaded camino v1.2.6
+2026-12-24T20:24:56.2946383Z   Downloaded cargo_toml v1.0.1
+2026-12-24T20:24:56.3036139Z   Downloaded codespace v0.1.1
+2026-12-24T20:24:56.3108994Z   Downloaded cookie v0.18.3
+2026-12-24T20:24:56.3290387Z   Downloaded deranged v0.5.9
+2026-12-24T20:24:56.3372646Z   Downloaded email_address v0.2.10
+2026-12-24T20:24:56.3577107Z   Downloaded embed-resource v3.0.12
+2026-12-24T20:24:56.3701614Z   Downloaded find-msvc-tools v0.1.15
+2026-12-24T20:24:56.3828057Z   Downloaded futures-executor v0.3.34
+2026-12-24T20:24:56.3952767Z   Downloaded getrandom v0.2.17
+2026-12-24T20:24:56.4158521Z   Downloaded glob v0.3.4
+2026-12-24T20:24:56.4255560Z   Downloaded globset v0.4.22
+2026-12-24T20:24:56.4357787Z   Downloaded minisign-verify v0.3.0
+2026-12-24T20:24:56.4470613Z   Downloaded num-cmp v0.1.0
+2026-12-24T20:24:56.4520630Z   Downloaded precomputed-hash v0.1.1
+2026-12-24T20:24:56.4565407Z   Downloaded rfd v0.18.0
+2026-12-24T20:24:56.4942947Z   Downloaded serialize-to-javascript v0.1.2
+2026-12-24T20:24:56.5014535Z   Downloaded stable_deref_trait v1.2.1
+2026-12-24T20:24:56.5100663Z   Downloaded sync_wrapper v1.0.2
+2026-12-24T20:24:56.5155316Z   Downloaded tower-service v0.3.3
+2026-12-24T20:24:56.5228047Z   Downloaded ahash v0.8.13
+2026-12-24T20:24:56.5391874Z   Downloaded allocator-api2 v0.2.21
+2026-12-24T20:24:56.5574261Z   Downloaded base64 v0.22.1
+2026-12-24T20:24:56.5792107Z   Downloaded bitflags v2.13.2
+2026-12-24T20:24:56.6113792Z   Downloaded crc32fast v1.5.6
+2026-12-24T20:24:56.6233556Z   Downloaded crossbeam-utils v0.8.23
+2026-12-24T20:24:56.6488067Z   Downloaded cssparser v0.38.0
+2026-12-24T20:24:56.6621728Z   Downloaded ctor v1.0.14
+2026-12-24T20:24:56.6796065Z   Downloaded darling v0.24.1
+2026-12-24T20:24:56.7360375Z   Downloaded fluent-uri v0.4.1
+2026-12-24T20:24:56.7549194Z   Downloaded futures-channel v0.3.34
+2026-12-24T20:24:56.7699816Z   Downloaded getrandom v0.3.4
+2026-12-24T20:24:56.7937910Z   Downloaded getrandom v0.4.3
+2026-12-24T20:24:56.8210584Z   Downloaded once_cell v1.21.4
+2026-12-24T20:24:56.8379459Z   Downloaded bytes v1.12.2
+2026-12-24T20:24:56.8683075Z   Downloaded parking_lot v0.12.5
+2026-12-24T20:24:56.8874294Z   Downloaded parking_lot_core v0.9.12
+2026-12-24T20:24:56.9054136Z   Downloaded pem v3.0.6
+2026-12-24T20:24:56.9140490Z   Downloaded ref-cast-impl v1.0.27
+2026-12-24T20:24:56.9195239Z   Downloaded rustc-hash v2.1.3
+2026-12-24T20:24:56.9277563Z   Downloaded sha2 v0.11.1
+2026-12-24T20:24:56.9557043Z   Downloaded slab v0.4.12
+2026-12-24T20:24:56.9637178Z   Downloaded snafu-derive v0.8.9
+2026-12-24T20:24:56.9709475Z   Downloaded base64 v0.23.1
+2026-12-24T20:24:56.9925350Z   Downloaded cfb v0.14.0
+2026-12-24T20:24:57.0236575Z   Downloaded const-oid v0.10.3
+2026-12-24T20:24:57.0377536Z   Downloaded crossbeam-channel v0.5.17
+2026-12-24T20:24:57.0652454Z   Downloaded darling_core v0.24.1
+2026-12-24T20:24:57.1083181Z   Downloaded derive_more v2.1.1
+2026-12-24T20:24:57.2168941Z   Downloaded derive_more-impl v2.1.1
+2026-12-24T20:24:57.2507989Z   Downloaded flate2 v1.1.11
+2026-12-24T20:24:57.2869658Z   Downloaded fraction v0.17.0
+2026-12-24T20:24:57.3278617Z   Downloaded futures v0.3.34
+2026-12-24T20:24:57.4370391Z   Downloaded hashbrown v0.12.3
+2026-12-24T20:24:57.4568918Z   Downloaded html5ever v0.40.1
+2026-12-24T20:24:57.4816734Z   Downloaded referencing v0.61.2
+2026-12-24T20:24:57.5148334Z   Downloaded same-file v1.0.6
+2026-12-24T20:24:57.5239798Z   Downloaded string_cache_codegen v0.11.2
+2026-12-24T20:24:57.5294091Z   Downloaded strum v0.28.0
+2026-12-24T20:24:57.5349429Z   Downloaded subtle v2.6.1
+2026-12-24T20:24:57.5426847Z   Downloaded toml_datetime v1.1.3+spec-1.1.0
+2026-12-24T20:24:57.5505914Z   Downloaded tower-layer v0.3.3
+2026-12-24T20:24:57.5577664Z   Downloaded typeid v1.0.3
+2026-12-24T20:24:57.5661581Z   Downloaded untrusted v0.7.1
+2026-12-24T20:24:57.5735977Z   Downloaded version_check v0.9.5
+2026-12-24T20:24:57.5819226Z   Downloaded aws-lc-rs v1.19.0
+2026-12-24T20:24:57.6522781Z   Downloaded brotli-decompressor v6.4.0
+2026-12-24T20:24:57.6868298Z   Downloaded bstr v1.14.0
+2026-12-24T20:24:57.7323593Z   Downloaded cc v1.11.3
+2026-12-24T20:24:57.7558486Z   Downloaded chrono v0.4.45
+2026-12-24T20:24:57.7905473Z   Downloaded dom_query v0.30.0
+2026-12-24T20:24:57.8367041Z   Downloaded fancy-regex v0.20.2
+2026-12-24T20:24:57.8833859Z   Downloaded futures-util v0.3.34
+2026-12-24T20:24:57.9870277Z   Downloaded hashbrown v0.17.2
+2026-12-24T20:24:58.0188815Z   Downloaded rustls-pki-types v1.16.0
+2026-12-24T20:24:58.0393271Z   Downloaded untrusted v0.9.0
+2026-12-24T20:24:58.0494803Z   Downloaded winapi-util v0.1.11
+2026-12-24T20:24:58.0588738Z   Downloaded windows-core v0.62.2
+2026-12-24T20:24:58.0828424Z   Downloaded windows-future v0.3.2
+2026-12-24T20:24:58.0941219Z   Downloaded windows-version v0.1.7
+2026-12-24T20:24:58.1005456Z   Downloaded rustversion v1.0.23
+2026-12-24T20:24:58.1243824Z   Downloaded string_cache v0.11.0
+2026-12-24T20:24:58.1352340Z   Downloaded synstructure v0.14.0
+2026-12-24T20:24:58.1414757Z   Downloaded tauri-plugin v2.8.0
+2026-12-24T20:24:58.1480180Z   Downloaded thiserror v2.0.21
+2026-12-24T20:24:58.2014860Z   Downloaded time-core v0.1.9
+2026-12-24T20:24:58.2081197Z   Downloaded schemars_derive v0.8.22
+2026-12-24T20:24:58.2191098Z   Downloaded serde-untagged v0.1.9
+2026-12-24T20:24:58.2294027Z   Downloaded strum_macros v0.28.0
+2026-12-24T20:24:58.2503412Z   Downloaded tauri-macros v2.8.0
+2026-12-24T20:24:58.2590959Z   Downloaded tinystr v0.8.5
+2026-12-24T20:24:58.2728453Z   Downloaded simd-adler32 v0.3.10
+2026-12-24T20:24:58.2872319Z   Downloaded tauri-winres v0.3.7
+2026-12-24T20:24:58.2987204Z   Downloaded tendril v0.5.1
+2026-12-24T20:24:58.5630976Z   Downloaded thiserror-impl v2.0.21
+2026-12-24T20:24:58.5782793Z   Downloaded tokio-rustls v0.26.6
+2026-12-24T20:24:58.5879708Z   Downloaded toml_writer v1.2.0+spec-1.1.0
+2026-12-24T20:24:58.5968831Z   Downloaded unicode-general-category v1.1.0
+2026-12-24T20:24:58.6057959Z   Downloaded windows-registry v0.6.1
+2026-12-24T20:24:58.6178714Z   Downloaded brotli v9.1.3
+2026-12-24T20:24:58.6888893Z   Downloaded jiff-tzdb-platform v0.1.3
+2026-12-24T20:24:58.6962351Z   Downloaded jiff-tzdb-platform v1.0.0
+2026-12-24T20:24:58.7031177Z   Downloaded jobserver v0.1.35
+2026-12-24T20:24:58.7166439Z   Downloaded num-rational v0.4.2
+2026-12-24T20:24:58.7242633Z   Downloaded rustls-platform-verifier v0.7.1
+2026-12-24T20:24:58.7516998Z   Downloaded serde_core v1.0.229
+2026-12-24T20:24:58.7702220Z   Downloaded serde_json v1.0.157
+2026-12-24T20:24:58.9953236Z   Downloaded serde_with_macros v3.25.0
+2026-12-24T20:24:59.0087405Z   Downloaded servo_arc v0.5.0
+2026-12-24T20:24:59.0146486Z   Downloaded shlex v2.0.1
+2026-12-24T20:24:59.0228881Z   Downloaded tauri-build v2.8.0
+2026-12-24T20:24:59.0362371Z   Downloaded tauri-codegen v2.8.0
+2026-12-24T20:24:59.0461745Z   Downloaded tauri-plugin-autostart v2.7.0
+2026-12-24T20:24:59.0590230Z   Downloaded tempfile v3.27.0
+2026-12-24T20:24:59.0754562Z   Downloaded time-macros v0.2.32
+2026-12-24T20:24:59.1008101Z   Downloaded toml v1.2.2+spec-1.1.0
+2026-12-24T20:24:59.1301156Z   Downloaded toml_parser v1.1.6+spec-1.1.0
+2026-12-24T20:24:59.1463347Z   Downloaded tracing-attributes v0.1.31
+2026-12-24T20:24:59.1656235Z   Downloaded typify v0.10.2
+2026-12-24T20:24:59.1994757Z   Downloaded vsimd v0.8.0
+2026-12-24T20:24:59.2155485Z   Downloaded winreg v0.56.0
+2026-12-24T20:24:59.2394387Z   Downloaded writeable v0.6.4
+2026-12-24T20:24:59.2537620Z   Downloaded yoke v0.8.4
+2026-12-24T20:24:59.2673193Z   Downloaded icu_normalizer_data v2.4.0
+2026-12-24T20:24:59.2793089Z   Downloaded jiff-tzdb v0.1.10
+2026-12-24T20:24:59.2862720Z   Downloaded jiff-tzdb v1.0.0
+2026-12-24T20:24:59.2952366Z   Downloaded num-traits v0.2.19
+2026-12-24T20:24:59.3181999Z   Downloaded schemars v0.8.22
+2026-12-24T20:24:59.4258790Z   Downloaded scopeguard v1.2.0
+2026-12-24T20:24:59.4341532Z   Downloaded semver v1.0.28
+2026-12-24T20:24:59.4503878Z   Downloaded serde_derive v1.0.229
+2026-12-24T20:24:59.4737882Z   Downloaded smallvec v1.16.6
+2026-12-24T20:24:59.4834356Z   Downloaded socket2 v0.6.5
+2026-12-24T20:24:59.4919102Z   Downloaded winnow v1.0.5
+2026-12-24T20:24:59.5551904Z   Downloaded wry v0.58.2
+2026-12-24T20:24:59.6074735Z   Downloaded hyper-util v0.1.21
+2026-12-24T20:24:59.6479801Z   Downloaded ico v0.6.0
+2026-12-24T20:24:59.6673008Z   Downloaded icu_collections v2.4.0
+2026-12-24T20:24:59.7140521Z   Downloaded icu_locale_core v2.4.0
+2026-12-24T20:24:59.7661652Z   Downloaded percent-encoding v2.3.2
+2026-12-24T20:24:59.7722681Z   Downloaded phf_generator v0.14.0
+2026-12-24T20:24:59.7799833Z   Downloaded phf_macros v0.14.0
+2026-12-24T20:24:59.7864871Z   Downloaded pin-project v1.2.0
+2026-12-24T20:24:59.9116042Z   Downloaded pin-project-internal v1.2.0
+2026-12-24T20:24:59.9223010Z   Downloaded plist v1.10.4
+2026-12-24T20:24:59.9514365Z   Downloaded png v0.18.1
+2026-12-24T20:24:59.9765400Z   Downloaded potential_utf v0.1.6
+2026-12-24T20:24:59.9831949Z   Downloaded selectors v0.41.0
+2026-12-24T20:24:59.9969837Z   Downloaded snafu v0.8.9
+2026-12-24T20:25:00.0563187Z   Downloaded tauri-plugin-deep-link v2.6.3
+2026-12-24T20:25:00.0806198Z   Downloaded tauri-plugin-single-instance v2.5.5
+2026-12-24T20:25:00.0911336Z   Downloaded tauri-runtime v2.13.0
+2026-12-24T20:25:00.1032940Z   Downloaded tauri-runtime-wry v2.13.0
+2026-12-24T20:25:00.1183830Z   Downloaded tinyvec v1.13.3
+2026-12-24T20:25:00.1423378Z   Downloaded toml_edit v0.25.20+spec-1.1.0
+2026-12-24T20:25:00.1747099Z   Downloaded tracing-core v0.1.36
+2026-12-24T20:25:00.2706800Z   Downloaded tray-icon v0.27.0
+2026-12-24T20:25:00.2884231Z   Downloaded unicode-ident v1.0.27
+2026-12-24T20:25:00.3053459Z   Downloaded urlpattern v0.6.0
+2026-12-24T20:25:00.3200187Z   Downloaded windows-strings v0.5.1
+2026-12-24T20:25:00.3325766Z   Downloaded windows-threading v0.2.1
+2026-12-24T20:25:00.3415775Z   Downloaded icu_normalizer v2.4.0
+2026-12-24T20:25:00.3734046Z   Downloaded phf_shared v0.14.0
+2026-12-24T20:25:00.3800803Z   Downloaded pin-project-lite v0.2.18
+2026-12-24T20:25:00.4296627Z   Downloaded rustls-webpki v0.103.17
+2026-12-24T20:25:00.4523200Z   Downloaded schemars v0.9.0
+2026-12-24T20:25:00.5603942Z   Downloaded schemars v1.2.3
+2026-12-24T20:25:00.6904564Z   Downloaded serde v1.0.229
+2026-12-24T20:25:00.7181732Z   Downloaded softbuffer v0.4.8
+2026-12-24T20:25:00.7447383Z   Downloaded tauri-plugin-updater v2.14.1
+2026-12-24T20:25:00.7622181Z   Downloaded typed-path v0.9.3
+2026-12-24T20:25:00.8068293Z   Downloaded typenum v1.20.1
+2026-12-24T20:25:00.8236172Z   Downloaded url v2.5.9
+2026-12-24T20:25:00.8392910Z   Downloaded windows-result v0.4.1
+2026-12-24T20:25:00.8499044Z   Downloaded http v1.5.0
+2026-12-24T20:25:00.8734066Z   Downloaded hybrid-array v0.4.15
+2026-12-24T20:25:00.8868402Z   Downloaded idna_adapter v1.2.2
+2026-12-24T20:25:00.8947760Z   Downloaded num-bigint v0.4.8
+2026-12-24T20:25:00.9283280Z   Downloaded tower v0.5.3
+2026-12-24T20:25:00.9980149Z   Downloaded typed-path v0.13.0
+2026-12-24T20:25:01.0439823Z   Downloaded uuid-simd v0.8.0
+2026-12-24T20:25:01.0530144Z   Downloaded hyper-rustls v0.27.10
+2026-12-24T20:25:01.0635649Z   Downloaded icu_properties v2.4.0
+2026-12-24T20:25:01.0799631Z   Downloaded idna v1.1.0
+2026-12-24T20:25:01.0992978Z   Downloaded muda v0.22.2
+2026-12-24T20:25:01.1404825Z   Downloaded phf_codegen v0.14.0
+2026-12-24T20:25:01.1467000Z   Downloaded tokio-util v0.7.20
+2026-12-24T20:25:01.1989479Z   Downloaded tough v0.24.0
+2026-12-24T20:25:01.2761588Z   Downloaded tower-http v0.6.11
+2026-12-24T20:25:01.3431193Z   Downloaded typespace v0.1.4
+2026-12-24T20:25:01.3604887Z   Downloaded unicode-normalization v0.1.26
+2026-12-24T20:25:01.3772095Z   Downloaded unicode-segmentation v1.13.3
+2026-12-24T20:25:01.3894344Z   Downloaded utf_types v1.0.0
+2026-12-24T20:25:01.3971239Z   Downloaded http-body-util v0.1.5
+2026-12-24T20:25:01.4129987Z   Downloaded icu_properties_data v2.4.0
+2026-12-24T20:25:01.4922009Z   Downloaded indexmap v1.9.3
+2026-12-24T20:25:01.5109608Z   Downloaded serde_with v3.25.0
+2026-12-24T20:25:02.0417360Z   Downloaded tauri-utils v2.11.0
+2026-12-24T20:25:02.0671116Z   Downloaded uuid v1.29.3
+2026-12-24T20:25:02.0853222Z   Downloaded webview2-com-macros v0.8.1
+2026-12-24T20:25:02.0906909Z   Downloaded time v0.3.55
+2026-12-24T20:25:02.1920770Z   Downloaded vswhom-sys v0.1.3
+2026-12-24T20:25:02.2009369Z   Downloaded want v0.3.2
+2026-12-24T20:25:02.2074392Z   Downloaded web-time v1.1.0
+2026-12-24T20:25:02.2167987Z   Downloaded web_atoms v0.3.0
+2026-12-24T20:25:02.2235423Z   Downloaded webview2-com v0.39.1
+2026-12-24T20:25:02.2307544Z   Downloaded ident_case v1.0.1
+2026-12-24T20:25:02.2369325Z   Downloaded jiff-static v0.2.46
+2026-12-24T20:25:02.2429872Z   Downloaded jsonschema-value v0.61.2
+2026-12-24T20:25:02.2637088Z   Downloaded markup5ever v0.40.0
+2026-12-24T20:25:02.2710767Z   Downloaded mime v0.3.18
+2026-12-24T20:25:02.2804162Z   Downloaded phf v0.14.0
+2026-12-24T20:25:02.2895829Z   Downloaded quick-xml v0.42.0
+2026-12-24T20:25:02.3240441Z   Downloaded syn v2.0.119
+2026-12-24T20:25:02.3863810Z   Downloaded syn v3.0.10
+2026-12-24T20:25:02.4532604Z   Downloaded tao v0.38.0
+2026-12-24T20:25:02.5209933Z   Downloaded typify-impl v0.10.2
+2026-12-24T20:25:02.5443773Z   Downloaded ipnet v2.12.2
+2026-12-24T20:25:03.4782769Z   Downloaded litemap v0.8.3
+2026-12-24T20:25:03.4971762Z   Downloaded miniz_oxide v0.8.9
+2026-12-24T20:25:03.5160522Z   Downloaded rustls v0.23.48
+2026-12-24T20:25:03.5936439Z   Downloaded tauri v2.13.0
+2026-12-24T20:25:03.6901175Z   Downloaded walkdir v2.5.1
+2026-12-24T20:25:03.7024151Z   Downloaded windows-link v0.2.1
+2026-12-24T20:25:03.7084432Z   Downloaded httparse v1.10.1
+2026-12-24T20:25:03.7226048Z   Downloaded hyper v1.13.0
+2026-12-24T20:25:03.7705821Z   Downloaded log v0.4.35
+2026-12-24T20:25:03.7873641Z   Downloaded num v0.4.3
+2026-12-24T20:25:03.7941574Z   Downloaded num-complex v0.4.6
+2026-12-24T20:25:03.8023062Z   Downloaded tracing v0.1.44
+2026-12-24T20:25:03.8639602Z   Downloaded http-body v1.1.0
+2026-12-24T20:25:03.8711610Z   Downloaded new_debug_unreachable v1.0.6
+2026-12-24T20:25:03.8800230Z   Downloaded num-conv v0.2.2
+2026-12-24T20:25:03.8856316Z   Downloaded option-ext v0.2.0
+2026-12-24T20:25:03.8910465Z   Downloaded utf8_iter v1.1.0
+2026-12-24T20:25:03.9009027Z   Downloaded windows-numerics v0.3.1
+2026-12-24T20:25:03.9458050Z   Downloaded icu_provider v2.4.0
+2026-12-24T20:25:03.9618800Z   Downloaded itoa v1.0.19
+2026-12-24T20:25:03.9706501Z   Downloaded jiff-core v0.1.8
+2026-12-24T20:25:03.9891759Z   Downloaded jiff-core v1.0.2
+2026-12-24T20:25:04.0104503Z   Downloaded json-patch v5.0.0
+2026-12-24T20:25:04.0205774Z   Downloaded prettyplease v0.2.37
+2026-12-24T20:25:04.0469861Z   Downloaded windows-interface v0.59.3
+2026-12-24T20:25:04.0548711Z   Downloaded jsonschema v0.61.2
+2026-12-24T20:25:04.1811243Z   Downloaded tokio v1.54.1
+2026-12-24T20:25:04.5852197Z   Downloaded micromap v0.3.0
+2026-12-24T20:25:04.6213726Z   Downloaded quote v1.0.47
+2026-12-24T20:25:04.6410343Z   Downloaded indexmap v2.14.2
+2026-12-24T20:25:04.6655473Z   Downloaded infer v0.22.0
+2026-12-24T20:25:04.6820051Z   Downloaded jsonschema-macros-core v0.61.2
+2026-12-24T20:25:04.8150739Z   Downloaded jsonschema-regex v0.61.2
+2026-12-24T20:25:04.8212213Z   Downloaded regex v1.13.2
+2026-12-24T20:25:04.8567728Z   Downloaded outref v0.5.2
+2026-12-24T20:25:04.8649105Z   Downloaded ref-cast v1.0.27
+2026-12-24T20:25:04.8871411Z   Downloaded vswhom v0.1.0
+2026-12-24T20:25:04.8947123Z   Downloaded miniz_oxide v0.9.1
+2026-12-24T20:25:04.9075694Z   Downloaded proc-macro-crate v3.5.0
+2026-12-24T20:25:04.9187926Z   Downloaded jsonschema-macros v0.61.2
+2026-12-24T20:25:05.0262684Z   Downloaded lock_api v0.4.14
+2026-12-24T20:25:05.0335872Z   Downloaded proc-macro2 v1.0.107
+2026-12-24T20:25:05.0549445Z   Downloaded windows-collections v0.3.2
+2026-12-24T20:25:05.0626673Z   Downloaded zmij v1.0.23
+2026-12-24T20:25:05.0731159Z   Downloaded powerfmt v0.2.1
+2026-12-24T20:25:05.0823529Z   Downloaded version-ranges v0.1.3
+2026-12-24T20:25:05.0886841Z   Downloaded windows-implement v0.60.2
+2026-12-24T20:25:05.0955208Z   Downloaded windows-sys v0.61.2
+2026-12-24T20:25:05.3339229Z   Downloaded zerofrom v0.1.8
+2026-12-24T20:25:05.3400945Z   Downloaded zerofrom-derive v0.1.8
+2026-12-24T20:25:05.3463604Z   Downloaded zeroize_derive v1.5.0
+2026-12-24T20:25:05.3524124Z   Downloaded jsonptr v0.8.2
+2026-12-24T20:25:05.3722995Z   Downloaded num-integer v0.1.47
+2026-12-24T20:25:05.3818246Z   Downloaded olpc-cjson v0.1.4
+2026-12-24T20:25:05.3907271Z   Downloaded yoke-derive v0.8.4
+2026-12-24T20:25:05.3978206Z   Downloaded memchr v2.8.3
+2026-12-24T20:25:05.4283069Z   Downloaded raw-window-handle v0.6.2
+2026-12-24T20:25:05.4407788Z   Downloaded reqwest v0.13.5
+2026-12-24T20:25:05.4703815Z   Downloaded zeroize v1.9.2
+2026-12-24T20:25:05.4806421Z   Downloaded regex-automata v0.4.19
+2026-12-24T20:25:05.5456925Z   Downloaded zerovec-derive v0.11.7
+2026-12-24T20:25:05.5599573Z   Downloaded mio v1.2.5
+2026-12-24T20:25:05.5985270Z   Downloaded os_info v3.15.0
+2026-12-24T20:25:05.6177810Z   Downloaded zerovec v0.11.9
+2026-12-24T20:25:05.6609880Z   Downloaded zerotrie v0.2.5
+2026-12-24T20:25:05.6887225Z   Downloaded keyboard-types v0.8.3
+2026-12-24T20:25:05.7091301Z   Downloaded zip v9.9.0
+2026-12-24T20:25:05.8354799Z   Downloaded zlib-rs v0.6.9
+2026-12-24T20:25:05.8739900Z   Downloaded regress v0.12.0
+2026-12-24T20:25:05.9047351Z   Downloaded regex-syntax v0.8.12
+2026-12-24T20:25:05.9359724Z   Downloaded zerocopy v0.8.65
+2026-12-24T20:25:06.1214912Z   Downloaded jiff v0.2.46
+2026-12-24T20:25:06.1913705Z   Downloaded jiff v1.0.3
+2026-12-24T20:25:06.2686984Z   Downloaded libc v0.2.191
+2026-12-24T20:25:06.5313293Z   Downloaded window-vibrancy v0.8.1
+2026-12-24T20:25:06.5623246Z   Downloaded ring v0.17.14
+2026-12-24T20:25:06.8059834Z   Downloaded webview2-com-sys v0.39.1
+2026-12-24T20:25:06.8998137Z   Downloaded aws-lc-sys v0.47.0
+2026-12-24T20:25:08.3604482Z   Downloaded windows v0.62.2
+2026-12-24T20:25:10.8836272Z    Compiling quote v1.0.47
+2026-12-24T20:25:10.8836884Z    Compiling proc-macro2 v1.0.107
+2026-12-24T20:25:10.8837337Z    Compiling unicode-ident v1.0.27
+2026-12-24T20:25:10.8840060Z    Compiling cfg-if v1.0.5
+2026-12-24T20:25:10.9447197Z     Checking windows-link v0.2.1
+2026-12-24T20:25:10.9909145Z    Compiling serde_core v1.0.229
+2026-12-24T20:25:10.9972772Z    Compiling zmij v1.0.23
+2026-12-24T20:25:13.4238467Z    Compiling getrandom v0.4.3
+2026-12-24T20:25:13.8735297Z     Checking memchr v2.8.3
+2026-12-24T20:25:14.7329778Z    Compiling syn v3.0.10
+2026-12-24T20:25:14.7731212Z    Compiling syn v2.0.119
+2026-12-24T20:25:16.0152687Z    Compiling serde v1.0.229
+2026-12-24T20:25:16.5209701Z     Checking itoa v1.0.19
+2026-12-24T20:25:16.6886674Z     Checking windows-sys v0.61.2
+2026-12-24T20:25:17.9985662Z    Compiling icu_normalizer_data v2.4.0
+2026-12-24T20:25:18.5555610Z    Compiling icu_properties_data v2.4.0
+2026-12-24T20:25:18.7631852Z    Compiling smallvec v1.16.6
+2026-12-24T20:25:19.0432135Z    Compiling serde_json v1.0.157
+2026-12-24T20:25:20.2467648Z    Compiling synstructure v0.14.0
+2026-12-24T20:25:21.3563310Z    Compiling thiserror v2.0.21
+2026-12-24T20:25:21.8619288Z    Compiling parking_lot_core v0.9.12
+2026-12-24T20:25:22.2058052Z    Compiling autocfg v1.5.1
+2026-12-24T20:25:22.2761061Z    Compiling serde_derive v1.0.229
+2026-12-24T20:25:22.7603551Z    Compiling zerofrom-derive v0.1.8
+2026-12-24T20:25:23.3268640Z    Compiling yoke-derive v0.8.4
+2026-12-24T20:25:24.7155825Z    Compiling zerovec-derive v0.11.7
+2026-12-24T20:25:24.8859285Z    Compiling displaydoc v0.2.7
+2026-12-24T20:25:25.7882023Z    Compiling thiserror-impl v2.0.21
+2026-12-24T20:25:26.4650023Z    Compiling dunce v1.0.5
+2026-12-24T20:25:27.2645383Z    Compiling siphasher v1.0.4
+2026-12-24T20:25:27.4902961Z    Compiling scopeguard v1.2.0
+2026-12-24T20:25:27.5110955Z    Compiling phf_shared v0.14.0
+2026-12-24T20:25:27.5662636Z    Compiling lock_api v0.4.14
+2026-12-24T20:25:27.8317836Z    Compiling stable_deref_trait v1.2.1
+2026-12-24T20:25:27.8496680Z    Compiling winnow v1.0.5
+2026-12-24T20:25:27.8979758Z    Compiling foldhash v0.2.0
+2026-12-24T20:25:28.1142887Z    Compiling parking_lot v0.12.5
+2026-12-24T20:25:28.2259439Z    Compiling toml_datetime v1.1.3+spec-1.1.0
+2026-12-24T20:25:28.5823566Z    Compiling allocator-api2 v0.2.21
+2026-12-24T20:25:28.9171277Z    Compiling equivalent v1.0.3
+2026-12-24T20:25:28.9827476Z    Compiling fastrand v2.5.0
+2026-12-24T20:25:28.9832753Z    Compiling hashbrown v0.17.2
+2026-12-24T20:25:29.1364831Z    Compiling phf_generator v0.14.0
+2026-12-24T20:25:29.3829476Z    Compiling toml_parser v1.1.6+spec-1.1.0
+2026-12-24T20:25:29.7905159Z    Compiling percent-encoding v2.3.2
+2026-12-24T20:25:29.9770235Z    Compiling regex-syntax v0.8.12
+2026-12-24T20:25:30.2135191Z    Compiling zerofrom v0.1.8
+2026-12-24T20:25:30.3309204Z    Compiling aho-corasick v1.1.5
+2026-12-24T20:25:30.8800492Z     Checking once_cell v1.21.4
+2026-12-24T20:25:31.0632482Z    Compiling yoke v0.8.4
+2026-12-24T20:25:31.2727208Z    Compiling indexmap v2.14.2
+2026-12-24T20:25:31.2964264Z    Compiling jobserver v0.1.35
+2026-12-24T20:25:31.6550667Z    Compiling shlex v2.0.1
+2026-12-24T20:25:31.8554128Z    Compiling find-msvc-tools v0.1.15
+2026-12-24T20:25:32.1652341Z    Compiling regex-automata v0.4.19
+2026-12-24T20:25:32.7312025Z    Compiling cc v1.11.3
+2026-12-24T20:25:33.0540772Z     Checking log v0.4.35
+2026-12-24T20:25:33.2089744Z    Compiling zerovec v0.11.9
+2026-12-24T20:25:33.6216675Z    Compiling heck v0.5.0
+2026-12-24T20:25:33.9708047Z    Compiling phf_macros v0.14.0
+2026-12-24T20:25:34.0543799Z    Compiling serde_derive_internals v0.29.1
+2026-12-24T20:25:34.9196989Z    Compiling typeid v1.0.3
+2026-12-24T20:25:35.3108016Z    Compiling schemars_derive v0.8.22
+2026-12-24T20:25:35.4168051Z    Compiling num-conv v0.2.2
+2026-12-24T20:25:35.5771511Z    Compiling regex v1.13.2
+2026-12-24T20:25:36.1332690Z    Compiling time-core v0.1.9
+2026-12-24T20:25:36.9596160Z    Compiling tinystr v0.8.5
+2026-12-24T20:25:37.1536283Z    Compiling version_check v0.9.5
+2026-12-24T20:25:37.1858483Z    Compiling ident_case v1.0.1
+2026-12-24T20:25:37.2739182Z    Compiling utf_types v1.0.0
+2026-12-24T20:25:37.4947085Z    Compiling litemap v0.8.3
+2026-12-24T20:25:37.5841648Z    Compiling writeable v0.6.4
+2026-12-24T20:25:37.6192577Z    Compiling strsim v0.11.1
+2026-12-24T20:25:37.7299375Z    Compiling utf8_iter v1.1.0
+2026-12-24T20:25:37.8696211Z    Compiling darling_core v0.24.1
+2026-12-24T20:25:37.9133037Z    Compiling icu_locale_core v2.4.0
+2026-12-24T20:25:38.0235449Z    Compiling potential_utf v0.1.6
+2026-12-24T20:25:38.1851127Z    Compiling zerotrie v0.2.5
+2026-12-24T20:25:39.4892970Z     Checking windows-strings v0.5.1
+2026-12-24T20:25:39.6670802Z     Checking windows-result v0.4.1
+2026-12-24T20:25:39.8184078Z     Checking bytes v1.12.2
+2026-12-24T20:25:40.3841462Z    Compiling erased-serde v0.4.11
+2026-12-24T20:25:40.6770508Z     Checking pin-project-lite v0.2.18
+2026-12-24T20:25:40.7190075Z    Compiling icu_provider v2.4.0
+2026-12-24T20:25:40.7443880Z    Compiling icu_collections v2.4.0
+2026-12-24T20:25:41.0927837Z    Compiling libc v0.2.191
+2026-12-24T20:25:41.4367079Z    Compiling new_debug_unreachable v1.0.6
+2026-12-24T20:25:41.6762997Z    Compiling phf v0.14.0
+2026-12-24T20:25:41.6785207Z    Compiling phf_codegen v0.14.0
+2026-12-24T20:25:41.8081749Z    Compiling string_cache_codegen v0.11.2
+2026-12-24T20:25:42.3963345Z    Compiling precomputed-hash v0.1.1
+2026-12-24T20:25:42.4223424Z    Compiling darling_macro v0.24.1
+2026-12-24T20:25:42.4412514Z    Compiling anyhow v1.0.105
+2026-12-24T20:25:42.9277632Z    Compiling darling v0.24.1
+2026-12-24T20:25:42.9936569Z    Compiling serde_with_macros v3.25.0
+2026-12-24T20:25:43.0509155Z    Compiling web_atoms v0.3.0
+2026-12-24T20:25:43.7522567Z    Compiling icu_properties v2.4.0
+2026-12-24T20:25:43.8716881Z    Compiling icu_normalizer v2.4.0
+2026-12-24T20:25:44.5951282Z    Compiling semver v1.0.28
+2026-12-24T20:25:45.1307330Z    Compiling string_cache v0.11.0
+2026-12-24T20:25:45.3422022Z    Compiling idna_adapter v1.2.2
+2026-12-24T20:25:45.3589937Z    Compiling serde_spanned v1.1.3
+2026-12-24T20:25:45.7007900Z    Compiling dtoa v1.0.11
+2026-12-24T20:25:45.7226511Z    Compiling bitflags v2.13.2
+2026-12-24T20:25:45.8750293Z    Compiling toml_writer v1.2.0+spec-1.1.0
+2026-12-24T20:25:45.9803127Z    Compiling dtoa-short v0.3.5
+2026-12-24T20:25:46.0117293Z    Compiling idna v1.1.0
+2026-12-24T20:25:46.0854089Z    Compiling toml v1.2.2+spec-1.1.0
+2026-12-24T20:25:46.1159530Z    Compiling tendril v0.5.1
+2026-12-24T20:25:46.4564087Z     Checking http v1.5.0
+2026-12-24T20:25:46.9344832Z    Compiling form_urlencoded v1.2.3
+2026-12-24T20:25:46.9863394Z    Compiling indexmap v1.9.3
+2026-12-24T20:25:47.0941476Z    Compiling cssparser-macros v0.7.1
+2026-12-24T20:25:47.1962670Z    Compiling derive_more-impl v2.1.1
+2026-12-24T20:25:47.4285468Z    Compiling uuid v1.29.3
+2026-12-24T20:25:47.5630045Z    Compiling alloc-no-stdlib v3.0.0
+2026-12-24T20:25:47.6622801Z    Compiling camino v1.2.6
+2026-12-24T20:25:48.0242741Z    Compiling alloc-stdlib v0.3.0
+2026-12-24T20:25:48.0682786Z    Compiling cssparser v0.38.0
+2026-12-24T20:25:48.5597021Z    Compiling derive_more v2.1.1
+2026-12-24T20:25:48.6673459Z    Compiling url v2.5.9
+2026-12-24T20:25:48.6957318Z    Compiling markup5ever v0.40.0
+2026-12-24T20:25:49.0568604Z    Compiling winapi-util v0.1.11
+2026-12-24T20:25:49.1639409Z    Compiling servo_arc v0.5.0
+2026-12-24T20:25:49.3012082Z    Compiling powerfmt v0.2.1
+2026-12-24T20:25:49.3197495Z    Compiling fnv v1.0.7
+2026-12-24T20:25:49.5090800Z    Compiling deranged v0.5.9
+2026-12-24T20:25:49.5437667Z    Compiling rustc-hash v2.1.3
+2026-12-24T20:25:49.7025754Z    Compiling hashbrown v0.12.3
+2026-12-24T20:25:49.7192105Z    Compiling web-time v1.1.0
+2026-12-24T20:25:49.7764560Z    Compiling bit-vec v0.10.2
+2026-12-24T20:25:49.8280149Z     Checking futures-core v0.3.34
+2026-12-24T20:25:49.9841991Z    Compiling schemars v0.8.22
+2026-12-24T20:25:50.0472189Z    Compiling bit-set v0.11.1
+2026-12-24T20:25:50.2500708Z    Compiling cfb v0.14.0
+2026-12-24T20:25:50.8389188Z    Compiling selectors v0.41.0
+2026-12-24T20:25:50.8991399Z    Compiling time v0.3.55
+2026-12-24T20:25:51.0359979Z    Compiling same-file v1.0.6
+2026-12-24T20:25:51.1775237Z    Compiling html5ever v0.40.1
+2026-12-24T20:25:51.8403527Z    Compiling brotli-decompressor v6.4.0
+2026-12-24T20:25:52.2873782Z     Checking socket2 v0.6.5
+2026-12-24T20:25:52.6154336Z     Checking mio v1.2.5
+2026-12-24T20:25:52.6444991Z    Compiling jsonptr v0.8.2
+2026-12-24T20:25:53.1191133Z    Compiling quick-xml v0.42.0
+2026-12-24T20:25:53.3031196Z    Compiling cargo-platform v0.3.3
+2026-12-24T20:25:53.7915615Z    Compiling dyn-clone v1.0.20
+2026-12-24T20:25:53.7985511Z    Compiling tauri-utils v2.11.0
+2026-12-24T20:25:53.9439569Z    Compiling base64 v0.23.1
+2026-12-24T20:25:54.4039429Z    Compiling plist v1.10.4
+2026-12-24T20:25:54.4751366Z    Compiling cargo_metadata v0.23.1
+2026-12-24T20:25:55.6140735Z    Compiling brotli v9.1.3
+2026-12-24T20:25:55.7076527Z     Checking tokio v1.54.1
+2026-12-24T20:25:56.0528912Z    Compiling json-patch v5.0.0
+2026-12-24T20:25:56.4297996Z    Compiling dom_query v0.30.0
+2026-12-24T20:25:56.6267305Z    Compiling serde-untagged v0.1.9
+2026-12-24T20:25:56.8976979Z    Compiling walkdir v2.5.1
+2026-12-24T20:25:57.5816940Z    Compiling infer v0.22.0
+2026-12-24T20:25:58.2111151Z    Compiling urlpattern v0.6.0
+2026-12-24T20:25:58.6602680Z    Compiling serde_with v3.25.0
+2026-12-24T20:25:59.6554966Z    Compiling cmake v0.1.58
+2026-12-24T20:25:59.9260602Z    Compiling glob v0.3.4
+2026-12-24T20:25:59.9905530Z    Compiling fs_extra v1.3.0
+2026-12-24T20:26:00.1378329Z    Compiling ctor v1.0.14
+2026-12-24T20:26:00.2938009Z    Compiling aws-lc-sys v0.47.0
+2026-12-24T20:26:01.0359200Z     Checking tracing-core v0.1.36
+2026-12-24T20:26:01.3682059Z    Compiling tracing-attributes v0.1.31
+2026-12-24T20:26:01.4107346Z    Compiling zeroize_derive v1.5.0
+2026-12-24T20:26:02.2021159Z     Checking futures-sink v0.3.34
+2026-12-24T20:26:02.2931822Z     Checking zeroize v1.9.2
+2026-12-24T20:26:02.6902310Z    Compiling ring v0.17.14
+2026-12-24T20:26:02.9855006Z     Checking tracing v0.1.44
+2026-12-24T20:26:03.2445856Z    Compiling aws-lc-rs v1.19.0
+2026-12-24T20:26:03.5822229Z     Checking futures-channel v0.3.34
+2026-12-24T20:26:03.7455514Z    Compiling futures-macro v0.3.34
+2026-12-24T20:26:04.4861874Z    Compiling windows-interface v0.59.3
+2026-12-24T20:26:05.1304772Z    Compiling windows-implement v0.60.2
+2026-12-24T20:26:05.9891429Z    Compiling crc32fast v1.5.6
+2026-12-24T20:26:06.3030993Z     Checking futures-io v0.3.34
+2026-12-24T20:26:06.4043586Z     Checking futures-task v0.3.34
+2026-12-24T20:26:06.6293323Z     Checking slab v0.4.12
+2026-12-24T20:26:06.7943916Z     Checking futures-util v0.3.34
+2026-12-24T20:26:07.0402710Z     Checking windows-core v0.62.2
+2026-12-24T20:26:07.5867232Z     Checking getrandom v0.2.17
+2026-12-24T20:26:07.6788980Z     Checking untrusted v0.7.1
+2026-12-24T20:26:07.8091619Z     Checking untrusted v0.9.0
+2026-12-24T20:26:09.3102826Z     Checking rustls-pki-types v1.16.0
+2026-12-24T20:26:09.6325197Z     Checking http-body v1.1.0
+2026-12-24T20:26:09.7045385Z     Checking windows-registry v0.6.1
+2026-12-24T20:26:09.7418223Z    Compiling num-traits v0.2.19
+2026-12-24T20:26:09.8837583Z    Compiling zerocopy v0.8.65
+2026-12-24T20:26:09.9566026Z    Compiling httparse v1.10.1
+2026-12-24T20:26:10.3032956Z    Compiling rustls v0.23.48
+2026-12-24T20:26:10.5124694Z     Checking windows-threading v0.2.1
+2026-12-24T20:26:10.5674546Z    Compiling ref-cast v1.0.27
+2026-12-24T20:26:10.5921215Z     Checking try-lock v0.2.5
+2026-12-24T20:26:10.6634984Z     Checking subtle v2.6.1
+2026-12-24T20:26:10.7806122Z    Compiling simd-adler32 v0.3.10
+2026-12-24T20:26:10.8691624Z     Checking tower-service v0.3.3
+2026-12-24T20:26:10.9783614Z     Checking want v0.3.2
+2026-12-24T20:26:11.0255148Z     Checking windows-future v0.3.2
+2026-12-24T20:26:11.7888546Z     Checking windows-numerics v0.3.1
+2026-12-24T20:26:11.8691535Z     Checking windows-collections v0.3.2
+2026-12-24T20:26:11.9279356Z    Compiling ahash v0.8.13
+2026-12-24T20:26:12.2018049Z    Compiling time-macros v0.2.32
+2026-12-24T20:26:12.3923003Z    Compiling ref-cast-impl v1.0.27
+2026-12-24T20:26:13.4057266Z    Compiling crossbeam-utils v0.8.23
+2026-12-24T20:26:13.7204936Z     Checking raw-window-handle v0.6.2
+2026-12-24T20:26:13.9960420Z    Compiling typenum v1.20.1
+2026-12-24T20:26:15.1184333Z    Compiling adler2 v2.0.1
+2026-12-24T20:26:15.2273165Z     Checking atomic-waker v1.1.2
+2026-12-24T20:26:15.2988413Z     Checking hyper v1.13.0
+2026-12-24T20:26:16.1299056Z    Compiling hybrid-array v0.4.15
+2026-12-24T20:26:16.8416669Z     Checking windows v0.62.2
+2026-12-24T20:26:17.7324376Z     Checking sync_wrapper v1.0.2
+2026-12-24T20:26:17.8063281Z    Compiling webview2-com-sys v0.39.1
+2026-12-24T20:26:18.0881097Z     Checking dpi v0.1.2
+2026-12-24T20:26:18.4539867Z     Checking tower-layer v0.3.3
+2026-12-24T20:26:18.6143432Z     Checking ipnet v2.12.2
+2026-12-24T20:26:19.0313721Z     Checking hyper-util v0.1.21
+2026-12-24T20:26:20.2106245Z     Checking tower v0.5.3
+2026-12-24T20:26:21.1807075Z    Compiling miniz_oxide v0.9.1
+2026-12-24T20:26:21.9943350Z     Checking num-integer v0.1.47
+2026-12-24T20:26:22.0354736Z    Compiling tauri v2.13.0
+2026-12-24T20:26:22.2683183Z    Compiling tauri-plugin v2.8.0
+2026-12-24T20:26:23.3375188Z    Compiling cookie v0.18.3
+2026-12-24T20:26:23.6046649Z     Checking ownmcp-control v0.1.0 (D:\a\probes-tmp\probes-tmp\apps\desktop\crates\control)
+2026-12-24T20:26:25.5980420Z    Compiling flate2 v1.1.11
+2026-12-24T20:26:25.8112155Z     Checking crossbeam-channel v0.5.17
+2026-12-24T20:26:26.1249788Z     Checking tower-http v0.6.11
+2026-12-24T20:26:26.4699871Z    Compiling crypto-common v0.2.2
+2026-12-24T20:26:27.3594901Z    Compiling block-buffer v0.12.1
+2026-12-24T20:26:27.5627978Z    Compiling miniz_oxide v0.8.9
+2026-12-24T20:26:27.7951231Z    Compiling fdeflate v0.3.7
+2026-12-24T20:26:28.2944549Z     Checking http-body-util v0.1.5
+2026-12-24T20:26:28.4185642Z     Checking tokio-util v0.7.20
+2026-12-24T20:26:28.8430479Z    Compiling pin-project-internal v1.2.0
+2026-12-24T20:26:28.9458740Z    Compiling webview2-com-macros v0.8.1
+2026-12-24T20:26:30.3531833Z     Checking windows-version v0.1.7
+2026-12-24T20:26:30.4250351Z     Checking jiff-tzdb v0.1.10
+2026-12-24T20:26:30.5223685Z    Compiling const-oid v0.10.3
+2026-12-24T20:26:30.8425734Z     Checking tinyvec v1.13.3
+2026-12-24T20:26:31.2514468Z     Checking unicode-normalization v0.1.26
+2026-12-24T20:26:31.7499539Z     Checking tempfile v3.27.0
+2026-12-24T20:26:32.0634796Z    Compiling digest v0.11.3
+2026-12-24T20:26:32.3607497Z     Checking jiff-tzdb-platform v0.1.3
+2026-12-24T20:26:32.4064705Z     Checking pin-project v1.2.0
+2026-12-24T20:26:32.7961480Z    Compiling png v0.18.1
+2026-12-24T20:26:35.1505173Z     Checking num-bigint v0.4.8
+2026-12-24T20:26:36.4289251Z     Checking futures-executor v0.3.34
+2026-12-24T20:26:39.3967225Z    Compiling vswhom-sys v0.1.3
+2026-12-24T20:26:39.7214635Z    Compiling snafu-derive v0.8.9
+2026-12-24T20:26:41.3409358Z     Checking bstr v1.14.0
+2026-12-24T20:26:41.7865713Z    Compiling wry v0.58.2
+2026-12-24T20:26:42.2083695Z    Compiling byteorder v1.5.0
+2026-12-24T20:26:42.2672035Z    Compiling tauri-runtime v2.13.0
+2026-12-24T20:26:42.5041465Z    Compiling borrow-or-share v0.2.4
+2026-12-24T20:26:42.6302047Z    Compiling muda v0.22.2
+2026-12-24T20:26:42.8029862Z    Compiling bit-vec v0.8.0
+2026-12-24T20:26:42.8434134Z     Checking jiff-core v0.1.8
+2026-12-24T20:26:43.0711837Z    Compiling cpufeatures v0.3.1
+2026-12-24T20:26:43.1273151Z     Checking base64 v0.22.1
+2026-12-24T20:26:43.7885167Z     Checking jiff v0.2.46
+2026-12-24T20:26:43.8378693Z     Checking pem v3.0.6
+2026-12-24T20:26:44.0066653Z    Compiling sha2 v0.11.1
+2026-12-24T20:26:45.0583403Z    Compiling bit-set v0.8.0
+2026-12-24T20:26:46.8131445Z    Compiling fluent-uri v0.4.1
+2026-12-24T20:26:47.7600599Z    Compiling ico v0.6.0
+2026-12-24T20:26:48.5072788Z     Checking snafu v0.8.9
+2026-12-24T20:26:48.7927651Z     Checking globset v0.4.22
+2026-12-24T20:26:50.7012545Z     Checking futures v0.3.34
+2026-12-24T20:26:50.7552290Z     Checking num-rational v0.4.2
+2026-12-24T20:26:51.2265338Z     Checking olpc-cjson v0.1.4
+2026-12-24T20:26:51.3487257Z     Checking ownmcp-supervisor v0.1.0 (D:\a\probes-tmp\probes-tmp\apps\desktop\crates\supervisor)
+2026-12-24T20:26:51.3499993Z     Checking num-iter v0.1.46
+2026-12-24T20:26:51.4425869Z     Checking num-complex v0.4.6
+2026-12-24T20:26:51.8891804Z     Checking keyboard-types v0.8.3
+2026-12-24T20:26:53.0140681Z    Compiling toml_edit v0.25.20+spec-1.1.0
+2026-12-24T20:26:54.2113201Z     Checking webview2-com v0.39.1
+2026-12-24T20:26:54.4768490Z     Checking serde_plain v1.0.2
+2026-12-24T20:26:54.6450253Z    Compiling async-recursion v1.2.0
+2026-12-24T20:26:55.3748347Z    Compiling async-trait v0.1.92
+2026-12-24T20:26:56.2842484Z    Compiling micromap v0.3.0
+2026-12-24T20:26:56.6325860Z     Checking hex v0.4.3
+2026-12-24T20:26:56.7013167Z    Compiling tray-icon v0.27.0
+2026-12-24T20:26:56.7963120Z     Checking unicode-segmentation v1.13.3
+2026-12-24T20:26:56.9027243Z    Compiling getrandom v0.3.4
+2026-12-24T20:26:56.9220329Z    Compiling tauri-runtime-wry v2.13.0
+2026-12-24T20:26:57.1354941Z     Checking option-ext v0.2.0
+2026-12-24T20:26:57.2046847Z     Checking typed-path v0.9.3
+2026-12-24T20:26:57.2272256Z    Compiling rustversion v1.0.23
+2026-12-24T20:26:57.2871115Z     Checking tao v0.38.0
+2026-12-24T20:26:57.6891557Z     Checking dirs-sys v0.5.0
+2026-12-24T20:26:58.5034239Z    Compiling referencing v0.61.2
+2026-12-24T20:26:58.8416334Z    Compiling proc-macro-crate v3.5.0
+2026-12-24T20:26:59.4570732Z     Checking num v0.4.3
+2026-12-24T20:26:59.5505847Z    Compiling tauri-codegen v2.8.0
+2026-12-24T20:27:00.0448266Z    Compiling fancy-regex v0.20.2
+2026-12-24T20:27:00.1697455Z     Checking softbuffer v0.4.8
+2026-12-24T20:27:00.4688892Z    Compiling jsonschema-regex v0.61.2
+2026-12-24T20:27:01.1582662Z    Compiling serialize-to-javascript-impl v0.1.2
+2026-12-24T20:27:01.5998962Z    Compiling jsonschema-value v0.61.2
+2026-12-24T20:27:02.0419263Z    Compiling unicode-general-category v1.1.0
+2026-12-24T20:27:02.7192312Z    Compiling tauri-macros v2.8.0
+2026-12-24T20:27:02.8450634Z     Checking serialize-to-javascript v0.1.2
+2026-12-24T20:27:02.9169987Z    Compiling jsonschema-macros-core v0.61.2
+2026-12-24T20:27:04.1813415Z     Checking fraction v0.17.0
+2026-12-24T20:27:04.6753293Z    Compiling vswhom v0.1.0
+2026-12-24T20:27:04.7971063Z     Checking dirs v7.0.0
+2026-12-24T20:27:05.0527095Z     Checking window-vibrancy v0.8.1
+2026-12-24T20:27:05.2044383Z    Compiling rustc_version v0.4.1
+2026-12-24T20:27:05.5677578Z    Compiling winreg v0.56.0
+2026-12-24T20:27:05.6903463Z    Compiling strum_macros v0.28.0
+2026-12-24T20:27:06.0065375Z    Compiling serde_repr v0.1.21
+2026-12-24T20:27:06.5593831Z     Checking bytecount v0.6.9
+2026-12-24T20:27:06.6787793Z     Checking vsimd v0.8.0
+2026-12-24T20:27:07.1570128Z     Checking outref v0.5.2
+2026-12-24T20:27:07.8220953Z     Checking mime v0.3.18
+2026-12-24T20:27:08.4760757Z     Checking num-cmp v0.1.0
+2026-12-24T20:27:09.2704098Z     Checking strum v0.28.0
+2026-12-24T20:27:10.4358063Z     Checking uuid-simd v0.8.0
+2026-12-24T20:27:10.6393457Z    Compiling embed-resource v3.0.12
+2026-12-24T20:27:10.9605268Z    Compiling constant_time_eq v0.6.2
+2026-12-24T20:27:12.2971719Z    Compiling jsonschema-macros v0.61.2
+2026-12-24T20:27:13.3188137Z     Checking version-ranges v0.1.3
+2026-12-24T20:27:13.7914816Z     Checking email_address v0.2.10
+2026-12-24T20:27:13.9953057Z     Checking data-encoding v2.11.1
+2026-12-24T20:27:14.4103890Z     Checking jsonschema v0.61.2
+2026-12-24T20:27:15.2231440Z     Checking codespace v0.1.1
+2026-12-24T20:27:15.4667812Z    Compiling tauri-winres v0.3.7
+2026-12-24T20:27:16.2968021Z    Compiling tauri-plugin-autostart v2.7.0
+2026-12-24T20:27:16.9024601Z    Compiling tauri-plugin-updater v2.14.1
+2026-12-24T20:27:17.3720444Z    Compiling tauri-plugin-deep-link v2.6.3
+2026-12-24T20:27:18.0033893Z    Compiling cargo_toml v1.0.1
+2026-12-24T20:27:18.9409585Z     Checking regress v0.12.0
+2026-12-24T20:27:21.1460446Z    Compiling static_vcruntime v3.0.0
+2026-12-24T20:27:21.3444396Z    Compiling tauri-build v2.8.0
+2026-12-24T20:27:23.1734274Z     Checking os_info v3.15.0
+2026-12-24T20:27:23.3608194Z     Checking typed-path v0.13.0
+2026-12-24T20:27:23.9150210Z    Compiling rfd v0.18.0
+2026-12-24T20:27:24.1825727Z    Compiling prettyplease v0.2.37
+2026-12-24T20:27:24.2147826Z     Checking typespace v0.1.4
+2026-12-24T20:27:24.4169326Z     Checking zip v9.9.0
+2026-12-24T20:27:24.6998801Z     Checking auto-launch v0.6.0
+2026-12-24T20:27:24.8635371Z    Compiling ownmcp v0.1.0 (D:\a\probes-tmp\probes-tmp\apps\desktop\src-tauri)
+2026-12-24T20:27:26.6972716Z     Checking minisign-verify v0.3.0
+2026-12-24T20:27:26.7617247Z     Checking typify-impl v0.10.2
+2026-12-24T20:27:27.5824034Z     Checking typify v0.10.2
+2026-12-24T20:27:28.8029154Z     Checking tauri-plugin-single-instance v2.5.5
+2026-12-24T20:27:29.2633179Z     Checking ownmcp-control-generate v0.1.0 (D:\a\probes-tmp\probes-tmp\apps\desktop\crates\control-generate)
+2026-12-24T20:27:30.1080178Z warning: function `running_past_late_starts` is never used
+2026-12-24T20:27:30.1081275Z    --> crates\supervisor\tests\lifecycle.rs:161:4
+2026-12-24T20:27:30.1157167Z     |
+2026-12-24T20:27:30.1358342Z 161 | fn running_past_late_starts(supervisor: &Supervisor) -> Status {
+2026-12-24T20:27:30.1361579Z     |    ^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-24T20:27:30.1390002Z     |
+2026-12-24T20:27:30.1397848Z     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+2026-12-24T20:27:30.1461739Z 
+2026-12-24T20:27:30.1473245Z warning: `ownmcp-supervisor` (test "lifecycle") generated 1 warning
+2026-12-24T20:27:39.7271085Z     Checking rustls-webpki v0.103.17
+2026-12-24T20:27:42.5040767Z     Checking tokio-rustls v0.26.6
+2026-12-24T20:27:42.5041523Z     Checking rustls-platform-verifier v0.7.1
+2026-12-24T20:27:42.6899317Z     Checking hyper-rustls v0.27.10
+2026-12-24T20:27:42.8265338Z     Checking reqwest v0.13.5
+2026-12-24T20:27:43.4492651Z     Checking tough v0.24.0
+2026-12-24T20:27:45.5064749Z     Checking ownmcp-trust v0.1.0 (D:\a\probes-tmp\probes-tmp\apps\desktop\crates\trust)
+2026-12-24T20:27:49.9349381Z warning: method `admissions` is never used
+2026-12-24T20:27:49.9350036Z    --> src-tauri\src\bridge.rs:171:8
+2026-12-24T20:27:49.9350361Z     |
+2026-12-24T20:27:49.9350599Z  94 | impl Bridge {
+2026-12-24T20:27:49.9350985Z     | ----------- method in this implementation
+2026-12-24T20:27:49.9351366Z ...
+2026-12-24T20:27:49.9351706Z 171 |     fn admissions(&self) -> usize {
+2026-12-24T20:27:49.9352081Z     |        ^^^^^^^^^^
+2026-12-24T20:27:49.9352349Z     |
+2026-12-24T20:27:49.9352715Z     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+2026-12-24T20:27:49.9353551Z 
+2026-12-24T20:27:50.2138713Z warning: `ownmcp` (bin "ownmcp" test) generated 1 warning
+2026-12-24T20:27:50.2153323Z     Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 56s
+2026-12-24T20:27:50.4148722Z ##[group]Run cargo test --locked -p ownmcp --bin ownmcp
+2026-12-24T20:27:50.4149156Z cargo test --locked -p ownmcp --bin ownmcp
+2026-12-24T20:27:50.4160910Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-24T20:27:50.4161352Z env:
+2026-12-24T20:27:50.4161521Z   BUN_PIN: 1.4.5
+2026-12-24T20:27:50.4161713Z   CARGO_TERM_COLOR: never
+2026-12-24T20:27:50.4161944Z   CARGO_INCREMENTAL: 0
+2026-12-24T20:27:50.4162182Z   CANDIDATE: 116a18fcd757fb9d45f06f5d8c206127258c472c
+2026-12-24T20:27:50.4162448Z ##[endgroup]
+2026-12-24T20:27:51.0814306Z    Compiling windows-link v0.2.1
+2026-12-24T20:27:51.0815599Z    Compiling quote v1.0.47
+2026-12-24T20:27:51.0816704Z    Compiling cfg-if v1.0.5
+2026-12-24T20:27:51.0817512Z    Compiling memchr v2.8.3
+2026-12-24T20:27:51.1440642Z    Compiling getrandom v0.4.3
+2026-12-24T20:27:51.1473473Z    Compiling itoa v1.0.19
+2026-12-24T20:27:51.3083890Z    Compiling writeable v0.6.4
+2026-12-24T20:27:51.3712604Z    Compiling syn v3.0.10
+2026-12-24T20:27:51.4445870Z    Compiling syn v2.0.119
+2026-12-24T20:27:51.6877253Z    Compiling litemap v0.8.3
+2026-12-24T20:27:51.9066627Z    Compiling utf_types v1.0.0
+2026-12-24T20:27:52.1773458Z    Compiling utf8_iter v1.1.0
+2026-12-24T20:27:52.1929921Z    Compiling serde_core v1.0.229
+2026-12-24T20:27:52.3768703Z    Compiling siphasher v1.0.4
+2026-12-24T20:27:52.6047065Z    Compiling icu_normalizer_data v2.4.0
+2026-12-24T20:27:52.6664374Z    Compiling icu_properties_data v2.4.0
+2026-12-24T20:27:52.8554430Z    Compiling log v0.4.35
+2026-12-24T20:27:53.0803489Z    Compiling dunce v1.0.5
+2026-12-24T20:27:53.3279019Z    Compiling zmij v1.0.23
+2026-12-24T20:27:53.7231749Z    Compiling phf_shared v0.14.0
+2026-12-24T20:27:54.0658996Z    Compiling bytes v1.12.2
+2026-12-24T20:27:55.0652745Z    Compiling windows-sys v0.61.2
+2026-12-24T20:27:55.1290235Z    Compiling phf_generator v0.14.0
+2026-12-24T20:27:55.3463463Z    Compiling http v1.5.0
+2026-12-24T20:27:56.9381607Z    Compiling synstructure v0.14.0
+2026-12-24T20:27:57.7186664Z    Compiling regex-syntax v0.8.12
+2026-12-24T20:27:58.1289087Z    Compiling phf_macros v0.14.0
+2026-12-24T20:27:58.4036413Z    Compiling zerofrom-derive v0.1.8
+2026-12-24T20:27:59.0476136Z    Compiling yoke-derive v0.8.4
+2026-12-24T20:28:00.2286396Z    Compiling zerofrom v0.1.8
+2026-12-24T20:28:00.3655063Z    Compiling serde_derive v1.0.229
+2026-12-24T20:28:00.5998831Z    Compiling zerovec-derive v0.11.7
+2026-12-24T20:28:02.0200630Z    Compiling displaydoc v0.2.7
+2026-12-24T20:28:02.5953077Z    Compiling thiserror-impl v2.0.21
+2026-12-24T20:28:02.9001243Z    Compiling yoke v0.8.4
+2026-12-24T20:28:03.1165319Z    Compiling zerovec v0.11.9
+2026-12-24T20:28:03.9086065Z    Compiling base64 v0.23.1
+2026-12-24T20:28:04.3621658Z    Compiling thiserror v2.0.21
+2026-12-24T20:28:04.4791936Z    Compiling scopeguard v1.2.0
+2026-12-24T20:28:04.5276790Z    Compiling num-conv v0.2.2
+2026-12-24T20:28:04.5563067Z    Compiling time-core v0.1.9
+2026-12-24T20:28:04.6054454Z    Compiling lock_api v0.4.14
+2026-12-24T20:28:04.6861244Z    Compiling serde v1.0.229
+2026-12-24T20:28:04.7762097Z    Compiling tinystr v0.8.5
+2026-12-24T20:28:04.8845339Z    Compiling jobserver v0.1.35
+2026-12-24T20:28:05.0231474Z    Compiling deranged v0.5.9
+2026-12-24T20:28:05.2348017Z    Compiling powerfmt v0.2.1
+2026-12-24T20:28:05.4676774Z    Compiling winnow v1.0.5
+2026-12-24T20:28:05.4718931Z    Compiling cc v1.11.3
+2026-12-24T20:28:06.4036740Z    Compiling toml_parser v1.1.6+spec-1.1.0
+2026-12-24T20:28:07.0016488Z    Compiling darling_core v0.24.1
+2026-12-24T20:28:07.7870121Z    Compiling icu_locale_core v2.4.0
+2026-12-24T20:28:09.4999388Z    Compiling potential_utf v0.1.6
+2026-12-24T20:28:09.7324943Z    Compiling zerotrie v0.2.5
+2026-12-24T20:28:10.2541023Z    Compiling toml_writer v1.2.0+spec-1.1.0
+2026-12-24T20:28:10.5720972Z    Compiling icu_provider v2.4.0
+2026-12-24T20:28:11.0893635Z    Compiling icu_collections v2.4.0
+2026-12-24T20:28:12.0060996Z    Compiling typeid v1.0.3
+2026-12-24T20:28:12.0091808Z    Compiling darling_macro v0.24.1
+2026-12-24T20:28:12.1316946Z    Compiling stable_deref_trait v1.2.1
+2026-12-24T20:28:12.2019737Z    Compiling hashbrown v0.17.2
+2026-12-24T20:28:12.6837890Z    Compiling equivalent v1.0.3
+2026-12-24T20:28:12.8088285Z    Compiling web-time v1.1.0
+2026-12-24T20:28:12.9027841Z    Compiling fnv v1.0.7
+2026-12-24T20:28:12.9773272Z    Compiling darling v0.24.1
+2026-12-24T20:28:13.0431589Z    Compiling indexmap v2.14.2
+2026-12-24T20:28:13.3186439Z    Compiling phf v0.14.0
+2026-12-24T20:28:13.5918168Z    Compiling parking_lot_core v0.9.12
+2026-12-24T20:28:13.9229306Z    Compiling phf_codegen v0.14.0
+2026-12-24T20:28:14.0057093Z    Compiling string_cache_codegen v0.11.2
+2026-12-24T20:28:14.0249141Z    Compiling alloc-no-stdlib v3.0.0
+2026-12-24T20:28:14.0558199Z    Compiling serde_json v1.0.157
+2026-12-24T20:28:14.1329448Z    Compiling alloc-stdlib v0.3.0
+2026-12-24T20:28:14.3120201Z    Compiling parking_lot v0.12.5
+2026-12-24T20:28:14.3710347Z    Compiling serde_with_macros v3.25.0
+2026-12-24T20:28:14.5814428Z    Compiling web_atoms v0.3.0
+2026-12-24T20:28:15.0510965Z    Compiling icu_properties v2.4.0
+2026-12-24T20:28:15.3438026Z    Compiling icu_normalizer v2.4.0
+2026-12-24T20:28:16.2486641Z    Compiling quick-xml v0.42.0
+2026-12-24T20:28:16.4256129Z    Compiling semver v1.0.28
+2026-12-24T20:28:16.7620337Z    Compiling idna_adapter v1.2.2
+2026-12-24T20:28:16.9734906Z    Compiling string_cache v0.11.0
+2026-12-24T20:28:17.5297790Z    Compiling brotli-decompressor v6.4.0
+2026-12-24T20:28:18.2732715Z    Compiling toml_datetime v1.1.3+spec-1.1.0
+2026-12-24T20:28:18.7388193Z    Compiling serde_spanned v1.1.3
+2026-12-24T20:28:18.8233695Z    Compiling percent-encoding v2.3.2
+2026-12-24T20:28:18.9258187Z    Compiling toml v1.2.2+spec-1.1.0
+2026-12-24T20:28:19.0356554Z    Compiling form_urlencoded v1.2.3
+2026-12-24T20:28:19.2586217Z    Compiling brotli v9.1.3
+2026-12-24T20:28:20.0773911Z    Compiling idna v1.1.0
+2026-12-24T20:28:20.5192663Z    Compiling anyhow v1.0.105
+2026-12-24T20:28:21.4828334Z    Compiling cssparser-macros v0.7.1
+2026-12-24T20:28:21.9757771Z    Compiling derive_more-impl v2.1.1
+2026-12-24T20:28:22.5800700Z    Compiling aho-corasick v1.1.5
+2026-12-24T20:28:22.6480171Z    Compiling uuid v1.29.3
+2026-12-24T20:28:23.5381274Z    Compiling windows-result v0.4.1
+2026-12-24T20:28:23.7460621Z    Compiling windows-strings v0.5.1
+2026-12-24T20:28:24.0707991Z    Compiling smallvec v1.16.6
+2026-12-24T20:28:24.5028166Z    Compiling glob v0.3.4
+2026-12-24T20:28:24.6017307Z    Compiling ctor v1.0.14
+2026-12-24T20:28:24.9067150Z    Compiling pin-project-lite v0.2.18
+2026-12-24T20:28:25.0230819Z    Compiling dyn-clone v1.0.20
+2026-12-24T20:28:25.2234605Z    Compiling regex-automata v0.4.19
+2026-12-24T20:28:25.2769622Z    Compiling derive_more v2.1.1
+2026-12-24T20:28:25.4547922Z    Compiling cssparser v0.38.0
+2026-12-24T20:28:25.7034050Z    Compiling markup5ever v0.40.0
+2026-12-24T20:28:26.0329642Z    Compiling url v2.5.9
+2026-12-24T20:28:26.2683538Z    Compiling winapi-util v0.1.11
+2026-12-24T20:28:26.6379128Z    Compiling serde_derive_internals v0.29.1
+2026-12-24T20:28:26.7112683Z    Compiling selectors v0.41.0
+2026-12-24T20:28:27.6283291Z    Compiling indexmap v1.9.3
+2026-12-24T20:28:28.0883598Z    Compiling schemars_derive v0.8.22
+2026-12-24T20:28:28.1264975Z    Compiling same-file v1.0.6
+2026-12-24T20:28:28.1888392Z    Compiling html5ever v0.40.1
+2026-12-24T20:28:28.3224500Z    Compiling regex v1.13.2
+2026-12-24T20:28:29.0447432Z    Compiling cfb v0.14.0
+2026-12-24T20:28:29.5988869Z    Compiling jsonptr v0.8.2
+2026-12-24T20:28:29.8853974Z    Compiling erased-serde v0.4.11
+2026-12-24T20:28:30.2975420Z    Compiling time v0.3.55
+2026-12-24T20:28:30.3511738Z    Compiling dom_query v0.30.0
+2026-12-24T20:28:30.7077852Z    Compiling serde-untagged v0.1.9
+2026-12-24T20:28:30.7342142Z    Compiling cargo_metadata v0.23.1
+2026-12-24T20:28:31.0118992Z    Compiling json-patch v5.0.0
+2026-12-24T20:28:31.8681437Z    Compiling schemars v0.8.22
+2026-12-24T20:28:32.8160486Z    Compiling infer v0.22.0
+2026-12-24T20:28:33.4718661Z    Compiling plist v1.10.4
+2026-12-24T20:28:33.8881996Z    Compiling urlpattern v0.6.0
+2026-12-24T20:28:34.0194164Z    Compiling walkdir v2.5.1
+2026-12-24T20:28:34.8435333Z    Compiling serde_with v3.25.0
+2026-12-24T20:28:35.3103488Z    Compiling libc v0.2.191
+2026-12-24T20:28:35.7024898Z    Compiling once_cell v1.21.4
+2026-12-24T20:28:37.1036547Z    Compiling futures-core v0.3.34
+2026-12-24T20:28:37.2506367Z    Compiling tauri-utils v2.11.0
+2026-12-24T20:28:37.3299578Z    Compiling mio v1.2.5
+2026-12-24T20:28:38.2445818Z    Compiling socket2 v0.6.5
+2026-12-24T20:28:38.3332106Z    Compiling windows-implement v0.60.2
+2026-12-24T20:28:38.7618465Z    Compiling windows-interface v0.59.3
+2026-12-24T20:28:38.9923792Z    Compiling tokio v1.54.1
+2026-12-24T20:28:39.7344916Z    Compiling windows-core v0.62.2
+2026-12-24T20:28:40.6137641Z    Compiling cmake v0.1.58
+2026-12-24T20:28:40.6610613Z    Compiling bitflags v2.13.2
+2026-12-24T20:28:41.1018731Z    Compiling aws-lc-sys v0.47.0
+2026-12-24T20:28:42.8346064Z    Compiling simd-adler32 v0.3.10
+2026-12-24T20:28:48.3871798Z    Compiling tracing-core v0.1.36
+2026-12-24T20:28:49.3218350Z    Compiling zeroize_derive v1.5.0
+2026-12-24T20:28:50.0721501Z    Compiling tracing-attributes v0.1.31
+2026-12-24T20:28:51.8460681Z    Compiling windows-threading v0.2.1
+2026-12-24T20:28:51.9736874Z    Compiling adler2 v2.0.1
+2026-12-24T20:28:52.0946085Z    Compiling futures-sink v0.3.34
+2026-12-24T20:28:52.1848242Z    Compiling windows-future v0.3.2
+2026-12-24T20:28:52.7401699Z    Compiling tracing v0.1.44
+2026-12-24T20:28:53.0332654Z    Compiling zeroize v1.9.2
+2026-12-24T20:28:53.1342989Z    Compiling crc32fast v1.5.6
+2026-12-24T20:28:53.2317602Z    Compiling windows-numerics v0.3.1
+2026-12-24T20:28:53.4139957Z    Compiling windows-collections v0.3.2
+2026-12-24T20:28:53.7722190Z    Compiling ring v0.17.14
+2026-12-24T20:28:54.0000225Z    Compiling time-macros v0.2.32
+2026-12-24T20:28:54.4373776Z    Compiling option-ext v0.2.0
+2026-12-24T20:28:54.5127363Z    Compiling typenum v1.20.1
+2026-12-24T20:28:55.6474512Z    Compiling raw-window-handle v0.6.2
+2026-12-24T20:28:55.9919364Z    Compiling hybrid-array v0.4.15
+2026-12-24T20:28:58.6793126Z    Compiling windows v0.62.2
+2026-12-24T20:28:59.1603887Z    Compiling futures-channel v0.3.34
+2026-12-24T20:28:59.2998246Z    Compiling miniz_oxide v0.9.1
+2026-12-24T20:28:59.4112937Z    Compiling dpi v0.1.2
+2026-12-24T20:28:59.8210705Z    Compiling webview2-com-sys v0.39.1
+2026-12-24T20:29:00.1691105Z    Compiling futures-macro v0.3.34
+2026-12-24T20:29:00.5192304Z    Compiling futures-io v0.3.34
+2026-12-24T20:29:00.7386891Z    Compiling slab v0.4.12
+2026-12-24T20:29:00.9277913Z    Compiling futures-task v0.3.34
+2026-12-24T20:29:01.1735427Z    Compiling futures-util v0.3.34
+2026-12-24T20:29:01.1738162Z    Compiling flate2 v1.1.11
+2026-12-24T20:29:02.4146112Z    Compiling tauri v2.13.0
+2026-12-24T20:29:04.0546602Z    Compiling crossbeam-utils v0.8.23
+2026-12-24T20:29:04.7678084Z    Compiling miniz_oxide v0.8.9
+2026-12-24T20:29:04.9706966Z    Compiling tauri-plugin v2.8.0
+2026-12-24T20:29:05.5072399Z    Compiling fdeflate v0.3.7
+2026-12-24T20:29:06.1557698Z    Compiling getrandom v0.2.17
+2026-12-24T20:29:06.2909975Z    Compiling untrusted v0.7.1
+2026-12-24T20:29:06.3973255Z    Compiling untrusted v0.9.0
+2026-12-24T20:29:07.7144799Z    Compiling crossbeam-channel v0.5.17
+2026-12-24T20:29:08.5108444Z    Compiling block-buffer v0.12.1
+2026-12-24T20:29:08.6670959Z    Compiling crypto-common v0.2.2
+2026-12-24T20:29:10.1559190Z    Compiling rustls-pki-types v1.16.0
+2026-12-24T20:29:11.0971748Z    Compiling windows-registry v0.6.1
+2026-12-24T20:29:11.9528989Z    Compiling webview2-com-macros v0.8.1
+2026-12-24T20:29:12.2328131Z    Compiling http-body v1.1.0
+2026-12-24T20:29:13.1254094Z    Compiling windows-version v0.1.7
+2026-12-24T20:29:13.2315409Z    Compiling const-oid v0.10.3
+2026-12-24T20:29:13.4984522Z    Compiling digest v0.11.3
+2026-12-24T20:29:16.2102236Z    Compiling cookie v0.18.3
+2026-12-24T20:29:17.5068169Z    Compiling png v0.18.1
+2026-12-24T20:29:19.8033806Z    Compiling vswhom-sys v0.1.3
+2026-12-24T20:29:20.1577205Z    Compiling subtle v2.6.1
+2026-12-24T20:29:20.3103697Z    Compiling try-lock v0.2.5
+2026-12-24T20:29:20.4171009Z    Compiling cpufeatures v0.3.1
+2026-12-24T20:29:20.4882513Z    Compiling tower-service v0.3.3
+2026-12-24T20:29:20.6053214Z    Compiling sha2 v0.11.1
+2026-12-24T20:29:22.0210433Z    Compiling want v0.3.2
+2026-12-24T20:29:22.2340080Z    Compiling ico v0.6.0
+2026-12-24T20:29:24.4004139Z    Compiling httparse v1.10.1
+2026-12-24T20:29:24.8188834Z    Compiling keyboard-types v0.8.3
+2026-12-24T20:29:26.0990937Z    Compiling atomic-waker v1.1.2
+2026-12-24T20:29:26.2180668Z    Compiling unicode-segmentation v1.13.3
+2026-12-24T20:29:26.8305922Z    Compiling hyper v1.13.0
+2026-12-24T20:29:28.7970960Z    Compiling muda v0.22.2
+2026-12-24T20:29:32.2552806Z    Compiling tauri-codegen v2.8.0
+2026-12-24T20:29:34.7286592Z    Compiling softbuffer v0.4.8
+2026-12-24T20:29:35.7912719Z    Compiling dirs-sys v0.5.0
+2026-12-24T20:29:36.1107341Z    Compiling sync_wrapper v1.0.2
+2026-12-24T20:29:36.1944397Z    Compiling serialize-to-javascript-impl v0.1.2
+2026-12-24T20:29:36.6887135Z    Compiling tower-layer v0.3.3
+2026-12-24T20:29:36.7369805Z    Compiling ipnet v2.12.2
+2026-12-24T20:29:36.8639184Z    Compiling tower v0.5.3
+2026-12-24T20:29:37.7967626Z    Compiling tao v0.38.0
+2026-12-24T20:29:42.4029679Z    Compiling webview2-com v0.39.1
+2026-12-24T20:29:43.4961828Z    Compiling hyper-util v0.1.21
+2026-12-24T20:29:46.0068918Z    Compiling tauri-runtime v2.13.0
+2026-12-24T20:29:46.6450058Z    Compiling wry v0.58.2
+2026-12-24T20:29:48.5482747Z    Compiling tauri-runtime-wry v2.13.0
+2026-12-24T20:29:49.0741238Z    Compiling serialize-to-javascript v0.1.2
+2026-12-24T20:29:49.2216675Z    Compiling dirs v7.0.0
+2026-12-24T20:29:49.3147963Z    Compiling tauri-macros v2.8.0
+2026-12-24T20:29:50.4691890Z    Compiling vswhom v0.1.0
+2026-12-24T20:29:50.6399856Z    Compiling tray-icon v0.27.0
+2026-12-24T20:29:50.7857639Z    Compiling getrandom v0.3.4
+2026-12-24T20:29:51.1097607Z    Compiling window-vibrancy v0.8.1
+2026-12-24T20:29:51.4811152Z    Compiling rustc_version v0.4.1
+2026-12-24T20:29:51.6930214Z    Compiling winreg v0.56.0
+2026-12-24T20:29:51.9139040Z    Compiling serde_repr v0.1.21
+2026-12-24T20:29:52.0313210Z    Compiling mime v0.3.18
+2026-12-24T20:29:52.0849231Z    Compiling embed-resource v3.0.12
+2026-12-24T20:29:52.4106703Z    Compiling tower-http v0.6.11
+2026-12-24T20:29:52.4341884Z    Compiling http-body-util v0.1.5
+2026-12-24T20:29:52.8910137Z    Compiling tokio-util v0.7.20
+2026-12-24T20:29:52.9769277Z    Compiling pin-project-internal v1.2.0
+2026-12-24T20:29:53.6387316Z    Compiling fastrand v2.5.0
+2026-12-24T20:29:53.9448638Z    Compiling jiff-tzdb v0.1.10
+2026-12-24T20:29:54.1175291Z    Compiling tinyvec v1.13.3
+2026-12-24T20:29:54.4497807Z    Compiling pin-project v1.2.0
+2026-12-24T20:29:54.5240925Z    Compiling jiff-tzdb-platform v0.1.3
+2026-12-24T20:29:54.5823727Z    Compiling unicode-normalization v0.1.26
+2026-12-24T20:29:54.5826501Z    Compiling tempfile v3.27.0
+2026-12-24T20:29:55.3018510Z    Compiling tauri-winres v0.3.7
+2026-12-24T20:29:55.3311632Z    Compiling tauri-plugin-autostart v2.7.0
+2026-12-24T20:29:55.7029268Z    Compiling tauri-plugin-deep-link v2.6.3
+2026-12-24T20:29:56.6072029Z    Compiling tauri-plugin-updater v2.14.1
+2026-12-24T20:29:57.6480321Z    Compiling futures-executor v0.3.34
+2026-12-24T20:29:58.0757692Z    Compiling snafu-derive v0.8.9
+2026-12-24T20:29:58.0880421Z    Compiling cargo_toml v1.0.1
+2026-12-24T20:30:00.6830278Z    Compiling bstr v1.14.0
+2026-12-24T20:30:01.3974922Z    Compiling base64 v0.22.1
+2026-12-24T20:30:01.8731112Z    Compiling jiff-core v0.1.8
+2026-12-24T20:30:02.3539666Z    Compiling tauri-build v2.8.0
+2026-12-24T20:30:03.9126060Z    Compiling jiff v0.2.46
+2026-12-24T20:30:04.1089111Z    Compiling pem v3.0.6
+2026-12-24T20:30:04.6872181Z    Compiling globset v0.4.22
+2026-12-24T20:30:06.2122211Z    Compiling snafu v0.8.9
+2026-12-24T20:30:06.7791969Z    Compiling futures v0.3.34
+2026-12-24T20:30:06.8933657Z    Compiling constant_time_eq v0.6.2
+2026-12-24T20:30:07.0740104Z    Compiling olpc-cjson v0.1.4
+2026-12-24T20:30:07.2193024Z    Compiling os_info v3.15.0
+2026-12-24T20:30:07.6710022Z    Compiling serde_plain v1.0.2
+2026-12-24T20:30:07.9980674Z    Compiling async-trait v0.1.92
+2026-12-24T20:30:09.3789802Z    Compiling async-recursion v1.2.0
+2026-12-24T20:30:10.0993978Z    Compiling hex v0.4.3
+2026-12-24T20:30:10.4135105Z    Compiling typed-path v0.9.3
+2026-12-24T20:30:12.0083599Z    Compiling typed-path v0.13.0
+2026-12-24T20:30:12.6918765Z    Compiling auto-launch v0.6.0
+2026-12-24T20:30:13.0781924Z    Compiling ownmcp v0.1.0 (D:\a\probes-tmp\probes-tmp\apps\desktop\src-tauri)
+2026-12-24T20:30:14.1134170Z    Compiling zip v9.9.0
+2026-12-24T20:30:14.6054338Z    Compiling ownmcp-control v0.1.0 (D:\a\probes-tmp\probes-tmp\apps\desktop\crates\control)
+2026-12-24T20:30:15.4334773Z    Compiling minisign-verify v0.3.0
+2026-12-24T20:30:16.6483295Z    Compiling ownmcp-supervisor v0.1.0 (D:\a\probes-tmp\probes-tmp\apps\desktop\crates\supervisor)
+2026-12-24T20:30:18.7146050Z    Compiling rfd v0.18.0
+2026-12-24T20:30:19.4412817Z    Compiling tauri-plugin-single-instance v2.5.5
+2026-12-24T20:30:26.3810457Z    Compiling aws-lc-rs v1.19.0
+2026-12-24T20:30:26.3929773Z    Compiling rustls v0.23.48
+2026-12-24T20:30:27.7730646Z    Compiling rustls-webpki v0.103.17
+2026-12-24T20:30:31.6255176Z    Compiling tokio-rustls v0.26.6
+2026-12-24T20:30:31.6256050Z    Compiling rustls-platform-verifier v0.7.1
+2026-12-24T20:30:31.9445762Z    Compiling hyper-rustls v0.27.10
+2026-12-24T20:30:32.2348517Z    Compiling reqwest v0.13.5
+2026-12-24T20:30:34.2486359Z    Compiling tough v0.24.0
+2026-12-24T20:30:38.0013231Z    Compiling ownmcp-trust v0.1.0 (D:\a\probes-tmp\probes-tmp\apps\desktop\crates\trust)
+2026-12-24T20:30:44.3795797Z warning: method `admissions` is never used
+2026-12-24T20:30:44.3796225Z    --> src-tauri\src\bridge.rs:171:8
+2026-12-24T20:30:44.3796530Z     |
+2026-12-24T20:30:44.3796881Z  94 | impl Bridge {
+2026-12-24T20:30:44.3797367Z     | ----------- method in this implementation
+2026-12-24T20:30:44.3797838Z ...
+2026-12-24T20:30:44.3798111Z 171 |     fn admissions(&self) -> usize {
+2026-12-24T20:30:44.3798442Z     |        ^^^^^^^^^^
+2026-12-24T20:30:44.3798773Z     |
+2026-12-24T20:30:44.3799107Z     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+2026-12-24T20:30:44.3799631Z 
+2026-12-24T20:30:53.5262933Z warning: `ownmcp` (bin "ownmcp" test) generated 1 warning
+2026-12-24T20:30:53.5276285Z     Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 03s
+2026-12-24T20:30:53.5649800Z      Running unittests src\main.rs (target\debug\build\ownmcp/9585540cf64fd1bb\out\ownmcp-9585540cf64fd1bb.exe)
+2026-12-24T20:30:53.5931596Z 
+2026-12-24T20:30:53.5932129Z running 71 tests
+2026-12-24T20:30:53.5956847Z test activity::tests::a_hidden_start_holds_one_token_until_the_window_shows ... ok
+2026-12-24T20:30:53.5957734Z test activity::tests::a_failed_change_keeps_the_token_of_the_visibility_that_holds ... ok
+2026-12-24T20:30:53.5958483Z test activity::tests::a_show_ends_the_same_token_once_and_a_hide_begins_one ... ok
+2026-12-24T20:30:53.7438121Z test bridge::tests::a_call_that_waits_for_a_busy_pipe_across_a_page_load_gets_no_connection ... ok
+2026-12-24T20:30:53.7441928Z test bridge::tests::a_call_to_an_absent_pipe_fails_at_once ... ok
+2026-12-24T20:30:53.7443150Z test bridge::tests::a_pipe_that_another_user_serves_under_the_engines_name_gets_no_byte ... ignored, needs a pipe that a second local user serves, set up by the desktop workflow on Windows
+2026-12-24T20:30:53.7446171Z test bridge::tests::a_pipe_that_the_current_user_serves_through_the_fixture_gets_the_preface ... ignored, needs the control pipe that the same fixture serves as the current user, set up by the desktop workflow on Windows
+2026-12-24T20:30:53.7449178Z test bridge::tests::a_pipe_whose_name_carries_another_users_sid_gets_no_byte_and_no_right_to_the_front ... ok
+2026-12-24T20:30:53.7457212Z test bridge::tests::the_pipe_of_the_current_user_gets_the_preface_and_its_process_the_right_to_the_front ... ok
+2026-12-24T20:30:53.8520956Z test bridge::tests::three_calls_at_once_arrive_at_a_server_with_one_free_instance ... ok
+2026-12-24T20:30:53.8525129Z test links::tests::a_full_queue_refuses_a_place ... ok
+2026-12-24T20:30:53.8529839Z test links::tests::a_link_kept_while_the_first_send_failed_travels_with_the_next_link ... ok
+2026-12-24T20:30:53.8536183Z test links::tests::a_link_of_the_largest_size_is_kept_and_one_byte_more_is_refused ... ok
+2026-12-24T20:30:53.8539301Z test links::tests::a_link_sent_without_an_acknowledgement_reaches_the_next_listener_once ... ok
+2026-12-24T20:30:53.8541820Z test links::tests::a_link_whose_send_fails_stays_for_the_next_listener ... ok
+2026-12-24T20:30:53.8544438Z test links::tests::a_listener_without_earlier_links_gets_an_empty_first_message ... ok
+2026-12-24T20:30:53.8547398Z test links::tests::a_place_sent_without_an_acknowledgement_reaches_the_next_listener_once ... ok
+2026-12-24T20:30:53.8549803Z test links::tests::a_place_shares_the_numbers_and_the_order_of_the_links ... ok
+2026-12-24T20:30:53.8585978Z test links::tests::a_retired_link_frees_its_place_in_the_queue ... ok
+2026-12-24T20:30:53.8589139Z test links::tests::an_acknowledged_link_is_absent_from_a_later_message_to_the_same_listener ... ok
+2026-12-24T20:30:53.8591887Z test links::tests::an_acknowledged_link_is_not_sent_again ... ok
+2026-12-24T20:30:53.8594819Z test links::tests::an_acknowledgement_drops_the_delivered_links_up_to_its_number ... ok
+2026-12-24T20:30:53.8597513Z test links::tests::an_acknowledgement_from_an_earlier_listener_drops_nothing ... ok
+2026-12-24T20:30:53.8600271Z test links::tests::an_acknowledgement_of_a_link_never_delivered_drops_nothing ... ok
+2026-12-24T20:30:53.8603056Z test links::tests::an_acknowledgement_without_a_listener_drops_nothing ... ok
+2026-12-24T20:30:53.8605510Z test links::tests::an_argument_that_reads_like_a_place_arrives_as_a_link_or_not_at_all ... ok
+2026-12-24T20:30:53.8608278Z test links::tests::the_links_before_the_listener_reach_it_as_its_first_message_and_later_links_follow ... ok
+2026-12-24T20:30:53.8610945Z test links::tests::the_queue_keeps_its_largest_count_of_bytes_and_refuses_the_next_byte ... ok
+2026-12-24T20:30:53.8613890Z test links::tests::the_queue_keeps_its_largest_count_of_links_and_refuses_the_next ... ok
+2026-12-24T20:30:53.8731191Z test tests::a_call_reaches_a_handler_only_from_the_bundled_main_webview ... ok
+2026-12-24T20:30:53.8734865Z test tests::a_focus_check_focuses_only_a_visible_window_that_is_not_minimized_within_its_attempt ... ok
+2026-12-24T20:30:53.8737833Z test tests::a_folder_that_takes_no_file_names_itself_and_another_error_names_the_restart ... ok
+2026-12-24T20:30:53.8740707Z test tests::a_forward_that_the_bus_denies_names_its_error_without_the_link ... ok
+2026-12-24T20:30:53.8743756Z test tests::a_full_queue_brings_a_rendered_window_forward_and_leaves_a_cold_one_to_its_first_view ... ok
+2026-12-24T20:30:53.8745828Z test tests::a_link_that_waits_shows_the_window_unless_it_opened_or_closed_since_or_the_app_started_in_the_background ... ok
+2026-12-24T20:30:53.8759998Z test tests::a_second_claim_is_held_until_the_owner_lets_go ... ok
+2026-12-24T20:30:53.8763310Z test tests::a_snapshot_keeps_its_start_time_until_the_phase_name_changes ... ok
+2026-12-24T20:30:53.8817728Z test tests::a_subscription_after_a_stop_gets_the_stop_with_its_time ... ok
+2026-12-24T20:30:53.9117736Z test tests::a_subscription_racing_transitions_gets_every_snapshot_from_its_first_one_on_in_order ... ok
+2026-12-24T20:30:53.9120115Z test tests::only_a_stopped_engine_opens_the_settings ... ok
+2026-12-24T20:30:53.9372841Z test bridge::tests::a_call_arrives_at_a_busy_pipe_that_gets_a_free_instance ... ok
+2026-12-24T20:30:53.9373818Z test bridge::tests::a_busy_pipe_whose_name_carries_another_users_sid_gets_no_byte_once_it_is_free ... ok
+2026-12-24T20:30:53.9378377Z test tests::the_capability_grants_exactly_the_registered_commands_and_the_drag ... ok
+2026-12-24T20:30:53.9405718Z test tests::the_bundled_document_loads_no_frame ... ok
+2026-12-24T20:30:53.9410840Z test tests::the_main_webview_navigates_only_within_the_bundled_document ... ok
+2026-12-24T20:30:53.9433014Z test tests::the_main_webview_allows_the_front_to_the_process_behind_its_open_pipe_and_to_no_other ... ok
+2026-12-24T20:30:53.9490543Z test tests::the_owner_lets_go_only_of_a_retired_engine_and_claims_nothing_after ... ok
+2026-12-24T20:30:53.9506467Z test tests::the_state_entry_shows_a_green_red_or_grey_dot_of_one_size ... ok
+2026-12-24T20:30:53.9733223Z test tests::the_main_webview_reaches_no_command_outside_the_inventory ... ok
+2026-12-24T20:30:53.9980954Z test tests::only_the_bundled_main_webview_reaches_the_registered_commands_and_the_drag ... ok
+2026-12-24T20:30:54.0398777Z test update::tests::a_feed_version_the_package_signature_does_not_carry_is_refused ... ok
+2026-12-24T20:30:54.1124431Z test update::tests::a_candidate_whose_key_the_trust_store_no_longer_authorizes_is_discarded_before_any_stop ... ok
+2026-12-24T20:30:54.2353682Z test update::tests::a_damaged_or_old_candidate_stops_no_engine ... ok
+2026-12-24T20:30:54.2852131Z test update::tests::a_matching_fresh_offer_records_the_receipt_and_hands_off_once ... ok
+2026-12-24T20:30:54.3883140Z test update::tests::a_release_the_trust_store_does_not_select_is_neither_downloaded_nor_kept ... ok
+2026-12-24T20:30:54.5989577Z test update::tests::a_repeated_attempt_id_returns_its_receipt_or_a_conflict ... ok
+2026-12-24T20:30:54.6243847Z test update::tests::a_refused_stop_starts_no_installer_and_a_failed_apply_resumes_once ... ok
+2026-12-24T20:30:54.8018641Z test update::tests::a_second_apply_during_the_first_is_busy ... ok
+2026-12-24T20:30:54.8635731Z test update::tests::a_signed_candidate_other_than_the_selected_target_stops_no_engine ... ok
+2026-12-24T20:30:54.8752326Z test update::tests::a_staged_receipt_is_not_resumed ... ok
+2026-12-24T20:30:54.8762267Z test update::tests::a_retry_of_the_running_attempt_waits_for_its_outcome ... ok
+2026-12-24T20:30:55.0354805Z test update::tests::a_verified_key_withdrawal_discards_the_candidate_and_an_unverified_store_keeps_it ... ok
+2026-12-24T20:30:55.0357028Z test update::tests::an_attempt_id_names_one_receipt_file ... ok
+2026-12-24T20:30:55.0929099Z test update::tests::an_accepted_attempt_resumes_its_own_candidate_at_the_start ... ok
+2026-12-24T20:30:55.1282773Z test update::tests::a_stale_accepted_receipt_does_not_hide_the_one_for_the_current_candidate ... ok
+2026-12-24T20:30:55.2632573Z test update::tests::staged_bytes_that_differ_from_the_signed_target_are_not_kept ... ok
+2026-12-24T20:30:55.2954391Z test update::tests::only_the_exact_target_entry_counts ... ok
+2026-12-24T20:30:55.3356842Z test update::tests::the_deb_install_is_unavailable_before_the_stop_at_a_start_and_a_request ... ok
+2026-12-24T20:30:55.5891578Z test bridge::tests::a_call_to_a_pipe_that_stays_busy_fails_after_two_seconds ... ok
+2026-12-24T20:31:05.2341283Z test update::tests::each_feed_failure_names_its_phase_within_the_stall_limit_and_a_204_clears_the_candidate ... ok
+2026-12-24T20:31:05.4208394Z test update::tests::the_fresh_check_decides_before_any_stop ... ok
+2026-12-24T20:31:05.4208840Z 
+2026-12-24T20:31:05.4209222Z test result: ok. 69 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 11.83s
+2026-12-24T20:31:05.4209771Z 
+2026-12-24T20:31:05.4640667Z ##[group]Run archive="$RUNNER_TEMP/pwsh-$PWSH_VERSION.zip"
+2026-12-24T20:31:05.4641380Z archive="$RUNNER_TEMP/pwsh-$PWSH_VERSION.zip"
+2026-12-24T20:31:05.4642313Z curl -fsSL --retry 3 -o "$archive" "https://github.com/PowerShell/PowerShell/releases/download/v$PWSH_VERSION/PowerShell-$PWSH_VERSION-win-x64.zip"
+2026-12-24T20:31:05.4643029Z echo "$PWSH_SHA256  $archive" | sha256sum --check --strict
+2026-12-24T20:31:05.4643438Z mkdir -p "$(cygpath -u "$PWSH_HOME")"
+2026-12-24T20:31:05.4643910Z /c/Windows/System32/tar.exe -xf "$(cygpath -w "$archive")" -C "$PWSH_HOME"
+2026-12-24T20:31:05.4644449Z echo "OWNMCP_PWSH=$(cygpath -u "$PWSH_HOME")/pwsh.exe" >> "$GITHUB_ENV"
+2026-12-24T20:31:05.4657235Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-24T20:31:05.4657667Z env:
+2026-12-24T20:31:05.4657910Z   BUN_PIN: 1.4.5
+2026-12-24T20:31:05.4658169Z   CARGO_TERM_COLOR: never
+2026-12-24T20:31:05.4658532Z   CARGO_INCREMENTAL: 0
+2026-12-24T20:31:05.4658870Z   CANDIDATE: 116a18fcd757fb9d45f06f5d8c206127258c472c
+2026-12-24T20:31:05.4659215Z   PWSH_VERSION: 7.7.0
+2026-12-24T20:31:05.4659580Z   PWSH_SHA256: 7c74e03b20a75b59715847439d046a6214b1863ee79b187872980f139bb4a05f
+2026-12-24T20:31:05.4660010Z   PWSH_HOME: C:\Users\Public\ownmcp-pwsh-7.7.0
+2026-12-24T20:31:05.4660372Z ##[endgroup]
+2026-12-24T20:31:06.8820507Z D:\a\_temp/pwsh-7.7.0.zip: OK
+2026-12-24T20:31:08.4313305Z ##[group]Run "$OWNMCP_PWSH" -NoProfile -NonInteractive -File apps/desktop/src-tauri/tests/foreign-pipe.ps1 -Action Start
+2026-12-24T20:31:08.4314226Z "$OWNMCP_PWSH" -NoProfile -NonInteractive -File apps/desktop/src-tauri/tests/foreign-pipe.ps1 -Action Start
+2026-12-24T20:31:08.4325548Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-24T20:31:08.4326460Z env:
+2026-12-24T20:31:08.4326749Z   BUN_PIN: 1.4.5
+2026-12-24T20:31:08.4327015Z   CARGO_TERM_COLOR: never
+2026-12-24T20:31:08.4327294Z   CARGO_INCREMENTAL: 0
+2026-12-24T20:31:08.4327601Z   CANDIDATE: 116a18fcd757fb9d45f06f5d8c206127258c472c
+2026-12-24T20:31:08.4328052Z   OWNMCP_PWSH: /c/Users/Public/ownmcp-pwsh-7.7.0/pwsh.exe
+2026-12-24T20:31:08.4328398Z ##[endgroup]
+2026-12-24T20:31:30.2890876Z ##[group]Run cargo test --locked -p ownmcp --bin ownmcp -- --ignored bridge::tests::
+2026-12-24T20:31:30.2891673Z cargo test --locked -p ownmcp --bin ownmcp -- --ignored bridge::tests::
+2026-12-24T20:31:30.2903370Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-24T20:31:30.2903794Z env:
+2026-12-24T20:31:30.2904040Z   BUN_PIN: 1.4.5
+2026-12-24T20:31:30.2904326Z   CARGO_TERM_COLOR: never
+2026-12-24T20:31:30.2904593Z   CARGO_INCREMENTAL: 0
+2026-12-24T20:31:30.2904894Z   CANDIDATE: 116a18fcd757fb9d45f06f5d8c206127258c472c
+2026-12-24T20:31:30.2905289Z   OWNMCP_PWSH: /c/Users/Public/ownmcp-pwsh-7.7.0/pwsh.exe
+2026-12-24T20:31:30.2905926Z   OWNMCP_FOREIGN_PIPE: \\.\pipe\dev.ownmcp.desktop-S-1-5-21-1326781838-1725453237-3268527573-500
+2026-12-24T20:31:30.2906456Z   OWNMCP_FOREIGN_RESULT: C:\Users\Public\ownmcp-pipe-fixture\foreign
+2026-12-24T20:31:30.2907104Z   OWNMCP_CONTROL_PIPE: \\.\pipe\ownmcp-control-7812-S-1-5-21-1326781838-1725453237-3268527573-500
+2026-12-24T20:31:30.2907632Z   OWNMCP_CONTROL_RESULT: C:\Users\Public\ownmcp-pipe-fixture\control
+2026-12-24T20:31:30.2908006Z ##[endgroup]
+2026-12-24T20:31:30.8830190Z warning: method `admissions` is never used
+2026-12-24T20:31:30.8830747Z    --> src-tauri\src\bridge.rs:171:8
+2026-12-24T20:31:30.8831133Z     |
+2026-12-24T20:31:30.8831432Z  94 | impl Bridge {
+2026-12-24T20:31:30.8831855Z     | ----------- method in this implementation
+2026-12-24T20:31:30.8832538Z ...
+2026-12-24T20:31:30.8832887Z 171 |     fn admissions(&self) -> usize {
+2026-12-24T20:31:30.8833305Z     |        ^^^^^^^^^^
+2026-12-24T20:31:30.8833683Z     |
+2026-12-24T20:31:30.8834083Z     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+2026-12-24T20:31:30.8834441Z 
+2026-12-24T20:31:30.8834681Z warning: `ownmcp` (bin "ownmcp" test) generated 1 warning
+2026-12-24T20:31:30.8839682Z     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.49s
+2026-12-24T20:31:30.9222014Z      Running unittests src\main.rs (target\debug\build\ownmcp/9585540cf64fd1bb\out\ownmcp-9585540cf64fd1bb.exe)
+2026-12-24T20:31:30.9369477Z 
+2026-12-24T20:31:30.9369940Z running 2 tests
+2026-12-24T20:31:31.3970666Z test bridge::tests::a_pipe_that_another_user_serves_under_the_engines_name_gets_no_byte ... ok
+2026-12-24T20:31:31.3974274Z test bridge::tests::a_pipe_that_the_current_user_serves_through_the_fixture_gets_the_preface ... ok
+2026-12-24T20:31:31.3974874Z 
+2026-12-24T20:31:31.3975276Z test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 69 filtered out; finished in 0.46s
+2026-12-24T20:31:31.3975748Z 
+2026-12-24T20:31:31.4374278Z ##[group]Run "$OWNMCP_PWSH" -NoProfile -NonInteractive -File apps/desktop/src-tauri/tests/foreign-pipe.ps1 -Action Stop
+2026-12-24T20:31:31.4375629Z "$OWNMCP_PWSH" -NoProfile -NonInteractive -File apps/desktop/src-tauri/tests/foreign-pipe.ps1 -Action Stop
+2026-12-24T20:31:31.4376876Z "$OWNMCP_PWSH" -NoProfile -NonInteractive -File apps/desktop/src-tauri/tests/foreign-pipe.ps1 -Action Start
+2026-12-24T20:31:31.4407251Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-24T20:31:31.4407931Z env:
+2026-12-24T20:31:31.4408283Z   BUN_PIN: 1.4.5
+2026-12-24T20:31:31.4409176Z   CARGO_TERM_COLOR: never
+2026-12-24T20:31:31.4409585Z   CARGO_INCREMENTAL: 0
+2026-12-24T20:31:31.4410188Z   CANDIDATE: 116a18fcd757fb9d45f06f5d8c206127258c472c
+2026-12-24T20:31:31.4410880Z   OWNMCP_PWSH: /c/Users/Public/ownmcp-pwsh-7.7.0/pwsh.exe
+2026-12-24T20:31:31.4411868Z   OWNMCP_FOREIGN_PIPE: \\.\pipe\dev.ownmcp.desktop-S-1-5-21-1326781838-1725453237-3268527573-500
+2026-12-24T20:31:31.4412745Z   OWNMCP_FOREIGN_RESULT: C:\Users\Public\ownmcp-pipe-fixture\foreign
+2026-12-24T20:31:31.4413870Z   OWNMCP_CONTROL_PIPE: \\.\pipe\ownmcp-control-7812-S-1-5-21-1326781838-1725453237-3268527573-500
+2026-12-24T20:31:31.4414787Z   OWNMCP_CONTROL_RESULT: C:\Users\Public\ownmcp-pipe-fixture\control
+2026-12-24T20:31:31.4415363Z ##[endgroup]
+2026-12-24T20:31:42.4755036Z ##[group]Run bun ../../probes/probe/faults.ts "no check after a retry" --ignored
+2026-12-24T20:31:42.4755687Z bun ../../probes/probe/faults.ts "no check after a retry" --ignored
+2026-12-24T20:31:42.4767686Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-24T20:31:42.4768118Z env:
+2026-12-24T20:31:42.4768418Z   BUN_PIN: 1.4.5
+2026-12-24T20:31:42.4768712Z   CARGO_TERM_COLOR: never
+2026-12-24T20:31:42.4769004Z   CARGO_INCREMENTAL: 0
+2026-12-24T20:31:42.4769321Z   CANDIDATE: 116a18fcd757fb9d45f06f5d8c206127258c472c
+2026-12-24T20:31:42.4769769Z   OWNMCP_PWSH: /c/Users/Public/ownmcp-pwsh-7.7.0/pwsh.exe
+2026-12-24T20:31:42.4770313Z   OWNMCP_FOREIGN_PIPE: \\.\pipe\dev.ownmcp.desktop-S-1-5-21-1326781838-1725453237-3268527573-500
+2026-12-24T20:31:42.4770884Z   OWNMCP_FOREIGN_RESULT: C:\Users\Public\ownmcp-pipe-fixture\foreign
+2026-12-24T20:31:42.4771561Z   OWNMCP_CONTROL_PIPE: \\.\pipe\ownmcp-control-5512-S-1-5-21-1326781838-1725453237-3268527573-500
+2026-12-24T20:31:42.4772116Z   OWNMCP_CONTROL_RESULT: C:\Users\Public\ownmcp-pipe-fixture\control
+2026-12-24T20:31:42.4772494Z ##[endgroup]
+2026-12-24T20:31:42.5451222Z 16 | 
+2026-12-24T20:31:42.5451749Z 17 | const [only, ...flags] = process.argv.slice(2);
+2026-12-24T20:31:42.5452334Z 18 | let missed = 0;
+2026-12-24T20:31:42.5452811Z 19 | for (const [name, [from, to, test]] of Object.entries(faults)) {
+2026-12-24T20:31:42.5453413Z 20 |   if (only !== undefined && only !== name) continue;
+2026-12-24T20:31:42.5454128Z 21 |   if (kept.split(from).length !== 2) throw new Error(`${name}: the line is not there once.`);
+2026-12-24T20:31:42.5454823Z                                                     ^
+2026-12-24T20:31:42.5455362Z error: no check after a retry: the line is not there once.
+2026-12-24T20:31:42.5455971Z       at D:\a\probes-tmp\probes-tmp\probes\probe\faults.ts:21:48
+2026-12-24T20:31:42.5456735Z 
+2026-12-24T20:31:42.5476770Z ##[error]
+      at D:\a\probes-tmp\probes-tmp\probes\probe\faults.ts:21:48
+2026-12-24T20:31:42.5483116Z 
+2026-12-24T20:31:42.5483322Z Bun v1.4.5 (Windows x64)
+2026-12-24T20:31:42.5542014Z ##[error]Process completed with exit code 1.
+2026-12-24T20:31:42.5699165Z ##[group]Run bun ../../probes/probe/faults.ts
+2026-12-24T20:31:42.5699590Z bun ../../probes/probe/faults.ts
+2026-12-24T20:31:42.5711267Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-24T20:31:42.5711694Z env:
+2026-12-24T20:31:42.5711975Z   BUN_PIN: 1.4.5
+2026-12-24T20:31:42.5712236Z   CARGO_TERM_COLOR: never
+2026-12-24T20:31:42.5712531Z   CARGO_INCREMENTAL: 0
+2026-12-24T20:31:42.5712836Z   CANDIDATE: 116a18fcd757fb9d45f06f5d8c206127258c472c
+2026-12-24T20:31:42.5713234Z   OWNMCP_PWSH: /c/Users/Public/ownmcp-pwsh-7.7.0/pwsh.exe
+2026-12-24T20:31:42.5713782Z   OWNMCP_FOREIGN_PIPE: \\.\pipe\dev.ownmcp.desktop-S-1-5-21-1326781838-1725453237-3268527573-500
+2026-12-24T20:31:42.5714344Z   OWNMCP_FOREIGN_RESULT: C:\Users\Public\ownmcp-pipe-fixture\foreign
+2026-12-24T20:31:42.5714891Z   OWNMCP_CONTROL_PIPE: \\.\pipe\ownmcp-control-5512-S-1-5-21-1326781838-1725453237-3268527573-500
+2026-12-24T20:31:42.5715514Z   OWNMCP_CONTROL_RESULT: C:\Users\Public\ownmcp-pipe-fixture\control
+2026-12-24T20:31:42.5715912Z ##[endgroup]
+2026-12-24T20:31:42.6388963Z 16 | 
+2026-12-24T20:31:42.6389497Z 17 | const [only, ...flags] = process.argv.slice(2);
+2026-12-24T20:31:42.6389982Z 18 | let missed = 0;
+2026-12-24T20:31:42.6390448Z 19 | for (const [name, [from, to, test]] of Object.entries(faults)) {
+2026-12-24T20:31:42.6391045Z 20 |   if (only !== undefined && only !== name) continue;
+2026-12-24T20:31:42.6391770Z 21 |   if (kept.split(from).length !== 2) throw new Error(`${name}: the line is not there once.`);
+2026-12-24T20:31:42.6392394Z                                                     ^
+2026-12-24T20:31:42.6392879Z error: no retry: the line is not there once.
+2026-12-24T20:31:42.6393420Z       at D:\a\probes-tmp\probes-tmp\probes\probe\faults.ts:21:48
+2026-12-24T20:31:42.6393809Z 
+2026-12-24T20:31:42.6395512Z ##[error]
+      at D:\a\probes-tmp\probes-tmp\probes\probe\faults.ts:21:48
+2026-12-24T20:31:42.6396342Z 
+2026-12-24T20:31:42.6396497Z Bun v1.4.5 (Windows x64)
+2026-12-24T20:31:42.6476550Z ##[error]Process completed with exit code 1.
+2026-12-24T20:31:42.6617426Z ##[group]Run git diff --exit-code -- src-tauri
+2026-12-24T20:31:42.6617894Z git diff --exit-code -- src-tauri
+2026-12-24T20:31:42.6618502Z for round in $(seq 20); do cargo test --locked -q -p ownmcp --bin ownmcp -- bridge::tests:: 2>&1 | grep "test result"; done
+2026-12-24T20:31:42.6629983Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-24T20:31:42.6630428Z env:
+2026-12-24T20:31:42.6630663Z   BUN_PIN: 1.4.5
+2026-12-24T20:31:42.6630920Z   CARGO_TERM_COLOR: never
+2026-12-24T20:31:42.6631202Z   CARGO_INCREMENTAL: 0
+2026-12-24T20:31:42.6631539Z   CANDIDATE: 116a18fcd757fb9d45f06f5d8c206127258c472c
+2026-12-24T20:31:42.6631941Z   OWNMCP_PWSH: /c/Users/Public/ownmcp-pwsh-7.7.0/pwsh.exe
+2026-12-24T20:31:42.6632447Z   OWNMCP_FOREIGN_PIPE: \\.\pipe\dev.ownmcp.desktop-S-1-5-21-1326781838-1725453237-3268527573-500
+2026-12-24T20:31:42.6632990Z   OWNMCP_FOREIGN_RESULT: C:\Users\Public\ownmcp-pipe-fixture\foreign
+2026-12-24T20:31:42.6633671Z   OWNMCP_CONTROL_PIPE: \\.\pipe\ownmcp-control-5512-S-1-5-21-1326781838-1725453237-3268527573-500
+2026-12-24T20:31:42.6634216Z   OWNMCP_CONTROL_RESULT: C:\Users\Public\ownmcp-pipe-fixture\control
+2026-12-24T20:31:42.6634587Z ##[endgroup]
+2026-12-24T20:31:45.3254162Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 2.01s
+2026-12-24T20:31:47.8572302Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 2.00s
+2026-12-24T20:31:50.4107572Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 2.01s
+2026-12-24T20:31:52.9409549Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 1.99s
+2026-12-24T20:31:55.4878612Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 2.01s
+2026-12-24T20:31:58.0103667Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 1.98s
+2026-12-24T20:32:00.5410365Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 2.01s
+2026-12-24T20:32:03.0657263Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 1.99s
+2026-12-24T20:32:05.5980950Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 2.00s
+2026-12-24T20:32:08.1227856Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 1.98s
+2026-12-24T20:32:10.6663526Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 1.99s
+2026-12-24T20:32:13.2408098Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 2.00s
+2026-12-24T20:32:15.7990761Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 2.01s
+2026-12-24T20:32:18.3257913Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 1.99s
+2026-12-24T20:32:20.8483627Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 1.98s
+2026-12-24T20:32:23.3864939Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 2.00s
+2026-12-24T20:32:25.9155954Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 1.99s
+2026-12-24T20:32:28.4585542Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 2.00s
+2026-12-24T20:32:31.0224130Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 2.00s
+2026-12-24T20:32:33.5749638Z test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 61 filtered out; finished in 2.00s
+2026-12-24T20:32:33.5961034Z ##[group]Run if [ -n "${OWNMCP_PWSH:-}" ]; then "$OWNMCP_PWSH" -NoProfile -NonInteractive -File apps/desktop/src-tauri/tests/foreign-pipe.ps1 -Action Stop; fi
+2026-12-24T20:32:33.5962161Z if [ -n "${OWNMCP_PWSH:-}" ]; then "$OWNMCP_PWSH" -NoProfile -NonInteractive -File apps/desktop/src-tauri/tests/foreign-pipe.ps1 -Action Stop; fi
+2026-12-24T20:32:33.5973887Z shell: C:\Program Files\Git\bin\bash.EXE --noprofile --norc -e -o pipefail {0}
+2026-12-24T20:32:33.5974309Z env:
+2026-12-24T20:32:33.5974592Z   BUN_PIN: 1.4.5
+2026-12-24T20:32:33.5974853Z   CARGO_TERM_COLOR: never
+2026-12-24T20:32:33.5975124Z   CARGO_INCREMENTAL: 0
+2026-12-24T20:32:33.5975422Z   CANDIDATE: 116a18fcd757fb9d45f06f5d8c206127258c472c
+2026-12-24T20:32:33.5975862Z   OWNMCP_PWSH: /c/Users/Public/ownmcp-pwsh-7.7.0/pwsh.exe
+2026-12-24T20:32:33.5976381Z   OWNMCP_FOREIGN_PIPE: \\.\pipe\dev.ownmcp.desktop-S-1-5-21-1326781838-1725453237-3268527573-500
+2026-12-24T20:32:33.5977036Z   OWNMCP_FOREIGN_RESULT: C:\Users\Public\ownmcp-pipe-fixture\foreign
+2026-12-24T20:32:33.5977587Z   OWNMCP_CONTROL_PIPE: \\.\pipe\ownmcp-control-5512-S-1-5-21-1326781838-1725453237-3268527573-500
+2026-12-24T20:32:33.5978123Z   OWNMCP_CONTROL_RESULT: C:\Users\Public\ownmcp-pipe-fixture\control
+2026-12-24T20:32:33.5978525Z ##[endgroup]
+2026-12-24T20:32:36.4502125Z Post job cleanup.
+2026-12-24T20:32:36.7133234Z [command]"C:\Program Files\Git\bin\git.exe" version
+2026-12-24T20:32:36.7605111Z git version 2.56.1.windows.2
+2026-12-24T20:32:36.7674990Z Temporarily overriding HOME='D:\a\_temp\b6d0d541-795d-4ecd-a272-ad57bc59b8cf' before making global git config changes
+2026-12-24T20:32:36.7676189Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-24T20:32:36.7687475Z [command]"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\probes-tmp\probes-tmp\probes
+2026-12-24T20:32:36.8143702Z Removing SSH command configuration
+2026-12-24T20:32:36.8159172Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-24T20:32:36.8786429Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-24T20:32:37.5871545Z Removing HTTP extra header
+2026-12-24T20:32:37.5887357Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-24T20:32:37.6375479Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-24T20:32:38.4752171Z Removing includeIf entries pointing to credentials config files
+2026-12-24T20:32:38.4765098Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-24T20:32:38.5200512Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-24T20:32:39.5252690Z Post job cleanup.
+2026-12-24T20:32:39.7371694Z [command]"C:\Program Files\Git\bin\git.exe" version
+2026-12-24T20:32:39.7878307Z git version 2.56.1.windows.2
+2026-12-24T20:32:39.7952814Z Temporarily overriding HOME='D:\a\_temp\94571673-72cd-485d-bbaf-577828495d05' before making global git config changes
+2026-12-24T20:32:39.7953988Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-24T20:32:39.7965730Z [command]"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\probes-tmp\probes-tmp
+2026-12-24T20:32:39.8410975Z Removing SSH command configuration
+2026-12-24T20:32:39.8424836Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+2026-12-24T20:32:40.0371063Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+2026-12-24T20:32:40.6874136Z Removing HTTP extra header
+2026-12-24T20:32:40.6885127Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-24T20:32:40.7230517Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+2026-12-24T20:32:41.3487630Z Removing includeIf entries pointing to credentials config files
+2026-12-24T20:32:41.3500942Z [command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-24T20:32:41.3860617Z [command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+2026-12-24T20:32:41.9406189Z Cleaning up orphan processes
+2026-12-24T20:32:42.0449472Z Terminate orphan process: pid (6436) (vctip)

@@ -1,0 +1,241 @@
+[
+ {
+  "site": "http://127.0.0.1:8787",
+  "lockTimeout": 2147483647,
+  "screen": [
+   1024,
+   768
+  ]
+ },
+ {
+  "scenario": "first",
+  "app": 1108,
+  "engineBehindThePipe": 8224,
+  "engineInTheJob": 8224,
+  "appRect": [
+   414,
+   0,
+   1024,
+   708
+  ]
+ },
+ {
+  "page": {
+   "url": "/accounts",
+   "title": null,
+   "text": "Toggle Sidebar\nAccounts\nAdd your first account\nSign in to Fixture site once to connect your account. Your AI assistant can then read and reply for you.\nAdd account",
+   "active": "h1"
+  }
+ },
+ {
+  "row": "Connect, mouse, first start of the app, no third process",
+  "round": 6,
+  "tabs": 0,
+  "path": [],
+  "clicks": 1,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 4,
+    "front": "other app"
+   },
+   {
+    "at": 154,
+    "front": "app"
+   },
+   {
+    "at": 3364,
+    "front": "sign-in window"
+   }
+  ],
+  "windows": [
+   3364
+  ],
+  "browsers": 1,
+  "starts": 1,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Finish signing in to Fixture site",
+  "ipc": [
+   {
+    "at": 1798146352276,
+    "command": "rpc_open",
+    "answered": 1798146352289,
+    "outcome": "ok",
+    "text": "4"
+   },
+   {
+    "at": 1798146352281,
+    "command": "rpc_open",
+    "answered": 1798146352305,
+    "outcome": "ok",
+    "text": "5"
+   },
+   {
+    "at": 1798146352301,
+    "command": "rpc_close",
+    "answered": 1798146352303,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798146352303,
+    "command": "rpc_open",
+    "answered": 1798146352327,
+    "outcome": "ok",
+    "text": "6"
+   },
+   {
+    "at": 1798146352306,
+    "command": "engine_front",
+    "answered": 1798146352308,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798146352535,
+    "command": "rpc_close",
+    "answered": 1798146352536,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798146352536,
+    "command": "rpc_close",
+    "answered": 1798146352538,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798146352540,
+    "command": "rpc_open",
+    "answered": 1798146352541,
+    "outcome": "ok",
+    "text": "7"
+   },
+   {
+    "at": 1798146352550,
+    "command": "rpc_close",
+    "answered": 1798146352552,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798146352553,
+    "command": "rpc_open",
+    "answered": 1798146352555,
+    "outcome": "ok",
+    "text": "8"
+   },
+   {
+    "at": 1798146355523,
+    "command": "rpc_close",
+    "answered": 1798146355553,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798146355554,
+    "command": "rpc_open",
+    "answered": 1798146355580,
+    "outcome": "ok",
+    "text": "9"
+   }
+  ],
+  "events": [
+   {
+    "at": 1798146352274,
+    "kind": "focus",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798146352274,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798146352277,
+    "kind": "mousedown",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798146352278,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798146352278,
+    "kind": "focus",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true
+   },
+   {
+    "at": 1798146352279,
+    "kind": "mouseup",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798146352279,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798146355481,
+    "kind": "blur",
+    "target": "dialog: Cancel",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   },
+   {
+    "at": 1798146355481,
+    "kind": "blur",
+    "target": "window",
+    "trusted": true,
+    "active": "dialog: Cancel",
+    "focused": false
+   }
+  ],
+  "appAllowed": [
+   "app: front 8224 1 The system could not find the environment option that was entered. (os error 203)"
+  ],
+  "engineAllowed": [],
+  "third": {
+   "tries": 0,
+   "answered": 0,
+   "front": 0,
+   "everInFront": false
+  }
+ }
+]

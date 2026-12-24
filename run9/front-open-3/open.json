@@ -1,0 +1,241 @@
+[
+ {
+  "site": "http://127.0.0.1:8787",
+  "lockTimeout": 2147483647,
+  "screen": [
+   1024,
+   768
+  ]
+ },
+ {
+  "scenario": "open",
+  "app": 9088,
+  "engineBehindThePipe": 9744,
+  "engineInTheJob": 9744,
+  "appRect": [
+   414,
+   0,
+   1024,
+   708
+  ]
+ },
+ {
+  "page": {
+   "url": "/accounts",
+   "title": null,
+   "text": "Toggle Sidebar\nAccounts\nAdd your first account\nSign in to Fixture site once to connect your account. Your AI assistant can then read and reply for you.\nAdd account",
+   "active": "h1"
+  }
+ },
+ {
+  "row": "Connect, mouse",
+  "round": 1,
+  "tabs": 0,
+  "path": [],
+  "clicks": 1,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 4,
+    "front": "other app"
+   },
+   {
+    "at": 153,
+    "front": "app"
+   }
+  ],
+  "windows": [],
+  "browsers": 0,
+  "starts": 0,
+  "presents": 0,
+  "cancels": 0,
+  "title": "Sign-in to Fixture site did not finish",
+  "ipc": [
+   {
+    "at": 1798143212777,
+    "command": "rpc_open",
+    "answered": 1798143212795,
+    "outcome": "ok",
+    "text": "4"
+   },
+   {
+    "at": 1798143212782,
+    "command": "rpc_open",
+    "answered": 1798143212795,
+    "outcome": "error",
+    "text": "\"All pipe instances are busy. (os error 231)\""
+   },
+   {
+    "at": 1798143212803,
+    "command": "rpc_close",
+    "answered": 1798143212805,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798143212807,
+    "command": "rpc_open",
+    "answered": 1798143212809,
+    "outcome": "ok",
+    "text": "5"
+   },
+   {
+    "at": 1798143212820,
+    "command": "rpc_close",
+    "answered": 1798143212822,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798143213810,
+    "command": "rpc_open",
+    "answered": 1798143213811,
+    "outcome": "ok",
+    "text": "6"
+   },
+   {
+    "at": 1798143213820,
+    "command": "rpc_close",
+    "answered": 1798143213821,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798143213822,
+    "command": "rpc_open",
+    "answered": 1798143213823,
+    "outcome": "ok",
+    "text": "7"
+   },
+   {
+    "at": 1798143213830,
+    "command": "rpc_close",
+    "answered": 1798143213832,
+    "outcome": "ok",
+    "text": "null"
+   }
+  ],
+  "events": [
+   {
+    "at": 1798143212774,
+    "kind": "focus",
+    "target": "window",
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798143212775,
+    "kind": "focus",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true
+   },
+   {
+    "at": 1798143212778,
+    "kind": "mousedown",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "div[dialog]",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798143212779,
+    "kind": "blur",
+    "target": "div[dialog]",
+    "detail": 0,
+    "trusted": true,
+    "active": "body",
+    "focused": true
+   },
+   {
+    "at": 1798143212780,
+    "kind": "focus",
+    "target": "dialog: Connect",
+    "detail": 0,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true
+   },
+   {
+    "at": 1798143212780,
+    "kind": "mouseup",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   },
+   {
+    "at": 1798143212780,
+    "kind": "click",
+    "target": "dialog: Connect",
+    "detail": 1,
+    "trusted": true,
+    "active": "dialog: Connect",
+    "focused": true,
+    "prevented": false
+   }
+  ],
+  "appAllowed": [],
+  "engineAllowed": [],
+  "third": {
+   "tries": 13,
+   "everInFront": false
+  }
+ },
+ {
+  "note": "a start by script opened no window",
+  "title": "Opening Fixture site",
+  "ipc": [
+   {
+    "at": 1798143218445,
+    "command": "rpc_open",
+    "answered": 1798143218450,
+    "outcome": "ok",
+    "text": "8"
+   },
+   {
+    "at": 1798143218453,
+    "command": "engine_front",
+    "answered": 1798143218457,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798143218879,
+    "command": "rpc_close",
+    "answered": 1798143218882,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798143218884,
+    "command": "rpc_open",
+    "answered": 1798143218886,
+    "outcome": "ok",
+    "text": "9"
+   },
+   {
+    "at": 1798143218929,
+    "command": "rpc_close",
+    "answered": 1798143218931,
+    "outcome": "ok",
+    "text": "null"
+   },
+   {
+    "at": 1798143218932,
+    "command": "rpc_open",
+    "answered": 1798143218934,
+    "outcome": "ok",
+    "text": "10"
+   }
+  ]
+ }
+]
