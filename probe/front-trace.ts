@@ -24,7 +24,7 @@ const view = new DataView(note.buffer);
 const encoder = new TextEncoder();
 const running: Array<{ readonly name: string; readonly at: number }> = [];
 const lines: Array<string> = [];
-const file = `${home}\\engine-${process.pid}.jsonl`;
+const file = `${home}\\engine-${process.pid}-${Date.now()}.jsonl`;
 const always = /^(CreateProcessW|CreateDesktopW|CloseDesktop|Rm\w+|CreateNamedPipeW first|dlopen .*|hold)$/;
 const longerThan = 100;
 
@@ -48,7 +48,7 @@ const after = () => {
   view.setFloat64(40, now, true);
   const outer = running.at(-1);
   written(outer?.name ?? "", outer?.at ?? 0);
-  if (now - call.at >= longerThan || always.test(call.name)) lines.push(JSON.stringify({ kind: "call", name: call.name, at: call.at, ms: now - call.at, inside: outer?.name }));
+  if (now - call.at >= (call.name.startsWith("sqlcipher") ? 20 : longerThan) || always.test(call.name)) lines.push(JSON.stringify({ kind: "call", name: call.name, at: call.at, ms: now - call.at, inside: outer?.name }));
 };
 
 export const traced = <A extends Call>(name: string | ((args: ReadonlyArray<any>) => string), call: A): A =>
@@ -90,6 +90,13 @@ export const dlopen: typeof ffi.dlopen = (library, symbols) => {
   return { ...opened, symbols: wrapped } as never;
 };
 
+const statements = new WeakMap<object, string>();
+const statementOf = (value: unknown) => (typeof value === "object" && value !== null ? ` ${statements.get(value) ?? ""}` : "");
+const remembered = (statement: unknown, sql: unknown) => {
+  if (typeof statement === "object" && statement !== null) statements.set(statement, String(sql).replaceAll(/\s+/g, " ").slice(0, 60));
+  return statement;
+};
+
 const textOf = (value: unknown) => (typeof value === "string" ? ` ${value.slice(-120)}` : "");
 
 export const tracedAll = <A extends object>(prefix: string, given: A): A =>
@@ -98,7 +105,9 @@ export const tracedAll = <A extends object>(prefix: string, given: A): A =>
     : (Object.fromEntries(
         Object.getOwnPropertyNames(given).map((name) => {
           const value = (given as Record<string, unknown>)[name];
-          return [name, typeof value === "function" ? traced((args) => `${prefix}.${name}${textOf(args[0])}`, (value as Call).bind(given)) : value];
+          if (typeof value !== "function") return [name, value];
+          const call = traced((args) => `${prefix}.${name}${name === "prepare" ? textOf(args[1]) : statementOf(args[0])}`, (value as Call).bind(given));
+          return [name, name === "prepare" ? (...args: ReadonlyArray<any>) => remembered(call(...args), args[1]) : call];
         }),
       ) as A);
 

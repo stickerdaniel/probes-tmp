@@ -85,7 +85,7 @@ const engineLog = () => {
 const enginesSince = (since: number) =>
   fs
     .readdirSync(home)
-    .filter((name) => /^engine-\d+\.jsonl$/.test(name))
+    .filter((name) => /^engine-[\d-]+\.jsonl$/.test(name))
     .map((name) => fs.readFileSync(path.join(home, name), "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line)))
     .filter(([start]) => start?.at >= since)
     .sort(([left], [right]) => left.at - right.at);

@@ -2,6 +2,8 @@ import { dlopen, FFIType as T, ptr } from "bun:ffi";
 import fs from "node:fs";
 
 const home = "C:\\front";
+const dumpHome = "D:\\a\\front-dumps";
+fs.mkdirSync(dumpHome, { recursive: true });
 const kernel = dlopen("kernel32.dll", {
   CloseHandle: { args: [T.u64], returns: T.i32 },
   CreateFileW: { args: [T.ptr, T.u32, T.u32, T.u64, T.u32, T.u32, T.u64], returns: T.u64 },
@@ -20,7 +22,7 @@ const say = (row: object) => {
 
 const dumped = (process: bigint, pid: number, name: string) => {
   const started = Date.now();
-  const file = kernel.CreateFileW(ptr(Buffer.from(`${home}\\${name}\0`, "utf16le")), 0x40000000, 0, 0n, 2, 0, 0n);
+  const file = kernel.CreateFileW(ptr(Buffer.from(`${dumpHome}\\${name}\0`, "utf16le")), 0x40000000, 0, 0n, 2, 0, 0n);
   const done = debug.MiniDumpWriteDump(process, pid, file, 0x1164, 0n, 0n, 0n);
   const error = done ? 0 : kernel.GetLastError();
   kernel.CloseHandle(file);
@@ -46,7 +48,7 @@ const decoder = new TextDecoder();
 
 const seen = () => {
   for (const name of fs.readdirSync(home)) {
-    if (!/^engine-\d+\.jsonl$/.test(name) || engines.has(name)) continue;
+    if (!/^engine-[\d-]+\.jsonl$/.test(name) || engines.has(name)) continue;
     const [first = ""] = fs.readFileSync(`${home}\\${name}`, "utf8").split("\n");
     if (first === "") continue;
     const { pid, address } = JSON.parse(first);
@@ -74,12 +76,12 @@ const looked = (name: string, engine: Engine) => {
   const beat = memory.readDoubleLE(8);
   const gap = now - beat;
   if (engine.standing !== undefined && beat !== engine.standing.from) ended(engine, beat, "the engine went on");
-  if (gap < 1_000) return;
+  if (gap < 700) return;
   const inside = memory.readUInt32LE(16) === 1;
   const call = inside ? decoder.decode(memory.subarray(64, 64 + memory.readUInt32LE(20))) : `none, last ${decoder.decode(memory.subarray(1024, 1024 + memory.readUInt32LE(32)))}`;
   engine.standing ??= { from: beat, call, callAt: inside ? memory.readDoubleLE(24) : memory.readDoubleLE(40), dumps: [], longest: 0 };
   const { dumps, from } = engine.standing;
-  if ((gap > 3_000 && dumps.length === 0) || (gap > 7_000 && dumps.length === 1)) {
+  if ((gap > 1_500 && dumps.length === 0) || (gap > 4_000 && dumps.length === 1) || (gap > 9_000 && dumps.length === 2)) {
     if (dumps.length === 0) void busiest().then((processes) => say({ kind: "busiest", pid: engine.pid, from, processes }));
     dumps.push({ gap, call, ...dumped(engine.process, engine.pid, `stall-${engine.pid}-${Math.round(from)}-${dumps.length + 1}.dmp`) });
   }
