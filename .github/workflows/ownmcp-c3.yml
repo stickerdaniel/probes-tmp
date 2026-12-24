@@ -97,7 +97,7 @@ jobs:
       - name: The new tests
         if: "!cancelled()"
         working-directory: repo
-        run: bun test --timeout 60000 ./apps/engine/src/client-setup.test.ts ./apps/engine/src/clients ./apps/engine/src/client-profiles.test.ts ./packages/mirror/lifetime.test.ts
+        run: bun test --timeout 60000 ./apps/engine/src/client-setup.test.ts ./apps/engine/src/clients ./apps/engine/src/client-profiles.test.ts ./packages/mirror/lifetime.test.ts ./apps/engine/test/stores.test.ts ./apps/engine/src/client-connect.test.ts ./apps/engine/src/device-actions.test.ts
       - name: Planted faults and control
         if: "!cancelled()"
         env:

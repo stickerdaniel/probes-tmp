@@ -12,6 +12,8 @@ CRED = "packages/mirror/credential.ts"
 SET = "bun test --timeout 30000 ./apps/engine/src/client-setup.test.ts"
 READS = "bun test --timeout 60000 ./apps/engine/src/client-profiles.test.ts -t 'last got data of an account'"
 OPEN = "bun test --timeout 60000 ./packages/mirror/lifetime.test.ts -t 'opening names'"
+LAYER = "bun test --timeout 60000 ./apps/engine/src/clients/layer.test.ts"
+STORES = "bun test --timeout 60000 ./apps/engine/test/stores.test.ts"
 REG = "bun test --timeout 60000 ./apps/engine/src/clients/registration.test.ts"
 
 faults = {
@@ -21,12 +23,12 @@ faults = {
     "opening-ignores-a-lock": (OPEN, [(LIFE, "if (state?._tag === \"Retired\" && state.reason === \"Locked\") return \"locked\";", "")]),
     "missing-key-reads-locked": (OPEN, [(CRED, "error.reason === \"KeyMissing\") return \"key_missing\";", "error.reason === \"KeyMissing\") return \"locked\";")]),
     "setup-answers-an-assistant": (SET, [(ACT, "(caller._tag === \"Owner\" ? showSetup : Effect.fail(grantDenied))", "(caller._tag === \"Owner\" ? showSetup : showSetup)")]),
-    "setup-waits-for-the-register": (SET, [(SETUP, "  Effect.timeoutOption(accountsWithin),\n", "  Effect.map(Option.some),\n")]),
+    "setup-waits-for-the-register": (SET, [(SETUP, "  Effect.timeoutOption(within),\n", "  Effect.map(Option.some),\n")]),
     "setup-fails-with-the-register": (SET, [(SETUP, "  Effect.orElseSucceed(() => Option.none()),\n", "")]),
     "register-failure-reads-as-no-account": (SET, [(SETUP, "Effect.orElseSucceed(() => Option.none())", "Effect.orElseSucceed(() => Option.some([]))")]),
     "closed-register-reads-unknown": (SET, [(SETUP, "return mirror.store;", "return \"unknown\";")]),
     "signed-out-reads-unknown": (SET, [(SETUP, "state === \"signedOut\"", "state === \"paused\"")]),
-    "setup-opens-the-stores": (SET, [(SETUP, "  const mirror = yield* mirrorState;\n", "  const mirror = yield* mirrorState;\n  if (mirror._tag === \"Started\") yield* Effect.forEach(known, ({ account }) => Effect.exit(mirror.handles.borrow(account, () => Effect.void)));\n")]),
+    "setup-opens-the-stores": (SET, [(SETUP, "  const mirror = yield* mirrorSeen;\n", "  const mirror = yield* mirrorSeen;\n  if (mirror._tag === \"Started\") yield* Effect.forEach(known, ({ account }) => Effect.exit(mirror.handles.borrow(account, () => Effect.void)));\n")]),
     "entry-of-another-installation-reads-valid": (SET, [(CONF, "commandOf(entry) === settings.command && argumentAfter(entry, \"--installation\") !== installation", "commandOf(entry) === settings.command && argumentAfter(entry, \"--installation\") === undefined")]),
     "broken-file-reads-absent": (REG, [(CONF, "if (decoded._tag === \"Invalid\") return unknownRegistration;", "if (decoded._tag === \"Invalid\") return { state: \"absent\" as const };")]),
     "gone-profile-reads-valid": (REG, [(CONF, " || !(yield* admits(named))", "")]),
@@ -34,6 +36,10 @@ faults = {
     "grok-entry-reads-valid": (SET, [("packages/actions/clients.ts", '    unsupported: { through: "2.0.25" },\n', "")]),
     "grok-entry-with-a-read-needs-a-version": (SET, [(SETUP, "Option.exists(held, ({ readAt }) => readAt !== undefined)", "Option.exists(held, ({ usedAt }) => usedAt !== undefined)")]),
     "hanging-file-has-no-limit": (REG, [(CONF, "      Effect.timeoutOption(registrationWithin),\n", "      Effect.map(Option.some),\n")]),
+    "limit-interrupts-the-opening": (LAYER, [(SETUP, "  const opening = yield* Effect.forkDetach(Effect.option(yield* ClientConfigurator));\n  return Option.flatten(yield* Effect.timeoutOption(Fiber.join(opening), within));", "  return Option.flatten(yield* Effect.timeoutOption(Effect.option(yield* ClientConfigurator), within));")]),
+    "opening-has-no-limit": (LAYER, [(SETUP, "Option.flatten(yield* Effect.timeoutOption(Fiber.join(opening), within))", "yield* Fiber.join(opening)")]),
+    "read-opens-after-an-unlock": (STORES, [("apps/engine/src/storage-actions.ts", "export const mirrorSeen = Effect.flatMap(Effect.serviceOption(Mirror)", "export const mirrorSeen = Effect.andThen(Effect.flatMap(Effect.serviceOption(DeviceStores), Option.match({ onNone: () => Effect.void, onSome: ({ resume }) => resume })), Effect.flatMap(Effect.serviceOption(Mirror)"), ("apps/engine/src/storage-actions.ts", "onSome: ({ current }) => current }));\n\nconst resumed", "onSome: ({ current }) => current })));\n\nconst resumed")]),
+    "step-keeps-the-old-profile": (REG, [(CONF, "profile: chosen, step: argumentsStep(client, yield* intended(client, chosen))", "profile: String(named), step: argumentsStep(client, yield* intended(client, String(named)))")]),
     "read-time-moves-with-any-message": (READS, [(PROFILES, "onSome: (named) => ({ label: named }) }), usedAt }))))", "onSome: (named) => ({ label: named }) }), usedAt, readAt: usedAt }))))")]),
     "every-answer-counts-as-a-read": (READS, [(DAEMON, "(observation === undefined ? Effect.void : read)", "(observation === undefined ? read : read)")]),
     "local-answer-does-not-count": (READS, [(DAEMON, "(observation === undefined ? Effect.void : read)", "(observation?.source !== \"live\" ? Effect.void : read)")]),
