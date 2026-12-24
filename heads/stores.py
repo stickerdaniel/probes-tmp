@@ -18,7 +18,6 @@ answers = "of the key service is never a lost key"
 LOST = 'yield* new StoreRefused({ reason: "KeyMissing", detail: "" })'
 UNAVAILABLE = '      case "Unavailable":\n        return yield*'
 OPEN = 'if (keyring._tag !== "Ready") return'
-RENEWAL = '      if (state !== "missing") yield* Effect.catch(setAside(file), refusal);\n      yield* start(createdBy("renew"));\n'
 LOG = 'if (!isKeyMissing(error) || told.has(key.account)) return Effect.void;'
 moving = sys.platform != "win32"
 
@@ -35,12 +34,17 @@ faults = {
     "an-empty-file-is-another-version": ([(S, " && isEmpty(options.path))", " && isDamage(undefined))")], store, "counts as damaged"),
     "a-folder-is-an-empty-file": ([(S, "stats?.isFile() === true && stats.size === 0", "stats !== undefined && (stats.isDirectory() || stats.size === 0)")], engine, "a folder in the place"),
     "damage-looks-unknown": ([(K, '  if (isUnreadable(error)) return "unreadable";\n', "")], engine, "tells journal with"),
-    "the-old-file-is-deleted": ([(S, "    renameSync(from.store, to.store);\n", "    removed([from.store]);\n")], engine, "puts the old file aside"),
-    "the-new-store-comes-first": ([(P, RENEWAL, '      yield* start(createdBy("renew"));\n      if (state !== "missing") yield* Effect.catch(setAside(file), refusal);\n')], engine, "puts the old file aside"),
-    "the-new-key-comes-first": ([(P, "      if (state !== \"missing\") yield*", "      yield* Effect.catch(Effect.flatMap(services, (context) => Context.get(context, Credentials).create({ purpose: \"journal\", account: \"dispatch\", generation: \"0\" }, new Uint8Array(32))), refusal);\n      if (state !== \"missing\") yield*")], engine, "is killed after the old file moved"),
-    "each-loss-keeps-a-file": ([(S, "(file: string) => `${file}.lost`", "(file: string) => `${file}.${Date.now()}.lost`")], engine, "keeps one old file per store"),
-    "the-log-of-the-old-file-is-gone": ([(S, "    if (existsSync(from.wal)) renameSync(from.wal, to.wal);\n", "    if (existsSync(from.wal)) removed([from.wal]);\n")], store, "is put aside takes its log along"),
-    "an-older-log-stays": ([(S, "    else removed([to.wal]);\n", "")], store, "is put aside takes its log along"),
+    "the-old-file-is-deleted": ([(S, "renameSync(from.store, to.store);", "removed([from.store]);")], engine, "puts the old file aside"),
+    "the-old-file-moves-before-the-new-one-is-written": ([(S, "      cleared();\n      return changed;\n", "      cleared();\n      if (renewing) setAside(file, 0);\n      return changed;\n")], engine, "leaves the old one in its place"),
+    "a-second-renewal-replaces-the-first-file": ([(S, "? freeName(file, now, turn + 1) : name;", "? name : name;")], store, "also within the same second"),
+    "the-log-of-the-old-file-is-gone": ([(S, "renameSync(from.wal, to.wal);", "removed([from.wal]);")], store, "also within the same second"),
+    "the-log-moves-before-the-store": ([(S, "  if (!absent(from.store)) renameSync(from.store, to.store);\n  if (existsSync(from.wal)) renameSync(from.wal, to.wal);\n", "  if (existsSync(from.wal)) renameSync(from.wal, to.wal);\n  if (!absent(from.store)) renameSync(from.store, to.store);\n")], store, "a new store never has its name"),
+    "a-newer-version-has-no-reason": ([(D, 'error.reason === "FutureSchema"', 'error.reason === "UnknownHistory"')], engine, "from a newer version, the call"),
+    "a-newer-list-has-no-reason": ([(R, "{ newer: (found ?? 0) > version }", "{ newer: false }")], engine, "from a newer version, the call"),
+    "a-lock-hides-the-newer-version": ([(P, "{ ...held, state: refused }", "{ ...held, state: refused, reason: null }")], engine, "still tells the newer version"),
+    "a-full-disk-has-no-reason": ([(P, '(limit === undefined ? null : "storage_full")', "(limit === undefined ? null : null)")], engine, "tells a full disk for each store"),
+    "a-full-list-has-no-reason": ([(P, 'isStorageFull(error) ? "storage_full" :', "isStorageFull(error) ? null :")], engine, "tells a full disk for each store"),
+    "the-register-has-no-reason": ([(P, 'state._tag === "Unavailable" ? yield* reasonOf(fence, state.cause) : null', "null")], engine, "tells a full disk for each store"),
     "a-deletion-leaves-the-old-file": ([(A, "removeCredential, besides, classes", "removeCredential, classes")], engine, "the old file counts in the storage"),
     "the-old-file-does-not-count": ([(SD, "if (holdsSetAside(kept))", "if (holdsSetAside(browser))")], engine, "the old file counts in the storage"),
     "a-ready-device-asks-the-key-service": ([(P, 'before.some(({ state, restartFirst }) => state !== "ready" && !restartFirst) ? yield* attempted : undefined', "yield* attempted")], engine, "without a question to the key service"),
@@ -76,14 +80,13 @@ faults = {
     "a-wrong-value-is-damage": ([(S, '!String(values("PRAGMA quick_check(1)")[0]?.[0]).startsWith("*** in database")', 'String(values("PRAGMA quick_check(1)")[0]?.[0]) === "ok"')], store, "a second look on a new connection"),
     "a-full-disk-changes-the-answer": ([(S, 'Effect.runSync(Effect.ignore(Effect.try(() => writeFileSync(suspectFile(file), ""))))', 'writeFileSync(suspectFile(file), "")')], store, "a mark that cannot be written"),
     "the-log-of-an-empty-store-goes": ([(S, "stats?.isFile() === true && stats.size === 0", "stats?.isFile() === true && stats.size === 0 && !existsSync(`${file}-wal`)")], store, "damaged also beside its log"),
-    "a-failed-move-costs-the-older-log": ([(S, "    renameSync(from.store, to.store);\n", "    removed([to.wal]);\n    renameSync(from.store, to.store);\n")], store, "cannot be put aside"),
     "a-tool-call-hides-the-reason": ([("apps/engine/src/dispatch.ts", "{} : { told: error }", "{} : {}")], engine, "a tool call says the same"),
     "a-send-goes-out-without-the-limits": ([("apps/engine/src/dispatch.ts", 'Effect.mapError(stores.snapshot(account), (error) => new SettingsUnavailable(error._tag === "SqlError" || error._tag === "StorageFull" ? {} : { told: error }))', 'Effect.orElseSucceed(stores.snapshot(account), () => ({ limits: { classes: {}, routes: {}, accountPerDay: 1000 }, schedule: { on: false, closedDates: [], rules: [] }, zone: "Etc/UTC" }))')], engine, "a send without the key of the settings"),
     "a-removed-key-stays-broken": ([(P, "return failsOnKey(current.exit) ? rekeyed : Effect.void;", "return Effect.void;")], engine, "a broken key for settings"),
     "a-locked-device-offers-a-new-file": ([(P, "canRenew: held.canRenew && !barred", "canRenew: held.canRenew")], engine, "once the key service is locked again"),
     "a-missing-list-is-another-version": ([(R, "if (stats === undefined) return missing;", "if (stats === undefined) return refused;")], registry, "a registry that is missing"),
-    "a-damaged-list-is-another-version": ([(R, "(stats.isFile() && stats.size === 0) || isDamaged(error) ? unreadable : refused", "refused")], registry, "a registry that is"),
-    "new-settings-look-old": ([(D, "settings: created(settingsKind, { prepared: markRenewed })", "settings: created(settingsKind, {})")], engine, "settings whose key is gone"),
+    "a-damaged-list-is-another-version": ([(R, "(stats.isFile() && stats.size === 0) || isDamaged(error) ? unreadable : isNewer(error) ? newer : refused", "refused")], registry, "a registry that is"),
+    "new-settings-look-old": ([(D, "settings: created(settingsKind, { prepared: markRenewed, renewing: true })", "settings: created(settingsKind, { renewing: true })")], engine, "settings whose key is gone"),
     "a-call-says-locked": ([(D, '  if (reason !== undefined) return { _tag: "StoreRefused", reason };\n', "")], engine, "tells journal without its key"),
     "the-log-repeats": ([(D, LOG, "if (!isKeyMissing(error)) return Effect.void;")], engine, "the log says once"),
     "the-log-is-silent": ([(D, LOG, "if (isKeyMissing(error) || told.has(key.account)) return Effect.void;")], engine, "the log says once"),
