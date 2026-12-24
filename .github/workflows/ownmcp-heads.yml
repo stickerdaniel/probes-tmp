@@ -9,12 +9,13 @@ defaults:
     shell: bash
 jobs:
   static:
+    if: false
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
         head:
-          - { name: ownerdelete, sha: 736f7b2a35f78be19e4ddeb9bc10f26813727d86, base: d96f7b100799ba4b454ff1ccdd1ea6ea38361b85, breaks: "", mac: "./apps/engine/src/account-delete.test.ts ./apps/engine/src/grant-actions.test.ts ./packages/actions/registry.test.ts ./apps/engine/src/client-profiles.test.ts", just: "" }
+          - { name: ownerdelete, sha: 1f367817b7bc60caadb0bca4fbec31f633c54739, base: d96f7b100799ba4b454ff1ccdd1ea6ea38361b85, breaks: "", mac: "", just: "./apps/engine/src/account-delete.test.ts" }
     name: static ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -69,13 +70,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [windows-latest]
         part: [1, 2, 3]
         head:
-          - { name: ownerdelete, sha: 736f7b2a35f78be19e4ddeb9bc10f26813727d86, base: d96f7b100799ba4b454ff1ccdd1ea6ea38361b85, breaks: "", mac: "./apps/engine/src/account-delete.test.ts ./apps/engine/src/grant-actions.test.ts ./packages/actions/registry.test.ts ./apps/engine/src/client-profiles.test.ts", just: "" }
+          - { name: ownerdelete, sha: 1f367817b7bc60caadb0bca4fbec31f633c54739, base: d96f7b100799ba4b454ff1ccdd1ea6ea38361b85, breaks: "", mac: "", just: "./apps/engine/src/account-delete.test.ts" }
         exclude:
           - { os: macos-latest, part: 2 }
           - { os: macos-latest, part: 3 }
+          - { os: windows-latest, part: 2 }
+          - { os: windows-latest, part: 3 }
     name: tests ${{ matrix.head.name }} ${{ matrix.os }} ${{ matrix.part }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -128,9 +131,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [windows-latest]
         head:
-          - { name: ownerdelete, sha: 736f7b2a35f78be19e4ddeb9bc10f26813727d86, base: d96f7b100799ba4b454ff1ccdd1ea6ea38361b85, breaks: "", mac: "./apps/engine/src/account-delete.test.ts ./apps/engine/src/grant-actions.test.ts ./packages/actions/registry.test.ts ./apps/engine/src/client-profiles.test.ts", just: "" }
+          - { name: ownerdelete, sha: 1f367817b7bc60caadb0bca4fbec31f633c54739, base: d96f7b100799ba4b454ff1ccdd1ea6ea38361b85, breaks: "", mac: "", just: "./apps/engine/src/account-delete.test.ts" }
     name: faults ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60

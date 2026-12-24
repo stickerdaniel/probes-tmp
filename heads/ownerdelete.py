@@ -4,11 +4,13 @@ os.chdir(os.environ.get("REPO", os.getcwd()))
 dry = "--dry" in sys.argv
 R = "packages/actions/registry.ts"
 A = "apps/engine/src/account-actions.ts"
+C = "packages/contracts/account-data.ts"
 deletion = "./apps/engine/src/account-delete.test.ts"
 grants = "./apps/engine/src/grant-actions.test.ts"
 registry = "./packages/actions/registry.test.ts"
 
 faults = {
+    "a-class-can-be-named-twice": ([(C, ".check(Schema.isUnique())", "")], deletion, "a class that is named twice"),
     "an-assistant-has-the-deletion-again": ([(R, 'mcp: "none",\n  payload: DataDeletionRequest', 'mcp: "desktopControl",\n  payload: DataDeletionRequest')], deletion, "is no tool of an assistant"),
     "the-entries-of-the-deletion-are-wrong": ([(R, 'mcp: "none",\n  payload: DataDeletionRequest', 'mcp: "desktopControl",\n  payload: DataDeletionRequest')], registry, "names who calls each action"),
     "an-assistant-has-it-again-and-the-handler-lets-it": ([(R, 'mcp: "none",\n  payload: DataDeletionRequest', 'mcp: "desktopControl",\n  payload: DataDeletionRequest'), (A, "DataDeletionRequest) =>\n  Effect.gen(function* () {\n    if ((yield* Principal)._tag !== \"Owner\") return yield* Effect.fail(grantDenied);\n", "DataDeletionRequest) =>\n  Effect.gen(function* () {\n")], deletion, "is no tool of an assistant"),
