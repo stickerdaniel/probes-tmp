@@ -1,0 +1,406 @@
+import { DateTime, Option, Record, Schema, SchemaIssue } from "effect";
+
+const roundTrips = (text: string) => Option.exists(DateTime.make(text), (at) => DateTime.formatIso(at) === text);
+
+const Instant = Schema.String.check(Schema.makeFilter(roundTrips, { expected: "an instant in UTC as YYYY-MM-DDTHH:mm:ss.sssZ" })).pipe(Schema.decodeTo(Schema.DateTimeUtcFromString));
+
+export const Origin = Schema.Literals(["core", "integration", "provider", "caller", "unknown"]);
+
+export type Origin = typeof Origin.Type;
+
+export const Detail = Schema.Struct({ origin: Origin, text: Schema.String });
+
+export type Detail = typeof Detail.Type;
+
+export const JsonPointer = Schema.String.check(Schema.isPattern(/^(?:\/(?:[^~/]|~[01])*)*$/u)).annotate({ identifier: "JsonPointer" });
+
+const Deadline = { until: Instant, untilOrigin: Origin };
+
+export const SettingsRead = Schema.Literals(["schedule show", "limit show", "client access"]);
+
+export type SettingsRead = typeof SettingsRead.Type;
+
+export const InputInvalidReason = Schema.Literals(["intentConflict"]);
+
+export type InputInvalidReason = typeof InputInvalidReason.Type;
+
+const ReadCurrent = { read: SettingsRead };
+
+const Unpaused = { accountRuns: Schema.optionalKey(Schema.Literal(true)) };
+
+export const NextAction = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("sign_in_again") }),
+  Schema.Struct({ kind: Schema.Literal("correct_input") }),
+  Schema.Struct({ kind: Schema.Literal("wait_until"), ...Deadline }),
+  Schema.Struct({ kind: Schema.Literal("repair_integration") }),
+  Schema.Struct({ kind: Schema.Literal("check_outcome") }),
+  Schema.Struct({ kind: Schema.Literal("call_again") }),
+  Schema.Struct({ kind: Schema.Literal("ask_the_user") }),
+  Schema.Struct({ kind: Schema.Literal("ask_before_new_attempt"), after: Schema.optionalKey(Instant) }),
+  Schema.Struct({ kind: Schema.Literal("unlock_keyring") }),
+  Schema.Struct({ kind: Schema.Literal("read_current_settings"), ...ReadCurrent }),
+]).pipe(Schema.toTaggedUnion("kind"));
+
+export type NextAction = typeof NextAction.Type;
+
+export const CatalogError = Schema.Union([
+  Schema.TaggedStruct("RateLimited", Deadline),
+  Schema.TaggedStruct("RateLimited", { reason: Schema.Literals(["shareExpired", "shareTimeUnavailable", "requestAllowance"]) }),
+  Schema.TaggedStruct("OutsideSchedule", { opensAt: Schema.Struct(Deadline) }),
+  Schema.TaggedStruct("OutsideSchedule", { reason: Schema.Literals(["noRule", "noJointOpening"]) }),
+  Schema.TaggedUnion({
+    SignedOut: {},
+    InputInvalid: { details: Schema.NonEmptyArray(Detail), paths: Schema.optionalKey(Schema.Array(JsonPointer)), read: Schema.optionalKey(SettingsRead), reason: Schema.optionalKey(InputInvalidReason) },
+    Cooldown: { ...Deadline, attempted: Schema.optionalKey(Schema.Literal(true)) },
+    OriginDenied: {},
+    UpstreamChanged: { derived: Schema.optionalKey(Schema.String) },
+    OutcomeUnknown: {},
+    AttemptRejected: {},
+    DeviceOffline: {},
+    RecordingOff: {},
+    Redirected: {},
+    GrantDenied: {},
+    RecipeRemoved: {},
+    BridgeIncompatible: {},
+    ResultTooLarge: {},
+    DesktopAppNotRunning: {},
+    InstallationUnavailable: {},
+    CaptureUnavailable: {},
+    AccountPaused: {},
+    AccountDisconnected: { accounts: Schema.NonEmptyArray(Schema.String) },
+    AccountRequired: { choices: Schema.optionalKey(Schema.Array(Schema.String)) },
+    IntegrationDisabled: {},
+    CapabilityNotGranted: {},
+    CursorExpired: {},
+    ProviderOrderViolation: {},
+    SettingRefused: { setting: Schema.String },
+    StorageFull: { store: Schema.String, limit: Schema.Literals(["volume", "quota", "pageCeiling", "cannotGrow"]), ...Unpaused },
+    StoreLocked: { keyringLocked: Schema.optionalKey(Schema.Literal(true)) },
+    NetworkUnavailable: {},
+    SettingsConflict: ReadCurrent,
+    SettingHistoryUnavailable: ReadCurrent,
+    SessionChanged: {},
+    SessionUnavailable: {},
+    UnicodeUnavailable: {},
+    CarrierUnavailable: {},
+    StoreRefused: { reason: Schema.optionalKey(Schema.Literals(["key_missing", "installation_unreadable"])), ...Unpaused },
+    AccountCheckpoint: {},
+    RequestDenied: {},
+    NameInUse: {},
+    InvalidConfig: { reason: Schema.Literals(["malformed", "duplicate_key", "unsupported_syntax"]) },
+    ConfigUnreadable: {},
+    ReadOnly: {},
+    NotSaved: Unpaused,
+    InstalledCommandMissing: {},
+    ClientRegistrationChanged: { receipt: Schema.String },
+    ClientRegistrationBusy: { operation: Schema.String },
+    AccountIdentityMismatch: {},
+    AccountIdentityUnverified: {},
+    AccountLimitReached: {},
+    BrowserMissing: { reason: Schema.Literals(["absent", "version", "channel"]) },
+    ReceiptUnavailable: {},
+  }),
+]);
+
+export type CatalogError = typeof CatalogError.Type;
+
+type ErrorClass = CatalogError["_tag"];
+
+type Member<C extends ErrorClass> = Extract<CatalogError, { readonly _tag: C }>;
+
+type Entry<C extends ErrorClass> = {
+  readonly code: string;
+  readonly summary: string;
+  readonly details?: (error: Member<C>) => ReadonlyArray<Detail>;
+  readonly next: (error: Member<C>) => NextAction;
+};
+
+const signInAgain = (): NextAction => ({ kind: "sign_in_again" });
+const correctInput = (): NextAction => ({ kind: "correct_input" });
+const repairIntegration = (): NextAction => ({ kind: "repair_integration" });
+const checkOutcome = (): NextAction => ({ kind: "check_outcome" });
+const callAgain = (): NextAction => ({ kind: "call_again" });
+const askTheUser = (): NextAction => ({ kind: "ask_the_user" });
+const waitUntil = ({ until, untilOrigin }: { readonly until: DateTime.Utc; readonly untilOrigin: Origin }): NextAction => ({ kind: "wait_until", until, untilOrigin });
+const readCurrentSettings = ({ read }: { readonly read: SettingsRead }): NextAction => ({ kind: "read_current_settings", read });
+
+const engineText = (text: string): ReadonlyArray<Detail> => [{ origin: "core", text }];
+
+const onlyAtTheDevice = () => engineText("Only a new sign-in by the user at the device ends this.");
+
+const reasons = {
+  shareExpired: "Share expired.",
+  shareTimeUnavailable: "Share time unavailable.",
+  requestAllowance: "The action needs more requests per call than its binding allows.",
+  noRule: "No rule covers this class.",
+  noJointOpening: "The required classes have no joint opening.",
+} as const;
+
+const storageLimits: { readonly [L in Member<"StorageFull">["limit"]]: (store: string) => string } = {
+  volume: (store) => `The volume that holds ${store} has no free space. Free space on that volume; storage show lists the bytes of each store.`,
+  quota: (store) => `The disk quota that covers ${store} is reached. Free space under that quota or raise it; storage show lists the bytes of each store.`,
+  pageCeiling: (store) => `${store} reached its configured page ceiling, and its volume may still have space. The store cannot grow past that ceiling; storage show lists its reusable bytes.`,
+  cannotGrow: (store) => `${store} could not grow. Free space at its destination; storage show lists the space of each destination.`,
+};
+
+const storeReasons: { readonly [R in NonNullable<Member<"StoreRefused">["reason"]>]: string } = {
+  key_missing: "The key of this store is no longer on this device. Nothing was deleted, and a new try does not help.",
+  installation_unreadable: "The file named installation in OwnMCP's data folder cannot be read. Check that your user is allowed to read the file. If the file is damaged, you can delete it without losing your accounts or data, then connect your assistants again with ownmcp client connect.",
+};
+
+const unpaused = ({ accountRuns }: { readonly accountRuns?: true }) => (accountRuns === undefined ? [] : engineText("The account is not paused, so assistants can still use it."));
+
+const configReasons: { readonly [R in Member<"InvalidConfig">["reason"]]: string } = {
+  malformed: "The file is malformed.",
+  duplicate_key: "The file names one key twice.",
+  unsupported_syntax: "The file uses syntax that ownmcp does not edit, such as comments or trailing commas in JSON.",
+};
+
+const browserReasons: { readonly [R in Member<"BrowserMissing">["reason"]]: string } = {
+  absent: "No Google Chrome that ownmcp can use is on this device.",
+  version: "The installed Google Chrome is too old.",
+  channel: "Google Chrome is here as a Beta, Dev or Canary version only, or its stable version is unusable.",
+};
+
+type Entries = { readonly [C in ErrorClass]: Entry<C> };
+
+export const catalog = {
+  SignedOut: { code: "signed_out", summary: "The account is signed out at the device.", details: onlyAtTheDevice, next: signInAgain },
+  InputInvalid: {
+    code: "input_invalid",
+    summary: "The input is invalid.",
+    details: (error) => [...error.details, ...(error.read === undefined ? [] : engineText(`${error.read} returns the current revision.`))],
+    next: correctInput,
+  },
+  RateLimited: {
+    code: "rate_limited",
+    summary: "The call reached a limit of its action class.",
+    details: (error) => ("reason" in error ? engineText(reasons[error.reason]) : []),
+    next: (error) => ("reason" in error ? askTheUser() : waitUntil(error)),
+  },
+  OutsideSchedule: {
+    code: "outside_schedule",
+    summary: "The call is outside the working times of its action class.",
+    details: (error) => ("reason" in error ? engineText(reasons[error.reason]) : []),
+    next: (error) => ("reason" in error ? askTheUser() : waitUntil(error.opensAt)),
+  },
+  Cooldown: {
+    code: "cooldown",
+    summary: "The site asked the device to slow down.",
+    next: ({ attempted, until, untilOrigin }) => (attempted === true ? { kind: "ask_before_new_attempt", after: until } : waitUntil({ until, untilOrigin })),
+  },
+  OriginDenied: { code: "origin_denied", summary: "The request would reach an origin the recipe does not declare.", next: repairIntegration },
+  UpstreamChanged: {
+    code: "upstream_changed",
+    summary: "The site changed, and the integration no longer matches it.",
+    details: (error) => (error.derived === undefined ? [] : engineText(`The page cannot read the value behind ${error.derived}.`)),
+    next: repairIntegration,
+  },
+  OutcomeUnknown: { code: "outcome_unknown", summary: "The call may have taken effect, but its result is not available.", next: checkOutcome },
+  AttemptRejected: {
+    code: "attempt_rejected",
+    summary: "The first attempt was refused. This intent id never sends again.",
+    next: () => ({ kind: "ask_before_new_attempt" }),
+  },
+  DeviceOffline: { code: "device_offline", summary: "The device does not answer.", next: askTheUser },
+  RecordingOff: { code: "recording_off", summary: "Recording is switched off for this client.", next: askTheUser },
+  Redirected: { code: "redirected", summary: "The site redirected the request.", next: repairIntegration },
+  GrantDenied: { code: "grant_denied", summary: "OwnMCP refused this call: the account or tool does not exist on this device, or the user has not allowed it for you. In the OwnMCP app, the Accounts page adds an account, and the page of this assistant under Assistants allows it.", next: askTheUser },
+  RecipeRemoved: { code: "recipe_removed", summary: "The recipe of this integration was removed.", next: repairIntegration },
+  BridgeIncompatible: { code: "bridge_incompatible", summary: "The bridge of this integration is incompatible with its state.", next: repairIntegration },
+  ResultTooLarge: { code: "result_too_large", summary: "The result is larger than the ceiling.", next: correctInput },
+  DesktopAppNotRunning: { code: "desktop_app_not_running", summary: "OwnMCP does not answer. Open the app. If it is open, choose Restart engine in its settings.", next: askTheUser },
+  InstallationUnavailable: {
+    code: "installation_unavailable",
+    summary: "This assistant is set up for another installation of OwnMCP. Run `ownmcp client connect` for it and change its entry as shown.",
+    next: askTheUser,
+  },
+  CaptureUnavailable: { code: "capture_unavailable", summary: "The capture store cannot record this action.", next: askTheUser },
+  AccountPaused: { code: "account_paused", summary: "The account is paused.", next: askTheUser },
+  AccountDisconnected: {
+    code: "account_disconnected",
+    summary: "The account is disconnected, so no tool runs on it.",
+    details: ({ accounts }) => engineText(accounts.length === 1 ? `The disconnected account is ${accounts[0]}.` : `The disconnected accounts are ${accounts.join(", ")}.`),
+    next: askTheUser,
+  },
+  AccountRequired: {
+    code: "account_required",
+    summary: "More than one account fits, and the call names none.",
+    details: (error) => (error.choices === undefined ? [] : engineText(`The accounts that fit are ${error.choices.join(", ")}.`)),
+    next: correctInput,
+  },
+  IntegrationDisabled: { code: "integration_disabled", summary: "The integration is disabled.", next: askTheUser },
+  CapabilityNotGranted: { code: "capability_not_granted", summary: "The operation is outside the declared request set.", next: correctInput },
+  CursorExpired: { code: "cursor_expired", summary: "The cursor expired.", next: correctInput },
+  ProviderOrderViolation: { code: "provider_order_violation", summary: "The provider returned rows out of order.", next: repairIntegration },
+  SettingRefused: { code: "setting_refused", summary: "The operating system refused a setting of the desktop app.", details: (error) => [{ origin: "core", text: `The setting is ${error.setting}.` }], next: askTheUser },
+  StorageFull: { code: "storage_full", summary: "A store could not grow to hold this change.", details: (error) => [...engineText(storageLimits[error.limit](error.store)), ...unpaused(error)], next: askTheUser },
+  StoreLocked: { code: "store_locked", summary: "A store this call needs is locked.", next: ({ keyringLocked }): NextAction => (keyringLocked === true ? { kind: "unlock_keyring" } : askTheUser()) },
+  NetworkUnavailable: { code: "network_unavailable", summary: "The site gave no answer, and the call had no effect. The user can check the device's internet connection or the site.", next: callAgain },
+  SettingsConflict: { code: "settings_conflict", summary: "The edit names a revision that is no longer current or belongs to another target.", next: readCurrentSettings },
+  SettingHistoryUnavailable: { code: "setting_history_unavailable", summary: "No earlier value of this setting is kept for the restore.", next: readCurrentSettings },
+  SessionChanged: { code: "session_changed", summary: "The browser session no longer matches this call.", next: askTheUser },
+  SessionUnavailable: { code: "session_unavailable", summary: "No browser session of this account can be reached.", next: askTheUser },
+  UnicodeUnavailable: { code: "unicode_unavailable", summary: "The text library of ownmcp is missing or unusable. Reinstall or update ownmcp.", next: askTheUser },
+  CarrierUnavailable: { code: "carrier_unavailable", summary: "The storage library of ownmcp is missing or unusable. Reinstall or update ownmcp.", next: askTheUser },
+  StoreRefused: {
+    code: "store_refused",
+    summary: "OwnMCP cannot open a local store.",
+    details: (error) => [...engineText(error.reason === undefined ? "The store does not fit this version of ownmcp." : storeReasons[error.reason]), ...unpaused(error)],
+    next: askTheUser,
+  },
+  AccountCheckpoint: { code: "account_checkpoint", summary: "The site holds the account at a security check that the user passes at the device.", details: onlyAtTheDevice, next: askTheUser },
+  RequestDenied: { code: "request_denied", summary: "The site denied the request.", next: askTheUser },
+  NameInUse: { code: "name_in_use", summary: "Another entry already uses the name ownmcp in the configuration of this program, and it stays as it is.", next: askTheUser },
+  InvalidConfig: { code: "invalid_config", summary: "The configuration file of this program cannot be read as its format, so ownmcp leaves it untouched.", details: (error) => engineText(configReasons[error.reason]), next: askTheUser },
+  ConfigUnreadable: { code: "config_unreadable", summary: "The configuration file of this program cannot be read.", next: askTheUser },
+  ReadOnly: { code: "read_only", summary: "The folder of this program's configuration file refuses new files.", next: askTheUser },
+  NotSaved: { code: "not_saved", summary: "Your device did not let OwnMCP save this, so nothing changed. Check if another program, such as a virus scanner, has OwnMCP's files open.", details: unpaused, next: callAgain },
+  InstalledCommandMissing: { code: "installed_command_missing", summary: "This engine runs outside an installed copy, so no client entry can name its command.", next: askTheUser },
+  ClientRegistrationChanged: {
+    code: "client_registration_changed",
+    summary: "The registration no longer matches its receipt, so ownmcp leaves it as it is and runs nothing from it.",
+    details: (error) => engineText(`The receipt is ${error.receipt}.`),
+    next: askTheUser,
+  },
+  ClientRegistrationBusy: {
+    code: "client_registration_busy",
+    summary: "Another operation of this engine holds this registration.",
+    details: (error) => engineText(`The operation is ${error.operation}.`),
+    next: checkOutcome,
+  },
+  AccountIdentityMismatch: { code: "account_mismatch", summary: "Another person signed in during the repair of this account, and that sign-in is removed.", next: askTheUser },
+  AccountIdentityUnverified: { code: "identity_unverified", summary: "OwnMCP could not match this sign-in to an account, so it connected none.", next: askTheUser },
+  AccountLimitReached: { code: "account_limit_reached", summary: "This version connects one account per site, and one is connected.", next: askTheUser },
+  BrowserMissing: { code: "browser_missing", summary: "No usable Google Chrome is on this device.", details: (error) => engineText(browserReasons[error.reason]), next: askTheUser },
+  ReceiptUnavailable: { code: "receipt_unavailable", summary: "No sign-in of this id is running, and its result is no longer kept.", next: askTheUser },
+} as const satisfies Entries;
+
+const entries: Entries = catalog;
+
+const entryOf = <C extends ErrorClass>(error: Member<C>): Entry<C> => entries[error._tag];
+
+const explain = <C extends ErrorClass>(error: Member<C>) => {
+  const entry = entryOf(error);
+  return { summary: entry.summary, details: entry.details?.(error) ?? [], nextAction: entry.next(error) };
+};
+
+const timeSources: { readonly [O in Origin]: string } = {
+  core: "The engine computed this time.",
+  integration: "The integration supplied this time.",
+  provider: "The provider reported this time.",
+  caller: "The call input set this time.",
+  unknown: "The source of this time is unknown.",
+};
+
+const instructions: { readonly [K in NextAction["kind"]]: (action: Extract<NextAction, { readonly kind: K }>) => string } = {
+  sign_in_again: () => "Ask the user to sign in again at the device, then call again.",
+  correct_input: () => "Correct the input, then call again.",
+  wait_until: (action) => `Wait until ${DateTime.formatIso(action.until)}, then call again. ${timeSources[action.untilOrigin]}`,
+  repair_integration: () => "The integration needs a repair. Do not call it again until it is updated.",
+  check_outcome: () => "Check the outcome of this attempt through its journal entry or receipt. Do not send the call again while its outcome is unknown.",
+  call_again: () => "Call again once without asking the user first, and after a second failure stop and ask the user.",
+  ask_the_user: () => "Ask the user to act at the device, then call again.",
+  ask_before_new_attempt: ({ after }) =>
+    after === undefined
+      ? "Ask the user. Call again only if they clearly want a new attempt, with a new intent id."
+      : `Wait until ${DateTime.formatIso(after)}. Then check whether the change is already on the site. Call again only if the change is missing and the user clearly agrees, with a new intent id.`,
+  unlock_keyring: () => "Ask the user to unlock the keychain or keyring on the device, then call again, no restart.",
+  read_current_settings: (action) => `Read the current settings through ${action.read}, then edit from the revision it returns.`,
+};
+
+const instructionOf = <K extends NextAction["kind"]>(action: Extract<NextAction, { readonly kind: K }>): string => instructions[action.kind](action);
+
+const detailLabels: { readonly [O in Origin]: string } = {
+  core: "Engine diagnostic",
+  integration: "Integration diagnostic",
+  provider: "Provider diagnostic",
+  caller: "Call input",
+  unknown: "Unknown source",
+};
+
+const quoted = (text: string) => JSON.stringify(text).replace(/[\u0085\u2028\u2029]/gu, (separator) => `\\u${separator.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
+export const reasonsOf = (error: CatalogError): ReadonlyArray<string> => explain(error).details.map(({ origin, text }) => (origin === "core" ? text : quoted(text)));
+
+export const toRefusal = (error: CatalogError) => {
+  const { summary, nextAction } = explain(error);
+  const { code } = catalog[error._tag];
+  return { message: [`${error._tag} (${code}): ${summary}`, ...reasonsOf(error)].join(" "), data: { code, nextAction } };
+};
+
+const outsideToolResults = ["DesktopAppNotRunning", "InstallationUnavailable"] as const;
+
+type OutsideToolResults = (typeof outsideToolResults)[number];
+
+export type ToolResultError = Exclude<CatalogError, { readonly _tag: OutsideToolResults }>;
+
+type ToolResultClass = ToolResultError["_tag"];
+
+const toolResultClasses = Record.keys(catalog).filter((errorClass): errorClass is ToolResultClass => !outsideToolResults.some((outside) => outside === errorClass));
+
+export const isToolResultError = (error: CatalogError): error is ToolResultError => !outsideToolResults.some((outside) => outside === error._tag);
+
+const metaFields = <C extends ToolResultClass>(errorClass: C) => ({ class: Schema.Literal(errorClass), code: Schema.Literal(catalog[errorClass].code), nextAction: NextAction });
+
+export const ErrorMeta = Schema.Union([
+  Schema.Struct({ ...metaFields("InputInvalid"), details: Schema.Struct({ paths: Schema.Array(JsonPointer), read: Schema.optionalKey(SettingsRead), reason: Schema.optionalKey(InputInvalidReason) }) }),
+  ...toolResultClasses.filter((errorClass): errorClass is Exclude<ToolResultClass, "InputInvalid"> => errorClass !== "InputInvalid").map((errorClass) => Schema.Struct(metaFields(errorClass))),
+]);
+
+export const errorMeta = "ownmcp/error";
+
+export type ToolResult = {
+  readonly isError: true;
+  readonly content: readonly [{ readonly type: "text"; readonly text: string }];
+  readonly _meta: { readonly [errorMeta]: typeof ErrorMeta.Encoded };
+};
+
+const encodeErrorMeta = Schema.encodeSync(ErrorMeta);
+
+export const toToolResult = (error: ToolResultError): ToolResult => {
+  const { summary, details, nextAction } = explain(error);
+  const code = catalog[error._tag].code;
+  const lines = [`${error._tag} (${code}): ${summary}`, ...details.map(({ origin, text }) => `${detailLabels[origin]}: ${quoted(text)}`), `Engine advice: ${instructionOf(nextAction)}`];
+  return {
+    isError: true,
+    content: [{ type: "text", text: lines.join("\n") }],
+    _meta: { [errorMeta]: encodeErrorMeta(error._tag === "InputInvalid" ? { class: error._tag, code: catalog.InputInvalid.code, nextAction, details: { paths: error.paths ?? [], ...(error.read === undefined ? {} : { read: error.read }), ...(error.reason === undefined ? {} : { reason: error.reason }) } } : { class: error._tag, code, nextAction }) },
+  };
+};
+
+const token = (key: PropertyKey | { readonly key: PropertyKey }) => String(typeof key === "object" ? key.key : key).replaceAll("~", "~0").replaceAll("/", "~1");
+
+export const pointerOf = (path: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }>) => path.map((key) => `/${token(key)}`).join("");
+
+const located = SchemaIssue.makeFormatterStandardSchemaV1();
+
+export const invalidInput = (error: Schema.SchemaError): Member<"InputInvalid"> => ({
+  _tag: "InputInvalid",
+  details: [{ origin: "core", text: error.message }],
+  paths: [...new Set(located(error.issue).issues.map(({ path = [] }) => pointerOf(path)))],
+});
+
+const missingAt = (issue: SchemaIssue.Issue, key: string, path: ReadonlyArray<PropertyKey> = []): boolean => {
+  switch (issue._tag) {
+    case "MissingKey":
+      return path.length === 1 && path[0] === key;
+    case "Pointer":
+      return missingAt(issue.issue, key, [...path, ...issue.path]);
+    case "Filter":
+    case "Encoding":
+      return missingAt(issue.issue, key, path);
+    case "Composite":
+    case "AnyOf":
+      return issue.issues.some((inner) => missingAt(inner, key, path));
+    default:
+      return false;
+  }
+};
+
+export const invalidInputFor =
+  (revisionRead: SettingsRead | undefined) =>
+  (error: Schema.SchemaError): Member<"InputInvalid"> => {
+    const refused = invalidInput(error);
+    return revisionRead !== undefined && missingAt(error.issue, "expectedRevision") ? { ...refused, read: revisionRead } : refused;
+  };

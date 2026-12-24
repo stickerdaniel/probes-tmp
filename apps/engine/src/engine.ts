@@ -1,0 +1,254 @@
+import { actionCommands } from "@ownmcp/actions/cli";
+import { InstallationId, ProfileId } from "@ownmcp/contracts/profile";
+import type { CompiledRecipe } from "@ownmcp/format/document";
+import { actions, nouns } from "@ownmcp/actions/registry";
+import { reasonOf, traceOf } from "@ownmcp/core/log";
+import path from "node:path";
+import * as BunServices from "@effect/platform-bun/BunServices";
+import { layerInstalled as carrierInstalled } from "@ownmcp/mirror/carrier";
+import { layerFor } from "@ownmcp/mirror/credential";
+import { layerInstalled as unicodeInstalled } from "@ownmcp/mirror/unicode";
+import { Cause, ConfigProvider, Console, Duration, Effect, Layer, Logger, Option, Runtime, Stream } from "effect";
+import { Reactivity } from "effect/reactivity";
+import { CliConfig, CliError, CliOutput, Command, Flag, GlobalFlag } from "effect/cli";
+import { layerAccountTurns } from "./account-lifecycle.ts";
+import { layerAccountData } from "./account-data.ts";
+import { layerAccountRegistry, layerRegistered } from "./account-registry.ts";
+import { AccountSource, layerAccounts, type Recipes } from "./accounts.ts";
+import { layerActions, platformToolOf } from "./actions.ts";
+import type { AdmissionServices } from "./admission.ts";
+import { type Candidates, layerCandidates } from "./candidates.ts";
+import { heldInstallation } from "./clients/installation.ts";
+import { layerClientConfigurator } from "./clients/layer.ts";
+import { callEngine } from "./cli.ts";
+import { layerConnects } from "./connect.ts";
+import { Broken, daemonWith, type MirrorPlace, type OwnInstallation, storesFor } from "./daemon.ts";
+import { layerDeviceActivity } from "./device-activity.ts";
+import { AccountLease, layerPlatformDispatcher, platformDefinitions } from "./dispatch.ts";
+import { dataDirectory, type Endpoint } from "./endpoint.ts";
+import { probeCarrier, probeStore } from "./probe-store.ts";
+import { probeLifecycle } from "./probe-lifecycle.ts";
+import { probeSearch } from "./probe-search.ts";
+import { probeUnicode } from "./probe-unicode.ts";
+import { probeTime } from "./probe-time.ts";
+import { doctor } from "./doctor.ts";
+import { EngineFenced, UsageError } from "./errors.ts";
+import { engineFence, fenceIn } from "./fence-file.ts";
+import { homeFolders, withoutHome } from "./home-folder.ts";
+import { DesktopApp } from "./launch.ts";
+import { layerChromeLease } from "./lease.ts";
+import { SessionTransport, writeGrace } from "./session.ts";
+import { type FenceStore, layerPlatform } from "./platform.ts";
+import { layerProfiles } from "./profiles.ts";
+import { layerSavedAccounts } from "./saved-accounts.ts";
+import { layerSettings } from "./settings.ts";
+import { recipe } from "./recipe.ts";
+import { layerRecipes, noRecipes, type RecipeSource } from "./recipes.ts";
+import { stdio } from "./shim.ts";
+import { ShellControl, SupervisorChannel, supervisorChannel } from "./supervised.ts";
+import { system } from "./system.ts";
+import { escapingConsole } from "./terminal.ts";
+import type { Toolbox } from "./tools.ts";
+import { Transport } from "./transport.ts";
+import { version } from "./version.ts";
+
+const engineLog = Logger.make<unknown, string>((options) =>
+  Logger.formatSimple.log({
+    ...options,
+    message: [...[options.message].flat().map((part) => (typeof part === "string" ? part : traceOf(part))), ...options.cause.reasons.map(reasonOf)],
+    cause: Cause.empty,
+  }),
+);
+
+const shownOn = (commandPath: ReadonlyArray<string>) => (commandPath.includes("stdio") ? Console.error : Console.log);
+
+const usageOnStderr = CliOutput.layerPresenter({
+  present: (event) =>
+    Effect.gen(function* () {
+      const formatter = yield* CliOutput.Formatter;
+      switch (event._tag) {
+        case "InvalidInvocation":
+          return yield* Console.error(`${formatter.formatHelpDoc(event.helpDoc)}\n${formatter.formatErrors(event.errors)}`);
+        case "Help":
+          return yield* (event.reason === "Implicit" ? Console.error : shownOn(event.commandPath))(formatter.formatHelpDoc(event.helpDoc));
+        case "Version":
+          return yield* Console.log(formatter.formatVersion(event.name, event.version));
+      }
+    }),
+});
+
+const versionFlag = GlobalFlag.Action({
+  flag: GlobalFlag.Version.flag,
+  run: (_, { command, commandPath, version }) =>
+    Effect.gen(function* () {
+      const formatter = yield* CliOutput.Formatter;
+      yield* shownOn(commandPath)(formatter.formatVersion(command.name, version));
+    }),
+});
+
+const builtIns = CliConfig.layer({ builtIns: [GlobalFlag.Help, versionFlag] });
+
+type ProductToolbox = Effect.Effect<Toolbox, never, AdmissionServices>;
+
+export const productCommands = actionCommands(actions, callEngine(actions), nouns);
+
+type Commands = typeof productCommands;
+
+const probe = Command.make("probe").pipe(Command.withSubcommands([probeTime, probeCarrier, probeStore, probeUnicode, probeSearch, probeLifecycle]));
+
+const probing = () => process.env["OWNMCP_PROBE"] === "1";
+
+const installedMirror = (installation: string): MirrorPlace => {
+  const journalServices = Layer.mergeAll(layerFor(), carrierInstalled, Reactivity.layer);
+  return { installation, stores: storesFor(process.platform), journalServices, unicode: unicodeInstalled };
+};
+
+const fenceWait = Duration.seconds(15);
+
+const fencedAt = (data: string, wait: Duration.Duration) =>
+  Effect.gen(function* () {
+    const fence = yield* engineFence(data, wait);
+    if (fence._tag === "Held") return yield* new EngineFenced({ fence: fenceIn(data), reason: "another engine or a browser profile reset holds it" });
+    if (fence._tag === "Unknown") return yield* new EngineFenced({ fence: fenceIn(data), reason: fence.reason });
+  });
+
+export type Enrolment = Layer.Layer<AccountSource | Recipes | AccountLease, never, Candidates | FenceStore>;
+
+const registered = (data: string, recipes: RecipeSource): Enrolment =>
+  layerChromeLease(data).pipe(Layer.provideMerge(Layer.merge(layerRegistered, layerRecipes(recipes))), Layer.provide(BunServices.layer));
+
+const withPlatformTools = (toolbox: ProductToolbox) =>
+  Effect.gen(function* () {
+    const held = yield* toolbox;
+    const added = new Map<string, CompiledRecipe>();
+    const reported = new Map<string, string>();
+    const addNew = Effect.gen(function* () {
+      const { tools, refused, refusedViews } = yield* platformDefinitions;
+      const warnings = new Map([
+        ...refused.map(({ integration, reason }) => [integration, `The recipe of ${integration} ${reason}. Its tools stay off.`] as const),
+        ...refusedViews.map(({ integration, entity, reason }) => [`${integration}/${entity}`, `The view of ${entity} in the recipe of ${integration} does not build: ${reason}. Its tools answer with text.`] as const),
+      ]);
+      for (const source of reported.keys()) if (!warnings.has(source)) reported.delete(source);
+      for (const [source, warning] of warnings) {
+        if (reported.get(source) === warning) continue;
+        reported.set(source, warning);
+        yield* Effect.logWarning(warning);
+      }
+      const served = new Set(tools.map(({ definition }) => definition.name));
+      const removed = [...added.keys()].filter((name) => !served.has(name));
+      const fresh = tools.filter(({ recipe, definition }) => added.get(definition.name) !== recipe);
+      if (removed.length === 0 && fresh.length === 0) return;
+      for (const name of removed) added.delete(name);
+      for (const { recipe, definition } of fresh) added.set(definition.name, recipe);
+      yield* held.change({ added: yield* Effect.forEach(fresh, ({ definition }) => platformToolOf(definition)), removed });
+    });
+    yield* addNew;
+    yield* Effect.forkScoped(Stream.runForEach((yield* AccountSource).changes, () => addNew));
+    return held;
+  });
+
+export const platformOf = (place: MirrorPlace, installation: OwnInstallation, enrolment: Enrolment) =>
+  Layer.merge(layerActions, layerPlatformDispatcher).pipe(
+    Layer.provideMerge(Layer.mergeAll(layerProfiles(path.join(place.installation, "profiles.json")), layerDeviceActivity(path.join(place.installation, "activity.json")), Layer.provideMerge(layerAccountData, layerConnects))),
+    Layer.provideMerge(Layer.mergeAll(layerAccounts, layerSavedAccounts(place.installation), layerSettings, layerClientConfigurator(place.installation, installation))),
+    Layer.provideMerge(layerAccountTurns),
+    Layer.provideMerge(Layer.provideMerge(enrolment, Layer.merge(layerPlatform(place), layerCandidates))),
+    Layer.provideMerge(layerAccountRegistry(place.installation)),
+  );
+
+export const fencedDaemon = (
+  toolbox: ProductToolbox,
+  place: MirrorPlace,
+  options: { readonly target?: Endpoint; readonly wait?: Duration.Duration; readonly daemonLayer?: Layer.Layer<never>; readonly enrolment?: Enrolment; readonly recipes?: RecipeSource } = {},
+) =>
+  Effect.flatMap(heldInstallation(place.installation), (installation) =>
+    daemonWith(withPlatformTools(toolbox), installation, options.target, fencedAt(place.installation, options.wait ?? fenceWait), platformOf(place, installation, options.enrolment ?? registered(place.installation, options.recipes ?? noRecipes))),
+  ).pipe(Effect.provide(options.daemonLayer ?? Layer.empty));
+
+const modes = (toolbox: ProductToolbox, grace: number, daemonLayer: Layer.Layer<never>, commands: Commands, recipes: RecipeSource) =>
+  Command.make("ownmcp-engine").pipe(
+    Command.withSubcommands([
+      Command.make("daemon", { supervised: Flag.Boolean("supervised").pipe(Flag.withDefault(false)) }, ({ supervised }) =>
+        Effect.flatMap(dataDirectory, (data) =>
+          supervised
+            ? Effect.scoped(Effect.flatMap(supervisorChannel, ({ channel, shell }) => fencedDaemon(toolbox, installedMirror(data), { daemonLayer, recipes }).pipe(Effect.provideService(SupervisorChannel, channel), Effect.provideService(ShellControl, shell))))
+            : fencedDaemon(toolbox, installedMirror(data), { daemonLayer, recipes }),
+        ),
+      ),
+      Command.make(
+        "stdio",
+        { profile: Flag.String("client-profile").pipe(Flag.withSchema(ProfileId), Flag.optional), installation: Flag.String("installation").pipe(Flag.withSchema(InstallationId), Flag.optional) },
+        ({ profile, installation }) => Effect.scoped(stdio(grace, Option.getOrUndefined(profile), Option.getOrUndefined(installation))),
+      ),
+      doctor,
+      ...(probing() ? [probe] : []),
+    ]),
+  );
+
+const publicCommand = (commands: Commands) => Command.make("ownmcp").pipe(Command.withSubcommands([...commands, recipe]), Command.provideEffect(Console.Console, escapingConsole));
+
+const reported = (daemon: boolean) => (cause: Cause.Cause<unknown>) => {
+  if (Cause.hasInterruptsOnly(cause) || !Runtime.getErrorReported(Cause.squash(cause))) return Effect.void;
+  if (daemon) return Effect.logError(cause);
+  return Option.match(Cause.findErrorOption(cause), {
+    onSome: (error) => Effect.logError(error instanceof Error ? error.message : String(error)),
+    onNone: () => Effect.logError(Cause.pretty(cause)),
+  });
+};
+
+const engineLayer = (grace: number, log: Logger.Logger<unknown, string>) =>
+  Layer.mergeAll(
+    BunServices.layer,
+    usageOnStderr,
+    builtIns,
+    ConfigProvider.layer(ConfigProvider.fromEnv()),
+    Transport.layer,
+    SessionTransport.native(grace),
+    DesktopApp.layer.pipe(Layer.provide(BunServices.layer)),
+  ).pipe(Layer.provideMerge(Logger.layer([Logger.withConsoleError(log)])));
+
+const program = (toolbox: ProductToolbox, args: readonly string[], grace: number, daemonLayer: Layer.Layer<never>, commands: Commands, recipes: RecipeSource) =>
+  Effect.gen(function* () {
+    const [mode, ...rest] = args;
+    if (mode === "cli") return yield* Command.runWith(publicCommand(commands), { version })(rest);
+    return yield* Command.runWith(modes(toolbox, grace, daemonLayer, commands, recipes), { version })(args);
+  });
+
+export const stopWithin = 20_000;
+
+const endsOnUncaught = (hidden: (line: string) => string, within: number) => {
+  const broken = Promise.withResolvers<void>();
+  let ending: ReturnType<typeof setTimeout> | undefined;
+  const expired = () => {
+    console.error(`The engine did not stop within ${within} ms after an error that nothing caught, so its process ends.`);
+    process.exit(1);
+  };
+  const uncaught = (error: unknown) => {
+    ending ??= setTimeout(expired, within);
+    broken.resolve();
+    console.error(hidden(`An error that nothing caught: ${traceOf(error)}`));
+  };
+  process.on("uncaughtException", uncaught);
+  process.on("unhandledRejection", uncaught);
+  return { broken: Effect.promise(() => broken.promise), codeOf: (code: number) => (ending === undefined ? code : 1) };
+};
+
+export const runCommand = async <E>(command: Effect.Effect<void, E, Layer.Success<ReturnType<typeof engineLayer>>>, args: readonly string[], grace = writeGrace, within = stopWithin) => {
+  const daemon = args[0] === "daemon";
+  const hidden = withoutHome(system, daemon ? homeFolders() : []);
+  const { broken, codeOf } = daemon ? endsOnUncaught(hidden, within) : { broken: Effect.never, codeOf: (code: number) => code };
+  const exit = await Effect.runPromiseExit(
+    command.pipe(
+      Effect.catchIf(CliError.isCliError, () => Effect.fail(new UsageError())),
+      Effect.tapCause(reported(daemon)),
+      Effect.provideService(Broken, broken),
+      Effect.provide(engineLayer(grace, daemon ? Logger.map(engineLog, hidden) : Logger.formatSimple)),
+    ),
+  );
+  Runtime.defaultTeardown(exit, (code) => process.exit(codeOf(code)));
+};
+
+export const runEngine = (toolbox: ProductToolbox, grace = writeGrace, daemonLayer: Layer.Layer<never> = Layer.empty, commands: Commands = productCommands, recipes: RecipeSource = noRecipes) => {
+  const args = process.argv.slice(2);
+  return runCommand(program(toolbox, args, grace, daemonLayer, commands, recipes), args, grace);
+};
