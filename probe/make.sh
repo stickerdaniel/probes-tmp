@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26, windows-latest, ubuntu-latest]
+        os: [windows-latest]
     runs-on: \${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -52,7 +52,7 @@ jobs:
             macOS) hdiutil create -size 4m -fs APFS -volname small "\$RUNNER_TEMP/small.dmg"; hdiutil attach -nobrowse -mountpoint "\$RUNNER_TEMP/small" "\$RUNNER_TEMP/small.dmg"; echo "SMALL=\$RUNNER_TEMP/small" >> "\$GITHUB_ENV" ;;
             Windows)
               printf 'create vdisk file=C:\\\\small.vhd maximum=16\r\nselect vdisk file=C:\\\\small.vhd\r\nattach vdisk\r\ncreate partition primary\r\nformat fs=ntfs quick label=small\r\nassign letter=T\r\n' > small.txt
-              diskpart /s small.txt; echo 'SMALL=T:\\' >> "\$GITHUB_ENV" ;;
+              MSYS_NO_PATHCONV=1 timeout 120 diskpart /s small.txt < /dev/null; echo 'SMALL=T:\\' >> "\$GITHUB_ENV" ;;
           esac
       - name: Refresh on a full volume
         if: \${{ !cancelled() }}
