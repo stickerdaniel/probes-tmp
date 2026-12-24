@@ -4,6 +4,7 @@ os.chdir(os.environ.get("REPO", os.getcwd()))
 dry = "--dry" in sys.argv
 DISPATCH = "apps/engine/src/dispatch.ts"
 ERRORS = "packages/contracts/errors.ts"
+PROJECTION = "apps/engine/src/catalog-projection.ts"
 T = "bun test --timeout 60000 ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-delete.test.ts ./packages/contracts/errors.test.ts"
 
 faults = {
@@ -15,6 +16,9 @@ faults = {
     "an-unnamed-call-stays-denied": [(DISPATCH, ".pipe(explained(tool, undefined, afterSend))", "")],
     "looks-only-at-connected-accounts": [(DISPATCH, "explained(tool, chosen, afterSend)", "explained(tool, chosen, fenced)")],
     "first-attempt-is-ignored": [(DISPATCH, "return yield* selected(choices, attempted);", "return yield* selected(choices, []);")],
+    "the-owner-is-told-only-denied": [(PROJECTION, "return yield* Effect.flatMap(platform.refusalOf({ tool, ...(account === undefined ? {} : { account }) }, caller), (refusal) => Effect.fail(refusal));", 'return yield* Effect.fail({ _tag: "GrantDenied" as const });')],
+    "the-owner-hears-of-connected-accounts-only": [(DISPATCH, "Effect.flatMap(Effect.provideContext(fencedOverKnown(caller), policy), (everKnown)", "Effect.flatMap(Effect.provideContext(fencedFor(caller), policy), (everKnown)")],
+    "the-command-drops-the-name": [(PROJECTION, "{ tool, ...(account === undefined ? {} : { account }) }, caller), (refusal)", "{ tool }, caller), (refusal)")],
     "several-read-as-one": [(ERRORS, "accounts.length === 1 ?", "accounts.length > 0 ?")],
 }
 
