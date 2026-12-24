@@ -15,6 +15,7 @@ faults = {
     "an-unstored-end-reads-erased": [(C, 'state: stored ? state : ("deleting" as const)', "state")],
     "the-retry-knows-open-classes-only": [(D, "open.some((row) => row.account === account) || rows.some((row) => row.account === account && isDisconnected(row))", "open.some((row) => row.account === account)")],
     "the-retry-stops-after-a-failed-round": [(D, "ends.includes(false) || (yield* pending)", "(yield* pending)")],
+    "a-closed-store-is-never-opened-again": [(D, "Effect.raceFirst(fence.opened, Effect.forever(Effect.andThen(Effect.sleep(every), Effect.exit(stores.resume))))", "fence.opened")],
     "a-failed-end-counts-as-done": [(C, "return !isOpen || (yield* closed(account)).stored;", "if (isOpen) yield* closed(account);\n            return true;")],
 }
 
