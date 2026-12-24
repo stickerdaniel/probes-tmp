@@ -68,6 +68,7 @@ const front = Bun.serve({
       const given = new URLSearchParams(await request.text());
       seen.right = hashOf(given.get("session_key") ?? "") === userHash && hashOf(given.get("session_password") ?? "") === passwordHash;
       if (!seen.right || variant === "refused") return to("/login?again=1");
+      if (variant.startsWith("address")) return to(`/refused?session_key=${encodeURIComponent(given.get("session_key") ?? "")}`);
       if (variant.startsWith("code") || variant.startsWith("mail")) {
         if (variant !== "mail-none") mails.push({ id: "m-3", from: "Example", subject: variant === "code-subject" ? `Here is your verification code ${code}` : "Your verification code", body: `Use ${variant === "code-wrong" ? "000000" : code} to finish signing in.`, at: Date.now() });
         return to("/checkpoint/challenge/verify");
@@ -82,6 +83,10 @@ const front = Bun.serve({
     }
     if (at === "GET /checkpoint/challenge/puzzle") return page("Security verification", `<h1>Pick the picture that is the right way up</h1><button>Start the puzzle</button>`);
     if (at === "GET /checkpoint/challenge/phone") return page("Security verification", `<h1>Add a phone number</h1><form><label>We text you a number <input type="text" name="phone"></label><button>Send</button></form>`);
+    if (at === "GET /refused") {
+      if (variant === "address-crash") setTimeout(() => Bun.spawnSync(["taskkill", "/T", "/F", "/PID", String(child.pid)]), 150);
+      return new Response('<!doctype html><script>location.replace("/feed/")</script>', { status: 403, headers: { "content-type": "text/html" } });
+    }
     if (at === "GET /feed/") return page("Feed", "<h1>Feed</h1>");
     const headers = new Headers(request.headers);
     headers.delete("host");

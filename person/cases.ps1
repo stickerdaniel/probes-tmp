@@ -12,6 +12,8 @@ $expected = @{
   'refused' = @('ready|typed the name and the password|stopped: the form came back', { param($r) $r.code -ne 0 -and $r.submitted -eq 1 })
   'puzzle' = @('ready|typed the name and the password|stopped: the site asks for something else', { param($r) $r.code -ne 0 -and $r.submitted -eq 1 })
   'phone' = @('ready|typed the name and the password|stopped: the site asks for something else', { param($r) $r.code -ne 0 -and $r.submitted -eq 1 })
+  'address' = @('ready|typed the name and the password|stopped: no page settled in time', { param($r) $r.code -ne 0 -and $r.submitted -eq 1 })
+  'address-crash' = @('ready|typed the name and the password|stopped: no page settled in time', { param($r) $r.code -ne 0 -and $r.submitted -eq 1 })
   'elsewhere' = @('ready|stopped: the sign-in form is not there', { param($r) $r.code -ne 0 -and $r.submitted -eq 0 })
   'plan' = @('ready|typed the name and the password|signed in, window closed', { param($r) $r.code -eq 0 -and $r.second -eq 0 -and $r.forgotten -eq 0 -and -not $r.folder })
 }
