@@ -13,8 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "top-static", "os": "ubuntu-latest", "sha": "4cc5aed2b97747bc0348420904d11c053c44a339", "native": false}
-          - {"name": "top-faults-setup", "os": "ubuntu-latest", "sha": "4cc5aed2b97747bc0348420904d11c053c44a339", "native": true}
+          - {"name": "deletion-keys", "os": "ubuntu-latest", "sha": "5f8309755ff92b99e10e55d14f5247f11b006abd", "native": true}
+          - {"name": "deletion-static", "os": "ubuntu-latest", "sha": "5f8309755ff92b99e10e55d14f5247f11b006abd", "native": false}
+          - {"name": "reason-static", "os": "ubuntu-latest", "sha": "a1536da1cee2076868d3d482baaa9535dd29a089", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
