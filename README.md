@@ -20,3 +20,11 @@ curl -fsSL https://raw.githubusercontent.com/stickerdaniel/probes-tmp/main/slots
 - A step with `if: always()` can hold its runner for up to 5 minutes after the guard cancelled the run.
 - The command leaves out `guard.yml`, the guard has a place of its own.
 - After a change to `slots.py`, run `python3 test_slots.py`.
+
+### What the guard saw
+
+This command counts the runs with slots, without slots and cancelled, by branch prefix, and lists the red passes of the guard with their reason. It needs a signed-in `gh`. The time is UTC, the second number is the hours to count. Without both it counts the last hour.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/stickerdaniel/probes-tmp/main/guard_log.py | python3 - 2026-12-24T21 1
+```
