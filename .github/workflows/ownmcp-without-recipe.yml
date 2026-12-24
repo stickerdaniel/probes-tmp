@@ -1,0 +1,79 @@
+name: ownmcp accounts without a recipe
+on:
+  push:
+    branches: [probe/ownmcp-without-recipe]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  part:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [static, engine0, engine1, rest, e2e, images]
+    env:
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false, path: probe }
+      - run: echo "HEAD_SHA=$(cat probe/part/head)" >> "$GITHUB_ENV"; echo "BASE_SHA=$(cat probe/part/base)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: "${{ env.HEAD_SHA }}", persist-credentials: false, path: repo, fetch-depth: 6 }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - working-directory: repo
+        run: git rev-parse HEAD && bun install --frozen-lockfile --ignore-scripts
+      - if: startsWith(matrix.part, 'engine') || matrix.part == 'rest'
+        working-directory: repo
+        run: |
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+          sudo apt-get update -q && sudo apt-get install -y -q gnome-keyring dbus-x11 xvfb openbox x11-utils xdotool
+      - if: startsWith(matrix.part, 'engine')
+        working-directory: repo
+        run: bun test --timeout 60000 $(ls ./apps/engine/src/*.test.ts | awk "NR%2==${PART#engine}")
+      - if: matrix.part == 'rest'
+        working-directory: repo
+        run: bun test --timeout 60000 ./apps/engine/test/settings.test.ts ./apps/engine/test/catalog.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/test/stores.test.ts ./apps/desktop/src ./packages/actions ./packages/contracts ./api
+      - if: matrix.part == 'e2e' || matrix.part == 'images'
+        working-directory: repo/apps/desktop
+        run: |
+          bun ../../scripts/apt-sources.ts && bun ../../scripts/apt-get.ts update
+          bun ../../scripts/apt-get.ts install --no-install-recommends libasound2t64 libavif16 libevent-2.1-7t64 libgraphene-1.0-0 libgstreamer-plugins-bad1.0-0 libgtk-4-1 libmanette-0.2-0 libx264-165 fonts-wqy-microhei
+          bunx playwright install webkit chromium
+      - if: matrix.part == 'e2e'
+        working-directory: repo/apps/desktop
+        run: bun run e2e --workers=4
+      - if: matrix.part == 'images'
+        working-directory: repo/apps/desktop
+        run: |
+          shots() {
+            mkdir -p "$RUNNER_TEMP/$1"
+            cp ../../../probe/part/capture.e2e.ts e2e/
+            CAPTURES="$RUNNER_TEMP/$1" bunx playwright test capture.e2e.ts --project=webkit --workers=2
+            echo "PROOF images $1 $(git rev-parse --short HEAD) $?"
+          }
+          shots after
+          rm -f e2e/capture.e2e.ts
+          git fetch -q --depth 1 origin "$BASE_SHA" && git checkout -q "$BASE_SHA" && (cd ../.. && bun install --frozen-lockfile --ignore-scripts)
+          python3 -I ../../../probe/part/ipc-before2.py
+          shots before
+          echo TARBEGIN; tar -C "$RUNNER_TEMP" -cz before after | base64 -w 76; echo TAREND
+      - if: matrix.part == 'static'
+        working-directory: repo
+        run: |
+          set +e
+          bun scripts/action-schema.ts; git diff --exit-code -- api; s=$?
+          bun run typecheck; a=$?
+          bun run lint; b=$?
+          bun run check:boundaries; c=$?
+          bun run check:api; d=$?
+          bun run --cwd apps/desktop check; e=$?
+          echo "typecheck $a lint $b boundaries $c api $d schema $s desktop $e"
+          exit $((a + b + c + d + s + e))
