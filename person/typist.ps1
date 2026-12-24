@@ -111,7 +111,7 @@ try {
   Say 'signed in, window closed'
 } catch {
   $why = $_.Exception; while ($why.InnerException -and $why -isnot [Ended]) { $why = $why.InnerException }
-  if ($step -in 'window', 'answer', 'answer to the code') { try { Keep-Picture $user } catch { Say "no picture, an error of the kind $($_.Exception.GetType().Name)" } }
+  if ($step -in 'window', 'address', 'form', 'answer', 'answer to the code') { try { Keep-Picture $user } catch { Say "no picture, an error of the kind $($_.Exception.GetType().Name)" } }
   if ($why -is [Ended]) { Say "stopped: $($why.Message)" } else { Say "stopped: an error of the kind $($why.GetType().Name) at the step $step" }
 } finally {
   $password = $null; $code = $null
