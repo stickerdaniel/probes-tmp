@@ -1,0 +1,306 @@
+name: repeated-request
+
+on:
+  push:
+    branches: [probe/ownmcp-repeated-request]
+
+permissions:
+  contents: read
+
+env:
+  BUN_PIN: 1.4.5
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  checks:
+    name: checks ${{ matrix.system }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Keep temporary files on the workspace volume
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_PIN }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - id: sqlcipher
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          key=$(bun packages/sqlcipher/build.ts key)
+          echo "key=sqlcipher-$key" >> "$GITHUB_OUTPUT"
+      - id: sqlcipher-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/sqlcipher/build
+          key: ${{ steps.sqlcipher.outputs.key }}
+      - env:
+          HIT: ${{ steps.sqlcipher-cache.outputs.cache-hit }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          if [ "$HIT" = true ]; then bun packages/sqlcipher/build.ts verify; else bun packages/sqlcipher/build.ts build --repeat; fi
+      - id: icu-assets
+        run: echo "key=icu-assets-$(bun packages/icu/build.ts assets-key)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/icu/build/assets
+          key: ${{ steps.icu-assets.outputs.key }}
+      - run: bun packages/icu/build.ts fetch
+      - id: icu
+        run: echo "key=icu-$(bun packages/icu/build.ts key)" >> "$GITHUB_OUTPUT"
+      - id: icu-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/icu/build/${{ runner.os == 'Windows' && 'win32' || runner.os == 'macOS' && 'darwin' || 'linux' }}-*
+          key: ${{ steps.icu.outputs.key }}
+      - env:
+          HIT: ${{ steps.icu-cache.outputs.cache-hit }}
+        run: |
+          if [ "$HIT" = true ]; then bun packages/icu/build.ts verify; else bun packages/icu/build.ts build --repeat; fi
+      - if: ${{ !cancelled() }}
+        run: bun run lint
+      - if: ${{ !cancelled() }}
+        run: bun run typecheck
+      - if: ${{ !cancelled() }}
+        run: bun run check:boundaries
+      - if: ${{ !cancelled() }}
+        run: bun run check:api
+      - if: ${{ !cancelled() }}
+        run: bun run check:desktop
+
+  unit:
+    name: unit ${{ matrix.system }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Keep temporary files on the workspace volume
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_PIN }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - id: sqlcipher
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          key=$(bun packages/sqlcipher/build.ts key)
+          echo "key=sqlcipher-$key" >> "$GITHUB_OUTPUT"
+      - id: sqlcipher-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/sqlcipher/build
+          key: ${{ steps.sqlcipher.outputs.key }}
+      - env:
+          HIT: ${{ steps.sqlcipher-cache.outputs.cache-hit }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          if [ "$HIT" = true ]; then bun packages/sqlcipher/build.ts verify; else bun packages/sqlcipher/build.ts build --repeat; fi
+      - id: icu-assets
+        run: echo "key=icu-assets-$(bun packages/icu/build.ts assets-key)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/icu/build/assets
+          key: ${{ steps.icu-assets.outputs.key }}
+      - run: bun packages/icu/build.ts fetch
+      - id: icu
+        run: echo "key=icu-$(bun packages/icu/build.ts key)" >> "$GITHUB_OUTPUT"
+      - id: icu-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/icu/build/${{ runner.os == 'Windows' && 'win32' || runner.os == 'macOS' && 'darwin' || 'linux' }}-*
+          key: ${{ steps.icu.outputs.key }}
+      - env:
+          HIT: ${{ steps.icu-cache.outputs.cache-hit }}
+        run: |
+          if [ "$HIT" = true ]; then bun packages/icu/build.ts verify; else bun packages/icu/build.ts build --repeat; fi
+      - run: bun run test ${{ runner.os == 'macOS' && '--parallel=3' || '' }}
+
+  fixture:
+    name: e2e fixture ${{ matrix.system }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Keep temporary files on the workspace volume
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_PIN }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - id: sqlcipher
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          key=$(bun packages/sqlcipher/build.ts key)
+          echo "key=sqlcipher-$key" >> "$GITHUB_OUTPUT"
+      - id: sqlcipher-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/sqlcipher/build
+          key: ${{ steps.sqlcipher.outputs.key }}
+      - env:
+          HIT: ${{ steps.sqlcipher-cache.outputs.cache-hit }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          if [ "$HIT" = true ]; then bun packages/sqlcipher/build.ts verify; else bun packages/sqlcipher/build.ts build --repeat; fi
+      - id: icu-assets
+        run: echo "key=icu-assets-$(bun packages/icu/build.ts assets-key)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/icu/build/assets
+          key: ${{ steps.icu-assets.outputs.key }}
+      - run: bun packages/icu/build.ts fetch
+      - id: icu
+        run: echo "key=icu-$(bun packages/icu/build.ts key)" >> "$GITHUB_OUTPUT"
+      - id: icu-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/icu/build/${{ runner.os == 'Windows' && 'win32' || runner.os == 'macOS' && 'darwin' || 'linux' }}-*
+          key: ${{ steps.icu.outputs.key }}
+      - env:
+          HIT: ${{ steps.icu-cache.outputs.cache-hit }}
+        run: |
+          if [ "$HIT" = true ]; then bun packages/icu/build.ts verify; else bun packages/icu/build.ts build --repeat; fi
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox xdotool sway x11-utils xauth dbus
+      - name: Prepare Chrome
+        run: |
+          echo "image: ${ImageOS:-} ${ImageVersion:-}, arch: $RUNNER_ARCH"
+          if [ "$RUNNER_OS" = macOS ]; then bash .github/chrome-stable.sh hold; fi
+          bash .github/chrome-stable.sh
+      - if: runner.os == 'Linux'
+        run: bash .github/gnome-keyring.sh
+      - name: e2e:fixture
+        if: ${{ !cancelled() }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:fixture"
+          else
+            bun run e2e:fixture
+          fi
+
+  browser:
+    name: e2e browser and executor ${{ matrix.system }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Keep temporary files on the workspace volume
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_PIN }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - id: sqlcipher
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          key=$(bun packages/sqlcipher/build.ts key)
+          echo "key=sqlcipher-$key" >> "$GITHUB_OUTPUT"
+      - id: sqlcipher-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/sqlcipher/build
+          key: ${{ steps.sqlcipher.outputs.key }}
+      - env:
+          HIT: ${{ steps.sqlcipher-cache.outputs.cache-hit }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          if [ "$HIT" = true ]; then bun packages/sqlcipher/build.ts verify; else bun packages/sqlcipher/build.ts build --repeat; fi
+      - id: icu-assets
+        run: echo "key=icu-assets-$(bun packages/icu/build.ts assets-key)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/icu/build/assets
+          key: ${{ steps.icu-assets.outputs.key }}
+      - run: bun packages/icu/build.ts fetch
+      - id: icu
+        run: echo "key=icu-$(bun packages/icu/build.ts key)" >> "$GITHUB_OUTPUT"
+      - id: icu-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/icu/build/${{ runner.os == 'Windows' && 'win32' || runner.os == 'macOS' && 'darwin' || 'linux' }}-*
+          key: ${{ steps.icu.outputs.key }}
+      - env:
+          HIT: ${{ steps.icu-cache.outputs.cache-hit }}
+        run: |
+          if [ "$HIT" = true ]; then bun packages/icu/build.ts verify; else bun packages/icu/build.ts build --repeat; fi
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox xdotool sway x11-utils xauth dbus
+      - name: Prepare Chrome
+        run: |
+          echo "image: ${ImageOS:-} ${ImageVersion:-}, arch: $RUNNER_ARCH"
+          if [ "$RUNNER_OS" = macOS ]; then bash .github/chrome-stable.sh hold; fi
+          bash .github/chrome-stable.sh
+      - if: runner.os == 'Linux'
+        run: bash .github/gnome-keyring.sh
+      - name: e2e:browser
+        if: ${{ !cancelled() }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:browser"
+          else
+            bun run e2e:browser
+          fi
+      - name: e2e:executor
+        if: ${{ !cancelled() }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:executor"
+          else
+            bun run e2e:executor
+          fi
+
