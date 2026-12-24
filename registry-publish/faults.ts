@@ -22,7 +22,8 @@ const candidate: readonly Fault[] = [
   ["the declared read stays out of the summary", "...part(\"Sign-in requests that count as the same\", kept),", ""],
   ["a backtick ends the quoted text", ".replaceAll(\"`\", \"'\")", ""],
   ["an uncompared recipe stays out of the summary", "...part(\"Not compared\", uncompared),", ""],
-  ["an unsigned file blocks the first release", "previous === undefined && served !== undefined && Result.isSuccess(served)", "previous === undefined && served !== undefined"],
+  ["an unsigned file blocks the first release", "served !== undefined && Result.isSuccess(served) && sha256(servedBytes)", "served !== undefined && sha256(servedBytes)"],
+  ["the first release cannot be repeated", " && sha256(servedBytes) !== sha256(bytesOf(state))", ""],
   ["a reviewed root may change", "root.name === name && root.text === text", "root.name === name"],
   ["a reviewed root may go", "!roots.some((root) => root.name === name && root.text === text)", "roots.some((root) => root.name === name && root.text !== text)"],
 ];
@@ -41,7 +42,7 @@ const site: readonly Fault[] = [
   ["the signature of the targets does not count", "  isSigned(snapshot, \"snapshot\", root) &&\n  isSigned(targets, \"targets\", root);", "  isSigned(snapshot, \"snapshot\", root);"],
   ["the signature of the timestamp does not count", "  isSigned(timestamp, \"timestamp\", root) &&\n", ""],
   ["an absent recipes file passes", ".includes(`${hashIn(served.targets)}.${targetName}`)", ".length > -1"],
-  ["an unreviewed root passes", " && reviewed.some((root) => root.name === name && root.text === bytes.toString(\"utf8\")))", " && name.endsWith(\".root.json\"))"],
+  ["an unreviewed root passes", "root.name === name && root.text === bytes.toString(\"utf8\")", "name.endsWith(\"root.json\")"],
   ["the download takes what no reviewed root signed", "|| !isReadable(served, root)) throw", ") throw"],
   ["the download takes another file than the signed one", "recipes === undefined || sha256(recipes) !== hash", "recipes === undefined"],
   ["an unreadable host counts as empty", "Buffer.from(\"unreadable\")", "Buffer.from(\"\")"],
@@ -54,28 +55,32 @@ const site: readonly Fault[] = [
   ["a later root excuses an older release", "if (!isReadable(open, held.root)) return false;", "if (held.root.signed.version > open.root.signed.version) return false;"],
   ["a replaced key holds a release up", "if (!isReadable(open, held.root)) return false;", ""],
   ["an older timestamp passes", " || (snapshots === 0 && timestamps < 0)", ""],
-  ["a tree with a foreign file passes", "known.every(Boolean) && top.length === 2 && ", "known.every(Boolean) || "],
-  ["a tree with a foreign file beside the recipes passes", "known.every(Boolean) && ", ""],
-  ["a tree with another error page passes", " && (await readFile(path.join(tree, notFound.name), \"utf8\")) === notFound.text", ""],
+  ["a tree with a foreign file passes", "return outside.length === 0 && ", "return "],
+  ["a tree with a foreign file beside the recipes passes", " && entries.every(isKnown)", ""],
+  ["a tree with a foreign folder passes", "entry.isDirectory() ? name === \"metadata\" || name === \"targets\" : ", "entry.isDirectory() || "],
+  ["a recipes file that no targets name passes", "named.has(name) && ", ""],
+  ["a tree with another error page passes", " && page === notFound.text", ""],
   ["a deployment takes any tree", "if (!(await isWhole(tree, reviewed))) return \"", "if (tree === \"\") return \""],
   ["a renewal passes without a public state", "use === \"renew\" && open === undefined", "use === \"renew\" && open === null"],
   ["a deployment needs a public state", "use === \"renew\" && open === undefined", "open === undefined"],
   ["the clean tree loses the repository", "names.filter((name) => name !== \".git\")", "names"],
-  ["the clean tree keeps unsigned metadata", "document.signed.version === Number(version) && roots.some((root) => isSigned(document, role, root))", "document.signed.version === Number(version)"],
-  ["the clean tree keeps a recipes file with another hash", "return name === `${sha256(bytes)}.${targetName}`;", "return name.endsWith(targetName);"],
+  ["the clean tree keeps unsigned metadata", "document.signed.version !== Number(version) || !roots.some((root) => isSigned(document, role, root))", "document.signed.version !== Number(version)"],
+  ["a recipes file with other bytes passes", " && name === `${sha256(bytes)}.${targetName}`", ""],
 ];
 const deployment: readonly Fault[] = [["a deployment skips the check", "        run: bun --no-install ownmcp/release/registry/site.ts check deploy served \"$ADDRESS\" registry/roots\n", "        run: echo\n"]];
-const pins: readonly Fault[] = [["another pin passes", "if [ \"$pins\" != \"  OWNMCP_SHA: \\\"$OWNMCP_SHA\\\"\" ]; then", "if [ -z \"$pins\" ]; then"]];
+const pins: readonly Fault[] = [["the check finds its own text", "'^ *OWNMCP_SHA:'", "'OWNMCP_SHA:'"], ["a pin of a job passes", "'^ *OWNMCP_SHA:'", "'^  OWNMCP_SHA:'"], ["another pin passes", "if [ \"$pins\" != \"  OWNMCP_SHA: \\\"$OWNMCP_SHA\\\"\" ]; then", "if [ -z \"$pins\" ]; then"]];
 const renewal: readonly Fault[] = [
   ["a red renewal shows no days", "    if: ${{ !cancelled() }}\n", ""],
   ["the renewal skips the public state", "        run: bun --no-install ownmcp/release/registry/site.ts check renew served \"$ADDRESS\" registry/roots\n", "        run: echo\n"]];
 const roots: readonly Fault[] = [
+  ["a signature beside another key passes", "if (joined !== text) throw", "if (joined === \"\") throw"],
   ["a root with a key in another form is joined", "  checkForms(next);\n", ""],
   ["the first command prints no fingerprint", "    showKeys(body);\n", ""],
   ["the second command prints no fingerprint", "    showKeys(unsigned);\n", ""],
   ["the fingerprint is the one of the text", "sha256(createPublicKey(pem).export({ format: \"der\", type: \"spki\" }))", "sha256(pem)"],
 ];
 const theft: readonly Fault[] = [["a stolen number holds the repair up", "isReadable(served, root)) checkOrder", "isReadable(served, reviewed[0] ?? root)) checkOrder"]];
+const forged: readonly Fault[] = [["another first root passes", "first !== undefined && roots[0]?.text !== first", "first === \"\""]];
 const vouched: readonly Fault[] = [["a registry under another first root counts", "if (other === 0 || root === undefined || !isReadable(served, root)) throw", "if (root === undefined) throw"]];
 const tests = (...names: readonly string[]) => names.map((name) => `release/registry/${name}.test.ts`);
 const groups = [
@@ -85,6 +90,7 @@ const groups = [
   { file: "release/registry/site.ts", faults: vouched, run: tests("approval") },
   { file: "release/registry/site.ts", faults: site, run: tests("sign", "site") },
   { file: "release/registry/root.ts", faults: roots, run: tests("root") },
+  { file: "release/registry/root.ts", faults: forged, run: tests("root", "approval") },
   { file: workflow("check"), faults: pins, run: tests("workflows") },
   { file: workflow("publish"), faults: deployment, run: tests("workflows") },
   { file: workflow("refresh"), faults: renewal, run: tests("workflows") },
