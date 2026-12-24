@@ -5,7 +5,7 @@ import { FixtureSite, fixedPorts, layerWith } from "../fixtures/site/site.ts";
 import { closeWindowsOf, shownWindows } from "../packages/browser/test/user-windows-win32.ts";
 import { clientOrigin, inFront, lockTimeout, rectOf, topAt, user } from "./win.ts";
 
-const [scenario = "show", roundsText = "10"] = process.argv.slice(2);
+const [scenario = "show", roundsText = "10", label = scenario] = process.argv.slice(2);
 const rounds = Number(roundsText);
 const installed = path.join(process.env.LOCALAPPDATA ?? "", "OwnMCP");
 const out = path.join(import.meta.dir, "out");
@@ -14,7 +14,7 @@ const rows: Array<Record<string, unknown>> = [];
 const say = (row: Record<string, unknown>) => {
   rows.push(row);
   console.log(JSON.stringify(row));
-  fs.writeFileSync(path.join(out, `${scenario}.json`), JSON.stringify(rows, null, 1));
+  fs.writeFileSync(path.join(out, `${label}.json`), JSON.stringify(rows, null, 1));
 };
 
 const until = async <A>(what: string, ms: number, find: () => Promise<A | undefined> | A | undefined): Promise<A> => {
@@ -40,7 +40,7 @@ const processes = (): ReadonlyArray<Row> => {
 let inPage: ((expression: string) => Promise<any>) | undefined;
 
 const diagnosed = async (what: string) => {
-  const shot = path.join(out, `${scenario}-${Date.now()}.png`);
+  const shot = path.join(out, `${label}-${Date.now()}.png`);
   Bun.spawnSync(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b = New-Object Drawing.Bitmap 1024,768; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save('${shot}')`]);
   say({
     missing: what,
@@ -63,7 +63,7 @@ const read = async (name: string, stream: ReadableStream<Uint8Array>) => {
     const parts = (rest + chunk).split(/\r?\n/);
     rest = parts.pop() ?? "";
     lines.push(...parts.filter((line) => line !== "").map((line) => `${name}: ${line}`));
-    fs.writeFileSync(path.join(out, `${scenario}.log`), lines.join("\n"));
+    fs.writeFileSync(path.join(out, `${label}.log`), lines.join("\n"));
   }
 };
 
@@ -324,15 +324,15 @@ const measured = async ({ row, round, button, input, way, opens }: Case) => {
 };
 
 const opened = async () => {
-  for (let tried = 0; tried < 5; tried += 1) {
-    if (await evaluate(`front.has("Connect")`)) await evaluate(`front.press("Connect")`);
-    else if (await evaluate(`front.has("Try again")`)) await evaluate(`front.press("Try again")`);
-    await Bun.sleep(4_000);
-    if (await evaluate(`front.has("Show the window")`)) break;
-    say({ note: "a start by script opened no window", title: await evaluate("front.title()"), ipc: await evaluate("front.ipc.slice(-6)") });
+  for (let tried = 0; tried < 3; tried += 1) {
+    const start = await until("A button that starts", 30_000, async () => ((await evaluate(`["Connect", "Try again"].find((name) => front.has(name)) ?? null`)) as string | null) ?? undefined);
+    await evaluate(`front.press(${JSON.stringify(start)})`);
+    await Bun.sleep(500);
+    const shown = await until("The end of the start", 90_000, async () => ((await evaluate(`front.has("Show the window") ? "waiting" : String(front.title()).includes("did not finish") ? "ended" : null`)) as string | null) ?? undefined);
+    if (shown === "waiting") return windowOpened();
+    say({ note: "a start by script opened no window", ipc: await evaluate("front.ipc.slice(-6)") });
   }
-  await windowOpened();
-  await available("Show the window");
+  throw new Error("Three starts by script opened no window.");
 };
 
 const windowGone = async () => {
@@ -375,7 +375,7 @@ if (scenario === "open") {
   }
   for (let round = 1; round <= Math.min(rounds, 10); round += 1) await measured({ row: "Show the window, mouse", round, button: "Show the window", input: "mouse", way: "pointer", opens: false });
   if (scenario === "show")
-    for (let round = 1; round <= 5; round += 1) {
+    for (let round = 1; round <= Math.min(rounds, 5); round += 1) {
       await measured({ row: "Show the window, Tab then Space", round, button: "Show the window", input: "Space", way: "Tab", opens: false });
       await measured({ row: "Show the window, Tab then Enter", round, button: "Show the window", input: "Enter", way: "Tab", opens: false });
     }
@@ -387,7 +387,7 @@ const names = [...new Set(rows.flatMap(({ row }) => (typeof row === "string" ? [
 const table = names.map((name) => {
   const held: ReadonlyArray<Record<string, any>> = rows.filter(({ row }) => row === name);
   const count = (holds: (row: Record<string, any>) => boolean) => `${held.filter(holds).length} of ${held.length}`;
-  return `| ${scenario} | ${name} | ${count((row) => row.clicks === 1)} | ${count((row) => row.inFront)} | ${count((row) => row.starts === 1)} | ${count((row) => row.windows?.length === 1)} | ${count((row) => row.third.everInFront)} |`;
+  return `| ${label} | ${name} | ${count((row) => row.clicks === 1)} | ${count((row) => row.inFront)} | ${count((row) => row.starts === 1)} | ${count((row) => row.windows?.length === 1)} | ${count((row) => row.third.everInFront)} |`;
 });
 const text = ["| Scenario | Case | One click at the button | Sign-in window in front | One start sent | One new window | Third process in front |", "| --- | --- | --- | --- | --- | --- | --- |", ...table].join("\n");
 console.log(text);

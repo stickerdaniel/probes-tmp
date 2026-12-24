@@ -41,7 +41,7 @@
     }
     return answer;
   };
-  const dialog = () => document.querySelector("[role=dialog][data-open]") ?? document.querySelector("[role=dialog]");
+  const dialog = () => document.querySelector("[data-slot=dialog-content][data-open]") ?? document.querySelector("[data-slot=dialog-content]");
   const button = (name) => {
     if (name === "plain") return document.querySelector("#front-plain");
     if (name === "Add account") return document.querySelector("[data-slot=empty] button");
