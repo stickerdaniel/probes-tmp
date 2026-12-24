@@ -1,0 +1,87 @@
+{
+  "name": "release",
+  "on": {
+    "pull_request": null
+  },
+  "concurrency": {
+    "group": "${{ github.workflow }}-${{ github.run_attempt == 1 && github.event_name == 'push' && 'main' || github.run_attempt == 1 && github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}",
+    "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}"
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "jobs": {
+    "inputs": {
+      "name": "macOS package inputs",
+      "if": "github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'member/')",
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "run": "true"
+        }
+      ]
+    },
+    "package_macos": {
+      "name": "package macos-latest",
+      "if": "${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'train/') && (needs.inputs.result != 'success' || needs.inputs.outputs.macos != 'false')) }}",
+      "needs": "inputs",
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "run": "true"
+        }
+      ]
+    },
+    "package_windows": {
+      "name": "package windows-latest",
+      "if": "github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'member/'))",
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "run": "true"
+        }
+      ]
+    },
+    "package_linux": {
+      "name": "package ubuntu-latest",
+      "if": "github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'member/'))",
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "run": "true"
+        }
+      ]
+    },
+    "negative_windows": {
+      "name": "negative windows-latest",
+      "needs": "package_windows",
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "run": "true"
+        }
+      ]
+    },
+    "negative_linux": {
+      "name": "negative ubuntu-latest",
+      "needs": "package_linux",
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "run": "true"
+        }
+      ]
+    },
+    "drill": {
+      "name": "update drill macos-latest",
+      "if": "${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'train/') && (needs.inputs.result != 'success' || needs.inputs.outputs.macos != 'false')) }}",
+      "needs": "inputs",
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "run": "true"
+        }
+      ]
+    }
+  }
+}

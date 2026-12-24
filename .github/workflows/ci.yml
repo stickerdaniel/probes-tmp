@@ -1,0 +1,102 @@
+{
+  "name": "ci",
+  "on": {
+    "pull_request": {
+      "types": [
+        "opened",
+        "synchronize",
+        "reopened",
+        "edited"
+      ]
+    }
+  },
+  "concurrency": {
+    "group": "${{ github.workflow }}-${{ github.run_attempt == 1 && (github.event.pull_request.number || github.sha) || github.run_id }}",
+    "cancel-in-progress": true
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "jobs": {
+    "check_windows": {
+      "name": "check windows-latest",
+      "if": "github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'member/')",
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "run": "true"
+        }
+      ]
+    },
+    "browser_windows": {
+      "name": "browser windows-latest",
+      "if": "github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'member/')",
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "run": "true"
+        }
+      ]
+    },
+    "desktop_windows": {
+      "name": "desktop windows-latest",
+      "if": "github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'member/')",
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "run": "true"
+        }
+      ]
+    },
+    "check_linux": {
+      "name": "check ubuntu-latest",
+      "if": "github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'member/')",
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "run": "true"
+        }
+      ]
+    },
+    "desktop_linux": {
+      "name": "desktop ubuntu-latest",
+      "if": "github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'member/')",
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "run": "true"
+        }
+      ]
+    },
+    "platform_macos": {
+      "name": "platform macos-latest",
+      "if": "github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'train/')",
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "run": "true"
+        }
+      ]
+    },
+    "desktop_sessions": {
+      "name": "desktop sessions ubuntu-24.04",
+      "if": "github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'member/')",
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "run": "true"
+        }
+      ]
+    },
+    "workflow_lint": {
+      "name": "workflow lint",
+      "if": "github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'member/')",
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "run": "true"
+        }
+      ]
+    }
+  }
+}
