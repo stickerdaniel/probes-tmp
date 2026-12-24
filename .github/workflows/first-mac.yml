@@ -1,0 +1,28 @@
+name: platform
+on:
+  push:
+    branches: [probe/first-mac]
+permissions:
+  contents: read
+jobs:
+  tested:
+    name: tested tree
+    runs-on: ubuntu-latest
+    outputs:
+      requests: ${{ steps.decide.outputs.requests }}
+    steps:
+      - id: decide
+        run: echo 'requests=["platform","platform 2","platform 3"]' >> "$GITHUB_OUTPUT"
+  platform:
+    name: ${{ matrix.request }}
+    needs: tested
+    strategy:
+      fail-fast: false
+      matrix:
+        request: ${{ fromJSON(needs.tested.outputs.requests) }}
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/called.yml
+    with:
+      platform: true

@@ -1,0 +1,47 @@
+name: called
+on:
+  workflow_call:
+    inputs:
+      platform:
+        type: boolean
+jobs:
+  other:
+    name: check ubuntu-latest
+    if: ${{ !inputs.platform }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: "true"
+  mac:
+    name: platform macos-latest
+    if: inputs.platform
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Leave the test to the first Mac
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -sS --max-time 20 --retry 2 -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > jobs.json || true
+          jq -c --arg me "$RUNNER_NAME" '.jobs[] | select(.name | test("^platform( [23])? / platform macos-latest$")) | {name, id, status, conclusion, started_at, created_at, runner_name, me: (.runner_name == $me)}' jobs.json
+          first=$(jq -r '[.jobs[] | select(.name | test("^platform( [23])? / platform macos-latest$")) | select(.status == "in_progress" and .runner_name != "")] | sort_by(.started_at, .id) | .[0].runner_name // ""' jobs.json || true)
+          me=$(jq -r --arg me "$RUNNER_NAME" '[.jobs[] | select(.runner_name == $me and .status == "in_progress")] | length' jobs.json || true)
+          echo "first: $first, this: $RUNNER_NAME, listed: $me"
+          if [ "$me" = 1 ] && [ -n "$first" ] && [ "$first" != "$RUNNER_NAME" ]; then
+            echo "::notice::$first runs the test."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: The test
+        run: sleep 60
+      - name: Record the tested candidate
+        if: always()
+        run: echo "always"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          name: none
+          path: jobs.json
