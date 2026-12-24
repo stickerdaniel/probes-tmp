@@ -1,9 +1,9 @@
 {
-  "name": "ownmcp joined 79a240a3",
+  "name": "ownmcp joined af30e40e",
   "on": {
     "push": {
       "branches": [
-        "check/ownmcp-train-16b"
+        "check/ownmcp-train-16c"
       ]
     }
   },
@@ -33,7 +33,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "79a240a3108506d3b81ae5fef30de157568c5870"
+            "ref": "af30e40e98b0aa3a3a63c898faecf52adeeeb2b1"
           }
         },
         {
@@ -255,7 +255,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-check-linux-4",
+        "group": "slot-check-linux-7",
         "queue": "max"
       }
     },
@@ -269,7 +269,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "79a240a3108506d3b81ae5fef30de157568c5870"
+            "ref": "af30e40e98b0aa3a3a63c898faecf52adeeeb2b1"
           }
         },
         {
@@ -365,8 +365,8 @@
         {
           "name": "Run the interface on an engine",
           "if": "runner.os == 'Linux' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'train/')",
-          "timeout-minutes": 10,
-          "run": "(cd apps/desktop && bunx playwright install chromium --only-shell)\nbun run e2e:interface --workers=4\n"
+          "timeout-minutes": 15,
+          "run": "(cd apps/desktop && bunx playwright install chromium --only-shell)\nif [ \"$RUNNER_OS\" = Linux ]; then\n  bash .github/chrome-stable.sh\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash -c \"openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:interface --workers=4\"\nelse\n  bun run e2e:interface --workers=4\nfi\n"
         },
         {
           "name": "Test the browser supervisor against Google Chrome Stable",
@@ -393,7 +393,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-check-linux-5",
+        "group": "slot-check-linux-1",
         "queue": "max"
       }
     },
@@ -411,7 +411,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "79a240a3108506d3b81ae5fef30de157568c5870"
+            "ref": "af30e40e98b0aa3a3a63c898faecf52adeeeb2b1"
           }
         },
         {
@@ -663,7 +663,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-check-linux-6",
+        "group": "slot-check-linux-2",
         "queue": "max"
       }
     },
@@ -681,7 +681,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "79a240a3108506d3b81ae5fef30de157568c5870"
+            "ref": "af30e40e98b0aa3a3a63c898faecf52adeeeb2b1"
           }
         },
         {
@@ -847,8 +847,8 @@
         {
           "name": "Run the interface on an engine",
           "if": "runner.os == 'Linux' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'train/')",
-          "timeout-minutes": 10,
-          "run": "(cd apps/desktop && bunx playwright install chromium --only-shell)\nbun run e2e:interface --workers=4\n"
+          "timeout-minutes": 15,
+          "run": "(cd apps/desktop && bunx playwright install chromium --only-shell)\nif [ \"$RUNNER_OS\" = Linux ]; then\n  bash .github/chrome-stable.sh\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash -c \"openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:interface --workers=4\"\nelse\n  bun run e2e:interface --workers=4\nfi\n"
         },
         {
           "name": "Test the browser supervisor against Google Chrome Stable",
