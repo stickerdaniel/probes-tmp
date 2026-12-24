@@ -5,7 +5,8 @@ dry = "--dry" in sys.argv
 E = "packages/mirror/erase.ts"
 C = "apps/engine/src/account-erasers.ts"
 D = "apps/engine/src/account-data.ts"
-T = "bun test --timeout 300000 ./apps/engine/src/full-deletion.test.ts ./apps/engine/src/account-data.test.ts"
+F = "packages/mirror/fence.ts"
+T = "bun test --timeout 300000 ./apps/engine/src/full-deletion.test.ts ./apps/engine/src/account-data.test.ts ./apps/engine/src/account-delete-repair.test.ts"
 STORED = '(yield* Effect.isSuccess(Effect.andThen(fence.forgotten(account), registry.apply(account, { _tag: state === "deleting" ? "Forget" : "Erase" }))))'
 
 faults = {
@@ -16,7 +17,11 @@ faults = {
     "the-retry-knows-open-classes-only": [(D, "open.some((row) => row.account === account) || rows.some((row) => row.account === account && isDisconnected(row))", "open.some((row) => row.account === account)")],
     "the-retry-stops-after-a-failed-round": [(D, "ends.includes(false) || (yield* pending)", "(yield* pending)")],
     "a-closed-store-is-never-opened-again": [(D, "Effect.raceFirst(fence.opened, Effect.forever(Effect.andThen(Effect.sleep(every), Effect.exit(stores.resume))))", "fence.opened")],
-    "a-failed-end-counts-as-done": [(C, "return !isOpen || (yield* closed(account)).stored;", "if (isOpen) yield* closed(account);\n            return true;")],
+    "a-part-of-the-data-ends-the-account": [(C, '(row.held?._tag === "Disconnected" && !(yield* isEnding(account)))', 'false')],
+    "the-last-class-does-not-name-the-end": [(C, "(present.every((name) => classes.includes(name)) ? [...new Set([...classes, ...names])] : classes)", "(present.length > 99 ? names : classes)")],
+    "an-old-deletion-counts-after-a-sign-in": [(F, "sql`DELETE FROM erasure WHERE account = ${account} AND removed IS NOT NULL`", "Effect.void")],
+    "the-retry-overtakes-a-repair": [(D, "(repairs ? Effect.succeed(false) : stores.finish(account))", "(repairs ? stores.finish(account) : stores.finish(account))")],
+    "a-failed-end-counts-as-done": [(C, "return (yield* closed(account)).stored;", "yield* closed(account);\n            return true;")],
 }
 
 
