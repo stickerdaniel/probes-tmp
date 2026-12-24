@@ -12,7 +12,6 @@ defaults:
   run:
     shell: bash
 env:
-  SOURCE: 0a6de74dffe842959572dc119185f30788ff0336
   PACKAGES: "51672083697"
 jobs:
   linux:
@@ -26,7 +25,28 @@ jobs:
         with: { repository: ownmcp/ownmcp, ref: 0a6de74dffe842959572dc119185f30788ff0336, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: probe, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5, no-cache: true }
+      - run: bun install --frozen-lockfile --ignore-scripts
       - name: Get the package
         env:
           GH_TOKEN: ${{ github.token }}
         run: mkdir -p out bundle && gh run download "$PACKAGES" -R ownmcp/ownmcp -n "positive-$RUNNER_OS" -D bundle && find bundle -type f | tee out/package.txt
+      - name: The tools of a desktop and Claude Code
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends gnome-keyring libsecret-1-0 dbus xvfb xauth openbox > /dev/null
+          curl -fsSL https://claude.ai/install.sh | bash > out-claude.txt 2>&1; ls -l ~/.local/bin
+      - name: The commands of the three guides on the installed package
+        run: |
+          set +e
+          dbus-run-session -- xvfb-run -a bun run e2e:command bundle > out/commands.txt 2>&1; echo "e2e:command exit $?"
+          grep -a -E "^(PASS|FAIL) .*txt: " out/commands.txt | cut -c1-420
+          echo "RED ROWS"; grep -a -E "^FAIL" out/commands.txt | cut -c1-900; grep -a "^rows:" out/commands.txt
+      - name: Install OwnMCP again
+        run: sudo apt-get install -y ./bundle/deb/*.deb > /dev/null && command -v ownmcp
+      - name: The walk through the disconnect guide
+        run: |
+          dbus-run-session -- xvfb-run -a bash -c 'printf walk | gnome-keyring-daemon --unlock --components=secrets > /dev/null; openbox & sleep 1; exec bun probe/walk/leave.ts "$PWD" "$PWD/out/leave"' 
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: linux, path: out }
