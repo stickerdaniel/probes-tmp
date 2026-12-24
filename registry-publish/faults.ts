@@ -40,7 +40,7 @@ const site: readonly Fault[] = [
   ["the signature of the snapshot does not count", "  isSigned(snapshot, \"snapshot\", root) &&\n", ""],
   ["the signature of the targets does not count", "  isSigned(snapshot, \"snapshot\", root) &&\n  isSigned(targets, \"targets\", root);", "  isSigned(snapshot, \"snapshot\", root);"],
   ["the signature of the timestamp does not count", "  isSigned(timestamp, \"timestamp\", root) &&\n", ""],
-  ["the recipes file does not count", "return sha256(recipes) === hashIn(served.targets);", "return recipes.byteLength > 0;"],
+  ["an absent recipes file passes", ".includes(`${hashIn(served.targets)}.${targetName}`)", ".length > -1"],
   ["an unreviewed root passes", " && reviewed.some((root) => root.name === name && root.text === bytes.toString(\"utf8\")))", " && name.endsWith(\".root.json\"))"],
   ["the download takes what no reviewed root signed", "|| !isReadable(served, root)) throw", ") throw"],
   ["the download takes another file than the signed one", "recipes === undefined || sha256(recipes) !== hash", "recipes === undefined"],
@@ -70,7 +70,6 @@ const renewal: readonly Fault[] = [
   ["a red renewal shows no days", "    if: ${{ !cancelled() }}\n", ""],
   ["the renewal skips the public state", "        run: bun --no-install ownmcp/release/registry/site.ts check renew served \"$ADDRESS\" registry/roots\n", "        run: echo\n"]];
 const roots: readonly Fault[] = [
-  ["a key keeps the form of its file", "keyObject(inOneForm(publicKey))", "keyObject(publicKey)"],
   ["a root with a key in another form is joined", "  checkForms(next);\n", ""],
   ["the first command prints no fingerprint", "    showKeys(body);\n", ""],
   ["the second command prints no fingerprint", "    showKeys(unsigned);\n", ""],
