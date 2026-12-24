@@ -1,0 +1,500 @@
+diff --git a/apps/desktop/capabilities.test.ts b/apps/desktop/capabilities.test.ts
+index 9ecfab79..3d42f13d 100644
+--- a/apps/desktop/capabilities.test.ts
++++ b/apps/desktop/capabilities.test.ts
+@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
+ import { readdirSync } from "node:fs";
+ import path from "node:path";
+ 
+-const commands = ["links", "links_applied", "shown", "device_name", "phases", "phases_close", "restart", "rpc_open", "rpc_send", "rpc_close", "update_check", "update_apply"].map((command) => `allow-${command.replaceAll("_", "-")}`);
++const commands = ["links", "links_applied", "shown", "device_name", "phases", "phases_close", "restart", "rpc_open", "rpc_send", "rpc_close", "engine_front", "update_check", "update_apply"].map((command) => `allow-${command.replaceAll("_", "-")}`);
+ 
+ const granted = ["core:window:allow-start-dragging", ...commands];
+ 
+@@ -10,7 +10,7 @@ const shell = path.join(import.meta.dir, "src-tauri");
+ 
+ const identifierOf = (permission: unknown) => (typeof permission === "string" ? permission : typeof permission === "object" && permission !== null && "identifier" in permission ? String(permission.identifier) : String(permission));
+ 
+-test("the interface holds exactly its twelve commands and the window drag", async () => {
++test("the interface holds exactly its thirteen commands and the window drag", async () => {
+   const files = readdirSync(path.join(shell, "capabilities")).filter((file) => file.endsWith(".json"));
+   const capabilities = await Promise.all(files.map((file) => Bun.file(path.join(shell, "capabilities", file)).json()));
+   const held = capabilities.flatMap((capability: { permissions: unknown[] }) => capability.permissions.map(identifierOf));
+diff --git a/apps/desktop/e2e/ipc.ts b/apps/desktop/e2e/ipc.ts
+index 83bc3dd6..5c2e79bb 100644
+--- a/apps/desktop/e2e/ipc.ts
++++ b/apps/desktop/e2e/ipc.ts
+@@ -388,6 +388,7 @@ mockIPC((command, payload) => {
+       return "MacBook Pro";
+     case "shown":
+     case "links_applied":
++    case "engine_front":
+       return null;
+     case "rpc_close":
+       connections.delete(Number(channelOf(payload, "id")));
+diff --git a/apps/desktop/shell.test.ts b/apps/desktop/shell.test.ts
+new file mode 100644
+index 00000000..4a2be5aa
+--- /dev/null
++++ b/apps/desktop/shell.test.ts
+@@ -0,0 +1,32 @@
++import { afterEach, expect, test } from "bun:test";
++import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
++import { allowEngineFront } from "./src/lib/shell.ts";
++
++const before = Object.getOwnPropertyDescriptor(globalThis, "window");
++
++afterEach(() => {
++  clearMocks();
++  if (before === undefined) Reflect.deleteProperty(globalThis, "window");
++  else Object.defineProperty(globalThis, "window", before);
++});
++
++const pressed = async (answer: () => null | Promise<null>) => {
++  Object.defineProperty(globalThis, "window", { value: globalThis, configurable: true });
++  const sent: Array<string> = [];
++  mockIPC(async (command) => {
++    const answered = await answer();
++    sent.push(command);
++    return answered;
++  });
++  await allowEngineFront();
++  sent.push("account connect");
++  return sent;
++};
++
++test("the engine gets the right to the front before the action of a press goes out", async () => {
++  expect(await pressed(() => Bun.sleep(20).then(() => null))).toEqual(["engine_front", "account connect"]);
++});
++
++test("the action of a press goes out when the app refuses the right to the front", async () => {
++  expect(await pressed(() => Promise.reject(new Error("refused")))).toEqual(["account connect"]);
++});
+diff --git a/apps/desktop/src-tauri/Cargo.toml b/apps/desktop/src-tauri/Cargo.toml
+index 2cbfe7a0..ffa089bc 100644
+--- a/apps/desktop/src-tauri/Cargo.toml
++++ b/apps/desktop/src-tauri/Cargo.toml
+@@ -45,7 +45,7 @@ objc2-quartz-core = { workspace = true, features = ["std", "CALayer", "objc2-cor
+ png = "=0.18.1"
+ 
+ [target.'cfg(windows)'.dependencies]
+-windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Pipes", "Win32_System_Threading"] }
++windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Pipes", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+ 
+ [dev-dependencies]
+ tauri = { workspace = true, features = ["test"] }
+diff --git a/apps/desktop/src-tauri/capabilities/main.json b/apps/desktop/src-tauri/capabilities/main.json
+index 2a42f2ef..3c8dc315 100644
+--- a/apps/desktop/src-tauri/capabilities/main.json
++++ b/apps/desktop/src-tauri/capabilities/main.json
+@@ -13,6 +13,7 @@
+     "allow-rpc-open",
+     "allow-rpc-send",
+     "allow-rpc-close",
++    "allow-engine-front",
+     "allow-update-check",
+     "allow-update-apply",
+     "core:window:allow-start-dragging"
+diff --git a/apps/desktop/src-tauri/src/bridge.rs b/apps/desktop/src-tauri/src/bridge.rs
+index 1bd55a10..e333dcac 100644
+--- a/apps/desktop/src-tauri/src/bridge.rs
++++ b/apps/desktop/src-tauri/src/bridge.rs
+@@ -12,7 +12,14 @@ type Stream = tokio::net::UnixStream;
+ #[cfg(windows)]
+ type Stream = tokio::net::windows::named_pipe::NamedPipeClient;
+ 
++pub struct Engine {
++    pub pid: u32,
++    #[cfg(windows)]
++    pub process: std::os::windows::io::OwnedHandle,
++}
++
+ struct Connection {
++    engine: Option<Engine>,
+     outgoing: tokio::sync::mpsc::UnboundedSender<Vec<u8>>,
+     reader: tauri::async_runtime::JoinHandle<()>,
+ }
+@@ -33,20 +40,25 @@ pub struct Bridge {
+ const RELOADED: &str = "The view loaded another page.";
+ 
+ #[cfg(unix)]
+-async fn dial(endpoint: &str) -> std::io::Result<Stream> {
+-    tokio::net::UnixStream::connect(endpoint).await
++async fn dial(endpoint: &str) -> std::io::Result<(Stream, Option<Engine>)> {
++    let stream = Stream::connect(endpoint).await?;
++    let engine = stream
++        .peer_cred()
++        .ok()
++        .and_then(|server| server.pid()?.try_into().ok())
++        .map(|pid| Engine { pid });
++    Ok((stream, engine))
+ }
+ 
+ #[cfg(windows)]
+-async fn dial(endpoint: &str) -> std::io::Result<Stream> {
++async fn dial(endpoint: &str) -> std::io::Result<(Stream, Option<Engine>)> {
+     let pipe = tokio::net::windows::named_pipe::ClientOptions::new().open(endpoint)?;
+-    if crate::pipe::ours(endpoint, &pipe) {
+-        Ok(pipe)
+-    } else {
+-        Err(std::io::Error::new(
++    match crate::pipe::engine_of(endpoint, &pipe) {
++        Some(engine) => Ok((pipe, Some(engine))),
++        None => Err(std::io::Error::new(
+             std::io::ErrorKind::PermissionDenied,
+             "Another user serves the pipe of the engine.",
+-        ))
++        )),
+     }
+ }
+ 
+@@ -83,7 +95,7 @@ impl Bridge {
+     }
+ 
+     async fn connect(&self, endpoint: &str, incoming: Channel<InvokeResponseBody>, page: u64) -> std::io::Result<u32> {
+-        let mut stream = dial(endpoint).await?;
++        let (mut stream, engine) = dial(endpoint).await?;
+         stream.write_all(PREFACE).await?;
+         let (mut reader, writer) = tokio::io::split(stream);
+         let mut state = self.state();
+@@ -104,7 +116,7 @@ impl Bridge {
+             }
+             let _ = incoming.send(InvokeResponseBody::Raw(Vec::new()));
+         });
+-        state.connections.insert(id, Connection { outgoing, reader });
++        state.connections.insert(id, Connection { engine, outgoing, reader });
+         Ok(id)
+     }
+ 
+@@ -115,6 +127,14 @@ impl Bridge {
+             .is_some_and(|connection| connection.outgoing.send(bytes).is_ok())
+     }
+ 
++    pub fn allow_front(&self, allow: impl FnOnce(u32)) {
++        let state = self.state();
++        let newest = state.connections.iter().max_by_key(|(id, _)| **id);
++        if let Some(engine) = newest.and_then(|(_, connection)| connection.engine.as_ref()) {
++            allow(engine.pid);
++        }
++    }
++
+     pub fn retire(&self) -> usize {
+         let mut state = self.state();
+         state.page += 1;
+@@ -135,7 +155,7 @@ impl Bridge {
+ 
+ #[cfg(all(test, unix))]
+ mod admission {
+-    use super::Bridge;
++    use super::{Bridge, Connection, Engine};
+     use std::os::unix::net::UnixListener;
+     use tauri::ipc::Channel;
+ 
+@@ -190,6 +210,22 @@ mod admission {
+         assert_eq!((first, second, opened), (true, false, Err(super::RELOADED.into())));
+     }
+ 
++    #[test]
++    fn the_newest_connection_names_the_engine_that_may_come_to_the_front() {
++        let bridge = Bridge::default();
++        for (id, pid) in [(7, 70), (9, 90), (8, 80)] {
++            let (outgoing, _) = tokio::sync::mpsc::unbounded_channel();
++            let reader = tauri::async_runtime::spawn(async {});
++            let engine = Some(Engine { pid });
++            bridge.state().connections.insert(id, Connection { engine, outgoing, reader });
++        }
++        let mut allowed = Vec::new();
++        bridge.allow_front(|pid| allowed.push(pid));
++        bridge.close(9);
++        bridge.allow_front(|pid| allowed.push(pid));
++        assert_eq!(allowed, [90, 80]);
++    }
++
+     #[test]
+     fn an_open_without_an_engine_leaves_no_admission() {
+         let bridge = Bridge::default();
+@@ -200,20 +236,20 @@ mod admission {
+ }
+ 
+ #[cfg(all(test, windows))]
+-mod tests {
++pub mod tests {
+     use super::{Bridge, PREFACE};
+     use tauri::ipc::Channel;
+     use tokio::io::AsyncReadExt;
+-    use tokio::net::windows::named_pipe::ServerOptions;
++    use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
+     use windows_sys::Win32::Foundation::LocalFree;
+     use windows_sys::Win32::Security::Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1};
+     use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
+ 
+-    fn user() -> String {
++    pub fn user() -> String {
+         crate::pipe::current_user().unwrap_or_else(|| panic!("the SID of the current user is unreadable"))
+     }
+ 
+-    async fn served(name: String) -> (bool, Vec<u8>) {
++    pub fn server(name: &str) -> NamedPipeServer {
+         let owner = user();
+         let sddl: Vec<u16> = format!("O:{owner}D:P(A;;GA;;;{owner})").encode_utf16().chain([0]).collect();
+         let mut descriptor = std::ptr::null_mut();
+@@ -224,13 +260,18 @@ mod tests {
+             lpSecurityDescriptor: descriptor,
+             bInheritHandle: 0,
+         };
+-        let mut server = unsafe {
++        let server = unsafe {
+             ServerOptions::new()
+                 .first_pipe_instance(true)
+-                .create_with_security_attributes_raw(&name, (&raw mut attributes).cast())
++                .create_with_security_attributes_raw(name, (&raw mut attributes).cast())
+         }
+         .unwrap_or_else(|error| panic!("the test cannot create {name}: {error}"));
+         unsafe { LocalFree(descriptor) };
++        server
++    }
++
++    async fn served(name: String) -> (bool, Vec<u8>, Vec<u32>) {
++        let mut server = server(&name);
+         let reading = tauri::async_runtime::spawn(async move {
+             let mut seen = Vec::new();
+             if server.connect().await.is_err() {
+@@ -245,24 +286,27 @@ mod tests {
+             }
+             seen
+         });
+-        let opened = Bridge::default().connect(&name, Channel::new(|_| Ok(())), 0).await.is_ok();
++        let bridge = Bridge::default();
++        let opened = bridge.connect(&name, Channel::new(|_| Ok(())), 0).await.is_ok();
++        let mut allowed = Vec::new();
++        bridge.allow_front(|pid| allowed.push(pid));
+         let seen = tokio::time::timeout(std::time::Duration::from_secs(10), reading)
+             .await
+             .unwrap_or_else(|_| panic!("the pipe server read nothing within 10 s"))
+             .unwrap_or_else(|error| panic!("the pipe server failed: {error}"));
+-        (opened, seen)
++        (opened, seen, allowed)
+     }
+ 
+     #[test]
+-    fn a_pipe_whose_name_carries_another_users_sid_gets_no_byte() {
++    fn a_pipe_whose_name_carries_another_users_sid_gets_no_byte_and_no_right_to_the_front() {
+         let name = format!(r"\\.\pipe\ownmcp-bridge-{}-S-1-5-18", std::process::id());
+-        assert_eq!(tauri::async_runtime::block_on(served(name)), (false, Vec::new()));
++        assert_eq!(tauri::async_runtime::block_on(served(name)), (false, Vec::new(), Vec::new()));
+     }
+ 
+     #[test]
+-    fn the_pipe_of_the_current_user_gets_the_preface() {
++    fn the_pipe_of_the_current_user_gets_the_preface_and_its_process_the_right_to_the_front() {
+         let name = format!(r"\\.\pipe\ownmcp-bridge-{}-{}", std::process::id(), user());
+-        assert_eq!(tauri::async_runtime::block_on(served(name)), (true, PREFACE.to_vec()));
++        assert_eq!(tauri::async_runtime::block_on(served(name)), (true, PREFACE.to_vec(), vec![std::process::id()]));
+     }
+ 
+     fn appeared(path: &std::path::Path) -> String {
+@@ -291,8 +335,11 @@ mod tests {
+     fn a_pipe_that_another_user_serves_under_the_engines_name_gets_no_byte() {
+         let (name, result, server_user) = fixture("OWNMCP_FOREIGN_PIPE", "OWNMCP_FOREIGN_RESULT");
+         assert_ne!(server_user, user(), "the pipe server runs as the current user");
+-        let opened = tauri::async_runtime::block_on(Bridge::default().connect(&name, Channel::new(|_| Ok(())), 0)).is_ok();
+-        assert_eq!((opened, appeared(&result)), (false, "0".to_owned()));
++        let bridge = Bridge::default();
++        let opened = tauri::async_runtime::block_on(bridge.connect(&name, Channel::new(|_| Ok(())), 0)).is_ok();
++        let mut allowed = Vec::new();
++        bridge.allow_front(|pid| allowed.push(pid));
++        assert_eq!((opened, appeared(&result), allowed), (false, "0".to_owned(), Vec::new()));
+     }
+ 
+     #[test]
+diff --git a/apps/desktop/src-tauri/src/commands.rs b/apps/desktop/src-tauri/src/commands.rs
+index f7c6aaa6..5ee6c899 100644
+--- a/apps/desktop/src-tauri/src/commands.rs
++++ b/apps/desktop/src-tauri/src/commands.rs
+@@ -11,6 +11,7 @@ macro_rules! with_commands {
+             rpc_open,
+             rpc_send,
+             rpc_close,
++            engine_front,
+             update_check,
+             update_apply
+         )
+diff --git a/apps/desktop/src-tauri/src/main.rs b/apps/desktop/src-tauri/src/main.rs
+index ffc8df95..297890ab 100644
+--- a/apps/desktop/src-tauri/src/main.rs
++++ b/apps/desktop/src-tauri/src/main.rs
+@@ -516,6 +516,21 @@ fn rpc_close(id: u32, bridge: State<'_, Bridge>) {
+     bridge.close(id);
+ }
+ 
++struct Front(Box<dyn Fn(u32) + Send + Sync>);
++
++#[cfg(windows)]
++fn may_come_to_front(process: u32) {
++    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(process) };
++}
++
++#[cfg(not(windows))]
++fn may_come_to_front(_: u32) {}
++
++#[tauri::command]
++fn engine_front(bridge: State<'_, Bridge>, front: State<'_, Front>) {
++    bridge.allow_front(&front.0);
++}
++
+ #[cfg(target_os = "linux")]
+ struct Tray(MenuItem<Wry>);
+ 
+@@ -961,6 +976,7 @@ fn main() {
+         .manage(Links::default())
+         .manage(Shown::default())
+         .manage(Bridge::default())
++        .manage(Front(Box::new(may_come_to_front)))
+         .manage(Background(AtomicBool::new(background())))
+         .invoke_handler(probed(admitting(with_commands!(handler))))
+         .on_page_load(|webview, payload| {
+@@ -1065,6 +1081,52 @@ mod tests {
+         get_ipc_response(webview, request).is_ok()
+     }
+ 
++    #[cfg(unix)]
++    fn engine() -> (String, std::os::unix::net::UnixListener) {
++        let path = std::env::temp_dir().join(format!("ownmcp-front-{}.sock", std::process::id()));
++        let _ = std::fs::remove_file(&path);
++        let listener = std::os::unix::net::UnixListener::bind(&path).expect("a listener");
++        (path.to_string_lossy().into_owned(), listener)
++    }
++
++    #[cfg(windows)]
++    fn engine() -> (String, tokio::net::windows::named_pipe::NamedPipeServer) {
++        use crate::bridge::tests::{server, user};
++        let name = format!(r"\\.\pipe\ownmcp-front-{}-{}", std::process::id(), user());
++        let server = tauri::async_runtime::block_on(async { server(&name) });
++        (name, server)
++    }
++
++    #[test]
++    fn the_main_webview_allows_the_front_to_the_process_behind_its_open_pipe_and_to_no_other() {
++        let allowed = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
++        let record = allowed.clone();
++        let app = mock_builder()
++            .manage(crate::Bridge::default())
++            .manage(crate::Front(Box::new(move |pid| record.lock().expect("the record").push(pid))))
++            .invoke_handler(tauri::generate_handler![crate::engine_front])
++            .build(tauri::generate_context!(test = true))
++            .expect("the app builds");
++        let (main, sibling) = (webview(&app, crate::WINDOW), webview(&app, "sibling"));
++        let called = |from: &WebviewWindow<MockRuntime>| {
++            let answered = reached(from, LOCAL, "engine_front");
++            (answered, std::mem::take(&mut *allowed.lock().expect("the record")))
++        };
++        let without_a_pipe = called(&main);
++        let (endpoint, _server) = engine();
++        let bridge = app.state::<crate::Bridge>();
++        let incoming = tauri::ipc::Channel::new(|_| Ok(()));
++        assert!(bridge.admit(incoming.id()));
++        tauri::async_runtime::block_on(bridge.open(incoming, Some(endpoint))).expect("a connection");
++        let calls = [without_a_pipe, called(&sibling), called(&main)];
++        bridge.retire();
++        let engine = std::process::id();
++        assert_eq!(
++            (calls, called(&main)),
++            ([(true, vec![]), (false, vec![]), (true, vec![engine])], (true, vec![]))
++        );
++    }
++
+     #[cfg(unix)]
+     #[test]
+     fn an_rpc_open_admission_before_a_page_load_leaves_no_connection() {
+diff --git a/apps/desktop/src-tauri/src/pipe.rs b/apps/desktop/src-tauri/src/pipe.rs
+index d4d79435..eb6338c9 100644
+--- a/apps/desktop/src-tauri/src/pipe.rs
++++ b/apps/desktop/src-tauri/src/pipe.rs
+@@ -1,4 +1,5 @@
+-use std::os::windows::io::AsRawHandle;
++use crate::bridge::Engine;
++use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+ use tokio::net::windows::named_pipe::NamedPipeClient;
+ use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LocalFree};
+ use windows_sys::Win32::Security::Authorization::{ConvertSidToStringSidW, GetSecurityInfo, SE_FILE_OBJECT};
+@@ -44,7 +45,7 @@ pub fn current_user() -> Option<String> {
+     user_of(unsafe { GetCurrentProcess() })
+ }
+ 
+-fn server_of(pipe: HANDLE) -> Option<String> {
++fn server_of(pipe: HANDLE) -> Option<Engine> {
+     let mut pid = 0;
+     if unsafe { GetNamedPipeServerProcessId(pipe, &mut pid) } == 0 {
+         return None;
+@@ -53,8 +54,10 @@ fn server_of(pipe: HANDLE) -> Option<String> {
+     if process.is_null() {
+         return None;
+     }
+-    let process = Handle(process);
+-    user_of(process.0)
++    Some(Engine {
++        pid,
++        process: unsafe { OwnedHandle::from_raw_handle(process) },
++    })
+ }
+ 
+ fn owner_of(pipe: HANDLE) -> Option<String> {
+@@ -81,7 +84,10 @@ fn owner_of(pipe: HANDLE) -> Option<String> {
+     sid
+ }
+ 
+-pub fn ours(endpoint: &str, pipe: &NamedPipeClient) -> bool {
++pub fn engine_of(endpoint: &str, pipe: &NamedPipeClient) -> Option<Engine> {
+     let handle = pipe.as_raw_handle();
+-    current_user().is_some_and(|user| ownmcp_supervisor::pipe_belongs_to(&user, endpoint, server_of(handle).as_deref(), owner_of(handle).as_deref()))
++    let user = current_user()?;
++    let engine = server_of(handle)?;
++    let server = user_of(engine.process.as_raw_handle());
++    ownmcp_supervisor::pipe_belongs_to(&user, endpoint, server.as_deref(), owner_of(handle).as_deref()).then_some(engine)
+ }
+diff --git a/apps/desktop/src-tauri/src/probe.js b/apps/desktop/src-tauri/src/probe.js
+index 401ce9a9..649238b6 100644
+--- a/apps/desktop/src-tauri/src/probe.js
++++ b/apps/desktop/src-tauri/src/probe.js
+@@ -25,6 +25,7 @@
+     ["rpc_open", () => invoke("rpc_open", { incoming: channel() })],
+     ["rpc_send", () => invoke("rpc_send", new Uint8Array([10]), { headers: { "ownmcp-connection": String(connection) } })],
+     ["rpc_close", () => invoke("rpc_close", { id: connection })],
++    ["engine_front", () => invoke("engine_front")],
+     ["update_check", () => invoke("update_check")],
+     ["update_apply", () => invoke("update_apply", { attempt: "probe", version: "0.0.0" })],
+     ["plugin:window|start_dragging", () => invoke("plugin:window|start_dragging", { label: "absent" })],
+diff --git a/apps/desktop/src-tauri/tests/grants.rs b/apps/desktop/src-tauri/tests/grants.rs
+index bf484a67..1aae4724 100644
+--- a/apps/desktop/src-tauri/tests/grants.rs
++++ b/apps/desktop/src-tauri/tests/grants.rs
+@@ -8,7 +8,7 @@ use std::time::Duration;
+ 
+ const SHELL: &str = env!("CARGO_BIN_EXE_ownmcp");
+ const COLD_START: Duration = Duration::from_secs(600);
+-const COMMANDS: [&str; 12] = [
++const COMMANDS: [&str; 13] = [
+     "links",
+     "links_applied",
+     "shown",
+@@ -19,6 +19,7 @@ const COMMANDS: [&str; 12] = [
+     "rpc_open",
+     "rpc_send",
+     "rpc_close",
++    "engine_front",
+     "update_check",
+     "update_apply",
+ ];
+diff --git a/apps/desktop/src/lib/shell.ts b/apps/desktop/src/lib/shell.ts
+index 9f4cca95..c1140d96 100644
+--- a/apps/desktop/src/lib/shell.ts
++++ b/apps/desktop/src/lib/shell.ts
+@@ -26,6 +26,8 @@ export const enginePhases = Stream.map(engineStates, (state) => state.phase);
+ 
+ export const restartEngine = (episode: number) => invoke<null>("restart", { episode });
+ 
++export const allowEngineFront = () => invoke<null>("engine_front").catch(() => null);
++
+ const opened = (cause: unknown) => new Socket.SocketError({ reason: new Socket.SocketOpenError({ kind: "Unknown", cause }) });
+ 
+ const engineStreams = Effect.acquireRelease(

@@ -1,0 +1,2184 @@
+[
+ {
+  "site": "http://127.0.0.1:8787",
+  "lockTimeout": 2147483647,
+  "screen": [
+   1024,
+   768
+  ]
+ },
+ {
+  "check": "the shipped app beside an earlier engine",
+  "ownEngines": [],
+  "earlierLives": true,
+  "log": [
+   "timestamp=2026-12-24T10:53:01.392Z level=ERROR fiber=#1 message=\"EngineAlreadyRunning: An engine answers on \\\\.\\pipe\\dev.ownmcp.desktop-S-1-5-21-1326781838-1725453237-3268527573-500.\"",
+   "timestamp=2026-12-24T10:53:02.289Z level=ERROR fiber=#1 message=\"EngineAlreadyRunning: An engine answers on \\\\.\\pipe\\dev.ownmcp.desktop-S-1-5-21-1326781838-1725453237-3268527573-500.\"",
+   "timestamp=2026-12-24T10:53:03.181Z level=ERROR fiber=#1 message=\"EngineAlreadyRunning: An engine answers on \\\\.\\pipe\\dev.ownmcp.desktop-S-1-5-21-1326781838-1725453237-3268527573-500.\"",
+   "timestamp=2026-12-24T10:53:04.046Z level=ERROR fiber=#1 message=\"EngineAlreadyRunning: An engine answers on \\\\.\\pipe\\dev.ownmcp.desktop-S-1-5-21-1326781838-1725453237-3268527573-500.\"",
+   "timestamp=2026-12-24T10:53:04.900Z level=ERROR fiber=#1 message=\"EngineAlreadyRunning: An engine answers on \\\\.\\pipe\\dev.ownmcp.desktop-S-1-5-21-1326781838-1725453237-3268527573-500.\"",
+   ""
+  ]
+ },
+ {
+  "scenario": "earlier",
+  "app": 6184,
+  "engineBehindThePipe": 6472,
+  "engineInTheJob": 6932,
+  "appRect": [
+   414,
+   0,
+   1024,
+   708
+  ]
+ },
+ {
+  "chrome": 6812,
+  "line": "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" \"--user-data-dir=C:\\Users\\runneradmin\\AppData\\Local\\dev.ownmcp.d"
+ },
+ {
+  "row": "start, no right",
+  "round": 1,
+  "appInFront": true,
+  "openedAfter": 2725,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 177,
+    "front": "app"
+   }
+  ],
+  "page": {
+   "index": 1,
+   "action": "start",
+   "right": false,
+   "delay": 0,
+   "allowed": 10,
+   "sent": 10,
+   "answer": {
+    "state": "opening",
+    "attempt": "01a2a7af-612c-7529-a93e-63f3eec20114"
+   },
+   "answered": 137
+  }
+ },
+ {
+  "row": "start, right",
+  "round": 1,
+  "appInFront": true,
+  "openedAfter": 2665,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 213,
+    "front": "app"
+   },
+   {
+    "at": 2665,
+    "front": "sign-in window"
+   }
+  ],
+  "page": {
+   "index": 0,
+   "action": "start",
+   "right": true,
+   "delay": 0,
+   "allowed": 12,
+   "sent": 12,
+   "answer": {
+    "state": "opening",
+    "attempt": "01a2a7af-85af-74c7-8de4-0df8a5bdc9c5"
+   },
+   "answered": 133
+  }
+ },
+ {
+  "row": "raise after 2 s, no right",
+  "round": 1,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 5,
+   "action": "present",
+   "right": false,
+   "delay": 2000,
+   "allowed": 8,
+   "sent": 2011,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7af-85af-74c7-8de4-0df8a5bdc9c5",
+    "finish": "close_window"
+   },
+   "answered": 2025
+  }
+ },
+ {
+  "row": "raise after 2 s, right",
+  "round": 1,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 1983,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 2,
+   "action": "present",
+   "right": true,
+   "delay": 2000,
+   "allowed": 14,
+   "sent": 2016,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7af-85af-74c7-8de4-0df8a5bdc9c5",
+    "finish": "close_window"
+   },
+   "answered": 2037
+  }
+ },
+ {
+  "row": "raise after 10 s, no right",
+  "round": 1,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 6,
+   "action": "present",
+   "right": false,
+   "delay": 10000,
+   "allowed": 7,
+   "sent": 10001,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7af-85af-74c7-8de4-0df8a5bdc9c5",
+    "finish": "close_window"
+   },
+   "answered": 10020
+  }
+ },
+ {
+  "row": "raise after 10 s, right",
+  "round": 1,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 9968,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 3,
+   "action": "present",
+   "right": true,
+   "delay": 10000,
+   "allowed": 9,
+   "sent": 10013,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7af-85af-74c7-8de4-0df8a5bdc9c5",
+    "finish": "close_window"
+   },
+   "answered": 10040
+  }
+ },
+ {
+  "row": "raise after 60 s, no right",
+  "round": 1,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 7,
+   "action": "present",
+   "right": false,
+   "delay": 60000,
+   "allowed": 9,
+   "sent": 60001,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7af-85af-74c7-8de4-0df8a5bdc9c5",
+    "finish": "close_window"
+   },
+   "answered": 60018
+  }
+ },
+ {
+  "row": "raise after 60 s, right",
+  "round": 1,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 59970,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 4,
+   "action": "present",
+   "right": true,
+   "delay": 60000,
+   "allowed": 10,
+   "sent": 60005,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7af-85af-74c7-8de4-0df8a5bdc9c5",
+    "finish": "close_window"
+   },
+   "answered": 60032
+  }
+ },
+ {
+  "row": "raise after 2 s, right, the mouse moves after the press",
+  "round": 1,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 1984,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 2,
+   "action": "present",
+   "right": true,
+   "delay": 2000,
+   "allowed": 13,
+   "sent": 2011,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7af-85af-74c7-8de4-0df8a5bdc9c5",
+    "finish": "close_window"
+   },
+   "answered": 2044
+  }
+ },
+ {
+  "row": "raise after 10 s, right, a click in the other app after the press",
+  "round": 1,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "other app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 1144,
+    "front": "other app"
+   }
+  ],
+  "detail": {
+   "otherInFront": false
+  },
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 3,
+   "action": "present",
+   "right": true,
+   "delay": 10000,
+   "allowed": 14,
+   "sent": 10008,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7af-85af-74c7-8de4-0df8a5bdc9c5",
+    "finish": "close_window"
+   },
+   "answered": 10024
+  }
+ },
+ {
+  "row": "raise after 10 s, right, the other app asks for the front in between",
+  "round": 1,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 9981,
+    "front": "sign-in window"
+   }
+  ],
+  "detail": {
+   "answered": false,
+   "front": false
+  },
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 3,
+   "action": "present",
+   "right": true,
+   "delay": 10000,
+   "allowed": 12,
+   "sent": 10012,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7af-85af-74c7-8de4-0df8a5bdc9c5",
+    "finish": "close_window"
+   },
+   "answered": 10037
+  }
+ },
+ {
+  "row": "raise after 2 s, the app asks for the right before a pipe is open",
+  "round": 1,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 8,
+   "action": "present",
+   "right": "before the pipe",
+   "delay": 2000,
+   "allowed": 14,
+   "sent": 2012,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7af-85af-74c7-8de4-0df8a5bdc9c5",
+    "finish": "close_window"
+   },
+   "answered": 2028
+  }
+ },
+ {
+  "row": "start, no right",
+  "round": 2,
+  "appInFront": true,
+  "openedAfter": 2567,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 205,
+    "front": "app"
+   }
+  ],
+  "page": {
+   "index": 1,
+   "action": "start",
+   "right": false,
+   "delay": 0,
+   "allowed": 10,
+   "sent": 10,
+   "answer": {
+    "state": "opening",
+    "attempt": "01a2a7b2-f500-72a3-9bb1-875e3dfabb12"
+   },
+   "answered": 171
+  }
+ },
+ {
+  "row": "start, right",
+  "round": 2,
+  "appInFront": true,
+  "openedAfter": 2406,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 213,
+    "front": "app"
+   },
+   {
+    "at": 2386,
+    "front": "sign-in window"
+   }
+  ],
+  "page": {
+   "index": 0,
+   "action": "start",
+   "right": true,
+   "delay": 0,
+   "allowed": 13,
+   "sent": 13,
+   "answer": {
+    "state": "opening",
+    "attempt": "01a2a7b3-190c-728f-b0e3-9aa4ec095e95"
+   },
+   "answered": 138
+  }
+ },
+ {
+  "row": "raise after 2 s, no right",
+  "round": 2,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 5,
+   "action": "present",
+   "right": false,
+   "delay": 2000,
+   "allowed": 6,
+   "sent": 2008,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b3-190c-728f-b0e3-9aa4ec095e95",
+    "finish": "close_window"
+   },
+   "answered": 2027
+  }
+ },
+ {
+  "row": "raise after 2 s, right",
+  "round": 2,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 1999,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 2,
+   "action": "present",
+   "right": true,
+   "delay": 2000,
+   "allowed": 10,
+   "sent": 2002,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b3-190c-728f-b0e3-9aa4ec095e95",
+    "finish": "close_window"
+   },
+   "answered": 2024
+  }
+ },
+ {
+  "row": "raise after 10 s, no right",
+  "round": 2,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 6,
+   "action": "present",
+   "right": false,
+   "delay": 10000,
+   "allowed": 11,
+   "sent": 10009,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b3-190c-728f-b0e3-9aa4ec095e95",
+    "finish": "close_window"
+   },
+   "answered": 10024
+  }
+ },
+ {
+  "row": "raise after 10 s, right",
+  "round": 2,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 9974,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 3,
+   "action": "present",
+   "right": true,
+   "delay": 10000,
+   "allowed": 13,
+   "sent": 10015,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b3-190c-728f-b0e3-9aa4ec095e95",
+    "finish": "close_window"
+   },
+   "answered": 10037
+  }
+ },
+ {
+  "row": "raise after 60 s, no right",
+  "round": 2,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 7,
+   "action": "present",
+   "right": false,
+   "delay": 60000,
+   "allowed": 9,
+   "sent": 60001,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b3-190c-728f-b0e3-9aa4ec095e95",
+    "finish": "close_window"
+   },
+   "answered": 60019
+  }
+ },
+ {
+  "row": "raise after 60 s, right",
+  "round": 2,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 59970,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 4,
+   "action": "present",
+   "right": true,
+   "delay": 60000,
+   "allowed": 14,
+   "sent": 60009,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b3-190c-728f-b0e3-9aa4ec095e95",
+    "finish": "close_window"
+   },
+   "answered": 60035
+  }
+ },
+ {
+  "row": "raise after 2 s, right, the mouse moves after the press",
+  "round": 2,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 1967,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 2,
+   "action": "present",
+   "right": true,
+   "delay": 2000,
+   "allowed": 13,
+   "sent": 2001,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b3-190c-728f-b0e3-9aa4ec095e95",
+    "finish": "close_window"
+   },
+   "answered": 2035
+  }
+ },
+ {
+  "row": "raise after 10 s, right, a click in the other app after the press",
+  "round": 2,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "other app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 1152,
+    "front": "other app"
+   }
+  ],
+  "detail": {
+   "otherInFront": true
+  },
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 3,
+   "action": "present",
+   "right": true,
+   "delay": 10000,
+   "allowed": 14,
+   "sent": 10003,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b3-190c-728f-b0e3-9aa4ec095e95",
+    "finish": "close_window"
+   },
+   "answered": 10018
+  }
+ },
+ {
+  "row": "raise after 10 s, right, the other app asks for the front in between",
+  "round": 2,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 9966,
+    "front": "sign-in window"
+   }
+  ],
+  "detail": {
+   "answered": false,
+   "front": false
+  },
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 3,
+   "action": "present",
+   "right": true,
+   "delay": 10000,
+   "allowed": 12,
+   "sent": 10005,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b3-190c-728f-b0e3-9aa4ec095e95",
+    "finish": "close_window"
+   },
+   "answered": 10030
+  }
+ },
+ {
+  "row": "raise after 2 s, the app asks for the right before a pipe is open",
+  "round": 2,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 8,
+   "action": "present",
+   "right": "before the pipe",
+   "delay": 2000,
+   "allowed": 13,
+   "sent": 2014,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b3-190c-728f-b0e3-9aa4ec095e95",
+    "finish": "close_window"
+   },
+   "answered": 2030
+  }
+ },
+ {
+  "row": "start, no right",
+  "round": 3,
+  "appInFront": true,
+  "openedAfter": 2633,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 211,
+    "front": "app"
+   }
+  ],
+  "page": {
+   "index": 1,
+   "action": "start",
+   "right": false,
+   "delay": 0,
+   "allowed": 9,
+   "sent": 9,
+   "answer": {
+    "state": "opening",
+    "attempt": "01a2a7b6-87ae-733a-843b-d9e8546eac86"
+   },
+   "answered": 221
+  }
+ },
+ {
+  "row": "start, right",
+  "round": 3,
+  "appInFront": true,
+  "openedAfter": 2725,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 203,
+    "front": "app"
+   },
+   {
+    "at": 2725,
+    "front": "sign-in window"
+   }
+  ],
+  "page": {
+   "index": 0,
+   "action": "start",
+   "right": true,
+   "delay": 0,
+   "allowed": 15,
+   "sent": 15,
+   "answer": {
+    "state": "opening",
+    "attempt": "01a2a7b6-abe3-7231-9f8e-01abb1ab43dd"
+   },
+   "answered": 145
+  }
+ },
+ {
+  "row": "raise after 2 s, no right",
+  "round": 3,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 5,
+   "action": "present",
+   "right": false,
+   "delay": 2000,
+   "allowed": 9,
+   "sent": 2002,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b6-abe3-7231-9f8e-01abb1ab43dd",
+    "finish": "close_window"
+   },
+   "answered": 2016
+  }
+ },
+ {
+  "row": "raise after 2 s, right",
+  "round": 3,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 2018,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 2,
+   "action": "present",
+   "right": true,
+   "delay": 2000,
+   "allowed": 9,
+   "sent": 2004,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b6-abe3-7231-9f8e-01abb1ab43dd",
+    "finish": "close_window"
+   },
+   "answered": 2032
+  }
+ },
+ {
+  "row": "raise after 10 s, no right",
+  "round": 3,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 6,
+   "action": "present",
+   "right": false,
+   "delay": 10000,
+   "allowed": 8,
+   "sent": 10015,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b6-abe3-7231-9f8e-01abb1ab43dd",
+    "finish": "close_window"
+   },
+   "answered": 10034
+  }
+ },
+ {
+  "row": "raise after 10 s, right",
+  "round": 3,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 9969,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 3,
+   "action": "present",
+   "right": true,
+   "delay": 10000,
+   "allowed": 15,
+   "sent": 10002,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b6-abe3-7231-9f8e-01abb1ab43dd",
+    "finish": "close_window"
+   },
+   "answered": 10025
+  }
+ },
+ {
+  "row": "raise after 60 s, no right",
+  "round": 3,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 7,
+   "action": "present",
+   "right": false,
+   "delay": 60000,
+   "allowed": 10,
+   "sent": 60001,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b6-abe3-7231-9f8e-01abb1ab43dd",
+    "finish": "close_window"
+   },
+   "answered": 60016
+  }
+ },
+ {
+  "row": "raise after 60 s, right",
+  "round": 3,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 59973,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 4,
+   "action": "present",
+   "right": true,
+   "delay": 60000,
+   "allowed": 13,
+   "sent": 60001,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b6-abe3-7231-9f8e-01abb1ab43dd",
+    "finish": "close_window"
+   },
+   "answered": 60024
+  }
+ },
+ {
+  "row": "raise after 2 s, right, the mouse moves after the press",
+  "round": 3,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 1990,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 2,
+   "action": "present",
+   "right": true,
+   "delay": 2000,
+   "allowed": 12,
+   "sent": 2014,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b6-abe3-7231-9f8e-01abb1ab43dd",
+    "finish": "close_window"
+   },
+   "answered": 2045
+  }
+ },
+ {
+  "row": "raise after 10 s, right, a click in the other app after the press",
+  "round": 3,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "other app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 1141,
+    "front": "other app"
+   }
+  ],
+  "detail": {
+   "otherInFront": false
+  },
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 3,
+   "action": "present",
+   "right": true,
+   "delay": 10000,
+   "allowed": 11,
+   "sent": 10015,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b6-abe3-7231-9f8e-01abb1ab43dd",
+    "finish": "close_window"
+   },
+   "answered": 10035
+  }
+ },
+ {
+  "row": "raise after 10 s, right, the other app asks for the front in between",
+  "round": 3,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 9963,
+    "front": "sign-in window"
+   }
+  ],
+  "detail": {
+   "answered": false,
+   "front": false
+  },
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 3,
+   "action": "present",
+   "right": true,
+   "delay": 10000,
+   "allowed": 13,
+   "sent": 10004,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b6-abe3-7231-9f8e-01abb1ab43dd",
+    "finish": "close_window"
+   },
+   "answered": 10041
+  }
+ },
+ {
+  "row": "raise after 2 s, the app asks for the right before a pipe is open",
+  "round": 3,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 8,
+   "action": "present",
+   "right": "before the pipe",
+   "delay": 2000,
+   "allowed": 15,
+   "sent": 2001,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7b6-abe3-7231-9f8e-01abb1ab43dd",
+    "finish": "close_window"
+   },
+   "answered": 2020
+  }
+ },
+ {
+  "row": "start, no right",
+  "round": 4,
+  "appInFront": true,
+  "openedAfter": 2701,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 213,
+    "front": "app"
+   }
+  ],
+  "page": {
+   "index": 1,
+   "action": "start",
+   "right": false,
+   "delay": 0,
+   "allowed": 7,
+   "sent": 7,
+   "answer": {
+    "state": "opening",
+    "attempt": "01a2a7ba-1b52-74b4-b925-3ef5be6bdff2"
+   },
+   "answered": 182
+  }
+ },
+ {
+  "row": "start, right",
+  "round": 4,
+  "appInFront": true,
+  "openedAfter": 2564,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 219,
+    "front": "app"
+   },
+   {
+    "at": 2555,
+    "front": "sign-in window"
+   }
+  ],
+  "page": {
+   "index": 0,
+   "action": "start",
+   "right": true,
+   "delay": 0,
+   "allowed": 15,
+   "sent": 15,
+   "answer": {
+    "state": "opening",
+    "attempt": "01a2a7ba-3fc6-715e-a31c-975dc089a556"
+   },
+   "answered": 151
+  }
+ },
+ {
+  "row": "raise after 2 s, no right",
+  "round": 4,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 5,
+   "action": "present",
+   "right": false,
+   "delay": 2000,
+   "allowed": 8,
+   "sent": 2001,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7ba-3fc6-715e-a31c-975dc089a556",
+    "finish": "close_window"
+   },
+   "answered": 2019
+  }
+ },
+ {
+  "row": "raise after 2 s, right",
+  "round": 4,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 1954,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 2,
+   "action": "present",
+   "right": true,
+   "delay": 2000,
+   "allowed": 11,
+   "sent": 2002,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7ba-3fc6-715e-a31c-975dc089a556",
+    "finish": "close_window"
+   },
+   "answered": 2027
+  }
+ },
+ {
+  "row": "raise after 10 s, no right",
+  "round": 4,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 6,
+   "action": "present",
+   "right": false,
+   "delay": 10000,
+   "allowed": 8,
+   "sent": 10002,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7ba-3fc6-715e-a31c-975dc089a556",
+    "finish": "close_window"
+   },
+   "answered": 10019
+  }
+ },
+ {
+  "row": "raise after 10 s, right",
+  "round": 4,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 9988,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 3,
+   "action": "present",
+   "right": true,
+   "delay": 10000,
+   "allowed": 14,
+   "sent": 10014,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7ba-3fc6-715e-a31c-975dc089a556",
+    "finish": "close_window"
+   },
+   "answered": 10038
+  }
+ },
+ {
+  "row": "raise after 60 s, no right",
+  "round": 4,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 7,
+   "action": "present",
+   "right": false,
+   "delay": 60000,
+   "allowed": 7,
+   "sent": 60015,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7ba-3fc6-715e-a31c-975dc089a556",
+    "finish": "close_window"
+   },
+   "answered": 60030
+  }
+ },
+ {
+  "row": "raise after 60 s, right",
+  "round": 4,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 59974,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 4,
+   "action": "present",
+   "right": true,
+   "delay": 60000,
+   "allowed": 12,
+   "sent": 60004,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7ba-3fc6-715e-a31c-975dc089a556",
+    "finish": "close_window"
+   },
+   "answered": 60028
+  }
+ },
+ {
+  "row": "raise after 2 s, right, the mouse moves after the press",
+  "round": 4,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 1961,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 2,
+   "action": "present",
+   "right": true,
+   "delay": 2000,
+   "allowed": 13,
+   "sent": 2002,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7ba-3fc6-715e-a31c-975dc089a556",
+    "finish": "close_window"
+   },
+   "answered": 2031
+  }
+ },
+ {
+  "row": "raise after 10 s, right, a click in the other app after the press",
+  "round": 4,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "other app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 1166,
+    "front": "other app"
+   }
+  ],
+  "detail": {
+   "otherInFront": true
+  },
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 3,
+   "action": "present",
+   "right": true,
+   "delay": 10000,
+   "allowed": 14,
+   "sent": 10001,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7ba-3fc6-715e-a31c-975dc089a556",
+    "finish": "close_window"
+   },
+   "answered": 10021
+  }
+ },
+ {
+  "row": "raise after 10 s, right, the other app asks for the front in between",
+  "round": 4,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 9960,
+    "front": "sign-in window"
+   }
+  ],
+  "detail": {
+   "answered": false,
+   "front": false
+  },
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 3,
+   "action": "present",
+   "right": true,
+   "delay": 10000,
+   "allowed": 13,
+   "sent": 10001,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7ba-3fc6-715e-a31c-975dc089a556",
+    "finish": "close_window"
+   },
+   "answered": 10023
+  }
+ },
+ {
+  "row": "raise after 2 s, the app asks for the right before a pipe is open",
+  "round": 4,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 8,
+   "action": "present",
+   "right": "before the pipe",
+   "delay": 2000,
+   "allowed": 14,
+   "sent": 2004,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7ba-3fc6-715e-a31c-975dc089a556",
+    "finish": "close_window"
+   },
+   "answered": 2021
+  }
+ },
+ {
+  "row": "start, no right",
+  "round": 5,
+  "appInFront": true,
+  "openedAfter": 2998,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 215,
+    "front": "app"
+   }
+  ],
+  "page": {
+   "index": 1,
+   "action": "start",
+   "right": false,
+   "delay": 0,
+   "allowed": 7,
+   "sent": 8,
+   "answer": {
+    "state": "opening",
+    "attempt": "01a2a7bd-aec9-7199-a308-c7c636aa15b1"
+   },
+   "answered": 147
+  }
+ },
+ {
+  "row": "start, right",
+  "round": 5,
+  "appInFront": true,
+  "openedAfter": 2577,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 215,
+    "front": "app"
+   },
+   {
+    "at": 2577,
+    "front": "sign-in window"
+   }
+  ],
+  "page": {
+   "index": 0,
+   "action": "start",
+   "right": true,
+   "delay": 0,
+   "allowed": 16,
+   "sent": 16,
+   "answer": {
+    "state": "opening",
+    "attempt": "01a2a7bd-d464-7079-a461-ad21ec307404"
+   },
+   "answered": 153
+  }
+ },
+ {
+  "row": "raise after 2 s, no right",
+  "round": 5,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 5,
+   "action": "present",
+   "right": false,
+   "delay": 2000,
+   "allowed": 10,
+   "sent": 2000,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7bd-d464-7079-a461-ad21ec307404",
+    "finish": "close_window"
+   },
+   "answered": 2014
+  }
+ },
+ {
+  "row": "raise after 2 s, right",
+  "round": 5,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 1999,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 2,
+   "action": "present",
+   "right": true,
+   "delay": 2000,
+   "allowed": 16,
+   "sent": 2001,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7bd-d464-7079-a461-ad21ec307404",
+    "finish": "close_window"
+   },
+   "answered": 2022
+  }
+ },
+ {
+  "row": "raise after 10 s, no right",
+  "round": 5,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 6,
+   "action": "present",
+   "right": false,
+   "delay": 10000,
+   "allowed": 9,
+   "sent": 10002,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7bd-d464-7079-a461-ad21ec307404",
+    "finish": "close_window"
+   },
+   "answered": 10020
+  }
+ },
+ {
+  "row": "raise after 10 s, right",
+  "round": 5,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 9969,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 3,
+   "action": "present",
+   "right": true,
+   "delay": 10000,
+   "allowed": 12,
+   "sent": 10005,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7bd-d464-7079-a461-ad21ec307404",
+    "finish": "close_window"
+   },
+   "answered": 10034
+  }
+ },
+ {
+  "row": "raise after 60 s, no right",
+  "round": 5,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 7,
+   "action": "present",
+   "right": false,
+   "delay": 60000,
+   "allowed": 9,
+   "sent": 60009,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7bd-d464-7079-a461-ad21ec307404",
+    "finish": "close_window"
+   },
+   "answered": 60026
+  }
+ },
+ {
+  "row": "raise after 60 s, right",
+  "round": 5,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 59965,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 4,
+   "action": "present",
+   "right": true,
+   "delay": 60000,
+   "allowed": 13,
+   "sent": 60002,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7bd-d464-7079-a461-ad21ec307404",
+    "finish": "close_window"
+   },
+   "answered": 60024
+  }
+ },
+ {
+  "row": "raise after 2 s, right, the mouse moves after the press",
+  "round": 5,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 1984,
+    "front": "sign-in window"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 2,
+   "action": "present",
+   "right": true,
+   "delay": 2000,
+   "allowed": 14,
+   "sent": 2012,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7bd-d464-7079-a461-ad21ec307404",
+    "finish": "close_window"
+   },
+   "answered": 2045
+  }
+ },
+ {
+  "row": "raise after 10 s, right, a click in the other app after the press",
+  "round": 5,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "other app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 1149,
+    "front": "other app"
+   }
+  ],
+  "detail": {
+   "otherInFront": true
+  },
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 3,
+   "action": "present",
+   "right": true,
+   "delay": 10000,
+   "allowed": 11,
+   "sent": 10006,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7bd-d464-7079-a461-ad21ec307404",
+    "finish": "close_window"
+   },
+   "answered": 10019
+  }
+ },
+ {
+  "row": "raise after 10 s, right, the other app asks for the front in between",
+  "round": 5,
+  "covered": true,
+  "appInFront": true,
+  "inFront": true,
+  "front": "sign-in window",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   },
+   {
+    "at": 9984,
+    "front": "sign-in window"
+   }
+  ],
+  "detail": {
+   "answered": false,
+   "front": false
+  },
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 3,
+   "action": "present",
+   "right": true,
+   "delay": 10000,
+   "allowed": 14,
+   "sent": 10012,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7bd-d464-7079-a461-ad21ec307404",
+    "finish": "close_window"
+   },
+   "answered": 10039
+  }
+ },
+ {
+  "row": "raise after 2 s, the app asks for the right before a pipe is open",
+  "round": 5,
+  "covered": true,
+  "appInFront": true,
+  "inFront": false,
+  "front": "app",
+  "seen": [
+   {
+    "at": 0,
+    "front": "app"
+   }
+  ],
+  "rect": [
+   0,
+   0,
+   520,
+   500
+  ],
+  "page": {
+   "index": 8,
+   "action": "present",
+   "right": "before the pipe",
+   "delay": 2000,
+   "allowed": 11,
+   "sent": 2001,
+   "answer": {
+    "state": "waiting",
+    "attempt": "01a2a7bd-d464-7079-a461-ad21ec307404",
+    "finish": "close_window"
+   },
+   "answered": 2018
+  }
+ }
+]

@@ -1,0 +1,130 @@
+name: front
+
+on:
+  push:
+    branches: [probe/ownmcp-front]
+
+permissions:
+  contents: read
+
+env:
+  BUN_PIN: 1.4.5
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+  CANDIDATE: d2b4af505f4c25e863393f46ff42f34e575df1cb
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      TRIPLE: x86_64-pc-windows-msvc
+    steps:
+      - &candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - &probe
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: probes
+          persist-credentials: false
+      - &apply
+        run: if [ -f probes/probe/candidate.patch ]; then git apply --index probes/probe/candidate.patch; fi
+      - &bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_PIN }}
+      - &install
+        run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun scripts/rust-toolchain.ts
+      - name: Give the engine the fixture site and the window the buttons of the measurement
+        run: |
+          cp probes/probe/recipes.ts apps/engine/src/front-recipes.ts
+          cp probes/probe/page.ts apps/desktop/src/effect/front-probe.ts
+          sed -i 's/__INTEGRATION__/fixture-site/' apps/desktop/src/effect/front-probe.ts
+          sed -i 's/Layer.merge(layerRegistered, layerNoRecipes)/Layer.merge(layerRegistered, layerFixtureRecipes)/; 1i import { layerFixtureRecipes } from "./front-recipes.ts";' apps/engine/src/engine.ts
+          sed -i '1i import "./front-probe.ts";' apps/desktop/src/effect/main.ts
+          sed -i 's/"visible": false,/"visible": false, "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9333 --remote-allow-origins=*",/' apps/desktop/src-tauri/tauri.conf.json
+          git diff
+          test "$(git diff --numstat | awk '{ print $1 "-" $2 }' | sort | paste -sd ' ')" = "1-0 1-1 2-1"
+      - run: |
+          nsis=$(bun scripts/release/nsis.ts install "$RUNNER_TEMP")
+          echo "NSIS_PATH=$nsis" >> "$GITHUB_ENV"
+      - run: |
+          CC=clang bun packages/sqlcipher/build.ts build --repeat
+          git worktree add /d/a/ownmcp/ownmcp "$CANDIDATE"
+          (
+            cd /d/a/ownmcp/ownmcp
+            bun install --frozen-lockfile --ignore-scripts
+            bun packages/icu/build.ts fetch
+            bun packages/icu/build.ts build --repeat
+          )
+          cp -r /d/a/ownmcp/ownmcp/packages/icu/build packages/icu/
+          bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json
+          bun packages/mirror/selection.ts check-unicode packages/icu/build/*-*/build-record.json
+      - run: bun run build:engine
+      - name: Bundle the app
+        run: |
+          mkdir -p apps/desktop/src-tauri/binaries apps/desktop/src-tauri/native
+          cp apps/engine/dist/ownmcp-engine.exe "apps/desktop/src-tauri/binaries/ownmcp-engine-$TRIPLE.exe"
+          cp packages/sqlcipher/build/*/sqlcipher.node apps/desktop/src-tauri/native/ownmcp-sqlcipher.node
+          cp packages/icu/build/*-*/ownmcp-icu.dll apps/desktop/src-tauri/native/ownmcp-icu.dll
+          cp packages/icu/build/assets/icudt79l.dat apps/desktop/src-tauri/native/icudt79l.dat
+          cp apps/engine/dist/ownmcp.exe apps/engine/dist/ownmcp-stdio.exe apps/desktop/src-tauri/native/
+          echo '{"bundle":{"resources":{"native/ownmcp-sqlcipher.node":"ownmcp-sqlcipher.node","native/ownmcp-icu.dll":"ownmcp-icu.dll","native/icudt79l.dat":"icudt79l.dat","native/ownmcp.exe":"ownmcp.exe","native/ownmcp-stdio.exe":"ownmcp-stdio.exe"}}}' > "$RUNNER_TEMP/native.json"
+          cd apps/desktop
+          bun run tauri build --ci --no-sign --config src-tauri/tauri.release.json --config "$RUNNER_TEMP/native.json" --bundles nsis --features fixture-root -- --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: setup
+          path: apps/desktop/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  measure:
+    name: measure ${{ matrix.scenario }} ${{ matrix.machine }}
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [own, earlier]
+        machine: [1, 2]
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - *candidate
+      - *probe
+      - *apply
+      - name: Keep temporary files on the workspace volume
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - *bun
+      - *install
+      - run: bash .github/chrome-stable.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: setup
+          path: setup
+      - name: Install the app
+        run: |
+          powershell.exe -NoProfile -NonInteractive -Command "\$run = Start-Process (Get-Item setup/*-setup.exe).FullName -ArgumentList '/S' -Wait -PassThru; exit \$run.ExitCode"
+          ls -la "$(cygpath -u "$LOCALAPPDATA")/OwnMCP"
+      - name: Measure
+        run: |
+          cp -r probes/probe front
+          bun build --compile front/stand-in.ts --outfile front/stand-in.exe
+          bun front/drive.ts "${{ matrix.scenario }}" 5
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: front-${{ matrix.scenario }}-${{ matrix.machine }}
+          path: front/out
+          if-no-files-found: warn
