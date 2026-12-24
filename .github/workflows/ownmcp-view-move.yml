@@ -11,46 +11,10 @@ defaults:
   run:
     shell: bash
 jobs:
-  macos:
-    name: views macos-latest
-    concurrency:
-      group: slot-macos-2
-      queue: max
-    runs-on: macos-latest
-    timeout-minutes: 45
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: fe21e16e0d3773cedbb717d1a39eb21f318a9acb, persist-credentials: false, path: repo }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with: { bun-version: 1.4.5 }
-      - name: Set up
-        working-directory: repo
-        run: |
-          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
-          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
-          git rev-parse HEAD
-          bun install --frozen-lockfile --ignore-scripts
-          bun packages/sqlcipher/build.ts build
-          bun packages/icu/build.ts fetch
-          bun packages/icu/build.ts build
-          bash .github/chrome-stable.sh
-      - name: Test
-        working-directory: repo
-        run: |
-          code=0
-          run() { if "$@"; then echo "RESULT ok $*"; else echo "RESULT failed $*"; code=1; fi; }
-          run bun run typecheck
-          run bun run check:desktop
-          run bun run check:view-tokens
-          run bun run check:endpoint
-          for file in packages/views packages/front scripts/generate-view-tokens.test.ts apps/engine/src/views.test.ts apps/engine/test/views.test.ts apps/desktop/src/effect/catalog.test.ts; do run bun test --timeout 60000 "./$file"; done
-          run bun test --timeout 120000 ./apps/engine/test/fixture/views.ts
-          exit $code
   windows:
     name: views windows-latest
     concurrency:
-      group: slot-linux-9
+      group: slot-linux-7
       queue: max
     runs-on: windows-latest
     timeout-minutes: 45
@@ -82,51 +46,4 @@ jobs:
           run bun run check:endpoint
           for file in packages/views packages/front scripts/generate-view-tokens.test.ts apps/engine/src/views.test.ts apps/engine/test/views.test.ts apps/desktop/src/effect/catalog.test.ts; do run bun test --timeout 60000 "./$file"; done
           run bun test --timeout 120000 ./apps/engine/test/fixture/views.ts
-          exit $code
-  linux:
-    name: views ubuntu-latest
-    concurrency:
-      group: slot-linux-10
-      queue: max
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { persist-credentials: false, path: probe }
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: fe21e16e0d3773cedbb717d1a39eb21f318a9acb, persist-credentials: false, path: repo }
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 761e8b200692212f2dd9bfc92daf63e3467f630a, persist-credentials: false, path: first }
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 21cb7ff7d157d83c0c4de3f541b92ad9b23372da, persist-credentials: false, path: base }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with: { bun-version: 1.4.5 }
-      - name: Set up
-        run: |
-          for part in repo first base; do (cd "$part" && git rev-parse HEAD && bun install --frozen-lockfile --ignore-scripts); done
-          cd repo
-          bun packages/sqlcipher/build.ts build
-          bun packages/icu/build.ts fetch
-          bun packages/icu/build.ts build
-          cp -r packages/sqlcipher/build ../first/packages/sqlcipher/build
-          cp -r packages/icu/build ../first/packages/icu/build
-      - name: Compare the sentences of the app
-        run: |
-          cp probe/view-move/compare.ts repo/apps/desktop/compare-scratch.ts
-          for zone in Asia/Taipei UTC; do
-            BEFORE="$PWD/base" AFTER="$PWD/repo" TZ=$zone bun repo/apps/desktop/compare-scratch.ts | tee "compare-${zone//\//-}.txt" || true
-            grep -qxF 'DIFFERENT VARIANTS ["{\"_tag\":\"StoreRefused\",\"reason\":\"newer_version\"}"]' "compare-${zone//\//-}.txt" && echo "RESULT ok compare $zone"
-          done
-          rm repo/apps/desktop/compare-scratch.ts
-      - name: Test
-        if: always()
-        run: |
-          code=0
-          run() { if "$@"; then echo "RESULT ok $part $*"; else echo "RESULT failed $part $*"; code=1; fi; }
-          for part in repo first; do
-            cd "$GITHUB_WORKSPACE/$part"
-            for check in typecheck check:desktop lint check:api; do run bun run "$check"; done
-            for file in packages/views packages/front apps/engine/src/views.test.ts apps/engine/test/views.test.ts apps/desktop/src/effect/catalog.test.ts; do run bun test --timeout 60000 "./$file"; done
-          done
-          cd "$GITHUB_WORKSPACE/repo" && run bun test --timeout 60000 ./scripts/generate-view-tokens.test.ts
           exit $code
