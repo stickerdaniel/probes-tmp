@@ -424,8 +424,8 @@ def guard(only):
     return 1 if failed else 0
 
 
-def queue_length(name):
-    command = ["gh", "api", f"repos/{REPOSITORY}/actions/concurrency_groups/{name}"]
+def groups_at(path):
+    command = ["gh", "api", f"repos/{REPOSITORY}/actions/concurrency_groups{path}"]
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
     try:
         output, _ = process.communicate(timeout=PATIENCE)
@@ -433,21 +433,46 @@ def queue_length(name):
         os.killpg(process.pid, signal.SIGKILL)
         process.communicate()
         raise
-    answer = json.loads(output)
+    return json.loads(output)
+
+
+def queue_length(name):
+    answer = groups_at(f"/{name}")
     return 0 if answer.get("status") == "404" else answer["total_count"]
 
 
 def live_queues(check):
-    """Ask GitHub how many jobs hold or wait for each slot this branch may use, or return None without an answer."""
+    """Ask GitHub which slots are held, or return None without an answer. Ask for the queues of a kind only once it has no empty slot left."""
+    failures = (OSError, subprocess.SubprocessError, ValueError, KeyError, AttributeError)
     asked = [kind for kind in COUNT if kind.startswith("check-") == check]
-    names = [(kind, i + 1) for kind in asked for i in range(COUNT[kind])]
+    held, page = set(), 1
     try:
-        with concurrent.futures.ThreadPoolExecutor(8) as pool:
-            lengths = list(pool.map(lambda name: queue_length(f"slot-{name[0]}-{name[1]}"), names))
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError, AttributeError):
+        while True:
+            answer = groups_at(f"?per_page=100&page={page}")
+            held.update(entry["group_name"] for entry in answer["concurrency_groups"])
+            if page * 100 >= answer["total_count"]:
+                break
+            page += 1
+    except failures:
         print("slots.py: GitHub did not say which slots are empty, chosen without it", file=sys.stderr)
         return None
-    return Queues({kind: [length for name, length in zip(names, lengths) if name[0] == kind] for kind in asked}, random.randrange(1000))
+    unmeasured = {kind: [i for i in range(COUNT[kind]) if f"slot-{kind}-{i + 1}" in held] for kind in asked}
+
+    class LiveQueues(Queues):
+        def pick(self, kind, lengths=None):
+            if lengths is None and 0 not in self.lengths[kind] and unmeasured.get(kind):
+                slots = unmeasured.pop(kind)
+                try:
+                    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+                        measured = list(pool.map(lambda i: queue_length(f"slot-{kind}-{i + 1}"), slots))
+                except failures:
+                    print(f"slots.py: GitHub did not say how long the queues for {kind} are", file=sys.stderr)
+                else:
+                    for i, length in zip(slots, measured):
+                        self.lengths[kind][i] = length
+            return super().pick(kind, lengths)
+
+    return LiveQueues({kind: [int(i in slots) for i in range(COUNT[kind])] for kind, slots in unmeasured.items()}, random.randrange(1000))
 
 
 def waits_for_a_person(path):

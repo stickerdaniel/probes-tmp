@@ -190,14 +190,63 @@ class Choice(unittest.TestCase):
         stamped = slots.stamp(text, "a.yml", "check/x", slots.Queues({}, 3))
         self.assertEqual(found({"a.yml": stamped}, "check/x"), [])
 
-    def test_queues_come_from_github(self):
-        script = """case $2 in
-*/slot-linux-2) echo '{"message":"Not Found","status":"404"}'; exit 1;;
-*) echo '{"group_name":"x","total_count":3,"group_members":[]}';;
+    def github(self, held, lengths=None):
+        """Fake the two answers of GitHub. Every call leaves a line in the file `calls`."""
+        names = [f"refs/heads/probe/{i}" for i in range(100)] if len(held) > 20 else []
+        groups = [{"group_name": name, "last_acquired_at": None} for name in names + held]
+        pages = [json.dumps({"total_count": len(groups), "concurrency_groups": groups[i : i + 100]}) for i in (0, 100)]
+        single = "".join(f"*/{name}) echo '{{\"total_count\":{length}}}';;\n" for name, length in (lengths or {}).items())
+        return f"""echo "$2" >> "$(dirname "$0")/calls"
+case $2 in
+*page=1) echo '{pages[0]}';;
+*page=2) echo '{pages[1]}';;
+{single}*) echo '{{"message":"Not Found","status":"404"}}'; exit 1;;
 esac"""
+
+    def choose(self, script, kind, jobs, check=False):
         with self.gh(script):
-            queues = slots.live_queues(False)
-        self.assertEqual(queues.lengths["linux"][:3], [3, 0, 3][: slots.COUNT["linux"]])
+            queues = slots.live_queues(check)
+            chosen = [queues.pick(kind) for _ in range(jobs)]
+            calls = pathlib.Path(os.environ["PATH"].split(":")[0], "calls").read_text().split()
+        return chosen, len(calls)
+
+    def test_enough_empty_slots_need_one_call(self):
+        last = slots.COUNT["linux"]
+        held = [f"slot-linux-{i}" for i in range(1, last - 1)]
+        chosen, calls = self.choose(self.github(held), "linux", 2)
+        self.assertEqual((set(chosen), calls), ({last - 1, last}, 1))
+
+    def test_a_matrix_with_enough_empty_slots_needs_one_call(self):
+        text = "jobs:\n  a:\n    strategy:\n      matrix:\n        part: [1, 2]\n    runs-on: ubuntu-latest\n"
+        last = slots.COUNT["linux"]
+        with self.gh(self.github([f"slot-linux-{i}" for i in range(1, last - 1)])):
+            stamped = slots.stamp(text, "a.yml", "probe/x", slots.live_queues(False))
+            calls = pathlib.Path(os.environ["PATH"].split(":")[0], "calls").read_text().split()
+        self.assertEqual((set(tables(stamped)["linux"][:2]), len(calls)), ({last - 1, last}, 1))
+
+    def test_too_few_empty_slots_take_the_shortest_queue(self):
+        last = slots.COUNT["linux"]
+        lengths = {f"slot-linux-{i}": 1 if i == 2 else 6 for i in range(1, last)}
+        chosen, calls = self.choose(self.github(list(lengths), lengths), "linux", 3)
+        self.assertEqual((chosen[0], set(chosen[1:]), calls), (last, {2, last}, last))
+
+    def test_slot_that_became_empty_meanwhile_is_used(self):
+        last = slots.COUNT["linux"]
+        lengths = {f"slot-linux-{i}": 6 for i in range(2, last + 1)}
+        chosen, _ = self.choose(self.github(["slot-linux-1", *lengths], lengths), "linux", 1)
+        self.assertEqual(chosen, [1])
+
+    def test_second_page_is_read(self):
+        kind_slots = [f"slot-{kind}-{i + 1}" for kind, count in slots.COUNT.items() for i in range(count)]
+        held = [name for name in kind_slots if name != "slot-linux-2"] + ["other"] * 21
+        chosen, calls = self.choose(self.github(held), "linux", 1)
+        self.assertEqual((chosen, calls), ([2], 2))
+
+    def test_missing_queue_lengths_do_not_stop_the_command(self):
+        held = [f"slot-linux-{i + 1}" for i in range(slots.COUNT["linux"])]
+        script = self.github(held).replace('"status":"404"', '"status":"403"')
+        chosen, _ = self.choose(script, "linux", slots.COUNT["linux"])
+        self.assertEqual(len(set(chosen)), slots.COUNT["linux"])
 
     def test_command_works_without_an_answer(self):
         for script in ("exit 1", "echo '{\"message\":\"Bad credentials\",\"status\":\"401\"}'; exit 1", "sleep 30"):
