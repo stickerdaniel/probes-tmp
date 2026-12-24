@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: e66a90a0f38b238e8a89788592dca14020575e62, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 6b26cea4700e3557b0efe7bc5139ecaa1143cdbd, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.4.5 }
       - run: bun install --frozen-lockfile --ignore-scripts
