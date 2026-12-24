@@ -5,7 +5,11 @@ import { FixtureSite, fixedPorts, layerWith } from "../fixtures/site/site.ts";
 import { closeWindowsOf, shownWindows } from "../packages/browser/test/user-windows-win32.ts";
 import { clientOrigin, inFront, lockTimeout, rectOf, topAt, user } from "./win.ts";
 
-const [scenario = "show", roundsText = "10", label = scenario] = process.argv.slice(2);
+const [scenario = "show", roundsText = "10", label = scenario, modeText = "{}", asks = "always", variant = "again"] = process.argv.slice(2);
+const home = "C:\\front";
+fs.mkdirSync(home, { recursive: true });
+fs.writeFileSync(path.join(home, "mode.json"), modeText);
+const quick = scenario === "starts";
 const rounds = Number(roundsText);
 const installed = path.join(process.env.LOCALAPPDATA ?? "", "OwnMCP");
 const out = path.join(import.meta.dir, "out");
@@ -78,6 +82,14 @@ const engineLog = () => {
   return fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").slice(-6) : [`no ${file}`];
 };
 
+const enginesSince = (since: number) =>
+  fs
+    .readdirSync(home)
+    .filter((name) => /^engine-\d+\.jsonl$/.test(name))
+    .map((name) => fs.readFileSync(path.join(home, name), "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line)))
+    .filter(([start]) => start?.at >= since)
+    .sort(([left], [right]) => left.at - right.at);
+const launchedAt = Date.now();
 let engine = 0;
 const shell = path.join(installed, "ownmcp-desktop.exe");
 const app = launch(shell);
@@ -117,7 +129,7 @@ const coverWidth = Math.floor(screenWidth * 0.55);
 user.SetWindowPos(BigInt(appWindow), 0n, screenWidth - 610, 0, 610, screenHeight - 60, 0x0014);
 await Bun.sleep(1_000);
 
-const jobEngine = await until("The engine of the app", 60_000, () => processes().find(({ parent, name }) => parent === app.pid && name === "ownmcp-engine.exe")?.pid);
+const jobEngine: number = await until("The engine of the app", 60_000, () => enginesSince(launchedAt).at(-1)?.[0]?.pid);
 engine = jobEngine;
 say({ scenario, app: app.pid, engineBehindThePipe: engine, engineInTheJob: jobEngine, appRect: rectOf(BigInt(appWindow)) });
 
@@ -151,7 +163,7 @@ const otherApp = async () => {
 
 let chrome = 0;
 let chromeWindow = 0n;
-const placeOf = (pid: number, other: number) => (pid === chrome ? "sign-in window" : pid === app.pid ? "app" : pid === other ? "other app" : `process ${pid}`);
+const placeOf = (pid: number, other: number) => (pid === chrome ? "sign-in window" : pid === app.pid ? "app" : pid === third?.pid ? "third process" : pid === other ? "other app" : `process ${pid}`);
 
 const watched = async (ms: number, other: number) => {
   const started = performance.now();
@@ -187,18 +199,22 @@ const chosen = async (name: string) => {
 await available("Add account", 120_000);
 say({ page: await evaluate("front.state()") });
 
-const alone = scenario === "first";
+const alone = scenario === "first" || quick || scenario === "after";
 const third = alone ? undefined : run("other.ts", "0", "560", "300", "140", "1");
 const thirdReader = third?.stdout.pipeThrough(new TextDecoderStream()).getReader();
 const thirdSays = async () => JSON.parse((await thirdReader?.read())?.value ?? "{}");
 await thirdSays();
 const thirdStarts = async () => {
   if (third === undefined) return;
-  third.stdin.write("start\n");
+  third.stdin.write(asks === "always" ? "start\n" : `ask ${app.pid} 0 ${asks}\n`);
   await third.stdin.flush();
 };
 const thirdStops = async (): Promise<{ readonly tries: number; readonly answered: number; readonly front: number }> => {
   if (third === undefined) return { tries: 0, answered: 0, front: 0 };
+  if (asks !== "always") {
+    const once = await thirdSays();
+    return { tries: 1, ...once, soon: placeOf(once.soon, 0), after200: placeOf(once.front, 0), front: once.front === third.pid || once.soon === third.pid ? 1 : 0 };
+  }
   third.stdin.write("stop\n");
   await third.stdin.flush();
   return thirdSays();
@@ -281,7 +297,7 @@ const measured = async ({ row, round, button, input, way, opens }: Case) => {
     if (opens && reached && passed() > 5_000 && passed() - lookedAt < 25) ended = String(await evaluate("front.title()")).includes("did not finish");
     if (ended && windows.size === 0) break;
     const [firstWindow] = windows.values();
-    if (opens && firstWindow !== undefined && passed() > firstWindow + 4_000) break;
+    if (opens && firstWindow !== undefined && passed() > firstWindow + (quick ? 300 : 4_000)) break;
     if (opens && !reached && passed() > 6_000) break;
     if (passed() > limit) break;
     await Bun.sleep(20);
@@ -291,11 +307,12 @@ const measured = async ({ row, round, button, input, way, opens }: Case) => {
   const keyboard = (await person.stdout.text()).trim();
   const clicks = await clicked();
   if (clicks === 0) await diagnosed(`The click on ${button}, ${row}, round ${round}`);
-  if (opens && windows.size > 0) await windowOpened();
+  if (opens && windows.size > 0 && quick) chrome = newWindows(known)[0]?.owner ?? 0;
+  else if (opens && windows.size > 0) await windowOpened();
   const { pid } = inFront();
   const sent = await evaluate(`front.requests.slice(${requests}).map(({ text }) => text)`);
   const forms = sent.flatMap((text: string) => text.split("\n").filter((line) => line.includes("account connect"))).map((line: string) => /"form":"(\w+)"/.exec(line)?.[1] ?? "start");
-  const browsers = opens ? processes().filter(({ parent, name, line }) => parent === engine && name === "chrome.exe" && !line.includes("--type=")).length : undefined;
+  const browsers = opens && (!quick || windows.size === 0) ? processes().filter(({ parent, name, line }) => parent === engine && name === "chrome.exe" && !line.includes("--type=")).length : undefined;
   say({
     row,
     round,
@@ -336,7 +353,7 @@ const opened = async () => {
 
 const windowGone = async () => {
   await until("The end of the sign-in window", 40_000, () => (shownWindows().some(({ owner }) => owner === chrome) ? undefined : true));
-  await Bun.sleep(1_000);
+  await Bun.sleep(quick ? 200 : 1_000);
 };
 
 const cancelled = async () => {
@@ -345,7 +362,78 @@ const cancelled = async () => {
   chrome = 0;
 };
 
-if (scenario === "first") {
+const data = path.join(process.env.LOCALAPPDATA ?? "", "dev.ownmcp.desktop");
+const folders = () => {
+  const place = path.join(data, "browser");
+  return fs.existsSync(place) ? fs.readdirSync(place).map((name) => ({ name: name.slice(0, 24), holds: fs.readdirSync(path.join(place, name)) })) : [];
+};
+const state = async (when: string) =>
+  say({
+    after: when,
+    at: Date.now(),
+    page: await evaluate("front.state()"),
+    buttons: await evaluate("front.buttons()"),
+    folders: folders(),
+    engines: enginesSince(launchedAt).map(([start]) => start.pid),
+    chromes: processes()
+      .filter(({ name, line }) => name === "chrome.exe" && !line.includes("--type="))
+      .map(({ pid, parent, line }) => ({ pid, parent, folder: /browser[\\/]+([0-9a-f]{0,24})/.exec(line)?.[1] ?? line.slice(0, 200) })),
+    engineProcesses: processes().filter(({ name }) => name === "ownmcp-engine.exe").map(({ pid, parent }) => ({ pid, parent })),
+    windows: shownWindows().map(({ owner, details }) => ({ owner, title: details().title })).filter(({ title }) => title.includes("Google Chrome")),
+  });
+
+const startButton = () => until("A button that starts", 10_000, async () => ((await evaluate(`["Connect", "Try again"].find((name) => front.has(name)) ?? null`)) as string | null) ?? undefined);
+
+const aftermath = async (how: string) => {
+  await state("the sign-in did not finish");
+  if (how === "wait")
+    for (let waited = 5; waited <= 30; waited += 5) {
+      await Bun.sleep(5_000);
+      await state(`${waited} s later, nobody clicked`);
+    }
+  if (how === "reopen") {
+    await chosen("Close");
+    await Bun.sleep(1_500);
+    await state("the dialog is closed");
+    const next = (await evaluate(`["Continue", "Add account"].find((name) => front.has(name)) ?? null`)) as string | null;
+    if (next !== null) {
+      await chosen(next);
+      await Bun.sleep(1_000);
+      await state(`${next} opened the dialog`);
+    }
+  }
+  if (how !== "wait") {
+    const button = await startButton().catch(() => undefined);
+    if (button !== undefined) {
+      await measured({ row: `second click, on ${button}, ${how}`, round: rounds, button, input: "mouse", way: "pointer", opens: true });
+      await state("after the second click");
+    }
+  }
+  if (await evaluate(`front.has("Cancel")`)) {
+    await chosen("Cancel");
+    await Bun.sleep(6_000);
+    await state("after Cancel");
+  }
+};
+
+if (scenario === "starts") {
+  await chosen("Add account");
+  if ((await measured({ row: "Connect, mouse, first start of the app", round: rounds, button: "Connect", input: "mouse", way: "pointer", opens: true })) === 0) await aftermath("again");
+  else await cancelled();
+} else if (scenario === "after") {
+  say({ foldersAtStart: folders() });
+  await chosen("Add account");
+  const shown = await measured({ row: `Connect, mouse, engine held ${modeText}`, round: rounds, button: "Connect", input: "mouse", way: "pointer", opens: true });
+  say({ windowsOfTheHeldStart: shown });
+  await aftermath(variant);
+} else if (scenario === "once") {
+  for (const sign of ["first", "second"]) {
+    if (sign === "second" && asks !== "100") break;
+    await chosen("Add account");
+    if ((await measured({ row: `${sign} sign-in, engine ${modeText}, third asks ${asks}`, round: rounds, button: "Connect", input: "mouse", way: "pointer", opens: true })) === 0) break;
+    await cancelled();
+  }
+} else if (scenario === "first") {
   await chosen("Add account");
   await measured({ row: "Connect, mouse, first start of the app, no third process", round: rounds, button: "Connect", input: "mouse", way: "pointer", opens: true });
   await cancelled();
@@ -392,6 +480,7 @@ if (scenario === "first") {
   await cancelled();
 }
 third?.kill();
+say({ launchedAt, engineLines: enginesSince(launchedAt) });
 
 const names = [...new Set(rows.flatMap(({ row }) => (typeof row === "string" ? [row] : [])))];
 const table = names.map((name) => {
@@ -407,5 +496,9 @@ const text = ["| Scenario | Case | One click at the button | Sign-in window in f
 console.log(text);
 fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY ?? path.join(out, "summary.md"), `${text}\n`);
 app.kill();
+if (scenario === "after") {
+  await Bun.sleep(5_000);
+  say({ after: "the app is closed", folders: folders(), processes: processes().filter(({ name, line }) => name === "ownmcp-engine.exe" || (name === "chrome.exe" && !line.includes("--type="))).map(({ pid, parent, name }) => ({ pid, parent, name })) });
+}
 await site.dispose();
 process.exit(0);

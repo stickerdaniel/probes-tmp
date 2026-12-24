@@ -29,6 +29,20 @@ for await (const line of console) {
     racing = true;
     race();
   }
+  if (line.startsWith("ask ")) {
+    const [app = 0, at = 0, delay = 0] = line.split(" ").slice(1).map(Number);
+    const deadline = Date.now() + 10_000;
+    while (app !== 0 && inFront().pid !== app && Date.now() < deadline) await Bun.sleep(1);
+    const front = Date.now();
+    const due = app === 0 ? at : front + delay;
+    while (Date.now() < due) await Bun.sleep(1);
+    const asked = Date.now();
+    const answered = user.SetForegroundWindow(window);
+    await Bun.sleep(50);
+    const soon = inFront().pid;
+    await Bun.sleep(150);
+    console.log(JSON.stringify({ appInFrontAt: app === 0 ? undefined : front, at: asked, answered, soon, front: inFront().pid }));
+  }
   if (line === "stop") {
     racing = false;
     console.log(JSON.stringify(seen));

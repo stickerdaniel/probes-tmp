@@ -74,6 +74,7 @@
     },
     active: () => ({ name: nameOf(document.activeElement), focused: document.hasFocus() }),
     isOn: (name) => document.hasFocus() && button(name) !== null && document.activeElement === button(name),
+    buttons: () => [...document.querySelectorAll("[data-slot=dialog-content] button, [data-sign-in] button, [data-slot=empty] button")].map((one) => nameOf(one)),
     title: () => dialog()?.querySelector("h2")?.textContent ?? null,
     addPlain: () => {
       const plain = Object.assign(document.createElement("button"), { id: "front-plain", type: "button", textContent: "Plain button" });

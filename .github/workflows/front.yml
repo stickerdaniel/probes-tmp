@@ -4,17 +4,34 @@ permissions:
   actions: read
 env:
   BUN_PIN: 1.4.5
-  CARGO_TERM_COLOR: never
-  CARGO_INCREMENTAL: '0'
   CANDIDATE: 116a18fcd757fb9d45f06f5d8c206127258c472c
 defaults:
   run:
     shell: bash
 jobs:
-  first:
-    name: first start ${{ matrix.machine }}
+  right:
+    name: right without OwnMCP
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: ${{ env.BUN_PIN }}
+    - run: bun probe/right.ts 1
+    - run: bun probe/right.ts 20
+    - if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: front-right
+        path: probe/out
+        if-no-files-found: warn
+  engine:
+    name: engine with a log
+    runs-on: windows-latest
+    timeout-minutes: 35
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
@@ -33,6 +50,9 @@ jobs:
       with:
         bun-version: ${{ env.BUN_PIN }}
     - run: bun install --frozen-lockfile --ignore-scripts
+    - run: |
+        cp -r probes/probe front
+        mkdir -p front/out
     - run: bash .github/chrome-stable.sh
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
       with:
@@ -40,35 +60,194 @@ jobs:
         path: setup-fixed
         run-id: '51660980206'
         github-token: ${{ github.token }}
-    - name: Install the app
+    - run: bun scripts/rust-toolchain.ts
+    - name: Give the engine the fixture site and the log
       run: |
-        cp -r probes/probe front
-        cat > front/install.sh <<'END'
-        powershell.exe -NoProfile -NonInteractive -Command "\$run = Start-Process (Get-Item $1/*-setup.exe).FullName -ArgumentList '/S' -Wait -PassThru; exit \$run.ExitCode"
-        sha256sum "$(cygpath -u "$LOCALAPPDATA")/OwnMCP/ownmcp-desktop.exe"
-        END
-    - name: Measure
+        cp probes/probe/recipes.ts apps/engine/src/front-recipes.ts
+        sed -i 's/Layer.merge(layerRegistered, layerNoRecipes)/Layer.merge(layerRegistered, layerFixtureRecipes)/; 1i import { layerFixtureRecipes } from "./front-recipes.ts";' apps/engine/src/engine.ts
+        grep -c layerFixtureRecipes apps/engine/src/engine.ts
+        bun probes/probe/instrument.ts .
+        git diff --stat
+    - run: bun run build:engine
+    - run: |
+        mkdir -p engine
+        cp apps/engine/dist/ownmcp-engine.exe engine/
+        bash front/machine.sh
+    - name: Try each scenario once
       run: |
-        bash front/install.sh setup-fixed
-        failed=0
-        for round in $(seq 10); do
-          bun front/drive.ts first "$round" "first-${{ matrix.machine }}-$round" || { failed=$((failed + 1)); echo "failed: round $round"; }
-          if [ "$round" = 1 ] && [ "$failed" = 1 ]; then exit 1; fi
-          sleep 3
-        done
-        exit "$failed"
+        drive() { bun front/drive.ts "$@" || { echo "failed: $*"; taskkill //F //IM ownmcp-desktop.exe //IM ownmcp-engine.exe //IM chrome.exe > /dev/null 2>&1 || true; }; sleep 1; }
+        bun front/stall.ts > front/out/stall.log 2>&1 &
+        bun front/drive.ts starts 1 trial-starts
+        sleep 1
+        bun front/drive.ts once 1 trial-once-user32 '{"user32":true}' 100
+        sleep 1
+        bun front/drive.ts after 1 trial-after '{"hold":{"launch":1,"ms":12000}}' always again
+        kill %1
+        cat front/out/stall.log
+        ls /c/front/*.dmp
+    - name: Read the dumps
+      if: always()
+      run: bash front/dumps.sh
     - if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
-        name: front-first-${{ matrix.machine }}
+        name: front-trial
         path: front/out
         if-no-files-found: warn
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: engine
+        path: engine
+        if-no-files-found: error
+        retention-days: 7
+  front:
+    name: third process asks once
+    needs: engine
+    runs-on: windows-latest
+    timeout-minutes: 110
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: ownmcp/ownmcp
+        ref: ${{ env.CANDIDATE }}
+        persist-credentials: false
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: probes
+        persist-credentials: false
+    - name: Keep temporary files on the workspace volume
+      run: |
+        echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+        echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: ${{ env.BUN_PIN }}
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - run: |
+        cp -r probes/probe front
+        mkdir -p front/out
+    - run: bash .github/chrome-stable.sh
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: setup-fixed
+        path: setup-fixed
+        run-id: '51660980206'
+        github-token: ${{ github.token }}
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: engine
+        path: engine
+    - run: bash front/machine.sh
+    - name: Ask once, and all the time
+      run: |
+        drive() { bun front/drive.ts "$@" || { echo "failed: $*"; taskkill //F //IM ownmcp-desktop.exe //IM ownmcp-engine.exe //IM chrome.exe > /dev/null 2>&1 || true; }; sleep 1; }
+        bun front/stall.ts > front/out/stall.log 2>&1 &
+        for round in $(seq 10); do
+          for asks in 100 500 always; do
+            drive once "$round" "once-today-$asks-$round" '{}' "$asks"
+            drive once "$round" "once-user32-$asks-$round" '{"user32":true}' "$asks"
+          done
+        done
+        kill %1
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: front-once
+        path: front/out
+    - name: Hold the engine and look at what the person has
+      if: ${{ !cancelled() }}
+      run: |
+        drive() { bun front/drive.ts "$@" || { echo "failed: $*"; taskkill //F //IM ownmcp-desktop.exe //IM ownmcp-engine.exe //IM chrome.exe > /dev/null 2>&1 || true; }; sleep 1; }
+        bun front/stall.ts > front/out/stall.log 2>&1 &
+        for round in 1 2; do
+          for launch in 1 2; do
+            for ms in 12000 16000; do
+              for how in again reopen wait; do
+                if [ "$how" = wait ] && [ "$round" = 2 ]; then continue; fi
+                drive after "$round" "after-$launch-$ms-$how-$round" "{\"hold\":{\"launch\":$launch,\"ms\":$ms}}" always "$how"
+              done
+            done
+          done
+        done
+        kill %1
+    - name: Read the dumps
+      if: always()
+      run: bash front/dumps.sh
+    - if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: front-after
+        path: front/out
+        if-no-files-found: warn
+  starts:
+    name: first starts ${{ matrix.machine }}, Defender ${{ matrix.defender }}
+    needs: engine
+    runs-on: windows-latest
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
-        machine:
-        - 1
-        - 2
+        include:
+        - machine: 1
+          defender: as it is
+        - machine: 2
+          defender: as it is
+        - machine: 3
+          defender: 'on'
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: ownmcp/ownmcp
+        ref: ${{ env.CANDIDATE }}
+        persist-credentials: false
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: probes
+        persist-credentials: false
+    - name: Keep temporary files on the workspace volume
+      run: |
+        echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+        echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: ${{ env.BUN_PIN }}
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - run: |
+        cp -r probes/probe front
+        mkdir -p front/out
+    - run: bash .github/chrome-stable.sh
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: setup-fixed
+        path: setup-fixed
+        run-id: '51660980206'
+        github-token: ${{ github.token }}
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: engine
+        path: engine
+    - run: bash front/machine.sh "${{ matrix.defender }}"
+    - name: Start the app again and again
+      run: |
+        drive() { bun front/drive.ts "$@" || { echo "failed: $*"; taskkill //F //IM ownmcp-desktop.exe //IM ownmcp-engine.exe //IM chrome.exe > /dev/null 2>&1 || true; }; sleep 1; }
+        bun front/stall.ts > front/out/stall.log 2>&1 &
+        end=$((SECONDS + 4200))
+        for round in $(seq 145); do
+          [ "$SECONDS" -gt "$end" ] && break
+          drive starts "$round" "starts-${{ matrix.machine }}-$round" | tail -3
+          hits=$(grep '"kind":"stall"' /c/front/stalls.jsonl 2>/dev/null | grep -cE '"ms":([5-9][0-9]{3}|[0-9]{5,})' || true)
+          if [ "${hits:-0}" -ge 4 ]; then echo "4 stalls after $round rounds"; break; fi
+        done
+        kill %1
+        cat front/out/stall.log
+    - name: Read the dumps
+      if: always()
+      run: bash front/dumps.sh
+    - if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: front-starts-${{ matrix.machine }}
+        path: front/out
+        if-no-files-found: warn
 'on':
   push:
     branches:
