@@ -61,10 +61,10 @@ sub(at+'chrome.mts',[
     closes: async () => closes(await newest("page")),
     signsOut: async () => evaluateIn(await onSite(), `fetch'''),
 ])
-sub(at+'engine.mts',[('    if (line === "a minute later") site.pass(61);\n','    if (line === "a minute later") site.pass(61);\n    if (line === "signs a") await site.signs("a");\n    if (line === "closes") await site.closes();\n')])
+sub(at+'engine.mts',[('    case "minuteLater":\n','    case "signs":\n      await site?.signs("a");\n      console.log("done");\n      break;\n    case "closes":\n      await site?.closes();\n      console.log("done");\n      break;\n    case "minuteLater":\n')])
+sub(at+'start.ts',[('"signOut" | "minuteLater"','"signOut" | "minuteLater" | "signs" | "closes"')])
 sub(at+'fixture.ts',[
-('    signsIn: (person: Person) => told(person),\n','    signsIn: (person: Person) => told(person),\n    tells: told,\n'),
-('  readonly signsIn: (person: Person) => Promise<void>;\n','  readonly signsIn: (person: Person) => Promise<void>;\n  readonly tells: (line: string) => Promise<void>;\n'),
-('        signsIn: (person) => running.signsIn(person),\n','        signsIn: (person) => running.signsIn(person),\n        tells: (line) => running.tells(line),\n'),
+('  readonly signsIn: (person: Person) => Promise<string>;\n','  readonly signsIn: (person: Person) => Promise<string>;\n  readonly tells: (step: "signs" | "closes") => Promise<string>;\n'),
+('        signsOut: () => running.done({ do: "signOut" }),\n','        signsOut: () => running.done({ do: "signOut" }),\n        tells: (step) => running.done({ do: step }),\n'),
 ])
-shutil.copy(here+'/cli.mts',at+'cli.mts'); shutil.copy(here+'/systems.ts',at+'cases/systems.ts')
+shutil.copy(here+'/command.ts','apps/engine/test/sign-in-command.ts'); shutil.copy(here+'/systems.ts',at+'cases/systems.ts')

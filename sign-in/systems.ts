@@ -24,7 +24,7 @@ const view = (page: Page) => {
   };
 };
 
-const cli = fileURLToPath(new URL("../cli.mts", import.meta.url));
+const cli = fileURLToPath(new URL("../../../../engine/test/sign-in-command.ts", import.meta.url));
 
 const commandLineAt = (endpoint: string) => (...args: ReadonlyArray<string>) => {
   const { stdout, stderr, status } = spawnSync("bun", [cli, endpoint, "account", "connect", ...args, "--json"], { encoding: "utf8", timeout: 60_000 });
@@ -107,7 +107,7 @@ for (const [name, asksBefore] of [
     if (mac) expect(text).not.toContain(sentence);
     else expect(text).toContain(sentence);
     if (asksBefore) seen("B a call before the person signs in", await whoami());
-    await engine.tells("signs a");
+    await engine.tells("signs");
     const beside = await whoami();
     seen(`${asksBefore ? "B" : "A"} a call after the person signed in, with the window open`, beside);
     seen(`${asksBefore ? "B" : "A"} the state meanwhile`, (await engine.ask("account list", {})).accounts.map(({ state }) => state));
