@@ -1,0 +1,105 @@
+name: ownmcp registry publish
+on:
+  push:
+    branches: [probe/ownmcp-registry-publish]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    name: release ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps: &start
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - run: |
+          echo "HEAD_SHA=$(cat probe/registry-publish/head)" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = Windows ]; then { echo "TEMP=$RUNNER_TEMP"; echo "TMP=$RUNNER_TEMP"; } >> "$GITHUB_ENV"; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          path: repo
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: |
+          git log -1 --format='%H %s'
+          bun install --frozen-lockfile --ignore-scripts
+      - name: Tests of the release folder, the format and the recipe command
+        if: github.job == 'release'
+        working-directory: repo
+        run: bun test --timeout 60000 release packages/format apps/engine/src/recipe.test.ts
+      - name: Typecheck, lint, boundaries and declaration reports
+        if: github.job == 'static' && !cancelled()
+        working-directory: repo
+        run: |
+          code=0
+          for name in typecheck lint check:boundaries check:api; do bun run "$name" || { echo "::error::$name failed"; code=1; }; done
+          exit $code
+      - name: Drill
+        if: github.job == 'drill'
+        working-directory: repo
+        run: |
+          bun scripts/rust-toolchain.ts
+          (cd apps/desktop && cargo build --locked -p ownmcp-trust --example check)
+          bun --no-install scripts/release/registry-drill.ts apps/desktop/target/debug/examples/check
+      - name: Tests of the scripts
+        if: github.job == 'scripts'
+        working-directory: repo
+        run: bun test --timeout 60000 scripts
+  static:
+    name: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps: *start
+  drill:
+    name: drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps: *start
+  scripts:
+    name: scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps: *start
+  workflow_lint:
+    name: workflow lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - run: echo "HEAD_SHA=$(cat probe/registry-publish/head)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - name: Lint the templates beside the workflows of the repository
+        run: for name in check publish refresh; do cp "release/registry/workflows/$name.yml" ".github/workflows/registry-template-$name.yml"; done
+      - uses: stickerdaniel/pr-guardrails@51403b5506f33dfceb572e310614ace0f6af5460
+        with:
+          check: workflow-lint
+          workflow-exceptions: >-
+            [{"path": ".github/workflows/labels.yml", "job": "labels", "event": "pull_request_target", "permissions": {"pull-requests": "write"}},
+             {"path": ".github/workflows/changelog.yml", "job": "changelog", "event": "pull_request_target", "permissions": {}, "checkout": true},
+             {"path": ".github/workflows/required.yml", "job": "required", "event": "workflow_run", "permissions": {"statuses": "write"}, "checkout": true},
+             {"path": ".github/workflows/required.yml", "job": "members", "event": "workflow_run", "permissions": {"statuses": "write"}, "checkout": true},
+             {"path": ".github/workflows/retry.yml", "job": "rerun", "event": "workflow_run", "permissions": {"actions": "write"}, "checkout": true},
+             {"path": ".github/workflows/main-packages.yml", "job": "report", "event": "workflow_run", "permissions": {"issues": "write"}, "checkout": true}]
