@@ -69,8 +69,32 @@ index a685095..fa14bb1 100644
  
  | Pool | Captures | Gate / strict | Worst capture |
  | --- | --- | --- | --- |
+diff --git a/crates/sosie-core/src/display.rs b/crates/sosie-core/src/display.rs
+index 3a41c33..030259d 100644
+--- a/crates/sosie-core/src/display.rs
++++ b/crates/sosie-core/src/display.rs
+@@ -173,6 +173,19 @@ impl Rect {
+ }
+ 
+ impl Shape {
++    pub fn under_border(self, width: f32) -> Shape {
++        let Rect { x, y, w, h } = self.rect;
++        Shape {
++            rect: Rect {
++                x: x + width / 2.0,
++                y: y + width / 2.0,
++                w: w - width,
++                h: h - width,
++            },
++            radii: self.radii.map(|r| (r - width / 2.0).max(0.0)),
++        }
++    }
++
+     fn moved(self, dx: f32, dy: f32) -> Shape {
+         Shape {
+             rect: self.rect.moved(dx, dy),
 diff --git a/crates/sosie-core/src/github/checkbox.rs b/crates/sosie-core/src/github/checkbox.rs
-index ea30dfd..f031da0 100644
+index ea30dfd..78e60f2 100644
 --- a/crates/sosie-core/src/github/checkbox.rs
 +++ b/crates/sosie-core/src/github/checkbox.rs
 @@ -1,13 +1,13 @@
@@ -89,6 +113,15 @@ index ea30dfd..f031da0 100644
      let shape = Shape {
          rect,
          radii: Radii::all(rules::TASK_CHECKBOX_RADIUS),
+@@ -16,7 +16,7 @@ pub(crate) fn primer(rect: Rect, checked: bool, pal: &Palette) -> Vec<Item> {
+     if !checked {
+         return vec![
+             Item::Fill {
+-                shape,
++                shape: shape.under_border(border),
+                 color: pal.task_unchecked,
+             },
+             Item::Border {
 @@ -27,22 +27,26 @@ pub(crate) fn primer(rect: Rect, checked: bool, pal: &Palette) -> Vec<Item> {
          ];
      }
@@ -157,7 +190,7 @@ index 84c8cb2..483cc65 100644
          });
          p.part(
 diff --git a/crates/sosie-core/src/github/markdown.rs b/crates/sosie-core/src/github/markdown.rs
-index 6c6a734..dc06939 100644
+index 6c6a734..a9ea551 100644
 --- a/crates/sosie-core/src/github/markdown.rs
 +++ b/crates/sosie-core/src/github/markdown.rs
 @@ -449,6 +449,7 @@ struct Line {
@@ -212,8 +245,40 @@ index 6c6a734..dc06939 100644
          );
          self.items.push(Item::Polygons {
              polygons,
-@@ -2087,7 +2097,7 @@ impl<'a> Engine<'a> {
-         }
+@@ -2067,27 +2077,22 @@ impl<'a> Engine<'a> {
+         self.items.push(Item::ClipText { rect: Some(shown) });
+         let border = COPY_BUTTON_BORDER * s;
+         let radius = COPY_BUTTON_RADIUS * s;
+-        let inner = Rect {
+-            x: rect.x + border,
+-            y: rect.y + border,
+-            w: rect.w - 2.0 * border,
+-            h: rect.h - 2.0 * border,
++        let shape = Shape {
++            rect,
++            radii: Radii::all(radius),
+         };
+-        for (rect, radius, color) in [
+-            (rect, radius, self.pal.button_border),
+-            (inner, radius - border, self.pal.button),
+-        ] {
+-            self.items.push(Item::Fill {
+-                shape: Shape {
+-                    rect,
+-                    radii: Radii::all(radius),
+-                },
+-                color,
+-            });
+-        }
++        self.items.push(Item::Fill {
++            shape: shape.under_border(border),
++            color: self.pal.button,
++        });
++        self.items.push(Item::Border {
++            shape,
++            width: border,
++            color: self.pal.button_border,
++        });
          let inset = COPY_BUTTON_ICON_INSET * s;
          self.items.push(Item::Polygons {
 -            polygons: octicon::polygons(octicon::COPY, s, rect.x + inset, rect.y + inset),
@@ -221,7 +286,7 @@ index 6c6a734..dc06939 100644
              color: self.pal.muted,
          });
          self.items.push(Item::ClipText { rect: None });
-@@ -2600,12 +2610,12 @@ impl<'a> Engine<'a> {
+@@ -2600,12 +2605,12 @@ impl<'a> Engine<'a> {
                  }));
              }
          }
@@ -236,7 +301,7 @@ index 6c6a734..dc06939 100644
          if let Some(c) = clip {
              under = under.into_iter().map(|i| clip_fill(i, c)).collect();
          }
-@@ -2718,13 +2728,14 @@ impl<'a> Engine<'a> {
+@@ -2718,13 +2723,14 @@ impl<'a> Engine<'a> {
      }
  
      fn code_para(&self, row: &CodeRow, ctx: &Ctx, word: Rgba) -> Result<Para, LimitError> {
@@ -252,7 +317,7 @@ index 6c6a734..dc06939 100644
              word,
              SUGGESTION_MARK_RADIUS * self.scale,
              self.max_depth,
-@@ -2734,6 +2745,7 @@ impl<'a> Engine<'a> {
+@@ -2734,6 +2740,7 @@ impl<'a> Engine<'a> {
              .map(|underline| Deco {
                  decorations: Decorations {
                      underline,
@@ -260,7 +325,7 @@ index 6c6a734..dc06939 100644
                      ..Decorations::default()
                  },
                  offset: Offset::default(),
-@@ -3188,6 +3200,7 @@ impl<'a> Engine<'a> {
+@@ -3188,6 +3195,7 @@ impl<'a> Engine<'a> {
          }
          if let Some(underline) = syntax_underline(self.pal, &c.syntax) {
              c.decorations.underline = Some(underline);
@@ -268,7 +333,7 @@ index 6c6a734..dc06939 100644
          }
      }
  
-@@ -3365,6 +3378,7 @@ impl<'a> Engine<'a> {
+@@ -3365,6 +3373,7 @@ impl<'a> Engine<'a> {
                      color: c.color,
                      auto: false,
                  });
@@ -276,7 +341,7 @@ index 6c6a734..dc06939 100644
                  c.decorations.underline_relative = ctx.offset.relative;
              }
              "g-emoji" => {
-@@ -4158,7 +4172,13 @@ impl<'a> Engine<'a> {
+@@ -4158,7 +4167,13 @@ impl<'a> Engine<'a> {
                          h: b.height,
                      });
                      self.items.extend(icon.paths.iter().map(|d| Item::Polygons {
@@ -291,7 +356,7 @@ index 6c6a734..dc06939 100644
                          color: icon.color,
                      }));
                      continue;
-@@ -4173,7 +4193,7 @@ impl<'a> Engine<'a> {
+@@ -4173,7 +4188,7 @@ impl<'a> Engine<'a> {
                      h: b.height,
                  };
                  let painted = Rect {
@@ -300,7 +365,7 @@ index 6c6a734..dc06939 100644
                      y: self.snap(rect.y),
                      ..rect
                  };
-@@ -4188,6 +4208,7 @@ impl<'a> Engine<'a> {
+@@ -4188,6 +4203,7 @@ impl<'a> Engine<'a> {
                  let baseline = y + line.baseline + d.offset.relative;
                  let Decorations {
                      underline,
@@ -308,7 +373,7 @@ index 6c6a734..dc06939 100644
                      underline_relative,
                      strike,
                      code_strike,
-@@ -4223,36 +4244,26 @@ impl<'a> Engine<'a> {
+@@ -4223,36 +4239,26 @@ impl<'a> Engine<'a> {
                              color,
                          }));
                  }
@@ -353,7 +418,7 @@ index 6c6a734..dc06939 100644
                                  },
                                  radii: Radii::default(),
                              },
-@@ -4411,10 +4422,6 @@ impl<'a> Engine<'a> {
+@@ -4411,10 +4417,6 @@ impl<'a> Engine<'a> {
          }
      }
  
@@ -364,7 +429,7 @@ index 6c6a734..dc06939 100644
      fn elements(&self, id: NodeId) -> Vec<NodeId> {
          self.tree
              .children(id)
-@@ -4664,13 +4671,14 @@ impl<'a> Engine<'a> {
+@@ -4664,13 +4666,14 @@ impl<'a> Engine<'a> {
          }
          let side = rules::TASK_CHECKBOX * s;
          let rect = Rect {
@@ -660,8 +725,24 @@ index 38c3e02..88dfffb 100644
              assert_eq!(
                  polys.iter().map(Vec::len).collect::<Vec<_>>(),
                  counts,
+diff --git a/crates/sosie-core/src/github/reactions.rs b/crates/sosie-core/src/github/reactions.rs
+index 652474a..c625452 100644
+--- a/crates/sosie-core/src/github/reactions.rs
++++ b/crates/sosie-core/src/github/reactions.rs
+@@ -351,7 +351,10 @@ pub(crate) fn primer_bar(
+             rect: p.rect(rect),
+             radii: Radii::all(BAR_HEIGHT / 2.0),
+         };
+-        p.items.push(Item::Fill { shape, color: fill });
++        p.items.push(Item::Fill {
++            shape: shape.under_border(1.0),
++            color: fill,
++        });
+         p.border(rect, Radii::all(BAR_HEIGHT / 2.0), border);
+         p.paint_text(&emoji, at + BAR_PADDING, top + 5.0, None);
+         p.paint_text(
 diff --git a/crates/sosie-core/src/github/review.rs b/crates/sosie-core/src/github/review.rs
-index 726af63..5f463c7 100644
+index 726af63..f90b440 100644
 --- a/crates/sosie-core/src/github/review.rs
 +++ b/crates/sosie-core/src/github/review.rs
 @@ -22,6 +22,7 @@ use crate::limits::LimitError;
@@ -707,24 +788,21 @@ index 726af63..5f463c7 100644
      p.items.push(Item::Polygons { polygons, color });
  }
  
-@@ -1416,7 +1417,22 @@ pub fn render_review(
+@@ -1416,7 +1417,19 @@ pub fn render_review(
          w: BADGE,
          h: BADGE,
      };
 -    fill(&mut p, badge, Radii::all(BADGE / 2.0), badge_bg);
-+    let inset = BADGE_BORDER / 2.0;
-+    let back = Rect {
-+        x: badge.x + inset,
-+        y: badge.y + inset,
-+        w: BADGE - BADGE_BORDER,
-+        h: BADGE - BADGE_BORDER,
++    let shape = Shape {
++        rect: p.rect(badge),
++        radii: Radii::all(BADGE / 2.0),
 +    };
-+    fill(&mut p, back, Radii::all(BADGE / 2.0 - inset), badge_bg);
++    p.items.push(Item::Fill {
++        shape: shape.under_border(BADGE_BORDER),
++        color: badge_bg,
++    });
 +    p.items.push(Item::Border {
-+        shape: Shape {
-+            rect: p.rect(badge),
-+            radii: Radii::all(BADGE / 2.0),
-+        },
++        shape,
 +        width: BADGE_BORDER,
 +        color: ctx.pal.background,
 +    });
@@ -1091,7 +1169,7 @@ index 521e11d..df50eda 100644
              }
          }
 diff --git a/crates/sosie-core/src/paint/shapes.rs b/crates/sosie-core/src/paint/shapes.rs
-index f530f17..f3a72f3 100644
+index f530f17..86966c8 100644
 --- a/crates/sosie-core/src/paint/shapes.rs
 +++ b/crates/sosie-core/src/paint/shapes.rs
 @@ -1,9 +1,13 @@
@@ -1100,29 +1178,37 @@ index f530f17..f3a72f3 100644
 +use super::{curve, svg};
  use crate::display::{Corner, Radii, Rect, Shape};
 -use tiny_skia::{Path, PathBuilder, Rect as SkRect};
++use std::f32::consts::FRAC_1_SQRT_2;
 +use tiny_skia::{Path, PathBuilder, PathSegment, Rect as SkRect, Transform};
  
  pub(crate) const KAPPA: f32 = 0.552_284_8;
-+const WEIGHT: f32 = std::f32::consts::FRAC_1_SQRT_2;
 +const CONIC_TOLERANCE: f32 = 0.25;
 +const MAX_LEVEL: u32 = 5;
  
  pub(crate) fn scale_radii(w: f32, h: f32, r: Radii) -> Radii {
      let r = r.map(|v| v.max(0.0));
-@@ -20,49 +24,23 @@ pub(crate) fn scale_radii(w: f32, h: f32, r: Radii) -> Radii {
+@@ -19,50 +23,41 @@ pub(crate) fn scale_radii(w: f32, h: f32, r: Radii) -> Radii {
+     r.map(|v| v * f)
  }
  
- pub(crate) fn path(shape: &Shape) -> Option<Path> {
-+    contour(shape, true)
++#[derive(Clone, Copy, PartialEq)]
++enum Contour {
++    Filled,
++    Ring,
++    Stroked,
 +}
 +
-+pub(crate) fn contour(shape: &Shape, convex: bool) -> Option<Path> {
+ pub(crate) fn path(shape: &Shape) -> Option<Path> {
++    contour(shape, Contour::Filled)
++}
++
++fn contour(shape: &Shape, kind: Contour) -> Option<Path> {
      let rect = shape.rect;
      if !rect.w.is_finite() || !rect.h.is_finite() || rect.w <= 0.0 || rect.h <= 0.0 {
          return None;
      }
 -    round_rect(rect, scale_radii(rect.w, rect.h, shape.radii))
-+    round_rect(rect, scale_radii(rect.w, rect.h, shape.radii), convex)
++    round_rect(rect, scale_radii(rect.w, rect.h, shape.radii), kind)
  }
  
 -pub(crate) fn open_left_ring(r: Rect, tr: Corner, br: Corner, width: f32) -> Option<Path> {
@@ -1144,6 +1230,16 @@ index f530f17..f3a72f3 100644
 -    let inset = |c: Corner| c.map(|v| (v - width).max(0.0));
 -    let (itr, ibr) = (inset(tr), inset(br));
 +pub(crate) fn ring(outer: &Shape, inner: &Shape) -> Option<Path> {
++    let width = inner.rect.x - outer.rect.x;
++    let Radii { tl, tr, br, bl } = outer.radii;
++    let stroked = [tl, tr, br, bl]
++        .iter()
++        .all(|c| c.x == c.y && (c.x == 0.0 || c.x >= width));
++    let kind = if stroked {
++        Contour::Stroked
++    } else {
++        Contour::Ring
++    };
      let mut p = PathBuilder::new();
 -    p.move_to(l, t);
 -    top_right(&mut p, rr, t, tr);
@@ -1159,8 +1255,8 @@ index f530f17..f3a72f3 100644
 -    if round(itr) {
 -        let (kx, ky) = (itr.x * KAPPA, itr.y * KAPPA);
 -        p.cubic_to(irr, it + itr.y - ky, irr - itr.x + kx, it, irr - itr.x, it);
-+    p.push_path(&contour(outer, false)?);
-+    if let Some(inner) = contour(inner, false) {
++    p.push_path(&contour(outer, kind)?);
++    if let Some(inner) = contour(inner, kind) {
 +        p.push_path(&inner);
      }
 -    p.line_to(l, it);
@@ -1168,7 +1264,7 @@ index f530f17..f3a72f3 100644
      p.finish()
  }
  
-@@ -78,20 +56,35 @@ fn square(c: Corner) -> Corner {
+@@ -78,19 +73,59 @@ fn square(c: Corner) -> Corner {
      }
  }
  
@@ -1177,19 +1273,11 @@ index f530f17..f3a72f3 100644
 -    if round(c) {
 -        let (kx, ky) = (c.x * KAPPA, c.y * KAPPA);
 -        p.cubic_to(rr - c.x + kx, t, rr, t + c.y - ky, rr, t + c.y);
-+type Conic = ([(f32, f32); 3], f32);
-+
-+fn quarter(p: &mut PathBuilder, points: [(f32, f32); 3]) {
-+    let [a, b, c] = points;
-+    let bend = (WEIGHT - 1.0) / (4.0 * (1.0 + WEIGHT));
-+    let (x, y) = (a.0 - 2.0 * b.0 + c.0, a.1 - 2.0 * b.1 + c.1);
-+    let mut error = (bend * x).hypot(bend * y);
-+    let mut level = 0;
-+    while error > CONIC_TOLERANCE && level < MAX_LEVEL {
-+        error *= 0.25;
-+        level += 1;
-     }
-+    split(p, (points, WEIGHT), level);
+-    }
++#[derive(Clone, Copy)]
++pub(super) struct Conic {
++    pub points: [(f32, f32); 3],
++    pub weight: f32,
  }
  
 -fn bottom_right(p: &mut PathBuilder, rr: f32, b: f32, c: Corner) {
@@ -1197,30 +1285,65 @@ index f530f17..f3a72f3 100644
 -    if round(c) {
 -        let (kx, ky) = (c.x * KAPPA, c.y * KAPPA);
 -        p.cubic_to(rr, b - c.y + ky, rr - c.x + kx, b, rr - c.x, b);
-+fn split(p: &mut PathBuilder, (points, weight): Conic, level: u32) {
-+    let [a, b, c] = points;
-+    if level == 0 {
-+        p.quad_to(b.0, b.1, c.0, c.1);
-+        return;
++impl Conic {
++    fn miss(&self) -> f32 {
++        let [a, b, c] = self.points;
++        let bend = (self.weight - 1.0) / (4.0 * (1.0 + self.weight));
++        let (x, y) = (a.0 - 2.0 * b.0 + c.0, a.1 - 2.0 * b.1 + c.1);
++        bend.abs() * (x * x + y * y).sqrt()
++    }
++
++    fn halves(self) -> [Conic; 2] {
++        let ([a, b, c], w) = (self.points, self.weight);
++        let sum = |a: (f32, f32), b: (f32, f32), k: f32| ((a.0 + b.0) * k, (a.1 + b.1) * k);
++        let (b, k) = ((b.0 * w, b.1 * w), 1.0 / (1.0 + w));
++        let (left, right) = (sum(a, b, k), sum(b, c, k));
++        let middle = sum(left, right, 0.5);
++        let weight = (0.5 + w * 0.5).sqrt();
++        [[a, left, middle], [middle, right, c]].map(|points| Conic { points, weight })
++    }
++
++    pub fn fill(self, p: &mut PathBuilder, scale: f32) {
++        let mut miss = self.miss() * scale;
++        let mut level = 0;
++        while miss > CONIC_TOLERANCE && level < MAX_LEVEL {
++            miss *= 0.25;
++            level += 1;
++        }
++        self.split(p, level);
++    }
++
++    fn split(self, p: &mut PathBuilder, level: u32) {
++        if level == 0 {
++            let [_, b, c] = self.points;
++            p.quad_to(b.0, b.1, c.0, c.1);
++        } else {
++            for half in self.halves() {
++                half.split(p, level - 1);
++            }
++        }
++    }
++
++    fn stroke(self, p: &mut PathBuilder, level: u32) {
++        if level == 0 || self.miss() <= CONIC_TOLERANCE {
++            self.split(p, 0);
++        } else {
++            for half in self.halves() {
++                half.stroke(p, level - 1);
++            }
++        }
      }
-+    let scale = 1.0 / (1.0 + weight);
-+    let b = (b.0 * weight, b.1 * weight);
-+    let sum = |a: (f32, f32), b: (f32, f32), k: f32| ((a.0 + b.0) * k, (a.1 + b.1) * k);
-+    let (left, right) = (sum(a, b, scale), sum(b, c, scale));
-+    let middle = sum(left, right, 0.5);
-+    let half = (0.5 + weight * 0.5).sqrt();
-+    split(p, ([a, left, middle], half), level - 1);
-+    split(p, ([middle, right, c], half), level - 1);
  }
  
- pub(crate) fn scale_rect(r: Rect, dpr: f32) -> Rect {
-@@ -103,6 +96,24 @@ pub(crate) fn scale_rect(r: Rect, dpr: f32) -> Rect {
+@@ -103,6 +138,26 @@ pub(crate) fn scale_rect(r: Rect, dpr: f32) -> Rect {
      }
  }
  
 +pub(crate) fn icon(d: &str, place: Transform, dpr: f32) -> Vec<Vec<[f32; 2]>> {
 +    let mut out: Vec<Vec<[f32; 2]>> = Vec::new();
-+    let path = svg::path(d).and_then(|p| p.transform(place.post_scale(dpr, dpr)));
++    let place = place.post_scale(dpr, dpr);
++    let scale = (place.sx * place.sy - place.kx * place.ky).abs().sqrt();
++    let path = svg::path(d, Some(scale)).and_then(|p| p.transform(place));
 +    let lines = path.and_then(|p| curve::flatten(&p, curve::convex(&p)));
 +    for segment in lines.iter().flat_map(Path::segments) {
 +        match segment {
@@ -1239,7 +1362,7 @@ index f530f17..f3a72f3 100644
  pub(crate) fn polygons(polygons: &[Vec<[f32; 2]>], dpr: f32) -> Option<Path> {
      let mut p = PathBuilder::new();
      for points in polygons.iter().filter(|points| points.len() >= 3) {
-@@ -114,14 +125,14 @@ pub(crate) fn polygons(polygons: &[Vec<[f32; 2]>], dpr: f32) -> Option<Path> {
+@@ -114,14 +169,14 @@ pub(crate) fn polygons(polygons: &[Vec<[f32; 2]>], dpr: f32) -> Option<Path> {
          }
          p.close();
      }
@@ -1252,11 +1375,11 @@ index f530f17..f3a72f3 100644
  }
  
 -fn round_rect(r: Rect, radii: Radii) -> Option<Path> {
-+fn round_rect(r: Rect, radii: Radii, convex: bool) -> Option<Path> {
++fn round_rect(r: Rect, radii: Radii, kind: Contour) -> Option<Path> {
      let radii = Radii {
          tl: square(radii.tl),
          tr: square(radii.tr),
-@@ -132,21 +143,20 @@ fn round_rect(r: Rect, radii: Radii) -> Option<Path> {
+@@ -132,21 +187,27 @@ fn round_rect(r: Rect, radii: Radii) -> Option<Path> {
          return rect_path(r);
      }
      let (l, t, rr, b) = (r.x, r.y, r.x + r.w, r.y + r.h);
@@ -1283,13 +1406,33 @@ index f530f17..f3a72f3 100644
 +    ] {
 +        p.line_to(from.0, from.1);
 +        if from != to {
-+            quarter(&mut p, [from, corner, to]);
++            let arc = Conic {
++                points: [from, corner, to],
++                weight: FRAC_1_SQRT_2,
++            };
++            match kind {
++                Contour::Stroked => arc.stroke(&mut p, MAX_LEVEL),
++                _ => arc.fill(&mut p, 1.0),
++            }
 +        }
      }
      p.close();
 -    p.finish()
-+    curve::flatten(&p.finish()?, convex)
++    curve::flatten(&p.finish()?, kind == Contour::Filled)
  }
+diff --git a/crates/sosie-core/src/paint/svg/draw.rs b/crates/sosie-core/src/paint/svg/draw.rs
+index 244608d..3f0e903 100644
+--- a/crates/sosie-core/src/paint/svg/draw.rs
++++ b/crates/sosie-core/src/paint/svg/draw.rs
+@@ -636,7 +636,7 @@ impl<'a> Renderer<'a> {
+             "polyline" | "polygon" => {
+                 path::poly(&style::numbers(self.attr(id, "points")?)?, tag == "polygon")
+             }
+-            "path" => path::parse(self.attr(id, "d")?),
++            "path" => path::parse(self.attr(id, "d")?, None),
+             _ => None,
+         }
+     }
 diff --git a/crates/sosie-core/src/paint/svg/mod.rs b/crates/sosie-core/src/paint/svg/mod.rs
 index dc1851b..92ef1fb 100644
 --- a/crates/sosie-core/src/paint/svg/mod.rs
@@ -1303,28 +1446,124 @@ index dc1851b..92ef1fb 100644
  
  pub(crate) const MAX_ELEMENTS: usize = 100_000;
 diff --git a/crates/sosie-core/src/paint/svg/path.rs b/crates/sosie-core/src/paint/svg/path.rs
-index da99e53..209f9ef 100644
+index da99e53..5122170 100644
 --- a/crates/sosie-core/src/paint/svg/path.rs
 +++ b/crates/sosie-core/src/paint/svg/path.rs
-@@ -81,7 +81,7 @@ impl Scanner<'_> {
+@@ -1,3 +1,4 @@
++use super::super::shapes::{Conic, KAPPA};
+ use tiny_skia::{Path, PathBuilder, Rect};
+ 
+ pub(super) fn number_end(s: &[u8]) -> usize {
+@@ -81,7 +82,7 @@ impl Scanner<'_> {
      }
  }
  
 -pub(super) fn parse(d: &str) -> Option<Path> {
-+pub(in crate::paint) fn parse(d: &str) -> Option<Path> {
++pub(in crate::paint) fn parse(d: &str, icon_scale: Option<f32>) -> Option<Path> {
      let mut sc = Scanner {
          s: d.as_bytes(),
          at: 0,
-@@ -239,7 +239,8 @@ fn arc(
+@@ -152,7 +153,14 @@ pub(super) fn parse(d: &str) -> Option<Path> {
+                     let (rx, ry, rot) = (sc.number()?, sc.number()?, sc.number()?);
+                     let (large, sweep) = (sc.flag()?, sc.flag()?);
+                     let (nx, ny) = (sc.number()? + ox, sc.number()? + oy);
+-                    arc(&mut pb, (x, y), rx, ry, rot, large, sweep, (nx, ny));
++                    arc(
++                        &mut pb,
++                        (x, y),
++                        (rx, ry, rot),
++                        (large, sweep),
++                        (nx, ny),
++                        icon_scale,
++                    );
+                     (x, y) = (nx, ny);
+                 }
+                 b'Z' => {
+@@ -185,16 +193,13 @@ pub(super) fn parse(d: &str) -> Option<Path> {
+     pb.finish()
+ }
+ 
+-#[allow(clippy::too_many_arguments)]
+ fn arc(
+     pb: &mut PathBuilder,
+     (x1, y1): (f32, f32),
+-    rx: f32,
+-    ry: f32,
+-    rotation: f32,
+-    large: bool,
+-    sweep: bool,
++    (rx, ry, rotation): (f32, f32, f32),
++    (large, sweep): (bool, bool),
+     (x2, y2): (f32, f32),
++    icon_scale: Option<f32>,
+ ) {
+     let (mut rx, mut ry) = (f64::from(rx.abs()), f64::from(ry.abs()));
+     if (x1 == x2 && y1 == y2) || rx == 0.0 || ry == 0.0 {
+@@ -239,7 +244,11 @@ fn arc(
      } else if sweep && delta < 0.0 {
          delta += std::f64::consts::TAU;
      }
 -    let segments = (delta.abs() / std::f64::consts::FRAC_PI_2).ceil().max(1.0) as usize;
-+    let quarter = std::f64::consts::FRAC_PI_2 + 0.001;
-+    let segments = (delta.abs() / quarter).ceil().max(1.0) as usize;
++    let most = match icon_scale {
++        Some(_) => 2.0 * std::f64::consts::FRAC_PI_3,
++        None => std::f64::consts::FRAC_PI_2,
++    };
++    let segments = (delta.abs() / most).ceil().max(1.0) as usize;
      let step = delta / segments as f64;
      let k = 4.0 / 3.0 * libm::tan(step / 4.0);
      let point = |t: f64| {
+@@ -253,6 +262,27 @@ fn arc(
+         )
+     };
+     let mut t = theta;
++    if let Some(scale) = icon_scale {
++        let (weight, reach) = (libm::cos(step / 2.0) as f32, libm::tan(step / 2.0));
++        let mut from = (x1 as f32, y1 as f32);
++        for i in 0..segments {
++            t += step;
++            let ((x, y), (s, c)) = (point(t), libm::sincos(t));
++            let to = if i + 1 == segments {
++                (x2 as f32, y2 as f32)
++            } else {
++                map((x, y))
++            };
++            let corner = map((x + reach * rx * s, y - reach * ry * c));
++            Conic {
++                points: [from, corner, to],
++                weight,
++            }
++            .fill(pb, scale);
++            from = to;
++        }
++        return;
++    }
+     for i in 0..segments {
+         let (p0, p1) = (point(t), point(t + step));
+         let (s0, c0) = libm::sincos(t);
+@@ -278,10 +308,7 @@ pub(super) fn rect(x: f32, y: f32, w: f32, h: f32, rx: f32, ry: f32) -> Option<P
+     if rx <= 0.0 || ry <= 0.0 {
+         return Some(PathBuilder::from_rect(Rect::from_xywh(x, y, w, h)?));
+     }
+-    let (kx, ky) = (
+-        rx * super::super::shapes::KAPPA,
+-        ry * super::super::shapes::KAPPA,
+-    );
++    let (kx, ky) = (rx * KAPPA, ry * KAPPA);
+     let (r, b) = (x + w, y + h);
+     let mut pb = PathBuilder::new();
+     pb.move_to(x + rx, y);
+@@ -298,10 +325,7 @@ pub(super) fn rect(x: f32, y: f32, w: f32, h: f32, rx: f32, ry: f32) -> Option<P
+ }
+ 
+ pub(super) fn ellipse(cx: f32, cy: f32, rx: f32, ry: f32) -> Option<Path> {
+-    let (kx, ky) = (
+-        rx * super::super::shapes::KAPPA,
+-        ry * super::super::shapes::KAPPA,
+-    );
++    let (kx, ky) = (rx * KAPPA, ry * KAPPA);
+     let mut pb = PathBuilder::new();
+     pb.move_to(cx + rx, cy);
+     pb.cubic_to(cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry);
 diff --git a/crates/sosie-core/src/text.rs b/crates/sosie-core/src/text.rs
 index c0152b9..00bc509 100644
 --- a/crates/sosie-core/src/text.rs
@@ -1347,6 +1586,25 @@ index c0152b9..00bc509 100644
                      glyphs: r.glyphs.clone(),
                      notdef: r.notdef.clone(),
                  });
+diff --git a/crates/sosie-core/tests/common/mod.rs b/crates/sosie-core/tests/common/mod.rs
+index be84fb5..66ffa5d 100644
+--- a/crates/sosie-core/tests/common/mod.rs
++++ b/crates/sosie-core/tests/common/mod.rs
+@@ -271,8 +271,13 @@ pub fn paint_case(fonts: &Fonts, c: &PaintCase) -> (DisplayList, f32) {
+                 },
+                 radii: Radii::all(b.r),
+             };
++            let covered = b.bw > 0.0 && b.r > 0.0;
+             list.push(Item::Fill {
+-                shape,
++                shape: if covered {
++                    shape.under_border(b.bw)
++                } else {
++                    shape
++                },
+                 color: hex(&b.fill),
+             });
+             if b.bw > 0.0 {
 diff --git a/crates/sosie-core/tests/markdown.rs b/crates/sosie-core/tests/markdown.rs
 index 79acd61..2ae12b0 100644
 --- a/crates/sosie-core/tests/markdown.rs
