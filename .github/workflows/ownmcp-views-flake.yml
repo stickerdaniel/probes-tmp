@@ -1,0 +1,49 @@
+name: ownmcp views flake
+on:
+  push:
+    branches: [probe/ownmcp-views-flake]
+permissions:
+  contents: read
+jobs:
+  repeat:
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [with, without]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    name: ${{ matrix.source }} the fix, part ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: "${{ matrix.source == 'with' && '3368fda0fe71832cf4e0cfa1d88dbdc43616bb45' || '63387a2eca32f70726867ed0525821d5ee75e8e2' }}", persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - working-directory: apps/desktop
+        run: bunx playwright install --with-deps webkit
+      - working-directory: apps/desktop
+        run: |
+          nproc
+          for burner in 1 2 3 4; do timeout 1200 sha256sum /dev/zero & done
+          bunx playwright test --workers=8 --repeat-each=10 --project=webkit views -g 'an integration of an assistant keeps its content without a line or a failure while the engine is'
+      - if: always()
+        run: cat /proc/loadavg
+  suite:
+    name: whole suite with the fix, ${{ matrix.project }}
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [webkit, chromium, webkit-macos, chromium-macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 3368fda0fe71832cf4e0cfa1d88dbdc43616bb45, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - working-directory: apps/desktop
+        run: |
+          bunx playwright install --with-deps webkit chromium
+          bun run e2e --workers=4 --project=${{ matrix.project }}
