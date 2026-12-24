@@ -1,0 +1,110 @@
+import os, re, subprocess, sys
+
+os.chdir(os.environ.get("REPO", os.getcwd()))
+dry = "--dry" in sys.argv
+K = "packages/mirror/credential.ts"
+S = "packages/mirror/store.ts"
+SD = "packages/mirror/storage-doctor.ts"
+P = "apps/engine/src/platform.ts"
+D = "apps/engine/src/daemon.ts"
+R = "apps/engine/src/account-registry.ts"
+A = "apps/engine/src/account-erasers.ts"
+SE = "apps/engine/src/settings.ts"
+engine = "./apps/engine/src/missing-store.test.ts"
+credential = "./packages/mirror/credential.test.ts"
+store = "./packages/mirror/store.test.ts"
+registry = "./apps/engine/src/account-registry.test.ts"
+answers = "of the key service is never a lost key"
+LOST = 'yield* new StoreRefused({ reason: "KeyMissing", detail: "" })'
+UNAVAILABLE = '      case "Unavailable":\n        return yield*'
+OPEN = 'if (keyring._tag !== "Ready") return'
+RENEWAL = '      if (state !== "missing") yield* Effect.catch(setAside(file), refusal);\n      yield* start(createdBy("renew"));\n'
+LOG = 'if (!isKeyMissing(error) || told.has(key.account)) return Effect.void;'
+moving = sys.platform != "win32"
+
+faults = {
+    "an-error-loses-the-key": ([(K, UNAVAILABLE, f'      case "Unavailable":\n        if (generation === "retained" && settled.cause === "Indeterminate") return {LOST};\n        return yield*')], engine, "an error " + answers),
+    "a-refusal-loses-the-key": ([(K, UNAVAILABLE, f'      case "Unavailable":\n        if (generation === "retained" && settled.cause === "Denied") return {LOST};\n        return yield*')], engine, "a refusal " + answers),
+    "a-timeout-loses-the-key": ([(K, OPEN, 'if (keyring._tag !== "Ready" && keyring.cause !== "Indeterminate") return'), (P, "refused !== undefined && waits(held) ?", "refused !== undefined && held.state === \"locked\" ?")], engine, "a timeout " + answers),
+    "a-locked-service-loses-the-key": ([(K, OPEN, 'if (keyring._tag !== "Ready" && keyring.cause !== "DefaultLocked") return')], credential, "counts as lost only while"),
+    "a-timeout-loses-the-key-at-the-open": ([(K, OPEN, 'if (keyring._tag !== "Ready" && keyring.cause !== "Indeterminate") return')], credential, "counts as lost only while"),
+    "a-renewal-trusts-the-start": ([(P, "    const renew = Effect.gen(function* () {\n      yield* retry;\n", "    const renew = Effect.gen(function* () {\n")], engine, "asks for the key once more"),
+    "a-later-lock-keeps-the-loss": ([(P, "refused !== undefined && waits(held) ?", "refused !== undefined && held.state !== \"key_missing\" && waits(held) ?")], engine, "once the key service is locked again"),
+    "a-disk-error-is-damage": ([(S, "cause.code === corrupt ||", "cause.code === corrupt || cause.code === 10 ||")], engine, "a disk error while a store opens"),
+    "a-damaged-page-is-another-version": ([(S, 'refused(isDamage(cause) ? "Damaged" : reason,', "refused(reason,")], store, "counts as damaged"),
+    "an-empty-file-is-another-version": ([(S, ' && (yield* attempt("open", () => isEmpty(options.path)))', " && isDamage(undefined)")], store, "counts as damaged"),
+    "damage-looks-unknown": ([(K, '  if (isUnreadable(error)) return "unreadable";\n', "")], engine, "tells journal with"),
+    "the-old-file-is-deleted": ([(S, "    renameSync(from.store, to.store);\n", "    removed([from.store]);\n")], engine, "puts the old file aside"),
+    "the-new-store-comes-first": ([(P, RENEWAL, '      yield* start(createdBy("renew"));\n      if (state !== "missing") yield* Effect.catch(setAside(file), refusal);\n')], engine, "puts the old file aside"),
+    "the-new-key-comes-first": ([(P, "      if (state !== \"missing\") yield*", "      yield* Effect.catch(Effect.flatMap(services, (context) => Context.get(context, Credentials).create({ purpose: \"journal\", account: \"dispatch\", generation: \"0\" }, new Uint8Array(32))), refusal);\n      if (state !== \"missing\") yield*")], engine, "is killed after the old file moved"),
+    "each-loss-keeps-a-file": ([(S, "(file: string) => `${file}.lost`", "(file: string) => `${file}.${Date.now()}.lost`")], engine, "keeps one old file per store"),
+    "the-log-of-the-old-file-is-gone": ([(S, "    if (existsSync(from.wal)) renameSync(from.wal, to.wal);\n", "")], store, "is put aside takes its log along"),
+    "an-older-log-stays": ([(S, "    removed([to.wal]);\n", "")], store, "is put aside takes its log along"),
+    "a-deletion-leaves-the-old-file": ([(A, "removeCredential, besides, classes", "removeCredential, classes")], engine, "the old file counts in the storage"),
+    "the-old-file-does-not-count": ([(SD, "if (holdsSetAside(kept))", "if (holdsSetAside(browser))")], engine, "the old file counts in the storage"),
+    "a-ready-device-asks-the-key-service": ([(P, 'before.some((held) => waits(held) || held.state === "unreadable") ? yield* attempted : undefined', "yield* attempted")], engine, "without a question to the key service"),
+    "a-hanging-service-holds-the-answer": ([(P, 'const lookLimit = "4 seconds";', 'const lookLimit = "12 seconds";')], engine, "within 5 seconds"),
+    "two-calls-ask-twice": ([(P, "Effect.forkIn(Effect.ensuring(shared, renewed), lifetime)", "Effect.forkIn(Effect.andThen(renewed, Effect.ensuring(shared, renewed)), lifetime)")], engine, "within 5 seconds"),
+    "a-broken-key-can-be-renewed": ([(P, " && !isMalformed(held.cause)", "")], engine, "whose key is broken"),
+    "a-locked-device-offers-a-new-file": ([(P, "canRenew: held.canRenew && !barred", "canRenew: held.canRenew")], engine, "once the key service is locked again"),
+    "a-missing-list-is-another-version": ([(R, "if (stats === undefined) return missing;", "if (stats === undefined) return refused;")], registry, "a registry that is missing"),
+    "a-damaged-list-is-another-version": ([(R, "stats.size === 0 || isDamaged(error) ? unreadable : refused", "refused")], registry, "a registry that is"),
+    "new-settings-look-old": ([(D, "settings: created(settingsKind, { prepared: markRenewed })", "settings: created(settingsKind, {})")], engine, "settings whose key is gone"),
+    "a-call-says-locked": ([(D, '  if (reason !== undefined) return { _tag: "StoreRefused", reason };\n', "")], engine, "tells journal without its key"),
+    "the-log-repeats": ([(D, LOG, "if (!isKeyMissing(error)) return Effect.void;")], engine, "the log says once"),
+    "the-log-is-silent": ([(D, LOG, "if (isKeyMissing(error) || told.has(key.account)) return Effect.void;")], engine, "the log says once"),
+    "a-used-limit-has-no-window": ([(SE, "...wordsIn(limits, { key, name }), until:", 'label: null, window: "day" as const, until:')], engine, "without a store names each missing file"),
+}
+if moving:
+    faults |= {
+        "a-copy-needs-no-restart": ([(P, 'Exit.isSuccess(current.exit) && state !== "ready"', 'Exit.isSuccess(current.exit) && state === "missing"')], engine, "gone while the engine runs, needs a restart"),
+        "a-copy-of-the-register-looks-ready": ([(P, ': restartFirst ? "unknown" : "ready";', ': "ready";')], engine, "gone while the engine runs, needs a restart"),
+        "a-copy-of-the-list-looks-ready": ([(P, "Result.isSuccess(read) && listFile.replaced()", "Result.isSuccess(read) && listFile.absent()")], engine, "gone while the engine runs, needs a restart"),
+        "a-copy-of-the-register-takes-a-sign-in": ([(P, "        if (registerFile.replaced() && !registerFile.absent()) return yield* Effect.fail(storeLocked);\n", "")], engine, "takes no new sign-in"),
+    }
+
+
+def sh(only, files):
+    return subprocess.run(["bun", "test", "--timeout", "60000", "-t", only, *files], capture_output=True, text=True, encoding="utf-8", errors="replace", shell=False)
+
+
+def read(path):
+    return open(path, encoding="utf-8", newline="").read()
+
+
+def write(path, text):
+    open(path, "w", encoding="utf-8", newline="").write(text)
+
+
+wrong = [(name, path, read(path).count(old)) for name, (edits, _, _) in faults.items() for path, old, _ in edits if read(path).count(old) != 1]
+if wrong:
+    print("These faults do not hit exactly one place:", wrong)
+    sys.exit(1)
+if dry:
+    print(f"{len(faults)} faults, each hits one place")
+    sys.exit(0)
+
+
+def red(output):
+    return sorted(set(re.findall(r"^\(fail\) (.*?)(?: \[[\d.]+m?s\])?$", output, re.M)))
+
+
+control = sh("|".join(sorted({only for _, _, only in faults.values()})), [engine, credential, store, registry])
+print("control", control.returncode, red(control.stdout + control.stderr), flush=True)
+missed = [] if control.returncode == 0 else ["control"]
+if missed:
+    print((control.stdout + control.stderr)[-6000:], flush=True)
+for name, (edits, file, only) in faults.items():
+    before = {path: read(path) for path, _, _ in edits}
+    for path, old, new in edits:
+        write(path, read(path).replace(old, new))
+    run = sh(only, [file])
+    for path, text in before.items():
+        write(path, text)
+    tests = red(run.stdout + run.stderr)
+    print(f"{name}: exit {run.returncode}, {len(tests)} red", *[f"\n    {test}" for test in tests], flush=True)
+    if run.returncode == 0 or not tests:
+        missed.append(name)
+        print((run.stdout + run.stderr)[-3000:], flush=True)
+print("missed:", missed)
+sys.exit(1 if missed else 0)
