@@ -47,6 +47,9 @@ faults=[
 ('the sign-in has no date',L,'  noteSignIn(folder);\n','',C),
 ]
 part,parts=map(int,sys.argv[2].split('/')); missed=0
+for test in (U,C):
+    r=subprocess.run(['bun','test','--timeout','180000',test],cwd=root,capture_output=True,text=True,errors='replace')
+    if r.returncode: print('BROKEN without a fault: '+test+' '+(r.stdout+r.stderr)[-1500:]); sys.exit(1)
 for name,file,old,new,test in faults[part::parts]:
     p=f'{root}/{file}'; s=open(p).read(); n=s.count(old)
     if n!=1: print(f'BROKEN {name}: {n} places'); missed+=1; continue
