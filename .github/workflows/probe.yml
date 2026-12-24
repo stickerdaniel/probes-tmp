@@ -1,0 +1,80 @@
+name: ownmcp missing store check
+on:
+  push:
+    branches: [probe/ownmcp-missing-store-train]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {repository: ownmcp/ownmcp, ref: d50321d6079e67c2926d5184af20adc8f15ce854, fetch-depth: 80, persist-credentials: false}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: {bun-version: 1.4.5}
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Generated files
+        run: |
+          bun scripts/check-boundaries-api.ts --write-api-reports
+          bun scripts/action-schema.ts --base 946d9a552b234d1c9f2411c738ee6eda3250cf18 || true
+          bun packages/format/schema.ts
+          for f in packages/format/cases-schema.ts packages/format/schema.ts; do [ -f "$f" ] && echo "HAS $f"; done
+          grep -rn 'cases.schema.json' packages scripts --include='*.ts' | head -5
+          git add -A; git diff --cached --stat; echo "PATCH-BEGIN"; git diff --cached | base64 -w0; echo; echo "PATCH-END"
+      - run: bun run typecheck
+      - if: "!cancelled()"
+        run: bun run lint
+      - if: "!cancelled()"
+        run: bun run check:desktop
+      - if: "!cancelled()"
+        run: bun run check:boundaries
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: near, os: ubuntu-latest}
+          - {name: engine-a, os: ubuntu-latest}
+          - {name: engine-b, os: ubuntu-latest}
+          - {name: packages, os: ubuntu-latest}
+          - {name: windows, os: windows-latest}
+          - {name: planted-0, os: ubuntu-latest}
+          - {name: planted-1, os: ubuntu-latest}
+          - {name: planted-2, os: ubuntu-latest}
+          - {name: planted-3, os: ubuntu-latest}
+          - {name: macos, os: macos-latest}
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      NAME: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {repository: ownmcp/ownmcp, ref: d50321d6079e67c2926d5184af20adc8f15ce854, fetch-depth: 80, persist-credentials: false}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {path: .probe, persist-credentials: false}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: {bun-version: 1.4.5}
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - if: matrix.name == 'packages'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xauth openbox x11-utils
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"; echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"; fi
+          bun packages/sqlcipher/build.ts build && bun packages/icu/build.ts fetch && bun packages/icu/build.ts build
+      - run: |
+          engine=(); while read -r f; do engine+=("./$f"); done < <(ls apps/engine/src/*.test.ts apps/engine/src/clients/*.test.ts apps/engine/test/*.test.ts)
+          half=$(( ${#engine[@]} / 2 ))
+          near=(); for f in missing-store storage-actions settings-actions full-disk mirror-start account-turns account-delete-repair device-actions grant-actions dispatch; do near+=("./apps/engine/src/$f.test.ts"); done
+          near+=(./apps/engine/test/stores.test.ts ./packages/core/journal.test.ts ./packages/core/dispatcher.test.ts ./packages/core/attempt.test.ts ./packages/mirror/store.test.ts ./packages/actions ./packages/contracts)
+          case "$NAME" in
+            near) for i in 1 2 3; do bun test --timeout 60000 "${near[@]}" || exit 1; done ;;
+            engine-a) bun test --timeout 60000 "${engine[@]:0:half}" ;;
+            engine-b) bun test --timeout 60000 "${engine[@]:half}" ;;
+            packages) bun test --timeout 60000 packages api scripts ;;
+            windows|macos) bun test --timeout 60000 "${near[@]}" ;;
+            planted-*) python3 .probe/faults.py ${NAME#planted-} 4 ;;
+          esac
