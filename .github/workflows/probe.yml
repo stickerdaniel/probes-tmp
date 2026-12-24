@@ -1,0 +1,59 @@
+name: probe
+on: push
+permissions: { contents: read }
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, part: stress }
+          - { os: ubuntu-latest, part: faults }
+          - { os: windows-latest, part: files }
+          - { os: macos-latest, part: files }
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[11,13,10,1,11,12,13,3,6,10,11,12,13,3,6,7,10,11,12,13,1,3,4,5,6,7,8,9,10,11,12,13,1,3,4,5,6,7,8,9,10,11,12,13,1,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults: { run: { shell: bash, working-directory: own } }
+    env: { PART: "${{ matrix.part }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: pr, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: b98475918ddfcfbdf3021e6427076e5accdb48e0, path: own, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - name: Install the repository
+        run: |
+          git rev-parse HEAD
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"; echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          cp ../pr/probe/*.ts apps/engine/test/
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun install --frozen-lockfile --ignore-scripts
+      - name: Install both programs
+        run: |
+          mkdir -p "$RUNNER_TEMP/npm/g"; cd "$RUNNER_TEMP/npm"
+          npm install -g --prefix "$RUNNER_TEMP/npm/g" @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0
+          if [ "$RUNNER_OS" = Windows ]; then echo "PROBE_BIN=$(cygpath -w "$RUNNER_TEMP/npm/g")" >> "$GITHUB_ENV"; ls g; else echo "PROBE_BIN=$RUNNER_TEMP/npm/g/bin" >> "$GITHUB_ENV"; fi
+      - name: Build the addon
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch && bun packages/icu/build.ts build
+      - name: Stress
+        if: matrix.part == 'stress'
+        run: MINUTES=12 SWEEP=60 bun test --timeout 3600000 ./apps/engine/test/r3-stress.ts 2>&1
+      - name: Faults
+        if: matrix.part == 'faults'
+        run: bun apps/engine/test/r3-faults.ts
+      - name: Files
+        if: matrix.part == 'files'
+        run: |
+          bun test --timeout 120000 ./apps/engine/test/r2-files.ts 2>&1 | grep -v "^(pass)" || true
+          if [ "$RUNNER_OS" = Windows ]; then shells="powershell pwsh cmd"; else shells="sh zsh"; fi
+          for s in $shells; do echo "SHELL $s"; PROBE_SHELL=$s bun test --timeout 120000 ./apps/engine/test/r3-hand.ts 2>&1 | grep -v "^(pass)" || true; done
