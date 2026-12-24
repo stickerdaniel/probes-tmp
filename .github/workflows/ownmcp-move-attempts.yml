@@ -1,0 +1,58 @@
+name: ownmcp move attempts
+on:
+  push:
+    branches: [probe/ownmcp-move-attempts]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  part:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [static, engine0, engine1, engine2, rest, faults0, faults1]
+    env:
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false, path: probe }
+      - run: echo "HEAD_SHA=$(cat probe/part/head)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: "${{ env.HEAD_SHA }}", persist-credentials: false, path: repo, fetch-depth: 6 }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - working-directory: repo
+        run: git rev-parse HEAD && bun install --frozen-lockfile --ignore-scripts
+      - if: matrix.part != 'static'
+        working-directory: repo
+        run: |
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+          sudo apt-get update -q && sudo apt-get install -y -q gnome-keyring dbus-x11 xvfb openbox x11-utils xdotool
+      - if: startsWith(matrix.part, 'engine')
+        working-directory: repo
+        run: bun test --timeout 60000 $(ls ./apps/engine/src/*.test.ts | awk "NR%3==${PART#engine}")
+      - if: matrix.part == 'rest'
+        working-directory: repo
+        run: bun test --timeout 60000 ./packages/core ./packages/actions ./packages/contracts ./packages/format ./apps/engine/test/catalog.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/test/stores.test.ts ./apps/engine/test/settings.test.ts ./apps/desktop/src ./api
+      - if: startsWith(matrix.part, 'faults')
+        working-directory: repo
+        run: python3 -I ../probe/part/faults.py "$PWD" "${PART#faults}/2"
+      - if: matrix.part == 'static'
+        working-directory: repo
+        run: |
+          set +e
+          bun scripts/action-schema.ts; git diff --exit-code -- api; s=$?
+          bun run typecheck; a=$?
+          bun run lint; b=$?
+          bun run check:boundaries; c=$?
+          bun run check:api; d=$?
+          bun run --cwd apps/desktop check; e=$?
+          echo "typecheck $a lint $b boundaries $c api $d schema $s desktop $e"
+          exit $((a + b + c + d + s + e))
