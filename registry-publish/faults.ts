@@ -63,11 +63,19 @@ const site: readonly Fault[] = [
 const deployment: readonly Fault[] = [["a deployment skips the check", "        run: bun --no-install ownmcp/release/registry/site.ts check deploy served \"$ADDRESS\" registry/roots\n", "        run: echo\n"]];
 const pins: readonly Fault[] = [["another pin passes", "if [ \"$pins\" != \"  OWNMCP_SHA: \\\"$OWNMCP_SHA\\\"\" ]; then", "if [ -z \"$pins\" ]; then"]];
 const renewal: readonly Fault[] = [["the renewal skips the public state", "        run: bun --no-install ownmcp/release/registry/site.ts check renew served \"$ADDRESS\" registry/roots\n", "        run: echo\n"]];
+const roots: readonly Fault[] = [
+  ["a key keeps the form of its file", "keyObject(inOneForm(publicKey))", "keyObject(publicKey)"],
+  ["a root with a key in another form is joined", "  checkForms(next);\n", ""],
+  ["the first command prints no fingerprint", "    showKeys(body);\n", ""],
+  ["the second command prints no fingerprint", "    showKeys(unsigned);\n", ""],
+  ["the fingerprint is the one of the text", "sha256(createPublicKey(pem).export({ format: \"der\", type: \"spki\" }))", "sha256(pem)"],
+];
 const tests = (...names: readonly string[]) => names.map((name) => `release/registry/${name}.test.ts`);
 const groups = [
   { file: "release/registry/candidate.ts", faults: candidate, run: tests("candidate", "approval") },
   { file: "release/registry/sign.ts", faults: signer, run: tests("sign", "site") },
   { file: "release/registry/site.ts", faults: site, run: tests("sign", "site") },
+  { file: "release/registry/root.ts", faults: roots, run: tests("root") },
   { file: workflow("check"), faults: pins, run: tests("workflows") },
   { file: workflow("publish"), faults: deployment, run: tests("workflows") },
   { file: workflow("refresh"), faults: renewal, run: tests("workflows") },
