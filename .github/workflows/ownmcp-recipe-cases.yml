@@ -16,9 +16,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        part: [times]
+        part: [times, static, script, faults0, faults1]
         include:
           - { os: windows-latest, part: times }
+          - { os: macos-latest, part: times }
     env:
       PART: ${{ matrix.part }}
     steps:
