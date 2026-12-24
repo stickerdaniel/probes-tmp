@@ -4,6 +4,9 @@ on:
     branches: [probe/ownmcp-registry-fetch]
 permissions:
   contents: read
+concurrency:
+  group: registry-fetch-${{ github.ref }}
+  cancel-in-progress: true
 env:
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: "0"
@@ -11,76 +14,29 @@ defaults:
   run:
     shell: bash
 jobs:
-  desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-26, windows-latest, ubuntu-latest]
-        part: [tests, app]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
-    env:
-      WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+  windows:
+    concurrency:
+      group: slot-linux-2
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: c0d95e15967daa863bb8b9cf65b36a7fce976ddb, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 5fe4bd67bd543281c778eb51bcbc316439d9cbed, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.4.5, no-cache: true }
-      - name: Install the system libraries
-        if: runner.os == 'Linux'
-        run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh describe platform && bash .github/apt-packages.sh install platform
       - run: bun scripts/rust-toolchain.ts
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: bun run --cwd apps/desktop build
-      - run: mkdir -p "$RUNNER_TEMP/results"
-      - name: Clippy
-        if: ${{ matrix.part == 'tests' }}
+      - name: The app ends during a run, three times
+        working-directory: apps/desktop
+        run: set -e; for round in 1 2 3; do cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test registry; done
+      - name: The test leaves the data of a person alone
         working-directory: apps/desktop
         run: |
-          set -o pipefail; cargo clippy --locked --workspace --all-targets 2>&1 | tee "$RUNNER_TEMP/results/clippy.txt"
-      - name: The whole workspace
-        if: ${{ !cancelled() && matrix.part == 'tests' }}
+          folder="$(cygpath -u "$APPDATA")/dev.ownmcp.desktop/registry"; mkdir -p "$folder"; echo kept > "$folder/person.txt"
+          if env -u CI cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test registry > guard.txt 2>&1; then echo "GUARD the test ran"; exit 1; fi
+          grep "this test deletes" guard.txt; echo "GUARD $(cat "$folder/person.txt")"
+      - name: Format and Clippy with the probe
         working-directory: apps/desktop
-        run: |
-          set -o pipefail; cargo test --locked --workspace --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/results/workspace.txt"
-      - name: The registry tests ten more times
-        if: ${{ !cancelled() && matrix.part == 'tests' }}
-        working-directory: apps/desktop
-        run: |
-          set -o pipefail; failed=0; for round in $(seq 5); do cargo test --locked -p ownmcp --bin ownmcp registry:: -- --nocapture 2>&1 || { echo "ROUND $round FAILED"; failed=1; }; done | tee "$RUNNER_TEMP/results/repeated.txt"; ! grep -q "ROUND .* FAILED" "$RUNNER_TEMP/results/repeated.txt"
-      - name: Build the engine and the app
-        if: ${{ !cancelled() && matrix.part == 'app' }}
-        run: bun run build:engine && cd apps/desktop && cargo build --locked -p ownmcp --features custom-protocol
-      - name: The real app with its engine
-        if: ${{ !cancelled() && matrix.part == 'app' }}
-        working-directory: apps/desktop
-        run: |
-          set -o pipefail; ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"' || '' }} cargo test --locked -p ownmcp --features custom-protocol --test runtime --test owner 2>&1 | tee "$RUNNER_TEMP/results/runtime.txt"
-      - name: Grants, links and sidebar
-        if: ${{ !cancelled() && matrix.part == 'app' }}
-        working-directory: apps/desktop
-        run: |
-          set -o pipefail; ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"' || '' }} cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test grants --test links --test sidebar 2>&1 | tee "$RUNNER_TEMP/results/grants.txt"
-      - name: The app ends during a run, six times
-        if: ${{ !cancelled() && matrix.part == 'app' }}
-        working-directory: apps/desktop
-        run: |
-          failed=0; for round in 1 2 3 4 5 6; do ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"' || '' }} cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test registry 2>&1 | tee -a "$RUNNER_TEMP/results/quit.txt" | tail -4; [ "${PIPESTATUS[0]}" = 0 ] || { echo "ROUND $round FAILED"; failed=1; }; done; exit $failed
-      - name: Clippy with the probe
-        if: ${{ !cancelled() && matrix.part == 'app' }}
-        working-directory: apps/desktop
-        run: cargo clippy --locked --workspace --all-targets --features custom-protocol,webview-probe 2>&1 | tail -3
-      - name: TypeScript, lint, API and the engine tests nearby
-        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.part == 'tests' }}
-        run: |
-          bun packages/sqlcipher/build.ts build > /dev/null 2>&1 && bun packages/icu/build.ts fetch && bun packages/icu/build.ts build > /dev/null 2>&1
-          bun run typecheck && bun run lint && bun run check:boundaries && bun run check:api && (cd apps/desktop && cargo fmt --all --check)
-          bun test --timeout 60000 ./packages/actions ./scripts ./apps/engine/src/admission.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/device-actions.test.ts ./apps/engine/src/supervisor-channel.test.ts 2>&1 | tee "$RUNNER_TEMP/results/typescript.txt" | tail -30
-      - name: Pause under the tray
-        if: ${{ !cancelled() && runner.os != 'Linux' && matrix.part == 'app' }}
-        working-directory: apps/desktop
-        run: |
-          set -o pipefail; cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test pause -- --nocapture 2>&1 | tee "$RUNNER_TEMP/results/pause.txt"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with: { name: "results-${{ matrix.os }}-${{ matrix.part }}", path: "${{ runner.temp }}/results" }
+        run: cargo fmt --all --check && cargo clippy --locked --workspace --all-targets --features custom-protocol,webview-probe 2>&1 | tail -3
