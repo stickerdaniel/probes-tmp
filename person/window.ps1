@@ -13,6 +13,9 @@ public static class Keys {
   [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint x, uint y, uint data, IntPtr extra);
   public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(120); mouse_event(2, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] public struct Edges { public int Left; public int Top; public int Right; public int Bottom; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Edges edges);
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr canvas, uint flags);
   static void Send(ushort vk, ushort scan, uint flags) { var one = new Input { type = 1, key = new Key { vk = vk, scan = scan, flags = flags } }; SendInput(1, new[] { one }, 40); }
   public static void Letter(char letter) { Send(0, letter, 4); Send(0, letter, 6); }
   public static void Press(ushort vk) { Send(vk, 0, 0); Send(vk, 0, 2); }
@@ -125,17 +128,13 @@ function In-Front {
 
 function Focused-Id { try { [System.Windows.Automation.AutomationElement]::FocusedElement.GetRuntimeId() -join '.' } catch { '' } }
 
-function Bring-Up([IntPtr]$handle) {
+function Write-Into($seen, $field, [string]$text) {
+  $handle = [IntPtr]$seen.window.Current.NativeWindowHandle
   for ($try = 0; $try -lt 5 -and [Keys]::GetForegroundWindow() -ne $handle; $try++) {
     [Keys]::Press(18)
     [void][Keys]::SetForegroundWindow($handle)
     Start-Sleep -Milliseconds 400
   }
-}
-
-function Write-Into($seen, $field, [string]$text) {
-  $handle = [IntPtr]$seen.window.Current.NativeWindowHandle
-  Bring-Up $handle
   $box = $field.Current.BoundingRectangle
   [Keys]::Click([int]($box.Left + $box.Width / 3), [int]($box.Top + $box.Height / 2))
   Start-Sleep -Milliseconds 400

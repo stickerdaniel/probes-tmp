@@ -40,9 +40,13 @@ foreach ($case in $Cases.Split(',')) {
   Get-Process chrome -ErrorAction Ignore | Stop-Process -Force
   Remove-Item C:\run\unknown.png, C:\run\rehearsal.log, C:\run\stop, C:\run\folder, C:\run\files -Recurse -Force -ErrorAction Ignore
   $typist = 'typist.ps1'
-  if ($fault -eq 'unmasked') {
+  if ($fault -in 'unmasked', 'screen') {
     $text = [System.IO.File]::ReadAllText('C:\run\typist.ps1')
-    $bare = [regex]::Replace($text, '\$brush\.FillRectangle\([^;}]*', '$null')
+    $clear = '$brush.Clear([System.Drawing.Color]::Black)'; $fill = '$brush.FillRectangle([System.Drawing.Brushes]::Black, $place)'
+    $release = '$brush.ReleaseHdc($canvas)'; $drawn = '$done = [Keys]::PrintWindow($handle, $canvas, 2)'
+    foreach ($part in $clear, $fill, $release, $drawn) { if (($text.Length - $text.Replace($part, '').Length) -ne $part.Length) { "BROKEN $case"; $bad++ } }
+    $bare = $text.Replace($clear, '$brush.DrawImage($print.image, [int]($print.left - $area.Left), [int]($print.top - $area.Top))')
+    $bare = if ($fault -eq 'unmasked') { $bare.Replace($fill, '') } else { $bare.Replace($drawn, '$done = $true').Replace($release, $release + '; $brush.CopyFromScreen($edges.Left, $edges.Top, 0, 0, $print.Size)') }
     if ($bare -eq $text) { "BROKEN $case"; $bad++; continue }
     [System.IO.File]::WriteAllText('C:\run\typist-fault.ps1', $bare); $typist = 'typist-fault.ps1'
   } elseif ($fault) {
@@ -74,23 +78,23 @@ foreach ($case in $Cases.Split(',')) {
   $here = $heard.Contains($password) -or $heard.Contains($user) -or $log.Contains($password) -or $log.Contains($user) -or "$heard$log".Contains($password.Substring(0, 13))
   $found = $here -or -not ($report[-1] -like '*found 0')
   $result = if ($log -match 'RESULT (\{.*\})') { $Matches[1] | ConvertFrom-Json }
-  $red = 0; $blue = 0; $black = 0
+  $red = 0; $blue = 0; $black = 0; $bubble = 0
   if (Test-Path C:\run\unknown.png) {
     $image = [System.Drawing.Bitmap]::FromFile('C:\run\unknown.png')
-    for ($x = 0; $x -lt $image.Width; $x += 2) { for ($y = 0; $y -lt $image.Height; $y += 2) { $c = $image.GetPixel($x, $y); if ($c.R -eq 255 -and $c.G -eq 0 -and $c.B -eq 0) { $red++ } elseif ($c.B -gt 180 -and $c.R -lt 90 -and $c.G -lt 90) { $blue++ } elseif ($c.R + $c.G + $c.B -eq 0) { $black++ } } }
+    for ($x = 0; $x -lt $image.Width; $x += 2) { for ($y = 0; $y -lt $image.Height; $y += 2) { $c = $image.GetPixel($x, $y); if ($c.R -eq 11 -and $c.G -eq 87 -and $c.B -eq 208) { $bubble++ } elseif ($c.R -eq 255 -and $c.G -eq 0 -and $c.B -eq 0) { $red++ } elseif ($c.B -gt 180 -and $c.R -lt 90 -and $c.G -lt 90) { $blue++ } elseif ($c.R + $c.G + $c.B -eq 0) { $black++ } } }
     $image.Dispose()
-    "PICTURE $case red $red blue $blue black $black"
+    "PICTURE $case red $red blue $blue black $black bubble $bubble"
     "IMAGE $case"; [Convert]::ToBase64String([System.IO.File]::ReadAllBytes('C:\run\unknown.png')); 'IMAGEEND'
   }
-  if ($fault -eq 'unmasked') {
-    $right = $red -gt 500
-    "PROOF $case $(if ($right) { 'found' } else { 'MISSED' }): $red red points"
+  if ($fault -in 'unmasked', 'screen') {
+    $right = if ($fault -eq 'screen') { $bubble -gt 100 } else { $red -gt 500 }
+    "PROOF $case $(if ($right) { 'found' } else { 'MISSED' }): $red red points, $bubble points of the window over the page"
   } elseif ($fault) {
     $right = $found
     "PROOF $case $(if ($right) { 'found' } else { 'MISSED' }): $(if ($here) { 'in what was said' } else { ($report | Where-Object { $_ -like 'FOUND*' } | Select-Object -First 2) -join '; ' })"
   } else {
     $right = -not $found -and ($variant -ne 'plan' -or $report[-1] -like '*kept by Chrome 0*') -and $heard -eq $expected[$variant][0] -and $result -and (& $expected[$variant][1] $result)
-    if ($variant -in 'puzzle', 'phone') { $right = $right -and $red -eq 0 -and $blue -gt 100 -and $black -gt 1000 }
+    if ($variant -in 'puzzle', 'phone') { $right = $right -and $red -eq 0 -and $bubble -eq 0 -and $blue -gt 100 -and $black -gt 1000 }
     "CASE $case $(if ($right) { 'right' } else { 'WRONG' }) | $($report[-1])"
     $report | Where-Object { $_ -like 'FOUND*' -or $_ -like 'KEPT*' } | Select-Object -First 8
     if (-not $right) { "heard: $(if ($here) { 'hidden' } else { $heard })"; "expected: $($expected[$variant][0])" }

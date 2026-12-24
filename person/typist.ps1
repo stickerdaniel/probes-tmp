@@ -22,26 +22,43 @@ function Page-Of($path, $document, $open, $secret) {
   'another'
 }
 
+function Print-Of([IntPtr]$handle) {
+  $edges = New-Object Keys+Edges
+  if (-not [Keys]::GetWindowRect($handle, [ref]$edges)) { return }
+  $print = New-Object System.Drawing.Bitmap ($edges.Right - $edges.Left), ($edges.Bottom - $edges.Top)
+  $brush = [System.Drawing.Graphics]::FromImage($print)
+  $canvas = $brush.GetHdc()
+  $done = [Keys]::PrintWindow($handle, $canvas, 2)
+  $brush.ReleaseHdc($canvas)
+  if ($done) { @{ image = $print; left = $edges.Left; top = $edges.Top } }
+}
+
 function Keep-Picture([string]$user) {
   $window = Chrome-Window
   if (-not $window) { return }
-  $handle = [IntPtr]$window.Current.NativeWindowHandle
-  Bring-Up $handle
-  if ([Keys]::GetForegroundWindow() -ne $handle) { return }
   $document = $window.FindFirst('Descendants', $documents)
   if (-not $document) { return }
+  $print = Print-Of ([IntPtr]$window.Current.NativeWindowHandle)
+  if (-not $print) { return }
   $name = $user.Split('@')[0]
   $area = $document.Current.BoundingRectangle
-  $image = New-Object System.Drawing.Bitmap ([int]$area.Width), ([int]$area.Height)
-  $brush = [System.Drawing.Graphics]::FromImage($image)
-  $brush.CopyFromScreen([int]$area.Left, [int]$area.Top, 0, 0, $image.Size)
+  $whole = New-Object System.Drawing.Rectangle 0, 0, ([int]$area.Width), ([int]$area.Height)
+  $picture = New-Object System.Drawing.Bitmap $whole.Width, $whole.Height
+  $brush = [System.Drawing.Graphics]::FromImage($picture)
+  $brush.Clear([System.Drawing.Color]::Black)
+  $hidden = @()
   foreach ($one in $document.FindAll('Descendants', $any)) {
-    $kind = $one.Current.ControlType.ProgrammaticName.Split('.')[1]; $words = $one.Current.Name
-    $speaks = $kind -in 'Text', 'Hyperlink', 'Button', 'ListItem', 'Header', 'HeaderItem' -and ($words -match '@|\d{2}' -or $words.Contains($name))
-    if ($kind -in 'Edit', 'Image', 'ComboBox' -or $speaks) { $b = $one.Current.BoundingRectangle; if (-not $b.IsEmpty) { $brush.FillRectangle([System.Drawing.Brushes]::Black, [int]($b.Left - $area.Left - 3), [int]($b.Top - $area.Top - 3), [int]$b.Width + 6, [int]$b.Height + 6) } }
+    $kind = $one.Current.ControlType.ProgrammaticName.Split('.')[1]; $words = "$($one.Current.Name)"; $b = $one.Current.BoundingRectangle
+    if ($b.IsEmpty -or $one.Current.IsOffscreen) { continue }
+    $place = [System.Drawing.Rectangle]::Intersect($whole, (New-Object System.Drawing.Rectangle ([int]($b.Left - $area.Left)), ([int]($b.Top - $area.Top)), ([int]$b.Width), ([int]$b.Height)))
+    if ($place.IsEmpty) { continue }
+    if ($kind -in 'Edit', 'Image', 'ComboBox' -or $words -match '@|\d{2}' -or $words.Contains($name)) { if ($kind -notin 'Document', 'Group', 'Pane', 'Custom') { $hidden += $place }; continue }
+    if ($kind -notin 'Text', 'Button', 'Hyperlink' -or -not $words.Trim()) { continue }
+    $from = New-Object System.Drawing.Rectangle ($place.X + [int]($area.Left - $print.left)), ($place.Y + [int]($area.Top - $print.top)), $place.Width, $place.Height
+    $brush.DrawImage($print.image, $place, $from, [System.Drawing.GraphicsUnit]::Pixel)
   }
-  if ([Keys]::GetForegroundWindow() -ne $handle) { return }
-  $image.Save("$PSScriptRoot\unknown.png", [System.Drawing.Imaging.ImageFormat]::Png)
+  foreach ($place in $hidden) { $place.Inflate(3, 3); $brush.FillRectangle([System.Drawing.Brushes]::Black, $place) }
+  $picture.Save("$PSScriptRoot\unknown.png", [System.Drawing.Imaging.ImageFormat]::Png)
   Say 'kept a picture without inputs'
 }
 

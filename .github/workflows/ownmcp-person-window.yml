@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{ name: x64, os: windows-latest, cases: "plain,code-subject,puzzle,phone,puzzle+unmasked,phone+unmasked,elsewhere" }, { name: arm, os: windows-11-arm, cases: "plain,code-subject,puzzle,phone,puzzle+unmasked,phone+unmasked,elsewhere" }]
+        include: [{ name: x64, os: windows-latest, cases: "puzzle,phone,elsewhere,phone+unmasked,phone+screen,code-wrong,refused" }, { name: arm, os: windows-11-arm, cases: "puzzle,phone,elsewhere,phone+unmasked,phone+screen,code-wrong,refused" }]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false, path: probe }
