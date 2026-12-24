@@ -39,6 +39,7 @@ faults=[
 ('the address of a refused page is printed',L,'          refuse(refusedPage(event));\n','          refuse(refusedPage(event));\n          if (Option.isSome(decodeFailed(event))) print(JSON.stringify(event));\n',C),
 ('a broken event leaves the watch blind',L,'Effect.catchDefect(listening, () => unwatched)','listening',U),
 ('each refused request ends the run',L,'/^[0-9A-F]{32}$/u.test(networkRequestId) ?','networkRequestId !== "" ?',U),
+('each refused request ends the run in Chrome',L,'/^[0-9A-F]{32}$/u.test(networkRequestId) ?','networkRequestId !== "" ?',C),
 ('a refusal of another site is no stop',L,'if (Option.isNone(failed)) return undefined;','if (Option.isNone(failed) || !JSON.stringify(event).includes("//site.example")) return undefined;',U),
 ('a window that the site opens is no stop',L,'if (making === 0 && ','if (making < 0 && ',U),
 ('a window that the site opens is no stop in Chrome',L,'if (making === 0 && ','if (making < 0 && ',C),

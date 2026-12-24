@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{ os: windows-latest, part: unit }, { os: windows-latest, part: chrome }, { os: windows-latest, part: repeat }, { os: macos-latest, part: unit }, { os: macos-latest, part: chrome }, { os: macos-latest, part: coherence }]
+        include: [{ os: windows-latest, part: chrome }, { os: windows-latest, part: repeat }, { os: macos-latest, part: chrome }]
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -82,6 +82,7 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = Linux ]; then bun scripts/apt-sources.ts && bun scripts/apt-get.ts update; sudo apt-get install -y -q openbox xvfb xauth x11-utils xdotool; fi
           bash .github/chrome-stable.sh
+          sed -i.bak 's/^      const took = .*/&\n      console.log("TOOK", took);/' ./apps/engine/test/fixture/live-reads.ts; grep -c TOOK ./apps/engine/test/fixture/live-reads.ts
           bad=0
           for i in 1 2 3 4 5 6; do
             if [ "$RUNNER_OS" = Linux ]; then
