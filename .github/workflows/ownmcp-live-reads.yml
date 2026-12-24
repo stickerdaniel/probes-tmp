@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{ os: ubuntu-latest, part: static }, { os: ubuntu-latest, part: unit }]
+        include: [{ os: ubuntu-latest, part: looks0 }, { os: ubuntu-latest, part: looks1 }, { os: ubuntu-latest, part: looks2 }, { os: windows-latest, part: looks3 }]
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -92,6 +92,20 @@ jobs:
           done
           echo "PROOF repeat $bad of 10 red"
           exit $bad
+      - if: startsWith(matrix.part, 'looks')
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then bun scripts/apt-sources.ts && bun scripts/apt-get.ts update; sudo apt-get install -y -q openbox xvfb xauth x11-utils xdotool; fi
+          bash .github/chrome-stable.sh
+          python3 -I ../probe/live/looks.py || python -I ../probe/live/looks.py
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            echo "ROUND $i"
+            if [ "$RUNNER_OS" = Linux ]; then
+              xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 180000 ./apps/engine/test/fixture/live-reads.ts -t 'an answer of the page itself'" || true
+            else
+              bun test --timeout 180000 ./apps/engine/test/fixture/live-reads.ts -t 'an answer of the page itself' || true
+            fi
+          done
       - if: matrix.part == 'static'
         working-directory: repo
         run: |
