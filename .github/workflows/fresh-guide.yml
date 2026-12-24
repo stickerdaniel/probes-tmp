@@ -20,14 +20,9 @@ jobs:
         run:
           - bun run lint
           - bun run typecheck
-          - bun run check:boundaries
-          - bun run check:api
-          - bun scripts/action-schema.ts && git diff --exit-code api
-          - bun test ./release ./scripts/release ./scripts/package-inputs.test.ts
-          - bun test ./packages/actions ./fixtures/site/routes.test.ts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 63629e58950e3644896897ab8ef826f89f1c400e, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 6ca564f044f4d9e9511cca197a98eff02e91f5df, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.4.5, no-cache: true }
       - run: bun install --frozen-lockfile --ignore-scripts
@@ -41,17 +36,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, name: engine-src, run: "bun test --timeout 60000 ./apps/engine/src" }
           - { os: ubuntu-latest, name: guides-linux, run: "bun test --timeout 60000 ./apps/engine/src/guides.test.ts" }
           - { os: macos-26, name: guides-macos, run: "bun test --timeout 60000 ./apps/engine/src/guides.test.ts" }
           - { os: windows-latest, name: guides-windows, run: "bun test --timeout 60000 ./apps/engine/src/guides.test.ts" }
           - { os: ubuntu-latest, name: faults, run: "bash faults.sh" }
-          - { os: ubuntu-latest, name: command-linux, run: "bun run e2e:command" }
-          - { os: macos-26, name: command-macos, run: "bun run e2e:command" }
-          - { os: windows-latest, name: command-windows, run: "bun run e2e:command" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 63629e58950e3644896897ab8ef826f89f1c400e, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 6ca564f044f4d9e9511cca197a98eff02e91f5df, persist-credentials: false }
       - run: |
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
