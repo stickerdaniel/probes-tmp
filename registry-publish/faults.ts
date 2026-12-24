@@ -1,7 +1,8 @@
 import { readFile, writeFile } from "node:fs/promises";
 
-const file = "release/registry/candidate.ts";
-const faults: readonly (readonly [string, string, string])[] = [
+type Fault = readonly [string, string, string];
+const workflow = (name: string) => `release/registry/workflows/${name}.yml`;
+const candidate: readonly Fault[] = [
   ["a new recipe is checked by its format alone", "readState(state, checkRecipe)", "readState(state, readable)"],
   ["the last reviewed recipe is checked like a new one", "readState(previous, readable)", "readState(previous, checkRecipe)"],
   ["a served recipe is checked by its format alone", "const recipe = checkRecipe(files);", "const recipe = readable(files);"],
@@ -10,19 +11,71 @@ const faults: readonly (readonly [string, string, string])[] = [
   ["the current request counts as waiting", "new Set([signInDigest(after.recipe), ...after.entry.sameId])", "new Set(after.entry.sameId)"],
   ["a blank reason passes", "Schema.isPattern(/\\S/u)", "Schema.isPattern(/./u)"],
   ["a missing reviewed folder passes", "if (!(await stat(previousDirectory)).isDirectory())", "if (stat === undefined)"],
-  ["an unreadable served file stays out of the summary", "\\nThe host serves a file that no device can read. The version order was not compared with it.\\n", ""],
+  ["an unreadable served file stays out of the summary", "\\nThe host serves a file that no device can read. The release was not compared with it.\\n", ""],
   ["the source is undefined", "source.source.repository", "Reflect.get(source, \"repository\")"],
+  ["the rules skip the served recipe", "return shown === undefined ? [] : brokenRules(shown, after);", "return [];"],
+  ["the rules also bind a withdrawn served version", "if (withdrawnBy({ withdrawn }, served) !== undefined) return [];", ""],
+  ["a refusal is named twice", "Result.fail([...new Map(refused.map((entry) => [JSON.stringify(entry), entry])).values()])", "Result.fail(refused)"],
+  ["an old reason passes for a new request", "...(repeated ? [", "...(repeated && id === \"\" ? ["],
+  ["the same request needs a new reason", "accountsWait === before.source.accountsWait && signInChanges(before.recipe, after.recipe, after.entry).some(isNewRequest)", "accountsWait === before.source.accountsWait"],
+  ["a changed withdrawal stays out of the summary", "...part(\"Changed withdrawals\", reworded),", ""],
+  ["the declared read stays out of the summary", "...part(\"Sign-in requests that count as the same\", kept),", ""],
+  ["a backtick ends the quoted text", ".replaceAll(\"`\", \"'\")", ""],
+  ["an uncompared recipe stays out of the summary", "...part(\"Not compared\", uncompared),", ""],
+  ["a reviewed root may change", "root.name === name && root.text === text", "root.name === name"],
+  ["a reviewed root may go", "!roots.some((root) => root.name === name && root.text === text)", "roots.some((root) => root.name === name && root.text !== text)"],
 ];
-const text = await readFile(file, "utf8");
+const signer: readonly Fault[] = [
+  ["a release does not look at the served version", "if (served !== undefined && isReadable(served, reviewed)) checkOrder(served, version);", ""],
+  ["a release trusts unsigned versions", "served !== undefined && isReadable(served, reviewed)", "served !== undefined"],
+  ["a release keeps foreign files", "  await clean(tree, reviewed);\n", ""],
+  ["a renewal signs for any tree", "if (!(await isWhole(tree, reviewed))) throw", "if (tree === \"\") throw"],
+  ["a renewal revives an expired timestamp", "if (daysLeft(now, timestamp) <= 0) throw", "if (tree === \"\") throw"],
+];
+const site: readonly Fault[] = [
+  ["the hash of the snapshot does not count", "timestamp.signed.meta?.[\"snapshot.json\"]?.hashes?.sha256 === sha256(snapshot.text) &&\n", ""],
+  ["the signature of the snapshot does not count", "  isSigned(snapshot, \"snapshot\", root) &&\n", ""],
+  ["the signature of the targets does not count", "  isSigned(snapshot, \"snapshot\", root) &&\n  isSigned(targets, \"targets\", root);", "  isSigned(snapshot, \"snapshot\", root);"],
+  ["the signature of the timestamp does not count", "  isSigned(timestamp, \"timestamp\", root) &&\n", ""],
+  ["the recipes file does not count", "return sha256(recipes) === hashIn(served.targets);", "return recipes.byteLength > 0;"],
+  ["an unreviewed root passes", "held.some(({ text }, index) => text !== reviewed[index]?.text)", "held.length === 0"],
+  ["the download takes what no reviewed root signed", "if (!isReadable(served, reviewed)) throw", "if (reviewed.length === 0) throw"],
+  ["the download takes another file than the signed one", "recipes === undefined || sha256(recipes) !== hash", "recipes === undefined"],
+  ["an unreadable host counts as empty", "Buffer.from(\"unreadable\")", "Buffer.from(\"\")"],
+  ["news trusts a changed tree", "if (!(await isWhole(tree, reviewed))) return true;", ""],
+  ["an older tree passes", "held.snapshot.signed.version < open.snapshot.signed.version", "held.snapshot.signed.version > open.snapshot.signed.version"],
+  ["a foreign public state holds the renewal up", "open === undefined || !isReadable(open, reviewed)", "open === undefined"],
+  ["the clean tree loses the repository", "names.filter((name) => name !== \".git\")", "names"],
+  ["the clean tree keeps unsigned metadata", "document.signed.version === Number(version) && roots.some((root) => isSigned(document, role, root))", "document.signed.version === Number(version)"],
+  ["the clean tree keeps a recipes file with another hash", "return name === `${sha256(bytes)}.${targetName}`;", "return name.endsWith(targetName);"],
+];
+const pins: readonly Fault[] = [["another pin passes", "if [ \"$pins\" != \"  OWNMCP_SHA: \\\"$OWNMCP_SHA\\\"\" ]; then", "if [ -z \"$pins\" ]; then"]];
+const renewal: readonly Fault[] = [["the renewal skips the public state", "        run: bun --no-install ownmcp/release/registry/site.ts current served \"$ADDRESS\" registry/roots\n", "        run: echo\n"]];
+const tests = (...names: readonly string[]) => names.map((name) => `release/registry/${name}.test.ts`);
+const groups = [
+  { file: "release/registry/candidate.ts", faults: candidate, run: tests("candidate", "approval") },
+  { file: "release/registry/sign.ts", faults: signer, run: tests("sign", "site") },
+  { file: "release/registry/site.ts", faults: site, run: tests("sign", "site") },
+  { file: workflow("check"), faults: pins, run: tests("workflows") },
+  { file: workflow("refresh"), faults: renewal, run: tests("workflows") },
+];
 let green = 0;
-for (const [name, from, to] of faults) {
-  if (text.split(from).length !== 2) throw new Error(`${name}: the text is not there once.`);
-  await writeFile(file, text.replace(from, () => to));
-  const child = Bun.spawn(["bun", "test", "--timeout", "60000", "release/registry/candidate.test.ts", "release/registry/approval.test.ts"], { stdout: "ignore", stderr: "pipe" });
-  const output = await child.stderr.text();
-  const red = [...new Set([...output.matchAll(/\(fail\) (.+?) \[/gu)].map(([, title]) => title))];
-  if ((await child.exited) === 0) green += 1;
-  console.log(`${red.length === 0 ? "GREEN" : "red"} | ${name} | ${red.join("; ")}`);
+for (const { file, faults, run } of groups) {
+  const text = await readFile(file, "utf8");
+  for (const [name, from, to] of faults) {
+    if (text.split(from).length !== 2) {
+      green += 1;
+      console.log(`ABSENT | ${name}`);
+      continue;
+    }
+    await writeFile(file, text.replace(from, () => to));
+    const child = Bun.spawn(["bun", "test", "--timeout", "60000", ...run], { stdout: "ignore", stderr: "pipe" });
+    const output = await child.stderr.text();
+    const red = [...new Set([...output.matchAll(/\(fail\) (.+?) \[/gu)].map(([, title]) => title))];
+    await child.exited;
+    if (red.length === 0) green += 1;
+    console.log(`${red.length === 0 ? "GREEN" : "red"} | ${name} | ${red.join("; ")}`);
+  }
+  await writeFile(file, text);
 }
-await writeFile(file, text);
 process.exitCode = green === 0 ? 0 : 1;
