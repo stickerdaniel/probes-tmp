@@ -4,18 +4,24 @@ on:
     branches: [probe/ownmcp-live-reads]
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 defaults:
   run:
     shell: bash
 jobs:
   part:
     name: ${{ matrix.part }} ${{ matrix.os }}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[13,1,2,3,4,5,6,7,8,9,10,11,12,1,2,3,4,5,6,7,8,9,10,11,12,13,2,3,4,5,6,7,8,9,10,11,12,13,1,3,4,5,6,7,8,9,10,11,12,13,1,2,4,5,6,7,8,9,10,11,12,13,1,2]')[strategy.job-index] || 1) }}
+      queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include: [{ os: ubuntu-latest, part: static }, { os: ubuntu-latest, part: faults0 }, { os: ubuntu-latest, part: faults1 }, { os: ubuntu-latest, part: faults2 }, { os: ubuntu-latest, part: faults3 }, { os: ubuntu-latest, part: faults4 }]
+        include: [{ os: ubuntu-latest, part: static }, { os: ubuntu-latest, part: chrome }, { os: ubuntu-latest, part: coherence }, { os: windows-latest, part: chrome }, { os: macos-latest, part: chrome }, { os: macos-latest, part: coherence }]
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -50,6 +56,7 @@ jobs:
         working-directory: repo
         run: |
           bash .github/chrome-stable.sh
+          bun test --timeout 60000 ./apps/engine/test/live-reads.test.ts ./fixtures/site/
           if [ "$RUNNER_OS" = Linux ]; then
             xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 300000 ./apps/engine/test/fixture/live-reads.ts"
           else
@@ -86,13 +93,19 @@ jobs:
           bad=0
           for i in 1 2 3 4 5 6; do
             if [ "$RUNNER_OS" = Linux ]; then
-              xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 300000 ./apps/engine/test/fixture/live-reads.ts -t 'an answer of the page itself|a refused page ends the run'" || bad=$((bad+1))
+              xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 300000 ./apps/engine/test/fixture/live-reads.ts -t 'an answer of the page itself|a refused page ends the run|a first page that refuses'" || bad=$((bad+1))
             else
-              bun test --timeout 300000 ./apps/engine/test/fixture/live-reads.ts -t 'an answer of the page itself|a refused page ends the run' || bad=$((bad+1))
+              bun test --timeout 300000 ./apps/engine/test/fixture/live-reads.ts -t 'an answer of the page itself|a refused page ends the run|a first page that refuses' || bad=$((bad+1))
             fi
           done
           echo "PROOF repeat $bad of 6 red"
           exit $bad
+      - if: matrix.part == 'steps'
+        working-directory: repo
+        run: |
+          bash .github/chrome-stable.sh
+          python -I ../probe/live/steps.py
+          for i in 1 2 3 4 5 6 7 8 9 10; do echo "ROUND $i"; bun test --timeout 300000 ./apps/engine/test/fixture/live-reads.ts -t 'a refused page ends the run' || true; done
       - if: startsWith(matrix.part, 'looks')
         working-directory: repo
         run: |

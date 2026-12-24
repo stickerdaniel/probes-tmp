@@ -56,7 +56,12 @@ faults=[
 ('the program hears what a person types',L,'      const look = Effect.gen(function* () {','      yield* Effect.ignore(chrome.call("Network.enable", {}, sessionId));\n      const look = Effect.gen(function* () {',C),
 ('a request leaves before the status is known',L,'!("contextId" in params) && (','(',U),
 ('an unknown command reaches Chrome',L,'if (method !== "Runtime.evaluate") return ','if (method === "") return ',U),
-('a page is loaded after a stop',L,'if (method === "Page.navigate") return Effect.andThen(open, passed);','if (method === "Page.navigate") return passed;',U),
+('a page is loaded after a stop',L,'() => unwatched), Effect.andThen(open, passed));','() => unwatched), passed);',U),
+('the address is opened before the program hears',L,'{ ...params, url: "about:blank" }','params',U),
+('the address is opened before the program hears, in Chrome',L,'{ ...params, url: "about:blank" }','params',C),
+('a page that the engine has already is not heard',L,'Effect.catch(chrome.call("Log.enable", {}, sessionId), () => unwatched)','Effect.void',U),
+('a page that cannot be heard goes on',L,'sessionId), () => unwatched), Effect','sessionId), () => Effect.void), Effect',U),
+('the address of a refused page stands in the log of the engine',L,('          refuse(refusedPage(event));\n','`${engine.logs.join("\\n")}\\n`'),('          refuse(refusedPage(event));\n          if (Option.isSome(decodeFailed(event))) process.env["LAST"] = JSON.stringify(event);\n','`${engine.logs.join("\\n")}\\n${process.env["LAST"]}`'),C),
 ('HOLDS: another wrapper around the request',G,'`"use strict"; (async (binding, request) =>','`"use strict"; void 0; (async (binding, request) =>',C),
 ('a page that does not open is loaded again',L,'Effect.tapError(work, ({ _tag }) => Effect.sync(() => stop(','Effect.tapError(work, ({ _tag }) => Effect.sync(() => void (',C),
 ('a named status excuses every error',L,'if (!watch.met()) watch','if (also.length === 0) watch',C),
@@ -83,14 +88,16 @@ faults=[
 ]
 part,parts=map(int,sys.argv[2].split('/')); missed=0
 for test in (U,C):
-    r=subprocess.run(['bun','test','--timeout','180000',test],cwd=root,capture_output=True,text=True,errors='replace')
+    r=subprocess.run(['bun','test','--timeout','300000',test],cwd=root,capture_output=True,text=True,errors='replace')
     if r.returncode: print('BROKEN without a fault: '+test+' '+(r.stdout+r.stderr)[-1500:]); sys.exit(1)
 for name,file,old,new,test in faults[part::parts]:
-    p=f'{root}/{file}'; s=open(p).read(); n=s.count(old)
-    if n!=1: print(f'BROKEN {name}: {n} places'); missed+=1; continue
-    open(p,'w').write(s.replace(old,new))
+    p=f'{root}/{file}'; s=open(p).read(); pairs=[(old,new)] if isinstance(old,str) else list(zip(old,new)); n=[s.count(o) for o,_ in pairs]
+    if set(n)!={1}: print(f'BROKEN {name}: {n} places'); missed+=1; continue
+    changed=s
+    for o,w in pairs: changed=changed.replace(o,w)
+    open(p,'w').write(changed)
     try:
-        r=subprocess.run(['bun','test','--timeout','180000',test],cwd=root,capture_output=True,text=True,errors='replace'); out=r.stdout+r.stderr
+        r=subprocess.run(['bun','test','--timeout','300000',test],cwd=root,capture_output=True,text=True,errors='replace'); out=r.stdout+r.stderr
         failed=sorted(set(x.split(' [')[0] for x in re.findall(r'^\(fail\) (.*)$',out,re.M)))
         holds=name.startswith('HOLDS'); right=(r.returncode==0)==holds
         print(('CAUGHT ' if right else 'MISSED ')+name+' | '+(' ; '.join(f[:120] for f in failed) or out[-300:].replace('\n',' ')),flush=True); missed+=not right
