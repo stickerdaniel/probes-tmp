@@ -3,7 +3,7 @@
   "on": {
     "push": {
       "branches": [
-        "probe/ownmcp-sign-in-macos"
+        "check/ownmcp-sign-in-macos"
       ],
       "paths": [
         "sign-in/start"
@@ -11,7 +11,7 @@
     }
   },
   "concurrency": {
-    "group": "probe/ownmcp-sign-in-macos",
+    "group": "check/ownmcp-sign-in-macos",
     "cancel-in-progress": true
   },
   "permissions": {
@@ -28,60 +28,6 @@
   "jobs": {
     "macos": {
       "runs-on": "macos-latest",
-      "timeout-minutes": 45,
-      "steps": [
-        {
-          "run": "git config --global core.autocrlf false"
-        },
-        {
-          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "with": {
-            "repository": "ownmcp/ownmcp",
-            "ref": "765201ed67e1bd80ef15c2b2b51c42fd69e6fdf2",
-            "persist-credentials": false
-          }
-        },
-        {
-          "run": "bash .github/chrome-stable.sh hold"
-        },
-        {
-          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
-          "with": {
-            "bun-version": "1.4.5"
-          }
-        },
-        {
-          "run": "bun install --frozen-lockfile --ignore-scripts\nbun packages/sqlcipher/build.ts build\nbun packages/icu/build.ts fetch\nbun packages/icu/build.ts build"
-        },
-        {
-          "run": "bash .github/chrome-stable.sh\n(cd apps/desktop && bunx playwright install webkit chromium)"
-        },
-        {
-          "name": "The units of the interface",
-          "if": "${{ !cancelled() }}",
-          "run": "bun run test apps/desktop"
-        },
-        {
-          "name": "The whole interface in WebKit",
-          "if": "${{ !cancelled() }}",
-          "working-directory": "apps/desktop",
-          "run": "bun run playwright test --project=webkit --project=webkit-macos --workers=3"
-        },
-        {
-          "name": "The other cases of the interface",
-          "id": "others",
-          "working-directory": "apps/desktop",
-          "run": "bun run playwright test --config e2e/interface/playwright.config.ts $(ls e2e/interface/cases | grep -vE \"^connect[.]ts$\" | sed \"s#^#cases/#\") --workers=3",
-          "if": "${{ !cancelled() }}"
-        }
-      ],
-      "concurrency": {
-        "group": "slot-macos-1",
-        "queue": "max"
-      }
-    },
-    "macos_rust": {
-      "runs-on": "macos-latest",
       "timeout-minutes": 75,
       "env": {
         "CARGO_TERM_COLOR": "never",
@@ -95,6 +41,9 @@
             "ref": "765201ed67e1bd80ef15c2b2b51c42fd69e6fdf2",
             "persist-credentials": false
           }
+        },
+        {
+          "run": "bash .github/chrome-stable.sh hold"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -233,9 +182,25 @@
           "if": "${{ !cancelled() }}"
         },
         {
-          "name": "Lint the shell",
+          "run": "bash .github/chrome-stable.sh\n(cd apps/desktop && bunx playwright install webkit chromium)",
+          "if": "${{ !cancelled() }}"
+        },
+        {
+          "name": "The units of the interface",
+          "if": "${{ !cancelled() }}",
+          "run": "bun run test apps/desktop"
+        },
+        {
+          "name": "The whole interface in WebKit",
+          "if": "${{ !cancelled() }}",
           "working-directory": "apps/desktop",
-          "run": "cargo clippy --locked --workspace --all-targets",
+          "run": "bun run playwright test --project=webkit --project=webkit-macos --workers=3"
+        },
+        {
+          "name": "The other cases of the interface",
+          "id": "others",
+          "working-directory": "apps/desktop",
+          "run": "bun run playwright test --config e2e/interface/playwright.config.ts $(ls e2e/interface/cases | grep -vE \"^connect[.]ts$\" | sed \"s#^#cases/#\") --workers=3",
           "if": "${{ !cancelled() }}"
         },
         {
@@ -243,10 +208,16 @@
           "if": "${{ !cancelled() }}",
           "working-directory": "apps/desktop",
           "run": "red=0\nfor round in $(seq 1 10); do\n  echo \"=== round $round of 10 begins $(date -u +%T)\"\n  if cargo test --no-fail-fast --locked -p ownmcp --features custom-protocol,webview-probe --test grants > \"$RUNNER_TEMP/grants.log\" 2>&1 && grep -q \"test result: ok. 2 passed; 0 failed\" \"$RUNNER_TEMP/grants.log\"; then\n    echo \"=== round $round green\"\n    grep -E \"^test \" \"$RUNNER_TEMP/grants.log\"\n  else\n    echo \"=== round $round RED\"\n    red=$((red + 1))\n    cat \"$RUNNER_TEMP/grants.log\"\n  fi\ndone\necho \"=== $((10 - red)) of 10 green\"\ntest \"$red\" = 0\n"
+        },
+        {
+          "name": "Lint the shell",
+          "working-directory": "apps/desktop",
+          "run": "cargo clippy --locked --workspace --all-targets",
+          "if": "${{ !cancelled() }}"
         }
       ],
       "concurrency": {
-        "group": "slot-macos-2",
+        "group": "slot-check-macos-1",
         "queue": "max"
       }
     }
