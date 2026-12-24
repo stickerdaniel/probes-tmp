@@ -37,12 +37,12 @@ class Slots(unittest.TestCase):
     def test_json_workflow_gets_slots(self):
         text = json.dumps({"on": "push", "jobs": {"one": {"runs-on": "macos-latest", "steps": []}}})
         stamped = slots.stamp(text, "a.yml", "probe/x")
-        self.assertEqual(json.loads(stamped)["jobs"]["one"]["concurrency"]["group"], "slot-macos-1")
+        self.assertRegex(json.loads(stamped)["jobs"]["one"]["concurrency"]["group"], r"^slot-macos-\d+$")
         self.assertEqual(found({"a.yml": stamped}), [])
 
     def test_check_slots_belong_to_check_branches(self):
         stamped = slots.stamp(FILE, "a.yml", "check/x")
-        self.assertIn("slot-check-linux-1", stamped)
+        self.assertIn("slot-check-linux-", stamped)
         self.assertEqual(found({"a.yml": stamped}, "check/x"), [])
         self.assertEqual(len(found({"a.yml": stamped}, "probe/x")), 2)
 

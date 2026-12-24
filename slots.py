@@ -5,10 +5,10 @@ python3 slots.py --check [--branch NAME] [FILE...]   only report jobs without a 
 python3 slots.py --guard [--only PREFIX]   cancel active runs without slots, runs on main
 """
 
-JOBS = 6
-MACOS = 2
+JOBS = 16
+MACOS = 3
 
-CHECK_JOBS = 2
+CHECK_JOBS = 4
 CHECK_MACOS = 1
 GUARD_JOBS = 1
 
