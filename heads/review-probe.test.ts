@@ -62,9 +62,10 @@ test("every open action, a partly deleted account and a restart leave the data",
   answers["reclaim offers"] = storage.selections?.length;
   for (const name of (await listed()).filter((n) => n !== "ownmcp_account_disconnect")) for (const a of [account, partly]) {
     const args = name === "ownmcp_storage_reclaim" ? { selections: [a, ...(storage.selections ?? []).map(({ id }) => id)] } : /limit|schedule|pause|resume/.test(name) ? { account: a } : name === "ownmcp_settings_set" ? { autostart: true } : {};
-    const answer = await outcome(name, args as never);
+    const answer = await Promise.race([outcome(name, args as never), Bun.sleep(5_000).then(() => "no answer within 5 seconds")]);
     answers[`${name} ${a === account ? "whole" : "partly"}`] = typeof answer === "object" ? "answered" : answer;
   }
+  console.log(JSON.stringify({ asked: answers }));
   answers["disconnect"] = await outcome("ownmcp_account_disconnect", { account });
   answers["disconnect partly"] = await outcome("ownmcp_account_disconnect", { account: partly });
   close();
