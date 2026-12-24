@@ -2,7 +2,7 @@ import { test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { Effect } from "effect";
-import { connectReport, undoReport } from "@ownmcp/actions/reports";
+import { connectReport, undoReport } from "../../../packages/actions/reports.ts";
 import { bytesOf } from "./configurator-fixture.ts";
 import { device, fileOf, npm, put, real, short } from "./r2-lib.ts";
 const starts = (home: string) => { const r = Bun.spawnSync([path.join(npm, "node_modules/.bin/codex"), "mcp", "list"], { env: { PATH: process.env["PATH"], HOME: home } }); return [r.exitCode, r.stderr.toString().split("\n").filter((l) => !l.startsWith("WARNING")).join("\n").slice(0, 500)]; };

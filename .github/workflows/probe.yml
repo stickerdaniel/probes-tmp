@@ -10,8 +10,8 @@ jobs:
           - { os: ubuntu-latest, part: fuzz, seed: 1 }
           - { os: ubuntu-latest, part: stress, seed: 2 }
           - { os: ubuntu-latest, part: e2e, seed: 3 }
-          - { os: ubuntu-latest, part: faults, seed: 4 }
-          - { os: macos-latest, part: files, seed: 5 }
+          - { os: ubuntu-latest, part: faults, seed: 0 }
+          - { os: ubuntu-latest, part: faults, seed: 1 }
           - { os: windows-latest, part: files, seed: 6 }
     concurrency:
       group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[13,1,2,3,4,5,6,7,8,9,10,11,12,1,2,3,4,5,6,7,8,9,10,11,12,13,2,3,4,5,6,7,8,9,10,11,12,13,1,3,4,5,6,7,8,9,10,11,12,13,1,2,4,5,6,7,8,9,10,11,12,13,1,2]')[strategy.job-index] || 1) }}
@@ -42,6 +42,19 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then echo "PROBE_BIN=$(cygpath -w "$prefix/g")" >> "$GITHUB_ENV"; else echo "PROBE_BIN=$prefix/g/bin" >> "$GITHUB_ENV"; fi
           echo "PROBE_NPM=$prefix" >> "$GITHUB_ENV"
           node_modules/.bin/codex --version; node_modules/.bin/claude --version
+      - name: Build the addon
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+      - name: The parent
+        if: matrix.part == 'stress'
+        run: |
+          git fetch -q --depth 1 origin 5e9d4ee3acca1062570f2887dbf64ca2f34ba375
+          git worktree add -q ../old FETCH_HEAD && cd ../old && git rev-parse HEAD
+          bun install --frozen-lockfile --ignore-scripts
+          cp -r ../own/packages/sqlcipher/build packages/sqlcipher/
+          cp ../pr/probe/r2-lib.ts ../pr/probe/r2-stress.ts apps/engine/test/
+          bun test --timeout 60000 -t "still waits" ./apps/engine/test/r2-stress.ts 2>&1 | grep "RESULT\|rror" || true
       - name: Fuzz
         if: matrix.part == 'fuzz'
         run: |
@@ -53,14 +66,13 @@ jobs:
       - name: End to end
         if: matrix.part == 'e2e'
         run: |
-          bun packages/sqlcipher/build.ts build
           bun packages/icu/build.ts fetch && bun packages/icu/build.ts build
           bun apps/engine/test/r2-e2e.ts
       - name: Faults
         if: matrix.part == 'faults'
-        run: bun apps/engine/test/r2-faults.ts
+        run: HALF=$SEED bun apps/engine/test/r2-faults.ts
       - name: Files
         if: matrix.part == 'files'
         run: |
           bun test --timeout 120000 ./apps/engine/test/r2-files.ts 2>&1 || true
-          bun test --timeout 120000 ./apps/engine/src/profiles.test.ts ./apps/engine/src/client-connect.test.ts ./apps/engine/test/connect-client.ts 2>&1 | tail -40
+          bun test --timeout 120000 ./apps/engine/src/profiles.test.ts ./apps/engine/src/client-connect.test.ts ./apps/engine/test/connect-client.ts 2>&1 | grep -v "^(pass)\|^(skip)" | tail -80

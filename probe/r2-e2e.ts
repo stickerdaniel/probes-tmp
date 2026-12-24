@@ -44,15 +44,15 @@ await script(async () => {
     say(`${wrong ? "WRONG" : "ok"} queued ${two} behind ${one} cancel=${cancel} ${wait}`, { undone: tag(undone), answers, right: right[two], later: later[two], entry: file, again: tag(again) });
   }
   for (const wait of [0, 50, 100, 150, 200, 250, 300, 400, 500, 700]) {
-    for (const id of ids) await cli("client", "undo", "--client", id, "--others"); reset();
-    await cli("client", "connect", "--client", "claude-code", "--profile", "shared", "--others");
+    for (const id of ids) await cli("client", "undo", "--client", id, "--others", "true"); reset();
+    await cli("client", "connect", "--client", "claude-code", "--profile", "shared", "--others", "true");
     const c = spawned(["client", "connect", "--client", "codex-cli", "--profile", "shared"]); await Bun.sleep(wait);
     const undone = await cli("client", "undo", "--client", "claude-code"); const right = await states(); const answer = await c.answer; await Bun.sleep(1000);
     const later = await states();
-    const refused = !tag(undone).startsWith("0");
+    const refused = !tag(undone).startsWith("0"); if (refused) say("refused", undone.parsed);
     say(`${!refused && later["shared"] !== "closed" ? "WRONG" : "ok"} shared ${wait}`, { undone: tag(undone), connect: answer, right: right["shared"], later: later["shared"], claudeEntry: entry("claude-code"), codexEntry: entry("codex-cli") });
   }
-  for (const id of ids) { await cli("client", "undo", "--client", id, "--others"); } reset();
+  for (const id of ids) { await cli("client", "undo", "--client", id, "--others", "true"); } reset();
   for (const id of ids) say(`change of profile ${id}`, { a: tag(await cli("client", "connect", "--client", id, "--profile", "one")), b: tag(await cli("client", "connect", "--client", id, "--profile", "two")), has: fs.readFileSync(id === "claude-code" ? claude : codex, "utf8").match(/--client-profile", ?\n? *"[a-z]+/gu), u: tag(await cli("client", "undo", "--client", id)), entry: entry(id) });
   await daemon.stop();
   say("marker", filesUnder(work).filter((f) => f !== claude && f !== codex && fs.statSync(f).size < 50_000_000 && fs.readFileSync(f).includes(T)).map((f) => path.relative(work, f)));

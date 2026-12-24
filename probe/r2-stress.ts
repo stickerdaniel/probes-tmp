@@ -37,7 +37,7 @@ test("stress", async () => {
       yield* Effect.all(Array.from({ length: 3 + rnd(5) }, () => run), { concurrency: "unbounded" });
       yield* Effect.sleep(150);
       const state = yield* profilesOf(client);
-      const saved = JSON.parse(fs.readFileSync(file, "utf8")) as any;
+      const saved = (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { profiles: [{ id: "default" }] }) as any;
       const savedState = Object.fromEntries(saved.profiles.map((p: any) => [p.id, p.disconnected === true ? "closed" : "open"]));
       const connectedNow = saved.connected ?? {}; const chosen = saved.chosen ?? {};
       stable = true;
@@ -60,7 +60,7 @@ test("stress", async () => {
       const undos = logs.filter((l) => good(l) && l.id === id); if (undos.length === 0) continue;
       const last = undos.reduce((a, b) => (b.start > a.start ? b : a));
       if (logs.some((l) => l.op === "connect" && l.id === id && l.end > last.start && l.start > last.start)) continue;
-      if ((final.connectedNow[id] ?? ["never"]).length > 0) bad("an ended assistant is connected", { id, ...detail() });
+      if ((final.connectedNow[id] ?? [final.chosen[id] ?? id]).some((p: string) => final.state[p] === "open")) bad("an ended assistant is connected", { id, ...detail() });
     }
     const lastUndo = Math.max(0, ...logs.filter((l) => good(l)).map((l) => l.start));
     for (const u of logs.filter((l) => good(l))) if (!logs.some((l) => l.op === "connect" && l.start > u.start)) {
@@ -88,7 +88,7 @@ test("a connect after an end that still waits for a call", async () => {
       const u = cancel ? "cancelled" : tag((yield* Fiber.join(undoing)) as any);
       yield* Effect.sleep(2000);
       return { connect: c, entryThen, undo: u, entryAtEnd: bytesOf(file)?.includes("ownmcp-stdio") === true, state: (yield* profilesOf(client))["codex-cli"] };
-    }));
+    }), { qualifies: () => Effect.succeed(true) });
     console.log("RESULT late undo", JSON.stringify({ cancel, ...out }));
   }
 }, 60_000);

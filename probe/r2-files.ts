@@ -25,8 +25,8 @@ for (const id of ["claude-code", "codex-cli"] as Id[]) for (const [name, close, 
   const answers: string[] = [];
   const out = await device(where, (client) => Effect.gen(function* () {
     const save = (r: any) => { answers.push(JSON.stringify(r)); return short(r); };
-    close(file);
-    const c = save(yield* Effect.result(client["client connect"]({ client: id }))); const same = bytesOf(file) === base[id]; const profile = (yield* profilesOf(client))[id];
+    close(file); let control = "written"; if (win && name.startsWith("ACL")) { try { fs.appendFileSync(file, ""); fs.writeFileSync(file, base[id]); } catch (e: any) { control = e.code; } console.log("ACL before", Bun.spawnSync(["icacls", file]).stdout.toString().replace(/\s+/gu, " ")); }
+    const c = save(yield* Effect.result(client["client connect"]({ client: id }))); const same = bytesOf(file) === base[id]; const profile = (yield* profilesOf(client))[id]; if (win && name.startsWith("ACL")) console.log("ACL after", Bun.spawnSync(["icacls", file]).stdout.toString().replace(/\s+/gu, " "), "a person's own write:", control);
     open(file);
     const c2 = same ? save(yield* Effect.result(client["client connect"]({ client: id }))) : undefined;
     if (name.includes("link") && !name.startsWith("relative")) fs.chmodSync(file, 0o400); else if (!name.startsWith("relative")) close(file);
