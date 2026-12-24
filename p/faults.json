@@ -1,14 +1,110 @@
 [
  [
-  "no change",
-  "451",
-  "--test pixel_parity --test markdown --test review_page --test comment",
+  "no split after the spaces",
+  "450",
+  "--test layout leading",
+  [
+   [
+    "crates/sosie-core/src/text.rs",
+    "                shape_break[k] = true;\n",
+    ""
+   ]
+  ]
+ ],
+ [
+  "images: weights in eighths",
+  "img",
+  "--test markdown --test comment",
+  [
+   [
+    "crates/sosie-core/src/paint/sampler.rs",
+    "((at >> 12) & 15) as u32",
+    "((at >> 12) & 14) as u32"
+   ]
+  ]
+ ],
+ [
+  "images: half a texel to the side",
+  "img",
+  "--test markdown --test comment",
+  [
+   [
+    "crates/sosie-core/src/paint/sampler.rs",
+    "let at = at - (1 << 15);",
+    "let at = at - (1 << 14);"
+   ]
+  ]
+ ],
+ [
+  "ring: opaque background on an issue",
+  "ring",
+  "--test avatar_ellipse --test comment",
+  [
+   [
+    "crates/sosie-core/src/github/comment.rs",
+    "p.avatar(avatar_rect, radii, avatar, Rgba::TRANSPARENT, chrome);",
+    "p.avatar(avatar_rect, radii, avatar, Rgba::hex(0xffffff), chrome);"
+   ]
+  ]
+ ],
+ [
+  "ring: spread of 0.5 px",
+  "ring",
+  "--test avatar_ellipse",
+  [
+   [
+    "crates/sosie-core/src/github/comment.rs",
+    "oval.shadow(1.0,",
+    "oval.shadow(0.5,"
+   ]
+  ]
+ ],
+ [
+  "budget: no change",
+  "budget",
+  "--test pixel_parity --test markdown --test comment --test review_page",
   []
  ],
  [
-  "border as two filled corners",
-  "451",
-  "--test pixel_parity --test markdown --test review_page --test comment",
+  "budget: glyph curves as before #443",
+  "budget",
+  "--test pixel_parity --test markdown --test comment --test review_page",
+  [
+   [
+    "crates/sosie-core/src/paint/curve.rs",
+    "let carry = !convex;",
+    "let carry = convex;"
+   ]
+  ]
+ ],
+ [
+  "budget: g-emoji one pixel lower",
+  "budget",
+  "--test pixel_parity --test markdown --test comment --test review_page",
+  [
+   [
+    "crates/sosie-core/src/text.rs",
+    "let baseline = baseline + relative + aligned;",
+    "let baseline = baseline + relative + aligned + 0.5;"
+   ]
+  ]
+ ],
+ [
+  "budget: check mark on the device pixel",
+  "budget",
+  "--test pixel_parity --test markdown --test comment --test review_page",
+  [
+   [
+    "crates/sosie-core/src/github/markdown.rs",
+    "            x: check_x.round(),",
+    "            x: (check_x * 2.0).round() / 2.0,"
+   ]
+  ]
+ ],
+ [
+  "budget: corners of two filled contours",
+  "budget",
+  "--test pixel_parity --test markdown --test comment --test review_page",
   [
    [
     "crates/sosie-core/src/paint/shapes.rs",
@@ -18,50 +114,26 @@
   ]
  ],
  [
-  "round box as an outline that is not convex",
-  "451",
-  "--test pixel_parity --test markdown --test review_page --test comment",
+  "426: no request for the pack",
+  "426",
+  "--test fonts --lib",
   [
    [
-    "crates/sosie-core/src/paint/shapes.rs",
-    "kind == Contour::Filled)",
-    "kind == Contour::Filled && r.w < 0.0)"
+    "crates/sosie-core/src/fonts.rs",
+    "_ if offset == 0 && in_ranges(&cjk_only::CJK_ONLY, c) => Some(Pack::Cjk),",
+    ""
    ]
   ]
  ],
  [
-  "icon arcs in quarters",
-  "451",
-  "--test pixel_parity --test markdown --test review_page --test comment",
+  "426: a smiling face from the mono font",
+  "426",
+  "--test fonts --lib",
   [
    [
-    "crates/sosie-core/src/paint/svg/path.rs",
-    "Some(_) => 2.0 * std::f64::consts::FRAC_PI_3,",
-    "Some(_) => std::f64::consts::FRAC_PI_2,"
-   ]
-  ]
- ],
- [
-  "same faults, exact pools: border as two filled corners",
-  "budget",
-  "--test pixel_parity --test markdown --test review_page --test comment",
-  [
-   [
-    "crates/sosie-core/src/paint/shapes.rs",
-    "let kind = if stroked {",
-    "let kind = if stroked && width > 1e9 {"
-   ]
-  ]
- ],
- [
-  "same faults, exact pools: not convex",
-  "budget",
-  "--test pixel_parity --test markdown --test review_page --test comment",
-  [
-   [
-    "crates/sosie-core/src/paint/shapes.rs",
-    "kind == Contour::Filled)",
-    "kind == Contour::Filled && r.w < 0.0)"
+    "crates/sosie-core/src/fonts/emoji_only.rs",
+    "'\\u{2638}'..='\\u{263a}'",
+    "'\\u{2638}'..='\\u{2639}'"
    ]
   ]
  ]
