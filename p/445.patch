@@ -1,0 +1,391 @@
+diff --git a/crates/sosie-core/src/github/comment.rs b/crates/sosie-core/src/github/comment.rs
+index 84c8cb2..00f1d84 100644
+--- a/crates/sosie-core/src/github/comment.rs
++++ b/crates/sosie-core/src/github/comment.rs
+@@ -368,6 +368,7 @@ impl Painter<'_> {
+                     x,
+                     (x0, x1),
+                     (u.gap(size, 1.0) + baseline - origin, size / 10.0),
++                    self.dpr,
+                 ) {
+                     self.items.push(Item::Fill {
+                         shape: Shape {
+diff --git a/crates/sosie-core/src/github/markdown.rs b/crates/sosie-core/src/github/markdown.rs
+index 6c6a734..1bc073c 100644
+--- a/crates/sosie-core/src/github/markdown.rs
++++ b/crates/sosie-core/src/github/markdown.rs
+@@ -449,6 +449,7 @@ struct Line {
+ #[derive(Clone, Copy, Default)]
+ struct Decorations {
+     underline: Option<Underline>,
++    underline_size: f32,
+     underline_relative: f32,
+     strike: Option<Line>,
+     code_strike: Option<Line>,
+@@ -722,7 +723,9 @@ pub(crate) fn underline_pieces(
+     x: f32,
+     (x0, x1): (f32, f32),
+     (offset, thickness): (f32, f32),
++    dpr: f32,
+ ) -> Vec<(f32, f32)> {
++    let device = |v: f32| (v * dpr + 0.5).floor() / dpr;
+     let band = (offset + INK_SKIP_INSET, offset + thickness - INK_SKIP_INSET);
+     let dilation = thickness.min(INK_SKIP_MAX_DILATION);
+     let mut holes: Vec<(f32, f32)> = line
+@@ -731,7 +734,10 @@ pub(crate) fn underline_pieces(
+         .filter_map(|(face, size, g, _)| {
+             let band = (band.0 - g.y, band.1 - g.y);
+             let (a, b) = crate::paint::intercept(fonts, face, g.id, size, band)?;
+-            Some((x + g.x + a - dilation, x + g.x + b + dilation))
++            Some((
++                device(x + g.x + a - dilation),
++                device(x + g.x + b + dilation),
++            ))
+         })
+         .collect();
+     holes.sort_by(|a, b| a.0.total_cmp(&b.0));
+@@ -788,8 +794,11 @@ pub(crate) fn effective_class<'a>(stack: &[&'a str]) -> (&'a str, bool) {
+ }
+ 
+ pub(crate) fn syntax_look(pal: &Palette, stack: &[&str]) -> Option<SyntaxLook> {
+-    let (class, bold) = effective_class(stack);
+-    let rule = pal.syntax.iter().find(|s| s.class == class)?;
++    let (rule, bold) = (1..=stack.len()).rev().find_map(|end| {
++        let (class, bold) = effective_class(&stack[..end]);
++        let rule = pal.syntax.iter().find(|s| s.class == class)?;
++        Some((rule, bold))
++    })?;
+     Some(SyntaxLook {
+         color: rule.color,
+         weight: if bold {
+@@ -2718,13 +2727,14 @@ impl<'a> Engine<'a> {
+     }
+ 
+     fn code_para(&self, row: &CodeRow, ctx: &Ctx, word: Rgba) -> Result<Para, LimitError> {
++        let base = self.style(ctx);
+         let CodeInlines {
+             inlines,
+             underlines,
+         } = code_inlines(
+             self.pal,
+             &row.html,
+-            &self.style(ctx),
++            &base,
+             word,
+             SUGGESTION_MARK_RADIUS * self.scale,
+             self.max_depth,
+@@ -2734,6 +2744,7 @@ impl<'a> Engine<'a> {
+             .map(|underline| Deco {
+                 decorations: Decorations {
+                     underline,
++                    underline_size: base.size,
+                     ..Decorations::default()
+                 },
+                 offset: Offset::default(),
+@@ -3188,6 +3199,7 @@ impl<'a> Engine<'a> {
+         }
+         if let Some(underline) = syntax_underline(self.pal, &c.syntax) {
+             c.decorations.underline = Some(underline);
++            c.decorations.underline_size = c.size;
+         }
+     }
+ 
+@@ -3365,6 +3377,7 @@ impl<'a> Engine<'a> {
+                     color: c.color,
+                     auto: false,
+                 });
++                c.decorations.underline_size = c.size;
+                 c.decorations.underline_relative = ctx.offset.relative;
+             }
+             "g-emoji" => {
+@@ -4188,6 +4201,7 @@ impl<'a> Engine<'a> {
+                 let baseline = y + line.baseline + d.offset.relative;
+                 let Decorations {
+                     underline,
++                    underline_size,
+                     underline_relative,
+                     strike,
+                     code_strike,
+@@ -4223,36 +4237,26 @@ impl<'a> Engine<'a> {
+                             color,
+                         }));
+                 }
+-                let line_baseline = y + line.baseline + underline_relative;
+-                let origin = self.snap(line_baseline + seg.parent) - seg.parent;
+-                let text_top = origin - ascent;
+-                let below_glyphs = underline_relative - d.offset.relative;
+-                let underline = underline.map(|u| {
+-                    (
+-                        u,
+-                        self.snap(text_top + (ascent + u.gap(style.size, self.scale))),
+-                    )
+-                });
+-                if let Some((u, top)) = underline {
+-                    let thickness = line_thickness(style.size);
++                if let Some(u) = underline {
++                    let at =
++                        y + line.baseline + underline_relative + u.gap(underline_size, self.scale);
++                    let glyphs = self.snap(baseline + seg.parent) - seg.parent;
+                     for (a, b) in underline_pieces(
+                         self.fonts,
+                         line,
+                         seg.inline,
+                         x,
+                         (x + seg.x0, x + seg.x1),
+-                        (
+-                            u.gap(style.size, self.scale) + line_baseline - origin + below_glyphs,
+-                            style.size / 10.0,
+-                        ),
++                        (at - glyphs, underline_size / 10.0),
++                        self.dpr,
+                     ) {
+                         self.items.push(Item::Fill {
+                             shape: Shape {
+                                 rect: Rect {
+                                     x: a,
+-                                    y: top,
++                                    y: self.snap(at),
+                                     w: b - a,
+-                                    h: thickness,
++                                    h: line_thickness(underline_size),
+                                 },
+                                 radii: Radii::default(),
+                             },
+diff --git a/crates/sosie-core/src/github/review.rs b/crates/sosie-core/src/github/review.rs
+index 726af63..61f0022 100644
+--- a/crates/sosie-core/src/github/review.rs
++++ b/crates/sosie-core/src/github/review.rs
+@@ -231,6 +231,7 @@ const AUTHOR_LINE: f32 = 19.0;
+ const TIMELINE_X: f32 = 16.0;
+ const BADGE: f32 = 32.0;
+ const BADGE_TOP: f32 = 16.0;
++const BADGE_BORDER: f32 = 2.0;
+ const SUMMARY_X: f32 = 41.0;
+ const SUMMARY_TOP: f32 = 21.0;
+ const SUMMARY_BOTTOM: f32 = 16.0;
+@@ -1416,7 +1417,22 @@ pub fn render_review(
+         w: BADGE,
+         h: BADGE,
+     };
+-    fill(&mut p, badge, Radii::all(BADGE / 2.0), badge_bg);
++    let inset = BADGE_BORDER / 2.0;
++    let back = Rect {
++        x: badge.x + inset,
++        y: badge.y + inset,
++        w: BADGE - BADGE_BORDER,
++        h: BADGE - BADGE_BORDER,
++    };
++    fill(&mut p, back, Radii::all(BADGE / 2.0 - inset), badge_bg);
++    p.items.push(Item::Border {
++        shape: Shape {
++            rect: p.rect(badge),
++            radii: Radii::all(BADGE / 2.0),
++        },
++        width: BADGE_BORDER,
++        color: ctx.pal.background,
++    });
+     icon(&mut p, path, badge.x + 8.0, badge.y + 8.0, icon_color);
+     line.paint(&mut p, chrome, SUMMARY_X, text_top, &label);
+     p.paint_text(
+diff --git a/crates/sosie-core/tests/markdown.rs b/crates/sosie-core/tests/markdown.rs
+index 79acd61..52a575e 100644
+--- a/crates/sosie-core/tests/markdown.rs
++++ b/crates/sosie-core/tests/markdown.rs
+@@ -21,6 +21,8 @@ const PARITY_FIXTURES: usize = 116;
+ const FALLBACK_FIXTURES: usize = 8;
+ const CHECKBOX_PAINT: f64 = 0.2;
+ const MIN_CHECKBOXES: usize = 200;
++const UNDERLINE_PAINT: f64 = 0.05;
++const MIN_UNDERLINES: usize = 200;
+ const IMAGE_PAINT: f64 = 0.02;
+ const MIN_IMAGES: usize = 48;
+ const COPY_BUTTONS: usize = 68;
+@@ -487,6 +489,7 @@ fn page_fixtures_within_the_gates() {
+     let mut failures: Vec<String> = Vec::new();
+     let mut captures = Vec::new();
+     let mut checkbox_paint: Vec<(String, f64)> = Vec::new();
++    let mut underline_paint: Vec<(String, f64)> = Vec::new();
+     let mut image_paint: Vec<(String, f64)> = Vec::new();
+     let mut button_paint: Vec<(String, f64)> = Vec::new();
+     for f in fixtures().iter().filter(|f| f.suite == "parity") {
+@@ -681,6 +684,21 @@ fn page_fixtures_within_the_gates() {
+                 let share = diff as f64 / area.max(1) as f64;
+                 checkbox_paint.push((format!("{key}#{i}"), share));
+             }
++            let accent = match theme(variant) {
++                Theme::Light => Rgba::rgb(9, 105, 218),
++                Theme::Dark => Rgba::rgb(68, 147, 248),
++            };
++            let underlines = list.items.iter().filter_map(|item| match item {
++                Item::Fill { shape, color } if *color == accent && shape.rect.h <= 2.0 => {
++                    Some(shape.rect)
++                }
++                _ => None,
++            });
++            for (i, r) in underlines.enumerate() {
++                let outside = common::outside([r.x, r.y, r.w, r.h], DPR, w, h);
++                let (diff, area) = masked_diff(&pm.rgba, &expected, w, h, &outside, TOLERANCE, 0);
++                underline_paint.push((format!("{key}#{i}"), diff as f64 / area.max(1) as f64));
++            }
+             for (i, r) in copies.iter().enumerate() {
+                 let outside = outside(r, w, h);
+                 let (diff, area) = masked_diff(&pm.rgba, &expected, w, h, &outside, TOLERANCE, 0);
+@@ -757,6 +775,24 @@ fn page_fixtures_within_the_gates() {
+         blotted.is_empty(),
+         "checkboxes above {CHECKBOX_PAINT}: {blotted:#?}"
+     );
++    let moved: Vec<&(String, f64)> = underline_paint
++        .iter()
++        .filter(|(_, share)| *share > UNDERLINE_PAINT)
++        .collect();
++    println!(
++        "underline paint: {} pieces, worst {:?}",
++        underline_paint.len(),
++        underline_paint.iter().max_by(|a, b| a.1.total_cmp(&b.1))
++    );
++    assert!(
++        underline_paint.len() >= MIN_UNDERLINES,
++        "{} underline pieces",
++        underline_paint.len()
++    );
++    assert!(
++        moved.is_empty(),
++        "underline pieces above {UNDERLINE_PAINT}: {moved:#?}"
++    );
+     let misdrawn: Vec<&(String, f64)> = button_paint
+         .iter()
+         .filter(|(_, share)| *share > COPY_BUTTON_PAINT)
+diff --git a/crates/sosie-core/tests/markup.rs b/crates/sosie-core/tests/markup.rs
+index 72e6085..e0ccc92 100644
+--- a/crates/sosie-core/tests/markup.rs
++++ b/crates/sosie-core/tests/markup.rs
+@@ -827,13 +827,11 @@ fn unreviewed_attributes_are_red_at_runtime_and_on_replay() {
+     }
+ }
+ 
+-const RED_STACKS: [&str; 8] = [
++const RED_STACKS: [&str; 6] = [
+     "pl-k pl-mb",
+     "pl-mb pl-k",
+     "pl-ii pl-k",
+     "pl-k pl-ii",
+-    "pl-mb pl-kos",
+-    "pl-ii pl-kos",
+     "pl-en pl-mh",
+     "pl-sr pl-cce",
+ ];
+@@ -871,6 +869,8 @@ fn reviewed_token_stacks_stay_clean_and_keep_their_look() {
+     for stack in [
+         "pl-kos pl-mb",
+         "pl-kos pl-ii",
++        "pl-mb pl-kos",
++        "pl-ii pl-kos",
+         "pl-mh pl-en",
+         "pl-s pl-cce",
+         "pl-s pl-s1 pl-kos",
+@@ -891,12 +891,30 @@ fn reviewed_token_stacks_stay_clean_and_keep_their_look() {
+     assert_ne!(list(&span("pl-mb")), list(&span("pl-kos")));
+     assert_eq!(list(&span("pl-kos pl-ii")), list(&span("pl-ii")));
+     assert_ne!(list(&span("pl-ii")), list(&span("pl-kos")));
++    assert_eq!(list(&span("pl-mb pl-kos")), list(&span("pl-mb")));
++    assert_eq!(list(&span("pl-ii pl-kos")), list(&span("pl-ii")));
+     assert_eq!(list(&span("pl-mh pl-en")), list(&span("pl-mh")));
+     let repeated = markup::signatures(&span("pl-s pl-s pl-cce"), Root::Row, DEPTH).unwrap();
+     let single = markup::signatures(&span("pl-s pl-cce"), Root::Row, DEPTH).unwrap();
+     assert_eq!(repeated, single);
+ }
+ 
++#[test]
++fn a_token_without_a_color_keeps_the_color_around_it_in_diff_rows() {
++    let fonts = all_fonts();
++    for theme in [Theme::Light, Theme::Dark] {
++        for (outer, plain) in [("pl-s", "pl-cce"), ("pl-c1", "pl-kos"), ("pl-mb", "pl-kos")] {
++            let lists = |inner: &str| {
++                let html =
++                    format!(r#"<span class="{outer}">a<span class="{inner}">tok</span>b</span>"#);
++                row_and_suggestion(&fonts, "src/lib.rs", &html, theme, 800.0).map(|(l, _)| l)
++            };
++            assert_eq!(lists(plain), lists(outer), "{plain} in {outer}");
++            assert_ne!(lists(plain), lists("pl-k"), "{plain} in {outer}");
++        }
++    }
++}
++
+ #[test]
+ fn a_block_that_resolves_right_to_left_is_red_and_others_stay_clean() {
+     let arabic = "\u{0645}\u{0631}\u{062d}\u{0628}\u{0627}";
+diff --git a/crates/sosie-core/tests/review_page.rs b/crates/sosie-core/tests/review_page.rs
+index 8522ed0..2ad93f5 100644
+--- a/crates/sosie-core/tests/review_page.rs
++++ b/crates/sosie-core/tests/review_page.rs
+@@ -33,6 +33,7 @@ const BOX_RADIUS: f32 = 6.0;
+ const BOX_TOLERANCE: u8 = 16;
+ const STRONG: u8 = 32;
+ const STRAY: usize = 16;
++const BADGE_STRAY: usize = 8;
+ const BUTTON: &str = "View reviewed changes";
+ const BADGES: [f32; 3] = [160.0, 44.0, 37.0];
+ const MARKER: [f32; 2] = [100.0, 20.0];
+@@ -129,6 +130,7 @@ struct SummaryIn {
+     #[serde(rename = "box")]
+     frame: Option<Area>,
+     markdown: Option<MarkdownIn>,
++    badge: Area,
+ }
+ 
+ #[derive(Deserialize)]
+@@ -791,7 +793,7 @@ fn ink(rgba: &[u8], w: u32, part: Rect) -> [u8; 3] {
+         .unwrap()
+ }
+ 
+-fn strong_pixels(ours: &[u8], theirs: &[u8], w: u32, part: Rect) -> usize {
++fn pixels_off(ours: &[u8], theirs: &[u8], w: u32, part: Rect, level: u8) -> usize {
+     let device = |v: f32| (v * DPR).round() as i32;
+     let near =
+         |x: i32, y: i32| (y - 1..=y + 1).flat_map(move |y| (x - 1..=x + 1).map(move |x| (x, y)));
+@@ -801,7 +803,7 @@ fn strong_pixels(ours: &[u8], theirs: &[u8], w: u32, part: Rect) -> usize {
+             let a = pixel(ours, w, x, y);
+             !near(x, y).any(|(x, y)| {
+                 let b = pixel(theirs, w, x, y);
+-                a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= STRONG)
++                a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= level)
+             })
+         })
+         .count()
+@@ -1205,7 +1207,7 @@ fn review_pages_within_the_gates() {
+                     h: ICON,
+                 });
+                 for part in markers.chain(arrows) {
+-                    let off = strong_pixels(&pm.rgba, &expected, w, part);
++                    let off = pixels_off(&pm.rgba, &expected, w, part, STRONG);
+                     if off > 0 {
+                         geometry.push(format!("{off} strong pixels in the part at {part:?}"));
+                     }
+@@ -1217,13 +1219,25 @@ fn review_pages_within_the_gates() {
+                         w: BADGES[0] - BADGES[1],
+                         h: BADGES[2],
+                     };
+-                    let off = strong_pixels(&pm.rgba, &expected, w, badges);
++                    let off = pixels_off(&pm.rgba, &expected, w, badges, STRONG);
+                     if off > STRAY {
+                         geometry.push(format!("{off} strong pixels in the review's badges"));
+                     }
+                 }
++                if let Some(b) = cap.summary.as_ref().map(|s| s.badge) {
++                    let badge = Rect {
++                        x: b.x,
++                        y: b.y,
++                        w: b.w,
++                        h: b.h,
++                    };
++                    let off = pixels_off(&pm.rgba, &expected, w, badge, TOLERANCE);
++                    if off > BADGE_STRAY {
++                        geometry.push(format!("{off} pixels off in the review's icon"));
++                    }
++                }
+                 if let Some(line) = g.summary {
+-                    let off = strong_pixels(&pm.rgba, &expected, w, line);
++                    let off = pixels_off(&pm.rgba, &expected, w, line, STRONG);
+                     if off > STRAY {
+                         geometry.push(format!("{off} strong pixels in the summary line"));
+                     }

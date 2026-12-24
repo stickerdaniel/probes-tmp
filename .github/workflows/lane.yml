@@ -1,0 +1,39 @@
+name: sosie-lane
+on:
+  push:
+    branches: [probe/sosie-lane]
+permissions:
+  contents: read
+env:
+  BASE: 1ce36e364284cd922311646580680b2f05d57e1b
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { jobs: "${{ steps.jobs.outputs.jobs }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - id: jobs
+        run: echo "jobs=$(jq -c . p/jobs.json)" >> "$GITHUB_OUTPUT"
+  check:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        include: "${{ fromJSON(needs.plan.outputs.jobs) }}"
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: probe, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: stickerdaniel/sosie, ref: "${{ env.BASE }}", path: sosie, persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with: { node-version: 24, package-manager-cache: false }
+      - working-directory: sosie
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: tools/fetch-goldens.sh && ${{ matrix.run }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "${{ matrix.name }}", path: out, retention-days: 3 }
