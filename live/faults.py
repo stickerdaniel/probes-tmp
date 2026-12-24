@@ -22,6 +22,9 @@ faults=[
 ('the run goes on after a stop',L,'if (reason !== undefined) {','if (reason === "") {',C),
 ('the data of the account stays',L,'await callAction(live.engine.target, "account delete-data", { account, classes: ["browser", "mirror"] });','',C),
 ('the keys of the folder stay',F,'await Effect.runPromise(Effect.forEach(keys, (ref) => keyring.remove(ref)));','',C),
+('the program uses the keys of the app',F,'account: `${nameOf(readNote(folder))}${ref.account}`','account: ref.account',C),
+('a foreign key is no reason to stop',F,'if (foreign.length > 0) throw','if (foreign.length > 99) throw',U),
+('the keys are checked after the engine ran',L,'  keysToRemove(openFolder(given, seams.app));\n','',U),
 ('the sign-in has no date',L,'  noteSignIn(folder);\n','',C),
 ]
 part,parts=map(int,sys.argv[2].split('/')); missed=0
