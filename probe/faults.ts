@@ -1,7 +1,7 @@
 import fs from "node:fs";
 
 const file = "src-tauri/src/bridge.rs";
-const kept = fs.readFileSync(file, "utf8");
+const kept = fs.readFileSync(file, "utf8").replaceAll("\r\n", "\n");
 const busyOnly = "error.raw_os_error() == Some(ERROR_PIPE_BUSY as i32) && ";
 const limit = " && std::time::Instant::now() + BUSY_PAUSE <= end";
 const opens = "    let pipe = free_instance(endpoint).await?;\n";

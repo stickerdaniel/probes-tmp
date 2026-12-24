@@ -191,8 +191,12 @@ const third = run("other.ts", "0", "560", "300", "140", "1");
 const thirdReader = third.stdout.pipeThrough(new TextDecoderStream()).getReader();
 const thirdSays = async () => JSON.parse((await thirdReader.read()).value ?? "{}");
 await thirdSays();
-const thirdTries = async () => {
-  third.stdin.write("try\n");
+const thirdStarts = async () => {
+  third.stdin.write("start\n");
+  await third.stdin.flush();
+};
+const thirdStops = async (): Promise<{ readonly tries: number; readonly answered: number; readonly front: number }> => {
+  third.stdin.write("stop\n");
   await third.stdin.flush();
   return thirdSays();
 };
@@ -253,18 +257,11 @@ const measured = async ({ row, round, button, input, way, opens }: Case) => {
     place = screenOf(await evaluate(`front.place(${JSON.stringify(button)})`));
     if (topAt(place[0] ?? 0, place[1] ?? 0) !== app.pid) throw new Error(`The button ${button} is covered.`);
   }
+  await thirdStarts();
   const person = run("person.ts", ...inputs[input], ...place.map(String));
   const seen: Array<{ readonly at: number; readonly pid: number }> = [];
   const windows = new Map<number, number>();
-  const tries: Array<{ readonly answered: boolean; readonly front: boolean }> = [];
   const label = button === "plain" ? "plain" : `dialog: ${button}`;
-  let running = true;
-  const trying = (async () => {
-    while (running || tries.length < 3) {
-      tries.push(await thirdTries());
-      await Bun.sleep(100);
-    }
-  })();
   const clicked = async () => (await evaluate(`front.events.slice(${events})`)).filter(({ kind, target }: { readonly kind: string; readonly target: string }) => kind === "click" && target === label).length;
   const limit = opens ? 90_000 : 2_500;
   let lookedAt = 0;
@@ -286,8 +283,7 @@ const measured = async ({ row, round, button, input, way, opens }: Case) => {
     if (passed() > limit) break;
     await Bun.sleep(20);
   }
-  running = false;
-  await trying;
+  const rival = await thirdStops();
   await person.exited;
   const keyboard = (await person.stdout.text()).trim();
   const clicks = await clicked();
@@ -317,7 +313,7 @@ const measured = async ({ row, round, button, input, way, opens }: Case) => {
     events: await evaluate(`front.events.slice(${events}, ${events} + 60)`),
     appAllowed: appFronts().slice(appBefore),
     engineAllowed: engineFronts().slice(engineBefore),
-    third: { tries: tries.length, everInFront: tries.some(({ front, answered }) => front || answered) || seen.some((one) => one.pid === third.pid) },
+    third: { ...rival, everInFront: rival.front > 0 || rival.answered > 0 || seen.some((one) => one.pid === third.pid) },
   });
   await other.close();
   return windows.size;

@@ -15,9 +15,22 @@ setInterval(() => {
   }
 }, 10);
 
+let racing = false;
+let seen = { tries: 0, answered: 0, front: 0 };
+const race = () => {
+  if (!racing) return;
+  seen = { tries: seen.tries + 1, answered: seen.answered + (user.SetForegroundWindow(window) !== 0 ? 1 : 0), front: seen.front + (inFront().window === window ? 1 : 0) };
+  setTimeout(race, 1);
+};
+
 for await (const line of console) {
-  if (line !== "try") continue;
-  const answered = user.SetForegroundWindow(window) !== 0;
-  await Bun.sleep(300);
-  console.log(JSON.stringify({ answered, front: inFront().window === window }));
+  if (line === "start") {
+    seen = { tries: 0, answered: 0, front: 0 };
+    racing = true;
+    race();
+  }
+  if (line === "stop") {
+    racing = false;
+    console.log(JSON.stringify(seen));
+  }
 }
