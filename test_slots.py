@@ -57,7 +57,7 @@ def run_guard(runs, answer, only=""):
 
 
 def run(number, branch="probe/x"):
-    return {"id": number, "event": "push", "path": f"{number}.yml", "head_branch": branch, "head_sha": "abc", "html_url": f"https://run/{number}"}
+    return {"id": number, "event": "push", "status": "in_progress", "path": f"{number}.yml", "head_branch": branch, "head_sha": "abc", "html_url": f"https://run/{number}"}
 
 
 class Guard(unittest.TestCase):
@@ -101,12 +101,31 @@ class Guard(unittest.TestCase):
 
     def test_unreadable_run_does_not_hide_the_next_one(self):
         def answer(url):
-            if url.endswith("/7.yml"):
+            if "/7.yml" in url:
                 raise http.client.IncompleteRead(b"")
             return self.files(url)
 
         code, posted, _ = run_guard([run(7), run(8)], answer)
         self.assertEqual((code, posted), (1, ["8/cancel", "8/force-cancel"]))
+
+    def test_second_source_answers_while_the_first_is_down(self):
+        def answer(url):
+            if "raw.githubusercontent.com" in url:
+                raise urllib.error.URLError("Backend.max_conn reached")
+            return FILE if "/contents/7.yml" in url else None
+
+        code, posted, _ = run_guard([run(7)], answer)
+        self.assertEqual((code, posted), (0, ["7/cancel", "7/force-cancel"]))
+
+    def test_run_missing_in_the_status_lists_is_found(self):
+        def answer(url):
+            if "/actions/runs?" in url:
+                listed = [] if "status=" in url else [run(7), {**run(8), "status": "completed"}]
+                return json.dumps({"workflow_runs": listed})
+            return self.files(url)
+
+        code, posted, _ = run_guard([], answer)
+        self.assertEqual((code, posted), (0, ["7/cancel", "7/force-cancel"]))
 
     def test_unreadable_list_does_not_hide_the_other_runs(self):
         def answer(url):

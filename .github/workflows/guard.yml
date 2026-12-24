@@ -13,7 +13,9 @@ jobs:
       actions: write
       contents: read
     steps:
-      - shell: bash
-        env:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
           GH_TOKEN: ${{ github.token }}
-        run: curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/slots.py" | python3 - --guard --only probe/slots-
+        run: python3 slots.py --guard --only probe/slots-

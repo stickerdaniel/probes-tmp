@@ -250,27 +250,31 @@ def fetch(request, attempts):
             time.sleep(attempt)
 
 
-def file_at(sha, path):
-    url = f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{sha}/{urllib.parse.quote(path)}"
-    return fetch(url, 3).decode()
-
-
-def api(path, method="GET"):
+def github(path, method="GET", accept="application/vnd.github+json"):
     request = urllib.request.Request(
         f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/{path}",
         method=method,
-        headers={
-            "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
-            "Accept": "application/vnd.github+json",
-        },
+        headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}", "Accept": accept},
     )
-    return json.loads(fetch(request, 3 if method == "GET" else 1) or "{}")
+    return fetch(request, 3 if method == "GET" else 1)
+
+
+def file_at(sha, path):
+    path = urllib.parse.quote(path)
+    try:
+        return fetch(f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{sha}/{path}", 2).decode()
+    except FAILURES:
+        return github(f"contents/{path}?ref={sha}", accept="application/vnd.github.raw+json").decode()
+
+
+def newest_runs():
+    return json.loads(github("actions/runs?per_page=100"))["workflow_runs"]
 
 
 def runs_with(status):
     page = 1
     while True:
-        batch = api(f"actions/runs?status={status}&per_page=100&page={page}")["workflow_runs"]
+        batch = json.loads(github(f"actions/runs?status={status}&per_page=100&page={page}"))["workflow_runs"]
         yield from batch
         if len(batch) < 100:
             return
@@ -281,7 +285,7 @@ def cancel(run):
     accepted = False
     for action in ("cancel", "force-cancel"):
         try:
-            api(f"actions/runs/{run['id']}/{action}", "POST")
+            github(f"actions/runs/{run['id']}/{action}", "POST")
             accepted = True
         except urllib.error.HTTPError as error:
             if error.code != 409:
@@ -292,13 +296,14 @@ def cancel(run):
 def guard(only):
     failed = False
     runs = {}
-    for status in ("queued", "pending", "waiting", "requested", "in_progress"):
+    for status in ("newest", "pending", "queued", "in_progress"):
         try:
-            for run in runs_with(status):
-                runs[run["id"]] = run
+            for run in newest_runs() if status == "newest" else runs_with(status):
+                if run["status"] != "completed":
+                    runs[run["id"]] = run
         except FAILURES as error:
             failed = True
-            print(f"::error::Runs with status {status} not listed: {error!r}")
+            print(f"::error::Runs not listed ({status}): {error!r}")
     for run in runs.values():
         if run["event"] == "workflow_run" or run["path"].startswith("dynamic/") or str(run["id"]) == os.environ.get("GITHUB_RUN_ID"):
             continue
