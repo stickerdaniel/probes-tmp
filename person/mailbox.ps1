@@ -27,6 +27,14 @@ function Page-Of($path, $document, $open, $secret) {
 
 function Search-Field($seen) { @($seen.window.FindAll('Descendants', $edits) | Where-Object { $_.Current.Name -like 'Search*' -and -not $_.Current.IsOffscreen })[0] }
 
+function Shows($document, $names) {
+  foreach ($name in $names) {
+    $exact = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $name, [System.Windows.Automation.PropertyConditionFlags]::IgnoreCase)
+    if ($document.FindFirst('Descendants', $exact)) { return $true }
+  }
+  $false
+}
+
 function Newest-From($seen, [datetime]$since) {
   foreach ($item in $seen.document.FindAll('Descendants', $items)) {
     $name = $item.Current.Name
@@ -77,7 +85,7 @@ try {
     Write-Into $seen $field $rule.query
     [Keys]::Press(13)
     $until = (Get-Date).AddSeconds(20)
-    do { Start-Sleep -Milliseconds 500; $seen = Look } until (($seen.page -eq 'done' -and (Speaks-Of $seen.document $rule.results)) -or (Get-Date) -gt $until)
+    do { Start-Sleep -Milliseconds 500; $seen = Look } until (($seen.page -eq 'done' -and (Shows $seen.document $rule.results)) -or (Get-Date) -gt $until)
     if ((Get-Date) -gt $until) { End-Here 'the search gave no page of results' }
     $step = 'result'
     $mail = Newest-From $seen $since
