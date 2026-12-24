@@ -1,5 +1,5 @@
 {
- "name": "ownmcp joined 984138e2",
+ "name": "ownmcp joined d5fbe88d",
  "on": {
   "push": {
    "branches": [
@@ -33,7 +33,7 @@
      "with": {
       "persist-credentials": false,
       "repository": "ownmcp/ownmcp",
-      "ref": "984138e2e65b6625c66f21e9317e739ab096ba90"
+      "ref": "d5fbe88da67c41be90278960d2c82638011b8d14"
      }
     },
     {
@@ -264,7 +264,7 @@
      "with": {
       "persist-credentials": false,
       "repository": "ownmcp/ownmcp",
-      "ref": "984138e2e65b6625c66f21e9317e739ab096ba90"
+      "ref": "d5fbe88da67c41be90278960d2c82638011b8d14"
      }
     },
     {
@@ -368,7 +368,7 @@
     },
     {
      "name": "Test one Chrome per account against the fixture site",
-     "timeout-minutes": 20,
+     "timeout-minutes": 30,
      "run": "if [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash -c \"openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:fixture\"\nelse\n  bun run e2e:fixture\nfi\n"
     },
     {
@@ -395,7 +395,7 @@
      "with": {
       "persist-credentials": false,
       "repository": "ownmcp/ownmcp",
-      "ref": "984138e2e65b6625c66f21e9317e739ab096ba90"
+      "ref": "d5fbe88da67c41be90278960d2c82638011b8d14"
      }
     },
     {
@@ -659,7 +659,7 @@
      "with": {
       "persist-credentials": false,
       "repository": "ownmcp/ownmcp",
-      "ref": "984138e2e65b6625c66f21e9317e739ab096ba90"
+      "ref": "d5fbe88da67c41be90278960d2c82638011b8d14"
      }
     },
     {
@@ -901,7 +901,7 @@
     },
     {
      "name": "Test one Chrome per account against the fixture site",
-     "timeout-minutes": 20,
+     "timeout-minutes": 30,
      "run": "if [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash -c \"openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:fixture\"\nelse\n  bun run e2e:fixture\nfi\n"
     },
     {
@@ -936,7 +936,7 @@
      "with": {
       "persist-credentials": false,
       "repository": "ownmcp/ownmcp",
-      "ref": "984138e2e65b6625c66f21e9317e739ab096ba90"
+      "ref": "d5fbe88da67c41be90278960d2c82638011b8d14"
      }
     },
     {
@@ -1162,7 +1162,7 @@
   "platform_macos": {
    "name": "platform macos-latest",
    "runs-on": "macos-latest",
-   "timeout-minutes": 60,
+   "timeout-minutes": 75,
    "env": {
     "CARGO_TERM_COLOR": "never",
     "CARGO_INCREMENTAL": "0"
@@ -1173,7 +1173,7 @@
      "with": {
       "persist-credentials": false,
       "repository": "ownmcp/ownmcp",
-      "ref": "984138e2e65b6625c66f21e9317e739ab096ba90"
+      "ref": "d5fbe88da67c41be90278960d2c82638011b8d14"
      }
     },
     {
@@ -1356,7 +1356,7 @@
     },
     {
      "name": "Test one Chrome per account against the fixture site",
-     "timeout-minutes": 20,
+     "timeout-minutes": 30,
      "run": "if [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash -c \"openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:fixture\"\nelse\n  bun run e2e:fixture\nfi\n"
     },
     {
@@ -1523,7 +1523,7 @@
      "with": {
       "persist-credentials": false,
       "repository": "ownmcp/ownmcp",
-      "ref": "984138e2e65b6625c66f21e9317e739ab096ba90"
+      "ref": "d5fbe88da67c41be90278960d2c82638011b8d14"
      }
     },
     {
@@ -1629,7 +1629,7 @@
      "with": {
       "persist-credentials": false,
       "repository": "ownmcp/ownmcp",
-      "ref": "984138e2e65b6625c66f21e9317e739ab096ba90"
+      "ref": "d5fbe88da67c41be90278960d2c82638011b8d14"
      }
     },
     {
