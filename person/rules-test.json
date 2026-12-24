@@ -1,1 +1,36 @@
-{ "scheme": "http", "hosts": ["127.0.0.1:8787"], "start": ["/"], "form": ["/login"], "code": ["/checkpoint/challenge*"], "words": ["code", "email"], "done": ["/feed/"], "patience": 6 }
+{
+  "scheme": "http",
+  "hosts": [
+    "127.0.0.1:8787"
+  ],
+  "start": [
+    "/"
+  ],
+  "form": [
+    "/login",
+    "/login/"
+  ],
+  "code": [
+    "/checkpoint/challenge*"
+  ],
+  "words": [
+    [
+      "code",
+      "驗證碼",
+      "验证码",
+      "bestätigungscode"
+    ],
+    [
+      "email",
+      "e-mail",
+      "電子郵件",
+      "电子邮件",
+      "信箱",
+      "@"
+    ]
+  ],
+  "done": [
+    "/feed/"
+  ],
+  "patience": 6
+}

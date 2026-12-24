@@ -13,6 +13,9 @@ public static class Keys {
   [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint x, uint y, uint data, IntPtr extra);
   public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(120); mouse_event(2, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] public struct Edges { public int Left; public int Top; public int Right; public int Bottom; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Edges edges);
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr canvas, uint flags);
   static void Send(ushort vk, ushort scan, uint flags) { var one = new Input { type = 1, key = new Key { vk = vk, scan = scan, flags = flags } }; SendInput(1, new[] { one }, 40); }
   public static void Letter(char letter) { Send(0, letter, 4); Send(0, letter, 6); }
   public static void Press(ushort vk) { Send(vk, 0, 0); Send(vk, 0, 2); }
@@ -69,15 +72,17 @@ function Matches($path, $list) { foreach ($one in $list) { if ($path -eq $one -o
 $texts = Kind ([System.Windows.Automation.ControlType]::Text)
 function Speaks-Of($document, $words) {
   $text = (@($document.FindAll('Descendants', $texts) | ForEach-Object { $_.Current.Name }) -join ' ').ToLowerInvariant()
-  foreach ($word in $words) { if (-not $text.Contains($word)) { return $false } }
+  foreach ($group in $words) { if (-not @(@($group) | Where-Object { $text.Contains($_) }).Count) { return $false } }
   $true
 }
+
+function Named($element, $names, $ids) { ($element.Current.Name -and @(@($names) | Where-Object { $element.Current.Name -like $_ }).Count -gt 0) -or ($element.Current.AutomationId -and @(@($ids) | Where-Object { $element.Current.AutomationId -like $_ }).Count -gt 0) }
 
 function Look {
   for ($try = 0; $try -lt 10; $try++) {
     try { return Look-Once } catch {
       $why = $_.Exception; while ($why.InnerException -and $why -isnot [Ended]) { $why = $why.InnerException }
-      if ($why -isnot [System.Windows.Automation.ElementNotAvailableException]) { throw }
+      if ($why -isnot [System.Windows.Automation.ElementNotAvailableException] -and $why -isnot [System.Runtime.InteropServices.COMException]) { throw }
       Start-Sleep -Milliseconds 150
     }
   }
@@ -96,7 +101,7 @@ function Look-Once {
   $secret = @($fields | Where-Object { $_.Current.IsPassword })
   $open = @($fields | Where-Object { -not $_.Current.IsPassword })
   $path = $place.AbsolutePath
-  $page = Page-Of $path $document $open $secret
+  $page = Page-Of $path $document $open $secret $place.Authority
   @{ page = $page; window = $window; document = $document; open = $open; secret = $secret }
 }
 

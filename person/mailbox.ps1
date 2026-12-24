@@ -2,7 +2,7 @@ param([string]$Rules)
 $ErrorActionPreference = 'Stop'
 $step = 'start'
 . "$PSScriptRoot\window.ps1"
-$rule = Get-Content $Rules -Raw | ConvertFrom-Json
+$rule = Get-Content $Rules -Raw -Encoding UTF8 | ConvertFrom-Json
 $owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
 $security = New-Object System.IO.Pipes.PipeSecurity
 $security.AddAccessRule((New-Object System.IO.Pipes.PipeAccessRule($owner, 'FullControl', 'Allow')))
@@ -17,15 +17,22 @@ $items = Kind ([System.Windows.Automation.ControlType]::ListItem)
 $folder = "$env:LOCALAPPDATA\Temp\ownmcp-mailbox-$([guid]::NewGuid().ToString('N'))"
 $chrome = $null
 
-function Page-Of($path, $document, $open, $secret) {
+function Only-One($document, $names, $ids) {
+  $found = @(@($buttons, (Kind ([System.Windows.Automation.ControlType]::Hyperlink))) | ForEach-Object { $document.FindAll('Descendants', $_) } | Where-Object { Named $_ $names $ids })
+  if ($found.Count -eq 1) { $found[0] }
+}
+
+function Page-Of($path, $document, $open, $secret, $authority) {
+  $path = "$authority$path"
   if ($secret.Count -eq 1 -and $open.Count -eq 0 -and (Matches $path $rule.secret)) { return 'secret' }
   if ($secret.Count -eq 0 -and $open.Count -eq 1 -and (Matches $path $rule.name)) { return 'name' }
   if ($secret.Count -eq 0 -and $open.Count -eq 0 -and (Matches $path $rule.secret) -and (Speaks-Of $document $rule.stay)) { return 'stay' }
+  if ($secret.Count -eq 0 -and $open.Count -eq 0 -and (Matches $path $rule.secret) -and (Only-One $document $rule.choice)) { return 'choice' }
   if ($secret.Count -eq 0 -and (Matches $path $rule.done)) { return 'done' }
   'another'
 }
 
-function Search-Field($seen) { @($seen.window.FindAll('Descendants', $edits) | Where-Object { $_.Current.Name -like 'Search*' -and -not $_.Current.IsOffscreen })[0] }
+function Search-Field($seen) { @($seen.window.FindAll('Descendants', $edits) | Where-Object { -not $_.Current.IsOffscreen -and (Named $_ $rule.search $rule.searchId) })[0] }
 
 function Shows($document, $names) {
   foreach ($name in $names) {
@@ -33,6 +40,13 @@ function Shows($document, $names) {
     if ($document.FindFirst('Descendants', $exact)) { return $true }
   }
   $false
+}
+
+function Body-Of($window) {
+  foreach ($way in @($rule.body | ForEach-Object { , @([System.Windows.Automation.AutomationElement]::NameProperty, $_) }) + @($rule.bodyId | ForEach-Object { , @([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $_) })) {
+    $found = $window.FindFirst('Descendants', (New-Object System.Windows.Automation.PropertyCondition($way[0], $way[1])))
+    if ($found) { return $found }
+  }
 }
 
 function Newest-From($seen, [datetime]$since) {
@@ -62,6 +76,10 @@ try {
   if ((Look).page -ne 'name') { End-Here 'the page of the mailbox changed while typing' }
   [Keys]::Press(13)
   $seen = Settled @('name') 40
+  if ($seen.page -eq 'choice') {
+    (Only-One $seen.document $rule.choice).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $seen = Settled @('choice') 40
+  }
   if ($seen.page -ne 'secret') { End-Here 'the mailbox asks for something else than the password' }
   $step = 'password'
   Write-Into $seen $seen.secret[0] $password
@@ -71,9 +89,9 @@ try {
   $seen = Settled @('secret') 40
   if ($seen.page -eq 'secret') { End-Here 'the mailbox refused the password' }
   if ($seen.page -eq 'stay') {
-    $no = @($seen.document.FindAll('Descendants', $buttons) | Where-Object { $_.Current.Name -eq 'No' })
-    if ($no.Count -ne 1) { End-Here 'the mailbox asks for something else' }
-    $no[0].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $no = Only-One $seen.document $rule.no $rule.noId
+    if (-not $no) { End-Here 'the mailbox asks for something else' }
+    $no.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     $seen = Settled @('stay') 60
   }
   if ($seen.page -ne 'done') { End-Here 'the mailbox asks for something else' }
@@ -99,7 +117,7 @@ try {
     while (-not $code -and (Get-Date) -lt $until) {
       Start-Sleep -Milliseconds 500
       $seen = Look
-      $body = @($seen.window.FindAll('Descendants', (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $rule.body))))[0]
+      $body = Body-Of $seen.window
       if ($body) { $text = (@($body.FindAll('Descendants', $texts) | ForEach-Object { $_.Current.Name }) -join ' '); if ($text -match '(?<!\d)(\d{6})(?!\d)') { $code = $Matches[1]; $how = 'from the one opened mail' } }
     }
     if (-not $code) { End-Here 'the mail holds no code' }
