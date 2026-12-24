@@ -1,0 +1,103 @@
+name: guide walk
+on:
+  push:
+    branches: [probe/ownmcp-guide-walk]
+    paths: [.github/workflows/walk.yml, "walk/**", "!walk/preview-engine.ts"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  walk:
+    name: ${{ matrix.os }} ${{ matrix.way }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        way: [auto, after, before, stays]
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WAY: ${{ matrix.way }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: probe, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: stickerdaniel/probes-tmp, ref: aed6e265028d4893f89986ddc1c97e6cbca451cc, path: source, persist-credentials: false }
+      - name: Get the package
+        run: |
+          mkdir -p out downloads
+          run=$(cat probe/walk/packages-run)
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n "package-$([ "$RUNNER_OS" = Windows ] && echo windows || echo linux)" -D downloads
+          ls -l downloads | tee out/package.txt
+          { echo "packages of run $run"; echo "$ImageOS $ImageVersion"; } | tee -a out/package.txt
+      - name: Install Claude Code with its public installer (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $begun = Get-Date
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex" *>&1 | Tee-Object out\claude-install.txt
+          "took $([int]((Get-Date) - $begun).TotalSeconds) s" | Tee-Object -Append out\claude-install.txt
+          $user = [Environment]::GetEnvironmentVariable('Path', 'User')
+          "user path before: $user" | Tee-Object -Append out\claude-install.txt
+          if ($user -notlike '*\.local\bin*') {
+            [Environment]::SetEnvironmentVariable('Path', "$user;$env:USERPROFILE\.local\bin", 'User')
+            'the walk added .local\bin to the user path' | Tee-Object -Append out\claude-install.txt
+          }
+          exit 0
+      - name: Install Claude Code with its public installer (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          begun=$SECONDS
+          env -u CI PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin SHELL=/bin/bash bash -c 'curl -fsSL https://claude.ai/install.sh | bash' 2>&1 | tee out/claude-install.txt
+          echo "took $((SECONDS - begun)) s" | tee -a out/claude-install.txt
+          if ! env -i HOME="$HOME" TERM=xterm PATH=/usr/bin:/bin bash -ic 'command -v claude' 2> /dev/null; then
+            echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+            echo 'the walk added .local/bin to ~/.bashrc' | tee -a out/claude-install.txt
+          fi
+      - name: Install OwnMCP (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $setup = (Get-ChildItem downloads\*-setup.exe).FullName
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File probe\walk\setup.ps1 $setup "$PWD\out"
+          if (-not (Test-Path "$env:LOCALAPPDATA\OwnMCP\ownmcp.exe")) { exit 1 }
+          Get-Process ownmcp* -ErrorAction SilentlyContinue | Out-File out\processes-after-setup.txt
+          exit 0
+      - name: Install OwnMCP (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          google-chrome --version | tee out/chrome.txt
+          sudo apt-get update -q > /dev/null
+          cd downloads
+          begun=$SECONDS
+          set -o pipefail
+          sudo apt-get install -y ./*.deb 2>&1 | tee ../out/apt.txt
+          echo "took $((SECONDS - begun)) s" | tee -a ../out/apt.txt
+          pgrep -a ownmcp | tee ../out/processes-after-setup.txt || true
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - working-directory: source
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Walk (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          bun probe/walk/walk.ts "$(cygpath -w "$PWD/source")" "$WAY" "$(cygpath -w "$PWD/out")"
+      - name: Walk (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -q gnome-keyring dbus xdotool x11-utils x11-xserver-utils imagemagick openbox xvfb xauth > out/tools-of-the-walk.txt 2>&1
+          export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+          cat > desktop.sh <<'S'
+          printf walk | gnome-keyring-daemon --unlock --components=secrets
+          openbox &
+          sleep 2
+          bun probe/walk/walk.ts "$PWD/source" "$WAY" "$PWD/out"
+          S
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1440x1000x24 -noreset" bash desktop.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: "walk-${{ matrix.os }}-${{ matrix.way }}", path: out, if-no-files-found: error }
