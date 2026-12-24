@@ -1,44 +1,45 @@
-name: ownmcp member faults
+name: ownmcp finish landing
 on:
   push:
-    branches: [probe/member-faults]
+    branches: [probe/finish-landing]
 permissions:
   contents: read
 defaults:
   run:
     shell: bash
 jobs:
-  faults:
-    name: planted faults
+  static:
+    name: static and faults
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 788734515c29e117c5fdbbbd26881307a51281b4, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 6523ee3fa97b026d6241b254786465452d245f8c, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.4.5 }
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - run: |
+      - run: bun scripts/rust-toolchain.ts && bun install --frozen-lockfile --ignore-scripts
+      - { if: "!cancelled()", run: bun run typecheck }
+      - { if: "!cancelled()", run: bun --bun eslint scripts }
+      - { if: "!cancelled()", run: bun run test scripts/ }
+      - if: "!cancelled()"
+        run: |
           cat > /tmp/faults.py <<'P'
           import subprocess, sys
-          own = "github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'member/')"
           faults = [
-            ("any branch counts as a member", "scripts/required.ts", "pull && isMember(repo, ciRun.branch, ciRun.repository) && jobs.every(skipped)", "pull && jobs.every(skipped)"),
-            ("a part of the jobs is enough", "scripts/required.ts", "jobs.every(skipped) ? skipped", "jobs.some(skipped) ? skipped"),
-            ("a member passes without a train", "scripts/required.ts", "const waits = pull && jobs.some(left);", "const waits = pull && jobs.some(left) && !jobs.every(skipped);"),
-            ("a fork counts", "scripts/train-merges.ts", 'repository === repo && typeof branch', 'typeof branch'),
-            ("one job of ci still runs on a member", ".github/workflows/ci.yml", "    name: desktop windows-latest\n    if: *own-checks\n", "    name: desktop windows-latest\n"),
-            ("the package inputs still run", ".github/workflows/release.yml", "    name: macOS package inputs\n    if: " + own + "\n", "    name: macOS package inputs\n"),
-            ("a fork with the prefix runs nothing", ".github/workflows/ci.yml", "&own-checks " + own, "&own-checks github.event_name != 'pull_request' || !startsWith(github.head_ref, 'member/')"),
-            ("main runs nothing", ".github/workflows/ci.yml", "&own-checks " + own, "&own-checks github.event_name == 'pull_request' && (" + own.split(" || ", 1)[1] + ")"),
-            ("a train may skip its tests", "scripts/required.ts", "  if (tested.state !== \"success\") return tested;\n  const review", "  if (tested.state === \"pending\") return tested;\n  const review"),
+            ("one try only", "scripts/train.ts", "const tries = 5;", "const tries = 1;"),
+            ("a second try without a look at the pull request", "scripts/train.ts", "attempt === 1 ? pull : await readPull(depot, pull.number)", "pull"),
+            ("a new train beside a half landed one", "scripts/train.ts", ", ...(await halfLanded(depot))]", "]"),
+            ("an open member counts as landed", "scripts/train.ts", ' && typeof field(pull, "merged_at") === "string"', ""),
+            ("no pause between the tries", "scripts/train.ts", "      await pause(betweenTries);\n", ""),
+            ("a lost connection stays another error", "scripts/github.ts", "throw new GitHubError(`GitHub gave no answer", "throw new Error(`GitHub had no answer"),
+            ("the landed member is named as missing", "scripts/train.ts", "steps.slice(index)", "steps.slice(0)"),
           ]
           missed = 0
           for name, path, a, b in faults:
               before = open(path).read(); assert before.count(a) == 1, (name, before.count(a))
               open(path, "w").write(before.replace(a, b))
-              r = subprocess.run(["bun", "test", "scripts/required.test.ts", "scripts/member-jobs.test.ts", "scripts/train-merges.test.ts", "scripts/macos-jobs.test.ts"], capture_output=True, text=True)
-              red = [l for l in r.stderr.splitlines() if l.startswith("(fail)")]; missed += r.returncode == 0
+              r = subprocess.run(["bun", "test", "scripts/train.test.ts", "scripts/github.test.ts"], capture_output=True, text=True)
+              red = sorted({l for l in r.stderr.splitlines() if l.startswith("(fail)")}); missed += r.returncode == 0
               print("found" if r.returncode else "MISSED", "|", name, "|", len(red), "red:", red[:2], flush=True); open(path, "w").write(before)
           sys.exit(missed)
           P
