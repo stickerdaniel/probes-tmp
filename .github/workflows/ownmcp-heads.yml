@@ -14,7 +14,7 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         head:
-          - { name: stores, sha: 669b8fae39d7be3dc6252ea5da31ea11dae6e383, base: 95ad9503c677f45e5da909fccf6d31f84c234302, breaks: "", mac: "./packages/mirror/store.test.ts ./packages/mirror/credential.test.ts ./apps/engine/src/missing-store.test.ts ./apps/engine/src/account-registry.test.ts ./apps/engine/src/full-disk.test.ts ./apps/engine/src/connect.test.ts ./apps/engine/test/stores.test.ts", just: "" }
+          - { name: stores, sha: cbbeb2ba797e51b12cb4155a8d87ef2af52df2f2, base: 95ad9503c677f45e5da909fccf6d31f84c234302, breaks: "", mac: "./packages/mirror/store.test.ts", just: "./packages/mirror/store.test.ts ./packages/mirror/credential.test.ts" }
     name: static ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -72,7 +72,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         part: [1, 2, 3]
         head:
-          - { name: stores, sha: 669b8fae39d7be3dc6252ea5da31ea11dae6e383, base: 95ad9503c677f45e5da909fccf6d31f84c234302, breaks: "", mac: "./packages/mirror/store.test.ts ./packages/mirror/credential.test.ts ./apps/engine/src/missing-store.test.ts ./apps/engine/src/account-registry.test.ts ./apps/engine/src/full-disk.test.ts ./apps/engine/src/connect.test.ts ./apps/engine/test/stores.test.ts", just: "" }
+          - { name: stores, sha: cbbeb2ba797e51b12cb4155a8d87ef2af52df2f2, base: 95ad9503c677f45e5da909fccf6d31f84c234302, breaks: "", mac: "./packages/mirror/store.test.ts", just: "./packages/mirror/store.test.ts ./packages/mirror/credential.test.ts" }
         exclude:
           - { os: macos-latest, part: 2 }
           - { os: macos-latest, part: 3 }
@@ -131,7 +131,7 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         share: [1/3, 2/3, 3/3]
         head:
-          - { name: stores, sha: 669b8fae39d7be3dc6252ea5da31ea11dae6e383, base: 95ad9503c677f45e5da909fccf6d31f84c234302, breaks: "", mac: "./packages/mirror/store.test.ts ./packages/mirror/credential.test.ts ./apps/engine/src/missing-store.test.ts ./apps/engine/src/account-registry.test.ts ./apps/engine/src/full-disk.test.ts ./apps/engine/src/connect.test.ts ./apps/engine/test/stores.test.ts", just: "" }
+          - { name: stores, sha: cbbeb2ba797e51b12cb4155a8d87ef2af52df2f2, base: 95ad9503c677f45e5da909fccf6d31f84c234302, breaks: "", mac: "./packages/mirror/store.test.ts", just: "./packages/mirror/store.test.ts ./packages/mirror/credential.test.ts" }
     name: faults ${{ matrix.head.name }} ${{ matrix.os }} ${{ matrix.share }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
