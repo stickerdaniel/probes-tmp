@@ -14,7 +14,7 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         head:
-          - { name: limits, sha: c70692bc1646699875869dc2b1bfae020ceb89ba, base: 7ac6828f973286451afe4200c8e480811324a77b, breaks: "", mac: "./packages/core ./apps/engine/src/saved-accounts.test.ts ./apps/engine/src/connect.test.ts ./api" }
+          - { name: answer, sha: df92df2d52bdee2069eac67975760195983eeb14, base: 07b4d17945dd010f0813db97021d6c5e74799164, breaks: "", mac: "./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-delete.test.ts ./packages/contracts ./packages/actions ./apps/engine/src/dispatch.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/faces.test.ts" }
     name: static ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -72,7 +72,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         part: [1, 2, 3]
         head:
-          - { name: limits, sha: c70692bc1646699875869dc2b1bfae020ceb89ba, base: 7ac6828f973286451afe4200c8e480811324a77b, breaks: "", mac: "./packages/core ./apps/engine/src/saved-accounts.test.ts ./apps/engine/src/connect.test.ts ./api" }
+          - { name: answer, sha: df92df2d52bdee2069eac67975760195983eeb14, base: 07b4d17945dd010f0813db97021d6c5e74799164, breaks: "", mac: "./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-delete.test.ts ./packages/contracts ./packages/actions ./apps/engine/src/dispatch.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/faces.test.ts" }
         exclude:
           - { os: macos-latest, part: 2 }
           - { os: macos-latest, part: 3 }
@@ -127,7 +127,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         head:
-          - { name: limits, sha: c70692bc1646699875869dc2b1bfae020ceb89ba, base: 7ac6828f973286451afe4200c8e480811324a77b, breaks: "", mac: "./packages/core ./apps/engine/src/saved-accounts.test.ts ./apps/engine/src/connect.test.ts ./api" }
+          - { name: answer, sha: df92df2d52bdee2069eac67975760195983eeb14, base: 07b4d17945dd010f0813db97021d6c5e74799164, breaks: "", mac: "./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-delete.test.ts ./packages/contracts ./packages/actions ./apps/engine/src/dispatch.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/faces.test.ts" }
     name: faults ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
