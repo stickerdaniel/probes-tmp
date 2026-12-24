@@ -12,7 +12,7 @@ verify() { codesign --verify --strict --deep "$app" > "$root/verify" 2>&1; echo 
 row "the installed app has a valid signature" "$(verify)" 0
 for name in local leave-client; do
   cmp -s "$sources/$name.md" "$app/Contents/Resources/guides/$name.txt"; row "$name.txt has the bytes of its source" $? 0
-  row "the seal lists $name.txt" "$(plutil -extract files2 json -o - "$app/Contents/_CodeSignature/CodeResources" | jq --arg n "Resources/guides/$name.txt" 'has($n)')" true
+  row "the seal lists $name.txt" "$(grep -c "<key>Resources/guides/$name.txt</key>" "$app/Contents/_CodeSignature/CodeResources")" 2
 done
 open -a TextEdit "$app/Contents/Resources/guides/local.txt"; row "TextEdit opens local.txt" $? 0
 for _ in $(seq 20); do pgrep -x TextEdit > /dev/null && break; sleep 1; done

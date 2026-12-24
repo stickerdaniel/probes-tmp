@@ -28,6 +28,12 @@ for system in ["macos", "windows", "linux"]:
         if name in late[1:3]:
             step.update(log("installed" if name == late[1] else "command", step["run"]))
     if system == "macos": ported_job["steps"].append(log("signature", "bash probe-source/probe/signature.sh apps/desktop/target/release/bundle/dmg/*.dmg docs/guides"))
+    if system == "windows":
+        place = "D:\\a\\ownmcp\\ownmcp"
+        steps = ported_job["steps"]
+        for step in steps[2:]:
+            if "run" in step: step["working-directory"] = place + ("\\" + step["working-directory"].replace("/", "\\") if "working-directory" in step else "")
+        steps.insert(2, {"name": "Use the folder of the product's own runs", "run": "mkdir -p /d/a/ownmcp && cp -r \"$GITHUB_WORKSPACE\" /d/a/ownmcp/ownmcp"})
     ported_job["steps"].append(upload(f"package-{system}"))
     jobs[f"package_{system}"] = ported_job
 drill = ported(source["jobs"]["drill"], lambda name, step: True)
