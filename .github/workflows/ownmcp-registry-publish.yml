@@ -42,7 +42,7 @@ jobs:
       - name: Tests of the release folder, the format and the recipe command
         if: github.job == 'release'
         working-directory: repo
-        run: bun test --timeout 60000 release packages/format apps/engine/src/recipe.test.ts
+        run: bun test --timeout 60000 release packages/format apps/engine/src/recipe.test.ts apps/engine/src/sign-in-finding.test.ts
       - name: Typecheck, lint, boundaries and declaration reports
         if: github.job == 'static' && !cancelled()
         working-directory: repo
@@ -57,6 +57,10 @@ jobs:
           bun scripts/rust-toolchain.ts
           (cd apps/desktop && cargo build --locked -p ownmcp-trust --example check)
           bun --no-install scripts/release/registry-drill.ts apps/desktop/target/debug/examples/check
+      - name: Planted faults
+        if: github.job == 'faults'
+        working-directory: repo
+        run: bun ../probe/registry-publish/faults.ts
       - name: Tests of the scripts
         if: github.job == 'scripts'
         working-directory: repo
@@ -68,6 +72,11 @@ jobs:
     steps: *start
   drill:
     name: drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps: *start
+  faults:
+    name: faults
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps: *start
