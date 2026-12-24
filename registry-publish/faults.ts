@@ -26,9 +26,11 @@ const candidate: readonly Fault[] = [
   ["a reviewed root may go", "!roots.some((root) => root.name === name && root.text === text)", "roots.some((root) => root.name === name && root.text !== text)"],
 ];
 const signer: readonly Fault[] = [
-  ["a release does not look at the served version", "if (served !== undefined && isReadable(served, reviewed)) checkOrder(served, version);", ""],
-  ["a release trusts unsigned versions", "served !== undefined && isReadable(served, reviewed)", "served !== undefined"],
-  ["a release keeps foreign files", "  await clean(tree, reviewed);\n", ""],
+  ["a release does not look at the served version", "if (served !== undefined && isReadable(served, root)) checkOrder(served, version);", ""],
+  ["a release trusts unsigned versions", "served !== undefined && isReadable(served, root)", "served !== undefined"],
+  ["a release keeps foreign files", "  await clean(tree, [root]);\n", ""],
+  ["a replaced key still counts", "isReadable(served, root)) checkOrder", "reviewed.some((other) => isReadable(served, other))) checkOrder"],
+  ["a release keeps what a replaced key signed", "clean(tree, [root])", "clean(tree, reviewed)"],
   ["a renewal signs for any tree", "if (!(await isWhole(tree, reviewed))) throw", "if (tree === \"\") throw"],
   ["a renewal revives an expired timestamp", "if (daysLeft(now, timestamp) <= 0) throw", "if (tree === \"\") throw"],
 ];
@@ -38,25 +40,33 @@ const site: readonly Fault[] = [
   ["the signature of the targets does not count", "  isSigned(snapshot, \"snapshot\", root) &&\n  isSigned(targets, \"targets\", root);", "  isSigned(snapshot, \"snapshot\", root);"],
   ["the signature of the timestamp does not count", "  isSigned(timestamp, \"timestamp\", root) &&\n", ""],
   ["the recipes file does not count", "return sha256(recipes) === hashIn(served.targets);", "return recipes.byteLength > 0;"],
-  ["an unreviewed root passes", "held.some(({ text }, index) => text !== reviewed[index]?.text)", "held.length === 0"],
-  ["the download takes what no reviewed root signed", "if (!isReadable(served, reviewed)) throw", "if (reviewed.length === 0) throw"],
+  ["an unreviewed root passes", " && reviewed.some((root) => root.name === name && root.text === bytes.toString(\"utf8\")))", " && name.endsWith(\".root.json\"))"],
+  ["the download takes what no reviewed root signed", "|| !isReadable(served, root)) throw", ") throw"],
   ["the download takes another file than the signed one", "recipes === undefined || sha256(recipes) !== hash", "recipes === undefined"],
   ["an unreadable host counts as empty", "Buffer.from(\"unreadable\")", "Buffer.from(\"\")"],
   ["news trusts a changed tree", "if (!(await isWhole(tree, reviewed))) return true;", ""],
-  ["an older tree passes", "held.snapshot.signed.version < open.snapshot.signed.version", "held.snapshot.signed.version > open.snapshot.signed.version"],
-  ["a foreign public state holds the renewal up", "open === undefined || !isReadable(open, reviewed)", "open === undefined"],
+  ["an older tree passes", "isOlder(held, open)) return", "isOlder(open, held)) return"],
+  ["an older root passes", "[root, snapshot, timestamp].map", "[snapshot, timestamp].map"],
+  ["a tree with a foreign file passes", "known.every(Boolean) && top.length === 2 && ", "known.every(Boolean) || "],
+  ["a tree with a foreign file beside the recipes passes", "known.every(Boolean) && ", ""],
+  ["a tree with another error page passes", " && (await readFile(path.join(tree, notFound.name), \"utf8\")) === notFound.text", ""],
+  ["a deployment takes any tree", "if (!(await isWhole(tree, reviewed))) return \"", "if (tree === \"\") return \""],
+  ["a renewal passes without a public state", "use === \"renew\" && open === undefined", "use === \"renew\" && open === null"],
+  ["a deployment needs a public state", "use === \"renew\" && open === undefined", "open === undefined"],
   ["the clean tree loses the repository", "names.filter((name) => name !== \".git\")", "names"],
   ["the clean tree keeps unsigned metadata", "document.signed.version === Number(version) && roots.some((root) => isSigned(document, role, root))", "document.signed.version === Number(version)"],
   ["the clean tree keeps a recipes file with another hash", "return name === `${sha256(bytes)}.${targetName}`;", "return name.endsWith(targetName);"],
 ];
+const deployment: readonly Fault[] = [["a deployment skips the check", "        run: bun --no-install ownmcp/release/registry/site.ts check deploy served \"$ADDRESS\" registry/roots\n", "        run: echo\n"]];
 const pins: readonly Fault[] = [["another pin passes", "if [ \"$pins\" != \"  OWNMCP_SHA: \\\"$OWNMCP_SHA\\\"\" ]; then", "if [ -z \"$pins\" ]; then"]];
-const renewal: readonly Fault[] = [["the renewal skips the public state", "        run: bun --no-install ownmcp/release/registry/site.ts current served \"$ADDRESS\" registry/roots\n", "        run: echo\n"]];
+const renewal: readonly Fault[] = [["the renewal skips the public state", "        run: bun --no-install ownmcp/release/registry/site.ts check renew served \"$ADDRESS\" registry/roots\n", "        run: echo\n"]];
 const tests = (...names: readonly string[]) => names.map((name) => `release/registry/${name}.test.ts`);
 const groups = [
   { file: "release/registry/candidate.ts", faults: candidate, run: tests("candidate", "approval") },
   { file: "release/registry/sign.ts", faults: signer, run: tests("sign", "site") },
   { file: "release/registry/site.ts", faults: site, run: tests("sign", "site") },
   { file: workflow("check"), faults: pins, run: tests("workflows") },
+  { file: workflow("publish"), faults: deployment, run: tests("workflows") },
   { file: workflow("refresh"), faults: renewal, run: tests("workflows") },
 ];
 const [shard, shards] = [Number(process.env.SHARD ?? 0), Number(process.env.SHARDS ?? 1)];
