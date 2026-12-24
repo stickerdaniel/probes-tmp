@@ -6,7 +6,7 @@ J = "packages/core/journal.ts"
 W = "apps/engine/src/written.ts"
 S = "apps/engine/src/settings-actions.ts"
 P = "apps/engine/src/platform.ts"
-T = 'bun test --timeout 60000 -t "the writes of|takes an erased account out of the list|keeps its limits and their changes|starts the writes of this device|activity device answers the owner|journal, beside a connected account, gone at the start" ./packages/core/journal.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/missing-store.test.ts'
+T = 'bun test --timeout 60000 -t "the writes of|a write that a restart held back|takes an erased account out of the list|keeps its limits and their changes|starts the writes of this device|activity device answers the owner|journal, beside a connected account, gone at the start" ./packages/core/journal.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/missing-store.test.ts'
 WHERE = "WHERE effect = 'write' AND (${account} IS NULL OR account = ${account}) AND (COALESCE(dispatched_at, created_at), rowid) < (${from.moment}, ${from.place})"
 LIMIT = "ORDER BY moment DESC, rowid DESC LIMIT ${limit + 1}"
 
