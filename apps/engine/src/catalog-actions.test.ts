@@ -144,7 +144,7 @@ describe("account list", () => {
   });
 });
 
-const shell: ShellControl = { present: true, autostart: Effect.succeed(false), setAutostart: Effect.succeed };
+const shell: ShellControl = { present: true, autostart: Effect.succeed(false), setAutostart: Effect.succeed, registry: Effect.never, refreshRegistry: Effect.never };
 
 const effective = (caller: ActionCaller, grants: ReadonlyArray<Grant>, selected: ReadonlyArray<string>) =>
   served(caller, grants, Layer.merge(installed([...accounts, { account: "s-d", integration: "site", number: 11, placement: "device", state: "signedOut" }, { account: "s-e", integration: "site", number: 12, placement: "device", state: "deleting" }], { site: plain }), Layer.succeed(ShellControl)(shell)), (client) =>
