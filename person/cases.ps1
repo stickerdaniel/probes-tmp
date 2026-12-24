@@ -72,7 +72,17 @@ foreach ($case in $Cases.Split(',')) {
     if (-not $right) { "heard: $(if ($here) { 'hidden' } else { $heard })"; "expected: $($expected[$variant][0])" }
     if (-not $here) { $log.Split("`n") | Where-Object { $_ -match '^(FIRST|AGAIN|RESULT|The sign-in|Stopped|All|read|  reply)' } }
   }
-  if (-not $right) { $bad++ }
+  if (-not $right) {
+    $bad++
+    if ($fault) { "heard: $(if ($here) { 'hidden' } else { $heard })" }
+    $from = [datetime]::Parse($since).ToLocalTime()
+    Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4688; StartTime = $from } -ErrorAction Ignore | Sort-Object TimeCreated | ForEach-Object {
+      $data = ([xml]$_.ToXml()).Event.EventData.Data
+      $new = Split-Path -Leaf (@($data | Where-Object { $_.Name -eq 'NewProcessName' })[0].'#text')
+      $parent = Split-Path -Leaf (@($data | Where-Object { $_.Name -eq 'ParentProcessName' })[0].'#text')
+      if ($new -ne 'chrome.exe') { "started: $([int]($_.TimeCreated - $from).TotalSeconds)s $new by $parent" }
+    } | Select-Object -First 80
+  }
 }
 "wrong cases $bad"
 exit $bad

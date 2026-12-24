@@ -74,6 +74,17 @@ function Speaks-Of($document, $words) {
 }
 
 function Look {
+  for ($try = 0; $try -lt 10; $try++) {
+    try { return Look-Once } catch {
+      $why = $_.Exception; while ($why.InnerException -and $why -isnot [Ended]) { $why = $why.InnerException }
+      if ($why -isnot [System.Windows.Automation.ElementNotAvailableException]) { throw }
+      Start-Sleep -Milliseconds 150
+    }
+  }
+  @{ page = 'loading' }
+}
+
+function Look-Once {
   $window = Chrome-Window
   if (-not $window) { return @{ page = 'none' } }
   $place = Place-Of $window
