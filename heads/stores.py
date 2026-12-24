@@ -65,6 +65,7 @@ faults = {
     "the-log-of-an-empty-store-goes": ([(S, "stats?.isFile() === true && stats.size === 0", "stats?.isFile() === true && stats.size === 0 && !existsSync(`${file}-wal`)")], store, "damaged also beside its log"),
     "a-failed-move-costs-the-older-log": ([(S, "    renameSync(from.store, to.store);\n", "    removed([to.wal]);\n    renameSync(from.store, to.store);\n")], store, "cannot be put aside"),
     "a-tool-call-hides-the-reason": ([("apps/engine/src/dispatch.ts", "{} : { told: error }", "{} : {}")], engine, "a tool call says the same"),
+    "a-refused-send-ends-its-attempt": ([("packages/core/dispatcher.ts", "if (Result.isFailure(replenished)) return yield* Effect.andThen(usable(binding), Effect.fail(toolErrorOf(replenished.failure)));", 'if (Result.isFailure(replenished)) return yield* Effect.andThen(Effect.ignore(journal.settle(claim.id, { outcome: "rejected", retry: "never" }, "platformRefused")), Effect.fail(toolErrorOf(replenished.failure)));')], engine, "its attempt stays not_sent"),
     "a-removed-key-stays-broken": ([(P, "return failsOnKey(current.exit) ? rekeyed : Effect.void;", "return Effect.void;")], engine, "a broken key for settings"),
     "a-locked-device-offers-a-new-file": ([(P, "canRenew: held.canRenew && !barred", "canRenew: held.canRenew")], engine, "once the key service is locked again"),
     "a-missing-list-is-another-version": ([(R, "if (stats === undefined) return missing;", "if (stats === undefined) return refused;")], registry, "a registry that is missing"),
