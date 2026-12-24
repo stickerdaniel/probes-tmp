@@ -36,9 +36,16 @@ const runtime = ManagedRuntime.make(Layer.merge(layerWith({ ports: { ...fixedPor
 const { origin } = await runtime.runPromise(FixtureSite);
 const page = (title: string, body: string) => new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>${title}</title><body>${body}</body></html>`, { headers: { "content-type": "text/html" } });
 const to = (location: string, headers: Record<string, string> = {}) => new Response(null, { status: 303, headers: { location, ...headers } });
-const form = page.bind(undefined, "Sign in", `<h1>Sign in</h1><form method="post" action="/login-submit"><label>Email or phone <input type="text" name="session_key" autocomplete="username"></label><label>Password <input type="password" name="session_password" autocomplete="current-password"></label><button>Sign in</button></form>`);
+const zh = !["code-body", "refused", "mail-check"].includes(variant);
+const said = (english: string, chinese: string) => (zh ? chinese : english);
+const field = () => `_R_${Math.random().toString(36).slice(2, 10)}_`;
+const form = () =>
+  page(
+    said("Example Login", "登入 Example"),
+    `<a href="/">Example</a><h1>${said("Sign in", "登入")}</h1><iframe title="Sign in with Google Button" srcdoc="<title>Sign In - Google Accounts</title><button>Google</button>"></iframe><button>${said("Sign in with Microsoft", "使用 Microsoft 登入")}</button><button>${said("Sign in with Apple", "使用 Apple 登入")}</button><form method="post" action="/login-submit"><label>${said("Email or phone", "Email 或手機號碼")} <input id="${field()}" type="text" name="session_key" autocomplete="username"></label><label>${said("Password", "密碼")} <input id="${field()}" type="password" name="session_password" autocomplete="current-password"></label><button type="button">${said("Show", "顯示密碼")}</button><label><input type="checkbox" checked>${said("Keep me logged in", "讓我保持登入")}</label><button>${said("Sign in", "登入")}</button></form>`,
+  );
 const code = String(crypto.getRandomValues(new Uint32Array(1))[0] ?? 0).padStart(10, "0").slice(-6);
-const seen = { form: 0, submitted: 0, codes: 0, right: false };
+const seen = { form: 0, submitted: 0, codes: 0, right: false, name: "" };
 const begun = Date.now();
 const asked: Array<readonly [number, string]> = [];
 const mails: Array<{ readonly id: string; readonly from: string; readonly subject: string; readonly body: string; readonly at: number }> = [
@@ -63,10 +70,12 @@ const front = Bun.serve({
     const at = `${request.method} ${url.pathname}`;
     asked.push([Math.round((Date.now() - begun) / 1000), at]);
     if (at === "GET /login" && variant === "elsewhere" && url.hostname !== "localhost") return to(`http://localhost:${fixedPorts.origin}/login`);
-    if (at === "GET /login") return (seen.form++, form());
+    if (at === "GET /login") return to(`/login/${url.search}`);
+    if (at === "GET /login/") return (seen.form++, form());
     if (at === "POST /login-submit") {
       seen.submitted++;
       const given = new URLSearchParams(await request.text());
+      seen.name = given.get("session_key") ?? "";
       seen.right = hashOf(given.get("session_key") ?? "") === userHash && hashOf(given.get("session_password") ?? "") === passwordHash;
       if (!seen.right || variant === "refused") return to("/login?again=1");
       if (variant.startsWith("address")) return to(`/refused?session_key=${encodeURIComponent(given.get("session_key") ?? "")}`);
@@ -77,13 +86,13 @@ const front = Bun.serve({
       if (variant === "puzzle" || variant === "phone") return to(`/checkpoint/challenge/${variant}`);
       return signedIn();
     }
-    if (at === "GET /checkpoint/challenge/verify") return page("Security verification", `<h1>Let us do a quick check</h1><p>Enter the code that we sent to your email address.</p><form method="post" action="/checkpoint/submit"><label>Code <input type="text" name="pin"></label><button>Submit</button></form>`);
+    if (at === "GET /checkpoint/challenge/verify") return page("Security verification", `<h1>${said("Let us do a quick check", "讓我們快速確認一下")}</h1><p>${said("Enter the code that we sent to your email address.", "請輸入我們寄到 p*****@example.invalid 的驗證碼。")}</p><form method="post" action="/checkpoint/submit"><label>${said("Code", "驗證碼")} <input type="text" name="pin"></label><button>${said("Submit", "提交")}</button></form>`);
     if (at === "POST /checkpoint/submit") {
       seen.codes++;
       return new URLSearchParams(await request.text()).get("pin") === code ? signedIn() : to("/checkpoint/challenge/verify?again=1");
     }
-    if (at === "GET /checkpoint/challenge/puzzle") return page("Security verification", `<h1>Pick the picture that is the right way up</h1><button>Start the puzzle</button>`);
-    if (at === "GET /checkpoint/challenge/phone") return page("Security verification", `<h1>Add a phone number</h1><form><label>We text you a number <input type="text" name="phone"></label><button>Send</button></form>`);
+    if (at === "GET /checkpoint/challenge/puzzle") return page("Security verification", `<style>.own{background:red;color:red}h1{color:blue}</style><h1>Pick the picture that is the right way up</h1><p>Signed in as <span class="own">${seen.name}</span></p><img alt="you" width="60" height="60" src="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect width="60" height="60" fill="red"/></svg>')}"><button>Start the puzzle</button>`);
+    if (at === "GET /checkpoint/challenge/phone") return page("Security verification", `<style>.own{background:red;color:red}h1{color:blue}</style><h1>${said("Add a phone number", "新增手機號碼")}</h1><a class="own" href="#">${seen.name}</a><form><label>${said("We text you a number", "我們會傳簡訊給您")} <input class="own" type="text" name="phone" value="${seen.name.split("@")[0]}"></label><button>${said("Send", "傳送")}</button></form>`);
     if (at === "GET /refused") {
       if (variant === "address-crash") setTimeout(() => Bun.spawnSync(["taskkill", "/T", "/F", "/PID", String(child.pid)]), 150);
       return new Response('<!doctype html><script>location.replace("/feed/")</script>', { status: 403, headers: { "content-type": "text/html" } });
@@ -96,11 +105,11 @@ const front = Bun.serve({
   },
 });
 
-const mail = { name: 0, secret: 0, right: false, listed: 0, queries: new Array<string>(), opened: new Array<string>() };
+const mail = { name: 0, secret: 0, sent: 0, right: false, listed: 0, queries: new Array<string>(), opened: new Array<string>() };
 const away = variant === "mail-zone" ? 12_600_000 : 0;
-const timeOf = (at: number) => new Date(at + away).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-const rowOf = ({ id, from, subject, at }: (typeof mails)[number]) => `<li role="option" tabindex="0" aria-label="Unread ${from} ${subject} ${Date.now() - at > 43_200_000 ? "Yesterday" : timeOf(at)}" onclick="fetch('/open?id=${id}').then((reply) => reply.text()).then((text) => { document.querySelector('main').innerHTML = text; })">${from}: ${subject}</li>`;
-const mailPage = (rows: ReadonlyArray<string>, heading: string) => page("Mail", `<form action="/mail/0/search"><input type="search" name="q" aria-label="Search for mail" autocomplete="off"></form><h2>${heading}</h2><ul role="listbox">${rows.join("")}</ul><main></main>`);
+const timeOf = (at: number) => new Date(at + away).toLocaleTimeString(said("en-US", "zh-TW"), { hour: "numeric", minute: "2-digit" });
+const rowOf = ({ id, from, subject, at }: (typeof mails)[number]) => `<li role="option" tabindex="0" aria-label="Unread ${from} ${subject} ${Date.now() - at > 43_200_000 ? said("Yesterday", "昨天") : timeOf(at)}" onclick="fetch('/open?id=${id}').then((reply) => reply.text()).then((text) => { document.querySelector('main').innerHTML = text; })">${from}: ${subject}</li>`;
+const mailPage = (rows: ReadonlyArray<string>, heading: string) => page("Mail", `<form action="/mail/0/search"><input type="search" name="q" aria-label="${said("Search for mail", "搜尋郵件、人員和其他")}" autocomplete="off"></form><h2>${heading}</h2><ul role="listbox">${rows.join("")}</ul><main></main>`);
 const mailbox = Bun.serve({
   hostname: "127.0.0.1",
   port: 8790,
@@ -108,29 +117,32 @@ const mailbox = Bun.serve({
   fetch: async (request) => {
     const url = new URL(request.url);
     const at = `${request.method} ${url.pathname}`;
-    if (at === "GET /login.srf") return page("Sign in", `<h1>Sign in</h1><form method="post" action="/login.srf"><label>Email <input type="email" name="loginfmt"></label><button>Next</button></form>`);
-    if (at === "POST /login.srf") {
+    if (at === "GET /mail/0/") return to("http://localhost:8790/common/oauth2/v2.0/authorize");
+    if (at === "GET /common/oauth2/v2.0/authorize") return page("Sign in to your account", `<h1>Sign in</h1><form method="post" action="/common/login"><input type="email" id="i0116" name="loginfmt" aria-label="Enter your email, phone, or Skype."><input type="password" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px"><button>Next</button></form><a href="#">Create a Microsoft account</a><button type="button">Sign-in options</button>`);
+    if (at === "POST /common/login") {
       mail.name++;
       mail.right = hashOf(new URLSearchParams(await request.text()).get("loginfmt") ?? "") === userHash;
       if (variant === "mail-check") return page("Help us protect your account", `<h1>Help us protect your account</h1><p>Approve the request on your phone.</p>`);
-      return to("/ppsecure/post.srf");
+      return to(`http://${variant === "mail-host" ? "localhost" : "127.0.0.1"}:8790/oauth20_authorize.srf${variant === "mail-choice" ? "?first=code" : ""}`);
     }
-    if (at === "GET /ppsecure/post.srf") return page("Enter password", `<h1>Enter password</h1><form method="post" action="/ppsecure/post.srf"><label>Password <input type="password" name="passwd"></label><button>Sign in</button></form>`);
+    if (at === "GET /oauth20_authorize.srf" && url.searchParams.has("first")) return page("Get a code to sign in", `<h1>Get a code to sign in</h1><button onclick="fetch('/sent')">Send code</button><button onclick="location.href='/oauth20_authorize.srf'">Use your password</button>`);
+    if (at === "GET /sent") return (mail.sent++, new Response("sent"));
+    if (at === "GET /oauth20_authorize.srf") return page("Enter password", `<h1>Enter password</h1><form method="post" action="/ppsecure/post.srf"><label>Password <input type="password" name="passwd"></label><button>Sign in</button></form>`);
     if (at === "POST /ppsecure/post.srf") {
       mail.secret++;
       mail.right &&= hashOf(new URLSearchParams(await request.text()).get("passwd") ?? "") === passwordHash;
-      return page("Stay signed in?", `<h1>Stay signed in?</h1><button onclick="location.href='/mail/0/inbox'">No</button><button onclick="location.href='/mail/0/kept'">Yes</button>`);
+      return page("Stay signed in?", `<h1>${said("Stay signed in?", "保持登入？")}</h1><button onclick="location.href='/mail/0/inbox'">${said("No", "否")}</button><button onclick="location.href='/mail/0/kept'">${said("Yes", "是")}</button>`);
     }
     if (at === "GET /mail/0/inbox") return (mail.listed++, mailPage(mails.map(rowOf), "Inbox"));
     if (at === "GET /mail/0/search") {
       const query = url.searchParams.get("q") ?? "";
       mail.queries.push(query);
-      return mailPage(mails.filter(({ from }) => query === "from:example.com" && from === "Example").toSorted((left, right) => right.at - left.at).map(rowOf), "Results");
+      return mailPage(mails.filter(({ from }) => query === "from:example.com" && from === "Example").toSorted((left, right) => right.at - left.at).map(rowOf), said("Results", "結果"));
     }
     if (at === "GET /open") {
       const one = mails.find(({ id }) => id === url.searchParams.get("id"));
       mail.opened.push(one?.id ?? "none");
-      return new Response(`<div role="document" aria-label="Message body"><p>${one?.body ?? ""}</p></div>`, { headers: { "content-type": "text/html" } });
+      return new Response(`<div role="document" aria-label="${said("Message body", "郵件本文")}"><p>${one?.body ?? ""}</p></div>`, { headers: { "content-type": "text/html" } });
     }
     return new Response("not found", { status: 404 });
   },

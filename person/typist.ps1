@@ -2,7 +2,8 @@ param([string]$Rules)
 $ErrorActionPreference = 'Stop'
 $step = 'start'
 . "$PSScriptRoot\window.ps1"
-$rule = Get-Content $Rules -Raw | ConvertFrom-Json
+Add-Type -AssemblyName System.Drawing
+$rule = Get-Content $Rules -Raw -Encoding UTF8 | ConvertFrom-Json
 $owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
 $security = New-Object System.IO.Pipes.PipeSecurity
 $security.AddAccessRule((New-Object System.IO.Pipes.PipeAccessRule($owner, 'FullControl', 'Allow')))
@@ -19,6 +20,26 @@ function Page-Of($path, $document, $open, $secret) {
   if ((Matches $path $rule.done) -and $secret.Count -eq 0) { return 'done' }
   if (Matches $path $rule.start) { return 'start' }
   'another'
+}
+
+function Keep-Picture([string]$user) {
+  $window = Chrome-Window
+  if (-not $window -or [Keys]::GetForegroundWindow() -ne [IntPtr]$window.Current.NativeWindowHandle) { return }
+  $document = $window.FindFirst('Descendants', $documents)
+  if (-not $document) { return }
+  $name = $user.Split('@')[0]
+  $area = $document.Current.BoundingRectangle
+  $image = New-Object System.Drawing.Bitmap ([int]$area.Width), ([int]$area.Height)
+  $brush = [System.Drawing.Graphics]::FromImage($image)
+  $brush.CopyFromScreen([int]$area.Left, [int]$area.Top, 0, 0, $image.Size)
+  foreach ($one in $document.FindAll('Descendants', $any)) {
+    $kind = $one.Current.ControlType.ProgrammaticName.Split('.')[1]; $words = $one.Current.Name
+    $speaks = $kind -in 'Text', 'Hyperlink', 'Button', 'ListItem', 'Header', 'HeaderItem' -and ($words -match '@|\d{2}' -or $words.Contains($name))
+    if ($kind -in 'Edit', 'Image', 'ComboBox' -or $speaks) { $b = $one.Current.BoundingRectangle; if (-not $b.IsEmpty) { $brush.FillRectangle([System.Drawing.Brushes]::Black, [int]($b.Left - $area.Left - 3), [int]($b.Top - $area.Top - 3), [int]$b.Width + 6, [int]$b.Height + 6) } }
+  }
+  if ((Chrome-Window).Current.NativeWindowHandle -ne $window.Current.NativeWindowHandle) { return }
+  $image.Save("$PSScriptRoot\unknown.png", [System.Drawing.Imaging.ImageFormat]::Png)
+  Say 'kept a picture without inputs'
 }
 
 try {
@@ -68,10 +89,9 @@ try {
   $step = 'closing'
   [void][Keys]::PostMessage([IntPtr]$seen.window.Current.NativeWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
   Say 'signed in, window closed'
-} catch [Ended] {
-  Say "stopped: $($_.Exception.Message)"
 } catch {
-  $why = $_.Exception; while ($why.InnerException) { $why = $why.InnerException }
+  $why = $_.Exception; while ($why.InnerException -and $why -isnot [Ended]) { $why = $why.InnerException }
+  if ($step -in 'window', 'answer', 'answer to the code') { try { Keep-Picture $user } catch { Say "no picture, an error of the kind $($_.Exception.GetType().Name)" } }
   if ($why -is [Ended]) { Say "stopped: $($why.Message)" } else { Say "stopped: an error of the kind $($why.GetType().Name) at the step $step" }
 } finally {
   $password = $null; $code = $null

@@ -1,1 +1,76 @@
-{ "scheme": "http", "hosts": ["127.0.0.1:8790"], "open": "http://127.0.0.1:8790/login.srf", "name": ["/login.srf"], "secret": ["/ppsecure/post.srf"], "stay": ["stay signed in"], "done": ["/mail/0/*"], "query": "from:example.com", "results": ["results"], "sender": "Example", "body": "Message body", "patience": 6 }
+{
+  "scheme": "http",
+  "hosts": [
+    "localhost:8790",
+    "127.0.0.1:8790"
+  ],
+  "open": "http://127.0.0.1:8790/mail/0/",
+  "name": [
+    "localhost:8790/common/oauth2/v2.0/authorize"
+  ],
+  "secret": [
+    "127.0.0.1:8790/oauth20_authorize.srf",
+    "127.0.0.1:8790/ppsecure/post.srf"
+  ],
+  "choice": [
+    "Use your password*",
+    "Use my password*",
+    "使用您的密碼*",
+    "使用密碼*",
+    "使用您的密码*",
+    "使用密码*",
+    "Kennwort verwenden*"
+  ],
+  "done": [
+    "127.0.0.1:8790/mail/0/*"
+  ],
+  "patience": 6,
+  "stay": [
+    [
+      "stay signed in",
+      "保持登入",
+      "保持登录",
+      "angemeldet bleiben"
+    ]
+  ],
+  "no": [
+    "No",
+    "否",
+    "Nein"
+  ],
+  "noId": [
+    "idBtn_Back",
+    "declineButton"
+  ],
+  "search": [
+    "Search*",
+    "搜尋*",
+    "搜索*",
+    "Suche*"
+  ],
+  "searchId": [
+    "topSearchInput"
+  ],
+  "query": "from:example.com",
+  "results": [
+    "Results",
+    "Top results",
+    "All results",
+    "結果",
+    "最佳結果",
+    "所有結果",
+    "结果",
+    "Ergebnisse"
+  ],
+  "sender": "Example",
+  "body": [
+    "Message body",
+    "郵件本文",
+    "訊息本文",
+    "邮件正文",
+    "Nachrichtentext"
+  ],
+  "bodyId": [
+    "UniqueMessageBody"
+  ]
+}

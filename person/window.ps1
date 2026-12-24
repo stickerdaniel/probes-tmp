@@ -69,15 +69,17 @@ function Matches($path, $list) { foreach ($one in $list) { if ($path -eq $one -o
 $texts = Kind ([System.Windows.Automation.ControlType]::Text)
 function Speaks-Of($document, $words) {
   $text = (@($document.FindAll('Descendants', $texts) | ForEach-Object { $_.Current.Name }) -join ' ').ToLowerInvariant()
-  foreach ($word in $words) { if (-not $text.Contains($word)) { return $false } }
+  foreach ($group in $words) { if (-not @(@($group) | Where-Object { $text.Contains($_) }).Count) { return $false } }
   $true
 }
+
+function Named($element, $names, $ids) { ($element.Current.Name -and @(@($names) | Where-Object { $element.Current.Name -like $_ }).Count -gt 0) -or ($element.Current.AutomationId -and @(@($ids) | Where-Object { $element.Current.AutomationId -like $_ }).Count -gt 0) }
 
 function Look {
   for ($try = 0; $try -lt 10; $try++) {
     try { return Look-Once } catch {
       $why = $_.Exception; while ($why.InnerException -and $why -isnot [Ended]) { $why = $why.InnerException }
-      if ($why -isnot [System.Windows.Automation.ElementNotAvailableException]) { throw }
+      if ($why -isnot [System.Windows.Automation.ElementNotAvailableException] -and $why -isnot [System.Runtime.InteropServices.COMException]) { throw }
       Start-Sleep -Milliseconds 150
     }
   }
@@ -96,7 +98,7 @@ function Look-Once {
   $secret = @($fields | Where-Object { $_.Current.IsPassword })
   $open = @($fields | Where-Object { -not $_.Current.IsPassword })
   $path = $place.AbsolutePath
-  $page = Page-Of $path $document $open $secret
+  $page = Page-Of $path $document $open $secret $place.Authority
   @{ page = $page; window = $window; document = $document; open = $open; secret = $secret }
 }
 
