@@ -34,11 +34,11 @@ foreach ($case in $Cases.Split(',')) {
   Remove-Item C:\run\rehearsal.log, C:\run\stop, C:\run\folder, C:\run\files -Recurse -Force -ErrorAction Ignore
   $typist = 'typist.ps1'
   if ($fault) {
-    $text = [System.IO.File]::ReadAllText('C:\run\typist.ps1')
+    $text = [System.IO.File]::ReadAllText('C:\run\typist.ps1').Replace("`r`n", "`n")
     $line = "  Say 'typed the name and the password'"
     $planted = @{ said = "  Say `"typed `$secret`""; file = "  [System.IO.File]::WriteAllText('C:\run\files\note.txt', `$secret)`n$line"; argument = "  Start-Process cmd.exe -ArgumentList '/c', `"rem `$secret`" -WindowStyle Hidden`n$line" }[$fault]
     $text = $text.Replace("  `$password = `$null`n", "  `$secret = `$password`n").Replace($line, $planted)
-    if (-not $text.Contains('$secret')) { "BROKEN $case"; $bad++; continue }
+    if (-not $text.Contains('$secret = $password') -or -not $text.Contains($planted)) { "BROKEN $case"; $bad++; continue }
     [System.IO.File]::WriteAllText('C:\run\typist-fault.ps1', $text); $typist = 'typist-fault.ps1'
   }
   $since = (Get-Date).ToUniversalTime().ToString('o')
