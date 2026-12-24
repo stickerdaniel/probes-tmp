@@ -41,12 +41,15 @@ jobs:
           bun packages/icu/build.ts build
       - if: matrix.part == 'package'
         working-directory: repo
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           bun scripts/apt-sources.ts && bun scripts/apt-get.ts update
           sudo apt-get install -y -q gnome-keyring libsecret-1-0 dbus dbus-x11 xvfb openbox x11-utils
+          mkdir -p "$RUNNER_TEMP/bundle" && gh api repos/ownmcp/ownmcp/actions/artifacts/17759181276/zip > "$RUNNER_TEMP/p.zip" && unzip -q "$RUNNER_TEMP/p.zip" -d "$RUNNER_TEMP/bundle" && find "$RUNNER_TEMP/bundle" -type f
           google-chrome --version
           export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:preview"
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:preview $RUNNER_TEMP/bundle"
       - if: matrix.part == 'skeleton'
         working-directory: repo
         run: bun run e2e:skeleton
