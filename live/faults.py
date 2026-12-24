@@ -20,6 +20,7 @@ faults=[
 ('the text of an error is printed',L,'error instanceof Error ? error.name','error instanceof Error ? error.message',U),
 ('a browser folder may stay',F,'...foldersIn(folder).map((name) => `the browser folder ${name}`), ','',U),
 ('the page itself is not checked',L,'if (!isGood(status)) stop(','if (status === 1) stop(',C),
+('the watch misses the requests of the engine',L,'expression.includes(inPage.toString())','expression.startsWith(inPage.toString())',C),
 ('a page that does not open is loaded again',L,'Effect.tapError(work, ({ _tag }) => Effect.sync(() => stop(','Effect.tapError(work, ({ _tag }) => Effect.sync(() => void (',C),
 ('a named status excuses every error',L,'if (!watch.met()) watch','if (also.length === 0) watch',C),
 ('the run does not wait',L,'    if (previous !== undefined) await wait(pauseAfter(recipe, previous.tool));\n','',C),
