@@ -41,21 +41,27 @@ const terminalEnv = () => {
 
 let count = 0;
 type Typed = { readonly line: string; readonly out: string; readonly err: string; readonly code: number | null; readonly ms: number; readonly at: number };
+const told = (label: string, ran: Typed) => {
+  writeFileSync(path.join(out, `${label}.txt`), `$ ${ran.line}\n[at ${since(ran.at)} s, exit ${ran.code}, ${ran.ms} ms]\n--- output\n${ran.out}\n--- error output\n${ran.err}\n`);
+  note(`DONE ${label}: exit ${ran.code}, ${ran.ms} ms\n${ran.out}${ran.err === "" ? "" : `\n(error output)\n${ran.err}`}`);
+  return ran;
+};
 const typed = async (name: string, line: string, preparation: ReadonlyArray<string> = [], timeout = 180_000): Promise<Typed> => {
   count += 1;
   const label = `${String(count).padStart(2, "0")}-${name}`;
   const env = terminalEnv();
   const at = Date.now();
   note(`TYPE ${label}: ${line}`);
-  const child = windows
-    ? Bun.spawn(["powershell.exe", "-NoProfile", "-Command", `${[...preparation, line].join("\n")}\nexit $LASTEXITCODE`], { env, cwd: homedir(), stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout })
-    : Bun.spawn(["script", "-qefc", 'bash -ic "$TYPED"', "/dev/null"], { env: { ...env, TYPED: [...preparation, line].join("\n"), SHELL: "/bin/bash", TERM: "xterm-256color" }, cwd: homedir(), stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout });
+  const [outFile, errFile] = [path.join(out, `${label}.stdout`), path.join(out, `${label}.stderr`)];
+  if (windows) {
+    const child = Bun.spawn(["powershell.exe", "-NoProfile", "-Command", `${[...preparation, line].join("\n")}\nexit $LASTEXITCODE`], { env, cwd: homedir(), stdin: "ignore", stdout: Bun.file(outFile), stderr: Bun.file(errFile), timeout });
+    const code = await child.exited;
+    return told(label, { line: [...preparation, line].join("\n$ "), out: readFileSync(outFile, "utf8"), err: readFileSync(errFile, "utf8"), code, ms: Date.now() - at, at });
+  }
+  const child = Bun.spawn(["script", "-qefc", 'bash -ic "$TYPED"', "/dev/null"], { env: { ...env, TYPED: [...preparation, line].join("\n"), SHELL: "/bin/bash", TERM: "xterm-256color" }, cwd: homedir(), stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout });
   const [stdout, stderr] = await Promise.all([child.stdout.text(), child.stderr.text()]);
   const code = await child.exited;
-  const ms = Date.now() - at;
-  writeFileSync(path.join(out, `${label}.txt`), `$ ${[...preparation, line].join("\n$ ")}\n[at ${since(at)} s, exit ${code}, ${ms} ms]\n--- output\n${stdout}\n--- error output\n${stderr}\n`);
-  note(`DONE ${label}: exit ${code}, ${ms} ms\n${stdout}${stderr === "" ? "" : `\n(error output)\n${stderr}`}`);
-  return { line, out: stdout, err: stderr, code, ms, at };
+  return told(label, { line, out: stdout, err: stderr, code, ms: Date.now() - at, at });
 };
 
 const shot = (name: string) => {
@@ -136,6 +142,7 @@ const samples = () =>
     const [head = "{}", rest = "{}"] = line.split("\t");
     return { t: JSON.parse(head).t as number, ...(JSON.parse(rest) as { active: number; windows: ReadonlyArray<Shown>; error?: string }) };
   });
+const keyOf = ({ number, owner }: Shown) => `${number}:${owner}`;
 const isChrome = ({ name }: Shown) => /^chrome/iu.test(name);
 const until = async <A>(read: () => A | undefined, ms: number) => {
   for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(50)) {
@@ -199,11 +206,11 @@ if (windows) {
 const signsIn = async (label: string, how: string) => {
   round = { page: "", go: false, done: false, settled: 0, sent: 0 };
   stays = how === "stays";
-  const known = new Set(samples().flatMap(({ windows: held }) => held.map(({ number }) => number)));
+  const known = new Set(samples().flatMap(({ windows: held }) => held.map(keyOf)));
   const command = typed(`${label}-connect`, connect, preparation);
   const typedAt = Date.now();
   const opened = await until(() => {
-    for (const { t, active, windows: held } of samples()) for (const one of held) if (isChrome(one) && !known.has(one.number)) return { ...one, t, active };
+    for (const { t, active, windows: held } of samples()) for (const one of held) if (isChrome(one) && !known.has(keyOf(one))) return { ...one, t, active };
     return undefined;
   }, 90_000);
   if (opened === undefined) {
@@ -211,7 +218,7 @@ const signsIn = async (label: string, how: string) => {
     fact(`${label}: window`, "none within 90 s");
     return { attempt: "", endedAt: Date.now(), answer: await command };
   }
-  const gone = () => samples().find(({ t, windows: held, error }) => t > opened.t && error === undefined && !held.some(({ number }) => number === opened.number))?.t;
+  const gone = () => samples().find(({ t, windows: held, error }) => t > opened.t && error === undefined && !held.some((one) => keyOf(one) === keyOf(opened)))?.t;
   fact(`${label}: window opened after s`, (opened.t - typedAt) / 1000);
   fact(`${label}: window command line`, commandLineOf(opened.owner));
   await Bun.sleep(3_000);
@@ -256,10 +263,17 @@ const signsIn = async (label: string, how: string) => {
 const looks = async (label: string, attempt: string) => {
   const first = await typed(`${label}-list`, list, preparation);
   await typed(`${label}-follow`, follow.replace("ATTEMPT", attempt), preparation);
-  await Bun.sleep(5_000);
-  const second = await typed(`${label}-list-again`, list, preparation);
+  const begunAt = Date.now();
+  let again = first;
+  for (let turn = 1; Date.now() - begunAt < 90_000; turn += 1) {
+    await Bun.sleep(1_000);
+    again = await typed(`${label}-list-again-${turn}`, list, preparation);
+    if (jsonIn(again.out)?.attempts === undefined) break;
+  }
+  fact(`${label}: the list shows no running sign-in at`, since(again.at));
+  await typed(`${label}-follow-at-the-end`, follow.replace("ATTEMPT", attempt), preparation);
   shot(`${label}-after`);
-  return [jsonIn(first.out), jsonIn(second.out)];
+  return [jsonIn(first.out), jsonIn(again.out)];
 };
 
 const first = await signsIn("first", way);
@@ -268,7 +282,7 @@ if (way === "before") {
   const second = await signsIn("second", "auto");
   [, held] = await looks("second", second.attempt);
 }
-const account: string | undefined = held?.accounts?.[0]?.account;
+const account: string | undefined = held?.accounts?.[0]?.selector;
 fact("account", held?.accounts ?? null);
 
 const detected = await typed("detect", detect, preparation);
@@ -281,9 +295,12 @@ if (step !== undefined) await typed("the-command-of-the-answer", step);
 await typed("claude-list-after", "claude mcp list");
 await typed("claude-get-after", "claude mcp get ownmcp");
 if (!windows) {
-  const env = terminalEnv();
-  const ran = Bun.spawnSync(["script", "-qefc", 'timeout 15 bash -ic claude', "/dev/null"], { env: { ...env, SHELL: "/bin/bash", TERM: "xterm-256color" }, cwd: homedir(), stdin: "ignore" });
-  writeFileSync(path.join(out, "claude-new-session.txt"), ran.stdout.toString());
+  const file = path.join(out, "claude-new-session.txt");
+  const session = Bun.spawn(["script", "-qefc", "bash -ic claude", "/dev/null"], { env: { ...terminalEnv(), SHELL: "/bin/bash", TERM: "xterm-256color" }, cwd: homedir(), stdin: "ignore", stdout: Bun.file(file), stderr: "ignore" });
+  await Bun.sleep(12_000);
+  shot("claude-new-session");
+  session.kill("SIGKILL");
+  Bun.spawnSync(["pkill", "-KILL", "-x", "claude"]);
 }
 
 const entry = claudeSettings()?.mcpServers?.ownmcp;
@@ -361,6 +378,19 @@ const presses = async (name: string, x: number, y: number) => {
 await presses("Assistants", Number(process.env["ASSISTANTS_X"] ?? 100), Number(process.env["ASSISTANTS_Y"] ?? 150));
 await presses("Claude Code", Number(process.env["CLAUDE_X"] ?? 600), Number(process.env["CLAUDE_Y"] ?? 300));
 
+if (way === "stays") {
+  for (const name of ["grok-build", "codex-cli", "codex-desktop", "claude-desktop", "grok-terminal"]) await typed(`connect-${name}`, client.replace("claude-code", name), preparation);
+  const ends = () => (windows ? Bun.spawnSync(["taskkill", "/F", "/T", "/IM", "ownmcp-desktop.exe"]) : Bun.spawnSync(["pkill", "-f", "ownmcp-desktop"]));
+  ends();
+  await Bun.sleep(3_000);
+  fact("closed for the pipe: processes", tally());
+  const at = Date.now();
+  const piped = Bun.spawn([path.join(windows ? place : "/usr/bin", windows ? "ownmcp.exe" : "ownmcp"), "status", "show"], { env: terminalEnv(), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  const ended = piped.stdout.text().then(() => Date.now() - at);
+  const code = await Promise.race([piped.exited, Bun.sleep(40_000).then(() => "still running")]);
+  const exitMs = Date.now() - at;
+  fact("status show into a pipe with the app closed", { code, exitMs, pipeEndedMs: await Promise.race([ended, Bun.sleep(20_000).then(() => "still open 20 s after the exit")]) });
+}
 if (way === "auto" || way === "before") {
   for (const seconds of [570, 630]) {
     const due = first.endedAt + seconds * 1000;
