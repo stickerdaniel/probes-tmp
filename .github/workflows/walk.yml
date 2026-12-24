@@ -20,7 +20,6 @@ jobs:
       run:
         shell: bash
     env:
-      GH_TOKEN: ${{ github.token }}
       WAY: ${{ matrix.way }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -28,6 +27,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { repository: stickerdaniel/probes-tmp, ref: aed6e265028d4893f89986ddc1c97e6cbca451cc, path: source, persist-credentials: false }
       - name: Get the package
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p out downloads
           run=$(cat probe/walk/packages-run)

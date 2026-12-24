@@ -32,7 +32,10 @@ const claudeFile = path.join(homedir(), ".claude.json");
 
 const registryPath = () => Bun.spawnSync(["powershell.exe", "-NoProfile", "-Command", "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')"]).stdout.toString().trim();
 const terminalEnv = () => {
-  const kept = Object.entries(process.env).filter(([name]) => !/^(CI|GITHUB_.*|RUNNER_.*|ACTIONS_.*|XDG_CONFIG_HOME|BUN_.*|npm_.*|PATH|Path|PSModulePath)$/u.test(name));
+  const known = windows
+    ? /^(ALLUSERSPROFILE|APPDATA|CommonProgram.*|COMPUTERNAME|ComSpec|DriverData|HOMEDRIVE|HOMEPATH|LOCALAPPDATA|LOGONSERVER|NUMBER_OF_PROCESSORS|OS|PATHEXT|PROCESSOR_.*|ProgramData|ProgramFiles.*|ProgramW6432|PUBLIC|SESSIONNAME|SystemDrive|SystemRoot|TEMP|TMP|USERDOMAIN.*|USERNAME|USERPROFILE|windir)$/iu
+    : /^(HOME|USER|LOGNAME|LANG|LC_.*|DISPLAY|XAUTHORITY|DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR|XDG_DATA_DIRS|XDG_SESSION_TYPE|GNOME_KEYRING_CONTROL)$/u;
+  const kept = Object.entries(process.env).filter(([name]) => known.test(name));
   return { ...Object.fromEntries(kept), PATH: windows ? registryPath() : "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin" } as Record<string, string>;
 };
 
