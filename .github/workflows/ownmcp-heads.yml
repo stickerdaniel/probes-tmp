@@ -14,7 +14,7 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         head:
-          - { name: newtools, sha: 05be5b2dce3663207b389a9d26dc9124477ca5c0, base: fd841938db88c9d7df15797ebfae2e7c1538cc23, breaks: "", mac: "./apps/engine/src/new-tools.test.ts ./apps/engine/src/account-without-recipe.test.ts ./apps/engine/src/profiles.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/grant-actions.test.ts" }
+          - { name: newtools, sha: 0f4bdb12195adfe00a4d5e74853bd4f5277a12df, base: fd841938db88c9d7df15797ebfae2e7c1538cc23, breaks: "", mac: "./apps/engine/src/new-tools.test.ts ./apps/engine/src/account-without-recipe.test.ts ./apps/engine/src/profiles.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/grant-actions.test.ts" }
     name: static ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -72,7 +72,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         part: [1, 2, 3]
         head:
-          - { name: newtools, sha: 05be5b2dce3663207b389a9d26dc9124477ca5c0, base: fd841938db88c9d7df15797ebfae2e7c1538cc23, breaks: "", mac: "./apps/engine/src/new-tools.test.ts ./apps/engine/src/account-without-recipe.test.ts ./apps/engine/src/profiles.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/grant-actions.test.ts" }
+          - { name: newtools, sha: 0f4bdb12195adfe00a4d5e74853bd4f5277a12df, base: fd841938db88c9d7df15797ebfae2e7c1538cc23, breaks: "", mac: "./apps/engine/src/new-tools.test.ts ./apps/engine/src/account-without-recipe.test.ts ./apps/engine/src/profiles.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/grant-actions.test.ts" }
         exclude:
           - { os: macos-latest, part: 2 }
           - { os: macos-latest, part: 3 }
@@ -127,7 +127,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         head:
-          - { name: newtools, sha: 05be5b2dce3663207b389a9d26dc9124477ca5c0, base: fd841938db88c9d7df15797ebfae2e7c1538cc23, breaks: "", mac: "./apps/engine/src/new-tools.test.ts ./apps/engine/src/account-without-recipe.test.ts ./apps/engine/src/profiles.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/grant-actions.test.ts" }
+          - { name: newtools, sha: 0f4bdb12195adfe00a4d5e74853bd4f5277a12df, base: fd841938db88c9d7df15797ebfae2e7c1538cc23, breaks: "", mac: "./apps/engine/src/new-tools.test.ts ./apps/engine/src/account-without-recipe.test.ts ./apps/engine/src/profiles.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/grant-actions.test.ts" }
     name: faults ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
