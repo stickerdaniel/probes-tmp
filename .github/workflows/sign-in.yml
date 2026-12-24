@@ -1,5 +1,5 @@
 {
-  "name": "ownmcp sign-in on Windows, watched",
+  "name": "ownmcp sign-in on Windows, each Chrome",
   "on": {
     "push": {
       "branches": [
@@ -26,9 +26,9 @@
     }
   },
   "jobs": {
-    "windows_watch": {
+    "windows_a": {
       "runs-on": "windows-latest",
-      "timeout-minutes": 45,
+      "timeout-minutes": 75,
       "steps": [
         {
           "run": "git config --global core.autocrlf false"
@@ -67,13 +67,64 @@
           "run": "python=\"$(command -v python3 || command -v python)\"\n\"$python\" -I probe/sign-in/patch.py\n\"$python\" -I probe/sign-in/watch.py"
         },
         {
-          "name": "The way through the sign-in",
-          "working-directory": "apps/desktop",
-          "run": "bun run playwright test --config e2e/interface/playwright.config.ts cases/connect.ts --workers=1 --repeat-each=40"
+          "name": "Round after round",
+          "shell": "bash",
+          "run": "cd apps/desktop\nbun ../../probe/sign-in/disk.ts C:/Users/Public/disk-probe.bin C: &\nbun ../../probe/sign-in/disk.ts D:/disk-probe.bin D: &\nbun run playwright test --config e2e/interface/playwright.config.ts cases/connect.ts cases/systems.ts --workers=1 --repeat-each=70 --global-timeout=3480000 || true\nkill %1 %2 || true"
         }
       ],
       "concurrency": {
         "group": "slot-linux-8",
+        "queue": "max"
+      }
+    },
+    "windows_b": {
+      "runs-on": "windows-latest",
+      "timeout-minutes": 75,
+      "steps": [
+        {
+          "run": "git config --global core.autocrlf false"
+        },
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "repository": "ownmcp/ownmcp",
+            "ref": "8a40fbee8820552f5a7bc6ca936cfdd17c414bb2",
+            "persist-credentials": false
+          }
+        },
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "path": "probe"
+          }
+        },
+        {
+          "run": "echo \"TEMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\necho \"TMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\necho \"CC=clang\" >> \"$GITHUB_ENV\""
+        },
+        {
+          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "with": {
+            "bun-version": "1.4.5"
+          }
+        },
+        {
+          "run": "bun install --frozen-lockfile --ignore-scripts\nbun packages/sqlcipher/build.ts build\nbun packages/icu/build.ts fetch\nbun packages/icu/build.ts build"
+        },
+        {
+          "run": "bash .github/chrome-stable.sh\n(cd apps/desktop && bunx playwright install chromium --only-shell)"
+        },
+        {
+          "run": "python=\"$(command -v python3 || command -v python)\"\n\"$python\" -I probe/sign-in/patch.py\n\"$python\" -I probe/sign-in/watch.py"
+        },
+        {
+          "name": "Round after round",
+          "shell": "bash",
+          "run": "cd apps/desktop\nbun ../../probe/sign-in/disk.ts C:/Users/Public/disk-probe.bin C: &\nbun ../../probe/sign-in/disk.ts D:/disk-probe.bin D: &\nbun run playwright test --config e2e/interface/playwright.config.ts cases/connect.ts cases/systems.ts --workers=1 --repeat-each=70 --global-timeout=3480000 || true\nkill %1 %2 || true"
+        }
+      ],
+      "concurrency": {
+        "group": "slot-linux-9",
         "queue": "max"
       }
     }

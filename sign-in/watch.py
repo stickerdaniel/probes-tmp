@@ -25,9 +25,55 @@ sub('apps/desktop/src/effect/accounts.ts',
 ('  const listed = yield* Effect.result(sites);\n','  seenAt("list", accounts.map(({ state }) => state), attempts.map(({ attempt, state }) => [attempt.slice(-4), state]));\n  const listed = yield* Effect.result(sites);\n'),
 ('const asking = (first: Effect.Effect<unknown>) => (request: AccountConnectRequest) =>\n  Effect.match(','const asking = (first: Effect.Effect<unknown>) => (request: AccountConnectRequest) =>\n  Effect.tap(Effect.suspend(() => (seenAt("asks", request), askingOnce(first)(request))), (reply) => Effect.sync(() => seenAt("answer to", request, "is", reply)));\n\nconst askingOnce = (first: Effect.Effect<unknown>) => (request: AccountConnectRequest) =>\n  Effect.match('),
 )
+sub('packages/browser/supervisor.ts',
+('export const generation = <E>(','''const chromesBefore: Array<{ readonly pid: number; readonly profile: string }> = [];
+
+const lives = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+'''+say%'supervisor'+'''export const generation = <E>('''),
+('    const table = options.table ?? processTable();\n','''    const table = options.table ?? processTable();
+    const whose = `${layout.root.slice(-6)} ${options.place ?? "userDesktop"}`;
+    const wantedAt = Date.now();
+    const told = (...parts: ReadonlyArray<unknown>) => seenAt(`+${Date.now() - wantedAt}ms`, whose, ...parts);
+    const living = () => chromesBefore.filter(({ pid, profile }) => profile === layout.profile && lives(pid)).map(({ pid }) => pid);
+    told("wanted, earlier ones alive", living());
+'''),
+('    yield* clearLeftovers(layout, process.platform, table);\n','    const leftovers = yield* Effect.tapError(clearLeftovers(layout, process.platform, table), (error) => Effect.sync(() => told("not cleared", error)));\n    told("cleared", leftovers, "earlier ones alive", living());\n'),
+('    yield* writeRecord(layout, { pid: launched.pid, profile: layout.profile });\n','''    told("launched", launched.pid, "earlier ones alive", living());
+    chromesBefore.push({ pid: launched.pid, profile: layout.profile });
+    let heard = false;
+    yield* Effect.forkScoped(
+      Effect.gen(function* () {
+        for (let turn = 0; turn < 12; turn++) {
+          yield* Effect.sleep(Duration.seconds(5));
+          if (heard) return;
+          const rows = yield* Effect.orElseSucceed(table, () => []);
+          told("SILENT", launched.pid, "earlier ones alive", living(), "own processes", yield* launched.members, "on the profile", rows.filter(({ args }) => JSON.stringify(args ?? "").includes(path.basename(layout.root))).map(({ pid, parent }) => [pid, parent]));
+        }
+      }),
+    );
+    yield* writeRecord(layout, { pid: launched.pid, profile: layout.profile });
+'''),
+('    const created = yield* creationOf(launched.pid, table);\n','    const created = yield* creationOf(launched.pid, table);\n    told("found in the table", launched.pid);\n    const askedAt = Date.now();\n'),
+('        const result = yield* stopBrowser(launched, profileReleased(layout), options.steps);\n','        told("ends", launched.pid);\n        const result = yield* stopBrowser(launched, profileReleased(layout), options.steps);\n        told("has ended", launched.pid, result);\n'),
+('options.firstAnswer ?? Duration.seconds(60)).pipe(\n','options.firstAnswer ?? Duration.seconds(60)).pipe(\n      Effect.onExit((exit) => Effect.sync(() => { heard = true; told("FIRST ANSWER", launched.pid, exit._tag, "after", Date.now() - askedAt, "ms, since the start"); })),\n'),
+)
+sub('fixtures/site/site.ts',
+('  Effect.andThen(Effect.andThen(state.request(operation), state.session(request.cookies[sessionCookie])), handler(request));','  Effect.andThen(Effect.andThen(Effect.andThen(Effect.sync(() => console.error(`SEEN ${new Date().toISOString().slice(11, 23)} site ${request.method} ${request.url}`)), state.request(operation)), state.session(request.cookies[sessionCookie])), handler(request));'),
+)
 sub(at+'cases/connect.ts',
-('  await page.goto("/accounts");\n','  page.on("console", (message) => void (message.text().startsWith("SEEN") && console.log(message.text())));\n  await page.goto("/accounts");\n'),
-('  await page.reload();\n','  const said = (...parts: ReadonlyArray<unknown>) => console.log(`SEEN ${new Date().toISOString().slice(11, 23)} test ${parts.map((part) => (typeof part === "string" ? part : JSON.stringify(part))).join(" ")}`);\n  said("reloads");\n  await page.reload();\n'),
+('test.setTimeout(240_000);','test.setTimeout(900_000);'),
+('  await page.goto("/accounts");\n','''  const said = (...parts: ReadonlyArray<unknown>) => console.log(`SEEN ${new Date().toISOString().slice(11, 23)} test ${parts.map((part) => (typeof part === "string" ? part : JSON.stringify(part))).join(" ")}`);
+  page.on("console", (message) => void (message.text().startsWith("SEEN") && console.log(message.text())));
+  await page.goto("/accounts");
+'''),
+('  await page.reload();\n','  said("reloads");\n  await page.reload();\n'),
 ('''  await engine.signsIn("a");
   await expect(badge).toHaveText("Connected", { timeout: 60_000 });
 ''','''  const [running] = (await engine.ask("account list", {})).attempts ?? [];
@@ -35,44 +81,37 @@ sub(at+'cases/connect.ts',
   said("the person signs in");
   await engine.signsIn("a");
   said("the test holds the window for closed");
-  const connects = async (within: number) => {
-    const until = Date.now() + within;
-    while (Date.now() < until) {
-      if ((await badge.allInnerTexts()).join() === "Connected") return true;
-      await page.waitForTimeout(200);
+  const began = Date.now();
+  let red = false;
+  let connected = false;
+  for (let last = "", lastAsked = 0; Date.now() - began < 150_000; await page.waitForTimeout(200)) {
+    const seen = JSON.stringify([(await row.allInnerTexts()).join(" / "), await dialog.allInnerTexts()]);
+    if (red && seen !== last) said("the person reads", JSON.parse(seen));
+    last = seen;
+    connected = (await badge.allInnerTexts()).join() === "Connected";
+    if (connected || (await badge.allInnerTexts()).join() === "Not connected") break;
+    if (!red && Date.now() - began > 10_000) {
+      red = true;
+      said("RED ROUND");
+      await step.click();
     }
-    return false;
-  };
-  if (!(await connects(12_000))) {
-    said("RED ROUND, the row", await row.allInnerTexts());
-    for (let turn = 0; turn < 8; turn++) {
+    if (red && Date.now() - lastAsked > 10_000) {
+      lastAsked = Date.now();
       const { accounts, attempts } = await engine.ask("account list", {});
       said("own list", accounts.map(({ state }) => state), attempts ?? []);
-      const state = attempts?.find(({ attempt }) => attempt === running.attempt)?.state;
-      said("own follow", await engine.ask("account connect", { form: "follow", attempt: running.attempt, ...(state === undefined ? {} : { state }) }).catch(String));
-      if (await connects(4_000)) said("the row is Connected after all");
+      void engine.ask("account connect", { form: "follow", attempt: running.attempt }).then((reply) => said("own follow", reply), (error) => said("own follow fails", String(error), error));
     }
-    throw new Error("The row stood at Signing in for more than 12 seconds.");
   }
-  said("the row is Connected");
-  if (add !== null) return;
+  if (red) {
+    await page.waitForTimeout(1_000);
+    said("RED ROUND ends after", Date.now() - began, connected ? "Connected" : "not connected", "the person reads", (await row.allInnerTexts()).join(" / "), await dialog.allInnerTexts());
+    throw new Error("The row stood at Signing in for more than 10 seconds.");
+  }
 '''),
 )
+for name in ['connect','systems']:
+    p=at+'cases/'+name+'.ts'; s=open(p,encoding='utf-8',newline='').read(); open(p,'w',encoding='utf-8',newline='').write(s.replace('timeout: 60_000','timeout: 150_000'))
 sub(at+'chrome.mts',
-('import { watching } from','import { pagesIn, watching } from'),
 ('const clockAhead = () => {',say%'chrome'+'const clockAhead = () => {'),
-('  const signs = async (person: Person) => {\n','''  const { shownWindows } = await (process.platform === "win32" ? import("../../../../packages/browser/test/user-windows-win32.ts") : import("../../../../packages/browser/test/user-windows-linux.ts"));
-  const watches = async (window: Awaited<ReturnType<typeof newest>>) => {
-    let last = "";
-    for (const until = Date.now() + 110_000; Date.now() < until; await Bun.sleep(150)) {
-      const { pid } = window.generation;
-      const now = JSON.stringify({ pid, page: window.page, generations: watch.watched().map(({ pid, stopped }) => [pid, stopped]), pages: await pagesIn(window.generation).catch((error) => `no answer: ${String(error).slice(0, 80)}`), shown: shownWindows().filter(({ owner }) => owner === pid).length });
-      if (now !== last) seenAt(now);
-      last = now;
-    }
-  };
-  const signs = async (person: Person) => {
-'''),
-('    if (person !== "nobody") await evaluateIn(window, signedInAs(person));\n    return window;\n','    void watches(window);\n    if (person !== "nobody") await evaluateIn(window, signedInAs(person));\n    return window;\n'),
-('      await closeByPerson(window.generation, window.page);\n      await Bun.sleep(1_000);\n','      seenAt("press", press + 1);\n      await closeByPerson(window.generation, window.page);\n      await Bun.sleep(1_000);\n'),
+('      await closeByPerson(window.generation, window.page);\n      await Bun.sleep(1_000);\n','      seenAt("press", press + 1, "on", window.generation.pid);\n      await closeByPerson(window.generation, window.page);\n      await Bun.sleep(1_000);\n'),
 )
