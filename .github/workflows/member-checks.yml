@@ -1,9 +1,9 @@
 {
- "name": "ownmcp tested-main",
+ "name": "ownmcp member-checks-2",
  "on": {
   "push": {
    "branches": [
-    "probe/tested-main"
+    "probe/member-checks-2"
    ]
   }
  },
@@ -25,7 +25,7 @@
      "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
      "with": {
       "repository": "ownmcp/ownmcp",
-      "ref": "865dfbd0b550c0859c42ba0f6905560cb906cec4",
+      "ref": "5d1eb6345573a360a445dc69e9dcfc35ee4a6a2d",
       "persist-credentials": false
      }
     },
@@ -69,7 +69,7 @@
      "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
      "with": {
       "repository": "ownmcp/ownmcp",
-      "ref": "865dfbd0b550c0859c42ba0f6905560cb906cec4",
+      "ref": "5d1eb6345573a360a445dc69e9dcfc35ee4a6a2d",
       "persist-credentials": false
      }
     },
@@ -83,7 +83,7 @@
      "run": "bun install --frozen-lockfile --ignore-scripts"
     },
     {
-     "run": "cat > /tmp/faults.py <<'PROBE'\nimport json, subprocess, sys\nmissed = 0\nfor name, path, a, b in json.loads(\"[[\\\"any branch counts as a train\\\", \\\"scripts/tested-trees.ts\\\", \\\"!isTrain(repo, field(run, \\\\\\\"head_branch\\\\\\\"), field(field(run, \\\\\\\"head_repository\\\\\\\"), \\\\\\\"full_name\\\\\\\"))\\\", \\\"false\\\"], [\\\"another tree counts\\\", \\\"scripts/tested-trees.ts\\\", \\\"field(field(run, \\\\\\\"head_commit\\\\\\\"), \\\\\\\"tree_id\\\\\\\") !== tree\\\", \\\"false\\\"], [\\\"a skipped Mac counts\\\", \\\"scripts/tested-trees.ts\\\", \\\"field(job, \\\\\\\"conclusion\\\\\\\") === \\\\\\\"success\\\\\\\"\\\", \\\"[\\\\\\\"success\\\\\\\", \\\\\\\"skipped\\\\\\\"].includes(String(field(job, \\\\\\\"conclusion\\\\\\\")))\\\"], [\\\"one of the two jobs is enough\\\", \\\"scripts/tested-trees.ts\\\", \\\"jobs.every(passed)\\\", \\\"jobs.some(passed)\\\"], [\\\"a job may be listed twice\\\", \\\"scripts/tested-trees.ts\\\", \\\"more.length === 0 && \\\", \\\"\\\"], [\\\"a red run counts\\\", \\\"scripts/tested-trees.ts\\\", \\\"field(run, \\\\\\\"conclusion\\\\\\\") !== \\\\\\\"success\\\\\\\" || \\\", \\\"\\\"], [\\\"the report on main forgets the train\\\", \\\"scripts/main-packages.ts\\\", \\\"  if (train !== undefined) runs.push(train);\\\\n\\\", \\\"\\\"], [\\\"a push runs the Mac in every case\\\", \\\".github/workflows/release.yml\\\", \\\"startsWith(github.head_ref, 'train/')) && (needs.inputs.result != 'success' || needs.inputs.outputs.macos != 'false') }}\\\", \\\"startsWith(github.head_ref, 'train/') && (needs.inputs.result != 'success' || needs.inputs.outputs.macos != 'false')) }}\\\"], [\\\"no decision means no Mac\\\", \\\".github/workflows/release.yml\\\", \\\"(needs.inputs.result != 'success' || needs.inputs.outputs.macos != 'false')\\\", \\\"needs.inputs.outputs.macos == 'true'\\\"]]\"):\n    before = open(path).read(); assert before.count(a) >= 1, (name, before.count(a))\n    open(path, \"w\").write(before.replace(a, b))\n    r = subprocess.run([\"bun\", \"test\", *['scripts/tested-trees.test.ts', 'scripts/main-packages.test.ts', 'scripts/member-jobs.test.ts', 'scripts/macos-jobs.test.ts']], capture_output=True, text=True)\n    red = sorted({l for l in r.stderr.splitlines() if l.startswith(\"(fail)\")}); missed += r.returncode == 0\n    print(\"found\" if r.returncode else \"MISSED\", \"|\", name, \"|\", len(red), \"red:\", red[:2], flush=True); open(path, \"w\").write(before)\nsys.exit(missed)\nPROBE\npython3 /tmp/faults.py"
+     "run": "cat > /tmp/faults.py <<'PROBE'\nimport json, subprocess, sys\nmissed = 0\nfor name, path, a, b in json.loads(\"[[\\\"any branch counts as a member\\\", \\\"scripts/required.ts\\\", \\\"pull && isMember(repo, ciRun.branch, ciRun.repository) && jobs.every(skipped)\\\", \\\"pull && jobs.every(skipped)\\\"], [\\\"a part of the jobs is enough\\\", \\\"scripts/required.ts\\\", \\\"jobs.every(skipped) ? skipped\\\", \\\"jobs.some(skipped) ? skipped\\\"], [\\\"a member passes without a train\\\", \\\"scripts/required.ts\\\", \\\"const waits = pull && jobs.some(left);\\\", \\\"const waits = pull && jobs.some(left) && !jobs.every(skipped);\\\"], [\\\"a fork counts\\\", \\\"scripts/train-merges.ts\\\", \\\"repository === repo && typeof branch\\\", \\\"typeof branch\\\"], [\\\"a capital letter locks a member\\\", \\\"scripts/train-merges.ts\\\", \\\"branch.toLowerCase().startsWith\\\", \\\"branch.startsWith\\\"], [\\\"one job of ci still runs on a member\\\", \\\".github/workflows/ci.yml\\\", \\\"    name: desktop windows-latest\\\\n    if: *own-checks\\\\n\\\", \\\"    name: desktop windows-latest\\\\n\\\"], [\\\"the package inputs still run\\\", \\\".github/workflows/release.yml\\\", \\\"    name: macOS package inputs\\\\n    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'member/')\\\\n\\\", \\\"    name: macOS package inputs\\\\n\\\"], [\\\"a fork with the prefix runs nothing\\\", \\\".github/workflows/ci.yml\\\", \\\"&own-checks github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'member/')\\\", \\\"&own-checks github.event_name != 'pull_request' || !startsWith(github.head_ref, 'member/')\\\"], [\\\"main runs nothing\\\", \\\".github/workflows/ci.yml\\\", \\\"&own-checks github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'member/')\\\", \\\"&own-checks github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'member/'))\\\"], [\\\"a train builds no Windows package\\\", \\\".github/workflows/release.yml\\\", \\\"    name: package windows-latest\\\\n    if: github.event_name != 'push' &&\\\", \\\"    name: package windows-latest\\\\n    if: github.event_name != 'push' && github.event_name != 'pull_request' &&\\\"], [\\\"a skipped Windows package passes\\\", \\\"scripts/required.ts\\\", \\\"skipped(job) && macosPackages.includes(job.name)\\\", \\\"skipped(job)\\\"], [\\\"a train without Mac packages is locked\\\", \\\"scripts/required.ts\\\", \\\"skipped(job) && macosPackages.includes(job.name)\\\", \\\"false\\\"], [\\\"a red release run passes\\\", \\\"scripts/required.ts\\\", \\\"return packaged.state === \\\\\\\"success\\\\\\\" ?\\\", \\\"return packaged.state !== \\\\\\\"pending\\\\\\\" ?\\\"]]\"):\n    before = open(path).read(); assert before.count(a) >= 1, (name, before.count(a))\n    open(path, \"w\").write(before.replace(a, b))\n    r = subprocess.run([\"bun\", \"test\", *['scripts/required.test.ts', 'scripts/member-jobs.test.ts', 'scripts/train-merges.test.ts', 'scripts/macos-jobs.test.ts']], capture_output=True, text=True)\n    red = sorted({l for l in r.stderr.splitlines() if l.startswith(\"(fail)\")}); missed += r.returncode == 0\n    print(\"found\" if r.returncode else \"MISSED\", \"|\", name, \"|\", len(red), \"red:\", red[:2], flush=True); open(path, \"w\").write(before)\nsys.exit(missed)\nPROBE\npython3 /tmp/faults.py"
     }
    ]
   }
