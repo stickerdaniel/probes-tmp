@@ -1,0 +1,300 @@
+# Assistant programs
+
+`bun packages/actions/clients-document.ts` writes this file and `packages/actions/qualified.json` from the definitions in `packages/actions/clients.ts` and the dated evidence in `docs/clients/evidence.json`. Edit either, then run it.
+
+`client detect` looks only at checked signals. A signal is checked on a system once the released program was installed there, was found by that signal, and was no longer found after its removal. A program is `found` when one checked signal is present, and `not found` when every signal of the program on that system is checked and absent. In every other case the answer is `unknown`. The command checks that a path exists, reads no file content, starts no program and sends nothing. A configuration file or directory alone never counts as installed.
+
+`<ownmcp-stdio>` stands for the absolute path of the installed `ownmcp-stdio` program, `<profile>` for a client profile id, `<installation>` for the id of this installation and `<address>` for the server address. No row below claims a connection result.
+
+`client connect` creates a missing personal file only where every copy of the program that it finds reports a build with an observed row of a passing `creation` on that system and filesystem, and `client undo` removes its own file only where every copy has one of a passing `removal`. Everywhere else both return the documented step for the user. A copy is an executable at a place that this page lists, or the first one in an absolute folder on the login path. A copy at any other place, such as an nvm folder, stays unseen.
+
+## Claude, Desktop app
+
+Program `claude-desktop`, group "On this device", logo `packages/actions/logos/claude.svg`.
+
+The dialog offers setup for a surface, operation and route only after a dated passing result for the tested build.
+
+Read on Desktop app: unverified.
+
+The entry is `mcpServers.ownmcp` in JSON.
+
+| System | Personal destination | Installation signals |
+| --- | --- | --- |
+| macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` | App bundle `/Applications/Claude.app`, not checked<br>App bundle `~/Applications/Claude.app`, not checked |
+| Linux | `~/.config/Claude/claude_desktop_config.json` | Executable `/usr/bin/claude-desktop`, checked 2026-12-09 on Linux with claude-desktop 18.35363.2<br>Executable on the login path `claude-desktop`, not checked |
+| Windows | `%APPDATA%\Claude\claude_desktop_config.json` | Package registration `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc`, not checked<br>Executable `%LOCALAPPDATA%\AnthropicClaude\claude.exe`, not checked |
+
+Local stdio entry:
+
+```json
+{
+  "mcpServers": {
+    "ownmcp": {
+      "command": "<ownmcp-stdio>",
+      "args": [
+        "--client-profile",
+        "<profile>",
+        "--installation",
+        "<installation>"
+      ]
+    }
+  }
+}
+```
+
+The vendor documents no command that adds or removes the entry.
+
+After a write: Quit Claude completely, then open it again.
+
+## Claude Code, For coding
+
+Program `claude-code`, group "On this device", logo `packages/actions/logos/claude-code.svg`.
+
+The dialog offers setup for a surface, operation and route only after a dated passing result for the tested build.
+
+Read on For coding: unverified.
+
+Evidence from `docs/clients/evidence.json`. A synthetic or vendor-declared row establishes no read. An observation or feature without an entry reads unverified.
+
+| Observed | Class | Build | System | Filesystem | Surface | Channel | Route | Tier | Runtime | Settings | Observations | Features |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-11-27 | observed | 2.1.331 | not recorded | not recorded | For coding | not recorded | not recorded | not recorded | Agent SDK | not recorded | firstMethod, 2026-07-28 | none |
+| 2026-12-09 | observed | 2.1.332 | Linux | ext4 | For coding | not recorded | localStdio | not recorded | not recorded | personal ~/.claude.json in a fresh home | configuration, passed, both homes reported Scope: User config (available in all your projects)<br>attach, passed, 2025-11-25, both homes sent initialize on this revision and reported Connected<br>firstMethod, server/discover<br>list, passed, tools/list reached the fixture of each home | none |
+| 2026-12-23 | [observed](https://github.com/ownmcp/ownmcp/actions/runs/51281102240) | 2.1.333 | macOS | not recorded | For coding | not recorded | localStdio | not recorded | not recorded | CLAUDE_CONFIG_DIR in a fresh folder | attach, passed, claude mcp list reported ownmcp as Connected after the command that client connect prints<br>firstMethod, 2026-07-28 | none |
+| 2026-12-23 | [observed](https://github.com/ownmcp/ownmcp/actions/runs/51281102240) | 2.1.333 | Linux | not recorded | For coding | not recorded | localStdio | not recorded | not recorded | CLAUDE_CONFIG_DIR in a fresh folder | attach, passed, claude mcp list reported ownmcp as Connected after the command that client connect prints<br>firstMethod, 2026-07-28 | none |
+| 2026-12-23 | [observed](https://github.com/ownmcp/ownmcp/actions/runs/51281102240) | 2.1.333 | Windows | not recorded | For coding | not recorded | localStdio | not recorded | not recorded | CLAUDE_CONFIG_DIR in a fresh folder | attach, passed, claude mcp list reported ownmcp as Connected after the command that client connect prints<br>firstMethod, 2026-07-28 | none |
+
+The entry is `mcpServers.ownmcp` in JSON.
+
+| System | Personal destination | Installation signals |
+| --- | --- | --- |
+| macOS | `$CLAUDE_CONFIG_DIR/.claude.json`, otherwise `~/.claude.json` | Executable `~/.local/bin/claude` ([install page](https://code.claude.com/docs/en/setup)), not checked<br>Executable `/opt/homebrew/bin/claude` ([install page](https://code.claude.com/docs/en/setup)), not checked<br>Executable `/usr/local/bin/claude` ([install page](https://code.claude.com/docs/en/setup)), not checked<br>Executable on the login path `claude`, not checked |
+| Linux | `$CLAUDE_CONFIG_DIR/.claude.json`, otherwise `~/.claude.json` | Executable `~/.local/bin/claude`, checked 2026-12-09 on Linux with Claude Code 2.1.332 and 2.1.326<br>Executable on the login path `claude`, not checked |
+| Windows | `%CLAUDE_CONFIG_DIR%\.claude.json`, otherwise `%USERPROFILE%\.claude.json` | Executable `%USERPROFILE%\.local\bin\claude.exe`, not checked<br>Executable on the login path `claude.exe`, not checked |
+
+Local stdio entry:
+
+```json
+{
+  "mcpServers": {
+    "ownmcp": {
+      "type": "stdio",
+      "command": "<ownmcp-stdio>",
+      "args": [
+        "--client-profile",
+        "<profile>",
+        "--installation",
+        "<installation>"
+      ]
+    }
+  }
+}
+```
+
+HTTP entry:
+
+```json
+{
+  "mcpServers": {
+    "ownmcp": {
+      "type": "http",
+      "url": "<address>/installations/<installation>/mcp"
+    }
+  }
+}
+```
+
+- Add for local stdio: `claude mcp add --transport stdio --scope user ownmcp -- <ownmcp-stdio> --client-profile <profile> --installation <installation>`
+- Add for HTTP: `claude mcp add --transport http --scope user ownmcp <address>/installations/<installation>/mcp`
+- Remove: `claude mcp remove ownmcp --scope user`
+
+After a write: Start a new Claude Code session, then run /mcp to see OwnMCP.
+
+## Grok Build, Code editor
+
+Program `grok-build`, group "On this device", logo `packages/actions/logos/grok.svg`.
+
+The dialog offers setup for a surface, operation and route only after a dated passing result for the tested build.
+
+Read on Code editor: unverified.
+Read on Cursor CLI: not supported until it updates. An observed row opened on an earlier revision than 2026-07-28.
+
+Evidence from `docs/clients/evidence.json`. A synthetic or vendor-declared row establishes no read. An observation or feature without an entry reads unverified.
+
+| Observed | Class | Build | System | Filesystem | Surface | Channel | Route | Tier | Runtime | Settings | Observations | Features |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-11-27 | observed | 2026.11.19-f005e9d | not recorded | not recorded | Cursor CLI | not recorded | not recorded | not recorded | not recorded | not recorded | firstMethod, 2025-11-25<br>list, failed, zero tools on a server that speaks only 2026-07-28 | none |
+| 2026-12-22 | [vendor-declared](https://github.com/stickerdaniel/probes-tmp/actions/runs/51072414685) | not recorded | not recorded | not recorded | Cursor CLI | not recorded | not recorded | not recorded | not recorded | `https://x.ai/cli/unified/install.sh`, line 614, links Grok's program under this name where the name is free: `ln -s agent-host "$LINK_DIR/cursor-agent"`. `~/.local/bin/cursor-agent` is therefore no signal | none | none |
+
+The entry is `mcpServers.ownmcp` in JSON.
+
+| System | Personal destination | Installation signals |
+| --- | --- | --- |
+| macOS | `~/.cursor/mcp.json` | App bundle `/Applications/Grok Build.app`, not checked<br>App bundle `~/Applications/Grok Build.app`, not checked<br>App bundle `/Applications/Cursor.app`, not checked<br>App bundle `~/Applications/Cursor.app`, not checked<br>Executable on the login path `cursor-agent`, not checked |
+| Linux | `~/.cursor/mcp.json` | Executable `/usr/share/cursor/cursor`, checked 2026-12-09 on Linux with cursor 3.33.38-1796777339<br>Executable on the login path `cursor-agent`, not checked |
+| Windows | `%USERPROFILE%\.cursor\mcp.json` | Executable `%LOCALAPPDATA%\Programs\cursor\Cursor.exe`, not checked<br>Executable `%ProgramFiles%\cursor\Cursor.exe`, not checked |
+
+Local stdio entry:
+
+```json
+{
+  "mcpServers": {
+    "ownmcp": {
+      "command": "<ownmcp-stdio>",
+      "args": [
+        "--client-profile",
+        "<profile>",
+        "--installation",
+        "<installation>"
+      ]
+    }
+  }
+}
+```
+
+HTTP entry:
+
+```json
+{
+  "mcpServers": {
+    "ownmcp": {
+      "url": "<address>/installations/<installation>/mcp"
+    }
+  }
+}
+```
+
+The vendor documents no command that adds or removes the entry.
+
+After a write: Restart Grok Build.
+
+## Codex, Terminal
+
+Program `codex-cli`, group "On this device", logo `packages/actions/logos/openai.svg`.
+
+The dialog offers no setup. The format is a configurator fixture.
+
+Read on Terminal: unverified.
+
+Evidence from `docs/clients/evidence.json`. A synthetic or vendor-declared row establishes no read. An observation or feature without an entry reads unverified.
+
+| Observed | Class | Build | System | Filesystem | Surface | Channel | Route | Tier | Runtime | Settings | Observations | Features |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-11-28 | observed | 0.172.0 | not recorded | not recorded | Terminal | stable | localStdio | not recorded | not recorded | stock | firstMethod, 2025-06-18, initialize<br>list, failed, zero tools | none |
+| 2026-11-28 | observed | 0.172.0 | not recorded | not recorded | Terminal | stable | deviceHttp | not recorded | not recorded | stock | firstMethod, 2025-06-18, initialize<br>list, failed, zero tools | none |
+| 2026-11-28 | observed | 0.172.0 | not recorded | not recorded | Terminal | stable | relayHttp | not recorded | not recorded | stock | firstMethod, 2025-06-18, initialize | none |
+| 2026-12-09 | observed | 0.172.0 | Linux | ext4 | Terminal | not recorded | localStdio | not recorded | not recorded | CODEX_HOME in a fresh home | configuration, passed, the vacant config.toml published by link loaded<br>creation, passed, 20 races produced one complete 0600 file each. At two SIGKILL cuts the target was absent until retry. After the link the complete target survived and retry returned EEXIST.<br>firstMethod, 2025-06-18, initialize<br>fixtureRead, passed, mcpServer/tool/call returned the marker of each home | none |
+| 2026-12-23 | [observed](https://github.com/ownmcp/ownmcp/actions/runs/51281102240) | 0.179.0 | macOS | not recorded | Terminal | not recorded | localStdio | not recorded | not recorded | CODEX_HOME in a fresh folder | firstMethod, 2026-07-28<br>list, passed, mcpServerStatus/list of the app server had ownmcp_status_show after the command that client connect prints | none |
+| 2026-12-23 | [observed](https://github.com/ownmcp/ownmcp/actions/runs/51281102240) | 0.179.0 | Linux | not recorded | Terminal | not recorded | localStdio | not recorded | not recorded | CODEX_HOME in a fresh folder | firstMethod, 2026-07-28<br>list, passed, mcpServerStatus/list of the app server had ownmcp_status_show after the command that client connect prints | none |
+| 2026-12-23 | [observed](https://github.com/ownmcp/ownmcp/actions/runs/51281102240) | 0.179.0 | Windows | not recorded | Terminal | not recorded | localStdio | not recorded | not recorded | CODEX_HOME in a fresh folder | firstMethod, 2026-07-28<br>list, passed, mcpServerStatus/list of the app server had ownmcp_status_show after the command that client connect prints | none |
+
+The entry is `mcp_servers.ownmcp` in TOML.
+
+| System | Personal destination | Installation signals |
+| --- | --- | --- |
+| macOS | `$CODEX_HOME/config.toml`, otherwise `~/.codex/config.toml` | Executable `~/.local/bin/codex` ([install page](https://github.com/openai/codex/blob/main/README.md)), not checked<br>Executable `/opt/homebrew/bin/codex` ([install page](https://github.com/openai/codex/blob/main/README.md)), not checked<br>Executable `/usr/local/bin/codex` ([install page](https://github.com/openai/codex/blob/main/README.md)), not checked<br>Executable on the login path `codex`, not checked |
+| Linux | `$CODEX_HOME/config.toml`, otherwise `~/.codex/config.toml` | Executable `~/.local/bin/codex` ([install page](https://github.com/openai/codex/blob/main/README.md)), not checked<br>Executable on the login path `codex`, not checked |
+| Windows | `%CODEX_HOME%\config.toml`, otherwise `%USERPROFILE%\.codex\config.toml` | Executable `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin\codex.exe`, not checked<br>Executable on the login path `codex.exe`, not checked |
+
+Local stdio entry:
+
+```toml
+[mcp_servers.ownmcp]
+command = "<ownmcp-stdio>"
+args = ["--client-profile", "<profile>", "--installation", "<installation>"]
+```
+
+HTTP entry:
+
+```toml
+[mcp_servers.ownmcp]
+url = "<address>/installations/<installation>/mcp"
+```
+
+- Add for local stdio: `codex mcp add ownmcp -- <ownmcp-stdio> --client-profile <profile> --installation <installation>`
+- Add for HTTP: `codex mcp add ownmcp --url <address>/installations/<installation>/mcp`
+- Remove: `codex mcp remove ownmcp`
+
+After a write: Start a new Codex session.
+
+## Codex, ChatGPT desktop app
+
+Program `codex-desktop`, group "On this device", logo `packages/actions/logos/openai.svg`.
+
+The dialog offers no setup. The format is a configurator fixture.
+
+Read on ChatGPT desktop app: unverified.
+
+The entry is `mcp_servers.ownmcp` in TOML.
+
+| System | Personal destination | Installation signals |
+| --- | --- | --- |
+| macOS | `$CODEX_HOME/config.toml`, otherwise `~/.codex/config.toml` | App bundle `/Applications/ChatGPT.app`, not checked<br>App bundle `~/Applications/ChatGPT.app`, not checked<br>App bundle `/Applications/Codex.app`, not checked<br>App bundle `~/Applications/Codex.app`, not checked |
+| Linux | `$CODEX_HOME/config.toml`, otherwise `~/.codex/config.toml` | Executable on the login path `chatgpt`, not checked |
+| Windows | `%CODEX_HOME%\config.toml`, otherwise `%USERPROFILE%\.codex\config.toml` | none known |
+
+Local stdio entry:
+
+```toml
+[mcp_servers.ownmcp]
+command = "<ownmcp-stdio>"
+args = ["--client-profile", "<profile>", "--installation", "<installation>"]
+```
+
+HTTP entry:
+
+```toml
+[mcp_servers.ownmcp]
+url = "<address>/installations/<installation>/mcp"
+```
+
+The vendor documents no command that adds or removes the entry.
+
+After a write: In ChatGPT, open Settings, then MCP servers, and select Restart.
+
+## Grok Build, Terminal
+
+Program `grok-terminal`, group "On this device", logo `packages/actions/logos/grok.svg`.
+
+The dialog offers no setup. The format is a configurator fixture.
+
+Read on Terminal: unverified.
+
+The entry is `mcp_servers.ownmcp` in TOML.
+
+| System | Personal destination | Installation signals |
+| --- | --- | --- |
+| macOS | `$GROK_HOME/config.toml`, otherwise `~/.grok/config.toml` | Executable `~/.grok/bin/grok` ([install page](https://docs.grok.com/build/overview)), not checked<br>Executable `~/.local/bin/grok` ([install page](https://docs.grok.com/build/overview)), not checked<br>Executable on the login path `grok`, not checked |
+| Linux | `$GROK_HOME/config.toml`, otherwise `~/.grok/config.toml` | Executable `~/.grok/bin/grok` ([install page](https://docs.grok.com/build/overview)), not checked<br>Executable `~/.local/bin/grok` ([install page](https://docs.grok.com/build/overview)), not checked<br>Executable on the login path `grok`, not checked |
+| Windows | `%GROK_HOME%\config.toml`, otherwise `%USERPROFILE%\.grok\config.toml` | Executable on the login path `grok.exe`, not checked |
+
+Local stdio entry:
+
+```toml
+[mcp_servers.ownmcp]
+command = "<ownmcp-stdio>"
+args = ["--client-profile", "<profile>", "--installation", "<installation>"]
+```
+
+HTTP entry:
+
+```toml
+[mcp_servers.ownmcp]
+url = "<address>/installations/<installation>/mcp"
+```
+
+- Add for local stdio: `grok mcp add ownmcp -- <ownmcp-stdio> --client-profile <profile> --installation <installation>`
+- Add for HTTP: `grok mcp add --transport http ownmcp <address>/installations/<installation>/mcp`
+- Remove: `grok mcp remove ownmcp`
+
+After a write: In grok, open /mcps and press r.
+
+## Other assistant, Custom server address
+
+Program `other`, group "On your phone and the web", logo `packages/actions/logos/assistant.svg`.
+
+Paste this address into an assistant that takes a custom server address, speaks MCP 2026-07-28 over Streamable HTTP and signs in to the relay with OAuth.
+
+Read on Custom server address: unverified.
+
+It has no local setup and no installation check.

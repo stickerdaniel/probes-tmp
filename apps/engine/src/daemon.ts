@@ -1,0 +1,360 @@
+import { createHmac } from "node:crypto";
+import { existsSync, lstatSync } from "node:fs";
+import { type ActionServices, RunningWrites, writesSettled } from "@ownmcp/actions/registry";
+import { catalog, type CatalogError, toRefusal } from "@ownmcp/contracts/errors";
+import type { Grant } from "@ownmcp/contracts/grant";
+import { defaultProfile } from "@ownmcp/contracts/profile";
+import { checkGrant, type CurrentTool, listed, type Resource } from "@ownmcp/core/grant";
+import { journalMigrations } from "@ownmcp/core/journal";
+import type { PublishedTool } from "@ownmcp/core/catalog";
+import { limitMigrations } from "@ownmcp/core/limit-store";
+import { scheduleMigrations } from "@ownmcp/core/schedule-store";
+import { type ByteStreams, type Front, openConnection, refuseConnection } from "@ownmcp/front/server";
+import { type Carrier, CarrierUnavailable } from "@ownmcp/mirror/carrier";
+import { type CredentialRef, Credentials, keyFor, removedWith } from "@ownmcp/mirror/credential";
+import { keyringLocked, lockOf, StoreLocked } from "@ownmcp/mirror/gate";
+import { type Fence, fenceMigrations, makeFence } from "@ownmcp/mirror/fence";
+import { type Handles, makeHandles, mirrorAcquire } from "@ownmcp/mirror/lifetime";
+import { type FenceCheck, mirrorMigrations } from "@ownmcp/mirror/mirror";
+import { makeRotator } from "@ownmcp/mirror/rotation";
+import { type Growth, type StorageFull, volumeGrowth } from "@ownmcp/mirror/storage-authority";
+import { create, type Migrations, open, StoreRefused } from "@ownmcp/mirror/store";
+import { type Unicode, UnicodeUnavailable } from "@ownmcp/mirror/unicode";
+import { readPreface, type Routed } from "@ownmcp/protocol/interface";
+import { Cause, Context, Deferred, Effect, Exit, Fiber, FiberSet, Layer, Option, Result, Scope, Semaphore, Stream, SubscriptionRef } from "effect";
+import type { Reactivity } from "effect/reactivity";
+import { deletionsAt } from "./account-erasers.ts";
+import { AccountRegistry } from "./accounts.ts";
+import { Accounts, PlatformTools } from "./admission.ts";
+import { withoutAccount } from "./dispatch.ts";
+import { type Endpoint, endpoint } from "./endpoint.ts";
+import { mirrorLayout } from "./mirror-layout.ts";
+import { actingAs, Principal, Profiles, stdio } from "./profiles.ts";
+import { settledAtOpening } from "./publication-rule.ts";
+import { RpcSurface } from "./rpc.ts";
+import { makeStorage, type Storage } from "./storage.ts";
+import { type Duplex, SessionTransport } from "./session.ts";
+import type { Toolbox } from "./tools.ts";
+import { SupervisorChannel } from "./supervised.ts";
+import { Transport } from "./transport.ts";
+import { version } from "./version.ts";
+
+const shutdownGrace = "5 seconds";
+
+export type JournalServices = Carrier | Credentials | Reactivity.Reactivity;
+
+export type MirrorServices = JournalServices | Unicode;
+
+export const settingsMigrations = { ...scheduleMigrations, ...limitMigrations };
+
+type StoreKind = { readonly ref: CredentialRef; readonly identity: string; readonly migrations: Migrations };
+
+const fenceKind: StoreKind = { ref: { purpose: "journal", account: "fence", generation: "0" }, identity: "fence", migrations: fenceMigrations };
+
+const journalKind: StoreKind = { ref: { purpose: "journal", account: "dispatch", generation: "0" }, identity: "dispatch", migrations: journalMigrations };
+
+const settingsKind: StoreKind = { ref: { purpose: "journal", account: "settings", generation: "0" }, identity: "settings", migrations: settingsMigrations };
+
+const mirrorKind = (account: string, generation: string): StoreKind => ({ ref: { purpose: "mirror", account, generation }, identity: account, migrations: mirrorMigrations });
+
+export const storesFor = (platform: string) => {
+  const unlocked = Effect.gen(function* () {
+    const locked = lockOf(platform);
+    if (locked !== undefined) return yield* locked;
+  });
+  const opened = ({ ref, identity, migrations }: StoreKind) => (file: string, generation: "fresh" | "retained") =>
+    Effect.gen(function* () {
+      yield* unlocked;
+      return yield* open({ path: file, key: yield* keyFor(ref, generation), identity, generation, migrations });
+    });
+  const created = ({ ref, identity, migrations }: StoreKind) => (file: string) =>
+    Effect.gen(function* () {
+      yield* unlocked;
+      yield* create({ path: file, key: yield* keyFor(ref, "fresh"), identity, migrations });
+    });
+  return {
+    mirror: (pathOf: (account: string, generation: string) => string, growth: Growth, fence?: FenceCheck) => mirrorAcquire(pathOf, platform, mirrorMigrations, growth, fence),
+    journal: opened(journalKind),
+    settings: opened(settingsKind),
+    created: {
+      fence: created(fenceKind),
+      journal: created(journalKind),
+      settings: created(settingsKind),
+      mirror: (account: string, generation: string) => created(mirrorKind(account, generation)),
+    },
+  };
+};
+
+export type Stores = ReturnType<typeof storesFor>;
+
+export interface MirrorPlace {
+  readonly installation: string;
+  readonly stores: Stores;
+  readonly journalServices: Layer.Layer<JournalServices, unknown>;
+  readonly unicode: Layer.Layer<Unicode, unknown>;
+}
+
+export type BuiltServices = Effect.Effect<Context.Context<JournalServices>, unknown, Scope.Scope>;
+
+export type StartedMirror = { readonly _tag: "Started"; readonly fence: Fence; readonly handles: Handles; readonly storage: Storage; readonly accounts: ReadonlyArray<string>; readonly refused: ReadonlyArray<string> };
+
+export type MirrorState = { readonly _tag: "Absent" } | { readonly _tag: "Unavailable"; readonly detail: string; readonly lock: StoreLocked | undefined } | StartedMirror;
+
+const unavailableFor = (error: unknown): MirrorState => ({ _tag: "Unavailable", detail: described(error), lock: error instanceof StoreLocked ? error : undefined });
+
+export const storeLockedBy = (error: unknown): Extract<CatalogError, { readonly _tag: "StoreLocked" }> => (keyringLocked(error) ? { _tag: "StoreLocked", keyringLocked: true } : { _tag: "StoreLocked" });
+
+export class Mirror extends Context.Service<Mirror, { readonly current: Effect.Effect<MirrorState>; readonly opened: Effect.Effect<void>; readonly ensure: Effect.Effect<StartedMirror, unknown> }>()("ownmcp/engine/Mirror") {}
+
+export const openFence = (installation: string, generation: "fresh" | "retained") =>
+  Effect.gen(function* () {
+    const { ref, identity, migrations } = fenceKind;
+    const key = yield* keyFor(ref, generation);
+    return makeFence(yield* open({ path: mirrorLayout(installation).fence, key, identity, generation, migrations }));
+  });
+
+export const reclaimSecret = Effect.map(keyFor(fenceKind.ref, "retained"), (key) => new Uint8Array(createHmac("sha256", key).update("ownmcp reclaim ids").digest()));
+
+export const storageAt = (handles: Handles, fence: Fence, installation: string) =>
+  Effect.map(reclaimSecret, (secret) => makeStorage({ handles, fence, installation, layout: mirrorLayout(installation), secret }));
+
+const recovered = (handles: Handles, fence: Fence, growth: Growth, storage: Storage, installation: string, registry: AccountRegistry) =>
+  Effect.gen(function* () {
+    const { directoryOf, fileOf } = mirrorLayout(installation);
+    const credentials = yield* Credentials;
+    const removeCredential = removedWith(credentials);
+    const { finish } = (yield* deletionsAt(installation))(handles, fence, credentials, registry);
+    for (const account of yield* fence.erasures) yield* Effect.exit(finish(account));
+    yield* Effect.exit(makeRotator({ handles, fence, migrations: mirrorMigrations, directoryOf, fileOf, growth, removeCredential: (ref) => Effect.orDie(removeCredential(ref)) }).recovered);
+    yield* Effect.exit(storage.recovered);
+    return [...new Set([...(yield* fence.pending), ...(yield* fence.rotations)].map((row) => row.account))];
+  });
+
+const hasFence = (installation: string) => Effect.sync(() => lstatSync(mirrorLayout(installation).fence, { throwIfNoEntry: false }) !== undefined);
+
+const started = (place: MirrorPlace, registry: AccountRegistry, shared: BuiltServices, check: FenceCheck | undefined) =>
+  Effect.gen(function* () {
+    const services: Context.Context<MirrorServices> = Context.merge(yield* shared, yield* Layer.build(place.unicode));
+    return yield* Effect.provideContext(
+      Effect.gen(function* () {
+        const layout = mirrorLayout(place.installation);
+        if (!(yield* hasFence(place.installation))) yield* place.stores.created.fence(layout.fence);
+        const fence = yield* openFence(place.installation, "retained");
+        yield* settledAtOpening(fence, registry, (account, generation) => existsSync(layout.fileOf(account, generation)));
+        const rows = yield* fence.lifetimes;
+        const growth = yield* volumeGrowth([place.installation]);
+        const handles = yield* makeHandles({ fence, accounts: rows.map((row) => [row.account, row.generation] as const), acquire: place.stores.mirror(layout.fileOf, growth, check) });
+        const storage = yield* storageAt(handles, fence, place.installation);
+        return { _tag: "Started", fence, handles, storage, accounts: rows.map((row) => row.account), refused: yield* recovered(handles, fence, growth, storage, place.installation, registry) } satisfies StartedMirror;
+      }),
+      services,
+    );
+  });
+
+export const isStorageFull = (error: unknown): error is StorageFull => typeof error === "object" && error !== null && "_tag" in error && error._tag === "StorageFull";
+
+const projected = (error: unknown) => {
+  if (error instanceof UnicodeUnavailable || error instanceof CarrierUnavailable || error instanceof StoreRefused) return { tag: error._tag, code: catalog[error._tag].code, reason: error.reason };
+  if (error instanceof StoreLocked) return { tag: error._tag, code: catalog.StoreLocked.code, reason: error.cause };
+  if (isStorageFull(error)) return { tag: error._tag, code: catalog.StorageFull.code, reason: error.limit };
+  return { tag: typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string" ? error._tag : "Defect", code: undefined, reason: undefined };
+};
+
+export const described = (error: unknown) => {
+  const { tag, code, reason } = projected(error);
+  return `${tag}${code === undefined ? "" : ` (${code})`}${reason === undefined ? "" : `: ${reason}`}`;
+};
+
+export const layerMirror = (place: MirrorPlace, check?: FenceCheck, shared: BuiltServices = Layer.build(place.journalServices)) =>
+  Layer.effect(Mirror)(
+    Effect.gen(function* () {
+      const lifetime = yield* Effect.scope;
+      const registry = yield* AccountRegistry;
+      const one = yield* Semaphore.make(1);
+      const opened = yield* Deferred.make<void>();
+      let state: MirrorState = { _tag: "Absent" };
+      const start = Effect.gen(function* () {
+        const scope = yield* Scope.fork(lifetime, "sequential");
+        const exit = yield* Effect.exit(Scope.provide(started(place, registry, shared, check), scope));
+        if (Exit.isFailure(exit)) yield* Scope.close(scope, exit);
+        state = Exit.isSuccess(exit) ? exit.value : unavailableFor(Cause.squash(exit.cause));
+        if (Exit.isSuccess(exit)) yield* Deferred.succeed(opened, undefined);
+        return exit;
+      });
+      const present = yield* Effect.exit(hasFence(place.installation));
+      if (Exit.isFailure(present)) state = unavailableFor(Cause.squash(present.cause));
+      else if (present.value) yield* start;
+      const ensure = one.withPermits(1)(
+        Effect.uninterruptible(
+          Effect.suspend(() => (state._tag === "Started" ? Effect.succeed(state) : Effect.flatMap(start, (exit) => (Exit.isSuccess(exit) ? Effect.succeed(exit.value) : Effect.fail(Cause.squash(exit.cause)))))),
+        ),
+      );
+      return { current: Effect.sync(() => state), opened: Deferred.await(opened), ensure };
+    }),
+  );
+
+export const mirrorLine = (mirror: MirrorState) => {
+  switch (mirror._tag) {
+    case "Absent":
+      return "mirror: no stores";
+    case "Unavailable":
+      return `mirror unavailable: ${mirror.detail}`;
+    case "Started":
+      return `mirror: ${mirror.accounts.length} accounts, ${mirror.refused.length} refused after recovery`;
+  }
+};
+
+const signals = ["SIGTERM", "SIGINT"] as const;
+
+const terminated = Effect.callback<string>((resume) => {
+  const stops = signals.map((signal) => [signal, () => resume(Effect.succeed(signal))] as const);
+  for (const [signal, stop] of stops) process.once(signal, stop);
+  return Effect.sync(() => {
+    for (const [signal, stop] of stops) process.off(signal, stop);
+  });
+});
+
+const instructions =
+  "OwnMCP gives you the user's own accounts on this device. Only the user can change what you see, in the OwnMCP app: the Accounts page adds an account, and your page under Assistants allows accounts for you and lets you change OwnMCP settings, such as limits. When something is missing or refused, tell the user which page to open.";
+
+type Serve = (duplex: Duplex) => Effect.Effect<void>;
+
+export type OwnInstallation = Effect.Effect<string, CatalogError>;
+
+const readAtStart = (installation: OwnInstallation) =>
+  Effect.catch(Effect.asVoid(installation), (error) => Effect.logError(`every assistant is refused, because the installation id cannot be read: ${error._tag}`));
+
+const serving = <R>(toolbox: Effect.Effect<Toolbox, never, R>, installation: OwnInstallation, stopping: Deferred.Deferred<void>, report: (error: Error) => void) =>
+  Effect.gen(function* () {
+    const { catalog, dispatcher, desktopControl, provider } = yield* toolbox;
+    const profiles = yield* Profiles;
+    const accounts = yield* Accounts;
+    const platform = yield* PlatformTools;
+    const sessions = yield* SessionTransport;
+    const front = { identity: { name: "ownmcp", version, instructions }, catalog, onError: report };
+    yield* Effect.logInfo(mirrorLine(yield* (yield* Mirror).current));
+
+    const decided = (grant: Grant, resources: ReadonlyArray<Resource>, tools: ReadonlyArray<CurrentTool>) => {
+      const granted = new Set(listed(grant, resources, tools).map(({ name }) => name));
+      const eligible = (name: string) => resources.some((resource) => resource.kind === "account" && Result.isSuccess(checkGrant(grant, resources, tools, { tool: name, account: resource.account })));
+      return { visible: (name: string) => granted.has(name) || !provider(name), closed: (name: string) => granted.has(name) && !eligible(name) };
+    };
+
+    const grantedTo = (grant: Grant, resources: Effect.Effect<ReadonlyArray<Resource>> = accounts.current) =>
+      Effect.map(Effect.all({ resources, tools: platform.current }), ({ resources, tools }) => decided(grant, resources, tools));
+
+    const closedVariants = new WeakMap<PublishedTool, PublishedTool>();
+
+    const closedOf = (definition: PublishedTool) => {
+      const known = closedVariants.get(definition);
+      return known === undefined ? Effect.tap(withoutAccount(definition), (closed) => Effect.sync(() => closedVariants.set(definition, closed))) : Effect.succeed(known);
+    };
+
+    const visibleTo = (profile: string) =>
+      Stream.zipLatestAll(catalog.tools, profiles.changes(profile), profiles.grants(stdio(profile)), accounts.changes).pipe(
+        Stream.mapEffect(([tools, { desktopControl: on }, grant, resources]) =>
+          Effect.flatMap(grantedTo(grant, Effect.succeed(resources)), (decision) =>
+            Effect.map(
+              Effect.forEach(
+                [...tools].filter(([name]) => decision.visible(name) && (on || !desktopControl(name))),
+                ([name, definition]) => Effect.map(decision.closed(name) ? closedOf(definition) : Effect.succeed(definition), (shown) => [name, shown] as const),
+              ),
+              (shown) => new Map(shown),
+            ),
+          ),
+        ),
+      );
+
+    const allowed = (profile: string) => (name: string) =>
+      desktopControl(name)
+        ? Effect.map(profiles.find(profile), Option.exists((held) => held.desktopControl))
+        : Effect.flatMap(profiles.grant(stdio(profile)), (grant) => Effect.map(grantedTo(grant), (decision) => decision.visible(name)));
+
+    const frontOf = (profile: string): Front => ({
+      ...front,
+      catalog: { ...catalog, tools: visibleTo(profile) },
+      dispatcher: { dispatch: (call) => Effect.provideService(dispatcher.dispatch(call), Principal, actingAs(profile)) },
+      onClient: (name) => profiles.used(profile, name),
+      visible: allowed(profile),
+    });
+
+    const profileServed = (streams: ByteStreams, profile: string) =>
+      Effect.flatMap(profiles.find(profile), (held) =>
+        Option.isSome(held)
+          ? Effect.flatMap(openConnection(frontOf(profile), streams), (connection) => connection.ended)
+          : refuseConnection(streams, { message: `No client profile is named ${profile} on this device. Run ownmcp client connect for this assistant again.` }),
+      );
+
+    const serveMcp = (duplex: Duplex, { profile = defaultProfile, installation: named }: Pick<Routed, "profile" | "installation">) =>
+      Effect.gen(function* () {
+        const session = yield* sessions.open(duplex);
+        yield* Effect.forkScoped(Effect.andThen(Deferred.await(stopping), session.endInput));
+        const refusal = yield* Effect.match(installation, {
+          onSuccess: (own) => (own === named ? undefined : toRefusal({ _tag: "InstallationUnavailable" })),
+          onFailure: toRefusal,
+        });
+        const served = refusal === undefined ? profileServed(session.streams, profile) : refuseConnection(session.streams, refusal);
+        yield* Effect.scoped(Effect.onInterrupt(served, () => session.forceEnd));
+      });
+
+    const serveRpcUntilStop = (duplex: Duplex) =>
+      Effect.gen(function* () {
+        const rpc = yield* Effect.forkDetach((yield* RpcSurface)(duplex));
+        yield* Effect.ensuring(
+          Effect.raceFirst(Fiber.await(rpc), Effect.andThen(Deferred.await(stopping), Fiber.interrupt(rpc))),
+          Effect.andThen(Effect.forkDetach(Fiber.interrupt(rpc)), Effect.sync(duplex.destroy)),
+        );
+      });
+
+    const serve = (duplex: Duplex) =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          if (yield* Deferred.isDone(stopping)) return duplex.destroy();
+          const routed = yield* Effect.raceFirst(Effect.option(readPreface(duplex.readable)), Effect.as(Deferred.await(stopping), Option.none()));
+          if (Option.isNone(routed)) return duplex.destroy();
+          const { route, readable } = routed.value;
+          if (route === "mcp") return yield* serveMcp({ ...duplex, readable }, routed.value);
+          yield* serveRpcUntilStop({ ...duplex, readable });
+        }),
+      );
+
+    const services = yield* Effect.context<ActionServices>();
+    const served: Serve = (duplex) => Effect.provideContext(serve(duplex), services);
+    return served;
+  });
+
+export const daemonWith = <R, E, P, PE, PR>(toolbox: Effect.Effect<Toolbox, never, R>, installation: OwnInstallation, target: Endpoint | undefined, fenced: Effect.Effect<void, E, Scope.Scope>, platform: Layer.Layer<P, PE, PR>) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const where = target ?? (yield* endpoint);
+      const ready = yield* Deferred.make<Serve>();
+      const transport = yield* Transport;
+      const log = Effect.runForkWith(yield* Effect.context<never>());
+      const report = (error: Error) => void log(Effect.logError(error.message));
+      const stopping = yield* Deferred.make<void>();
+      const listening = yield* Scope.fork(yield* Effect.scope);
+      const admitted = yield* FiberSet.make<void>();
+      const run = yield* FiberSet.runtime(admitted)<never>();
+      yield* Scope.provide(transport.listen(where, (duplex) => void run(Effect.flatMap(Deferred.await(ready), (serve) => serve(duplex))), report), listening);
+      yield* fenced;
+      yield* readAtStart(installation);
+      yield* Effect.provide(
+        Effect.gen(function* () {
+          yield* Deferred.succeed(ready, yield* serving(toolbox, installation, stopping, report));
+          yield* Effect.logInfo(`listening on ${where.path}`);
+          const supervisor = yield* SupervisorChannel;
+          yield* supervisor.announce(where.path);
+          yield* Effect.logInfo(`stopping on ${yield* Effect.raceFirst(terminated, Effect.as(supervisor.ended, "the end of stdin"))}`);
+          yield* Scope.close(listening, Exit.void);
+          yield* Deferred.succeed(stopping, undefined);
+          yield* Effect.timeoutOption(Effect.andThen(FiberSet.awaitEmpty(admitted), writesSettled), shutdownGrace);
+          const abandoned = yield* SubscriptionRef.get(yield* RunningWrites);
+          if (abandoned > 0) yield* Effect.logWarning(`writes still running at the stop: ${abandoned}`);
+          yield* FiberSet.clear(admitted);
+        }),
+        platform,
+      );
+    }),
+  );
+
+export const daemon = <R = never, E = never>(toolbox: Effect.Effect<Toolbox, never, R>, installation: OwnInstallation, target?: Endpoint, fenced: Effect.Effect<void, E, Scope.Scope> = Effect.void) => daemonWith(toolbox, installation, target, fenced, Layer.empty);

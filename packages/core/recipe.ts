@@ -1,0 +1,536 @@
+import { pointerOf, type ToolResultError } from "@ownmcp/contracts/errors";
+import type { Attribution, RowAttribution } from "@ownmcp/contracts/result";
+import { authorshipOf, type CompiledOperation, type CompiledRecipe, type Entity, type Operand, type Refusals, redirectErrorOf, type RoleName, rolesOf, signedOutMarkersOf, statusErrorOf, type Tool, translateInput } from "@ownmcp/format/document";
+import { pageOf } from "@ownmcp/format/evidence";
+import { canonicalJson } from "@ownmcp/format/json";
+import type { AuthorSchema } from "@ownmcp/format/profile";
+import { pageCodec } from "@ownmcp/format/replay";
+import { buildRequest } from "@ownmcp/format/request";
+import { type Body, bodyOf, compileSelector, evaluate, readBody, select } from "@ownmcp/format/selector";
+import type { Json } from "@ownmcp/format/source";
+import { toolSchemasOf } from "@ownmcp/format/tool-schema";
+import { type SummaryFailure, summarizeTool, type ToolSummary } from "@ownmcp/format/summary";
+import { Effect, Option, Result, Schema } from "effect";
+import { type Binding, cooldownUntil, type Limits, type ReadBinding, type WriteBinding } from "./dispatcher.ts";
+import type { MirrorRule } from "./mirror-answers.ts";
+import type { Paged, PageRule } from "./mirror-pages.ts";
+import {
+  CommittedUnreadable,
+  type CookieHeader,
+  OriginDenied,
+  type ProbeRole,
+  type Proof,
+  Redirected,
+  Rejected,
+  type Role,
+  SessionChanged,
+  type SessionReply,
+  type SessionRequest,
+  Throttled,
+  UpstreamChanged,
+  type WriteDecodeFailure,
+  type WriteRole,
+} from "./executor.ts";
+import { sameJson } from "@ownmcp/format/request";
+import type { JsonObject as ToolObject, ToolDefinition } from "./tool.ts";
+
+export interface RecipeContext {
+  readonly account: string;
+  readonly device: string;
+  readonly generation: number;
+  readonly subject: string | undefined;
+}
+
+export type CompileFailure =
+  | SummaryFailure
+  | { readonly _tag: "OriginsMixed"; readonly tool: string; readonly origins: ReadonlyArray<string> }
+  | { readonly _tag: "RoleUnthreaded"; readonly tool: string; readonly role: RoleName; readonly from: RoleName }
+  | { readonly _tag: "ConditionMissing"; readonly pointers: readonly [string, ...Array<string>] }
+  | { readonly _tag: "ProbeUnbuilt"; readonly origin: string; readonly operation: string }
+  | { readonly _tag: "ShapeRefused"; readonly tool: string; readonly refusals: Refusals };
+
+export interface CompiledTools {
+  readonly bindings: { readonly [tool: string]: Binding };
+  readonly definitions: ReadonlyArray<ToolDefinition>;
+  readonly probes: { readonly [origin: string]: ProbeRole };
+  readonly limits: Limits;
+}
+
+type JsonObject = { readonly [name: string]: Json };
+type Token = { readonly value: Json; readonly request: SessionRequest };
+type Refused = "InputInvalid" | "OriginDenied";
+
+const isObject = (value: Json | undefined): value is JsonObject => typeof value === "object" && value !== null && !Array.isArray(value);
+const own = <V>(record: { readonly [name: string]: V } | undefined, name: string): V | undefined => (record !== undefined && Object.hasOwn(record, name) ? record[name] : undefined);
+const textOf = (value: Json) => (typeof value === "string" ? value : JSON.stringify(value));
+const whole = /^\{([^{}]*)\}$/u;
+const declaredOf = (schema: Json) => (isObject(schema) && isObject(schema["properties"]) ? Object.keys(schema["properties"]) : []);
+
+const selected = (body: Body | undefined, fragment: string): Json | undefined => {
+  const selector = compileSelector(fragment);
+  if (body === undefined || Result.isFailure(selector)) return undefined;
+  return Result.getOrUndefined(select(body, selector.success));
+};
+
+const declaredText = (entity: Entity) => (row: Json) =>
+  (entity.text ?? []).flatMap((fragment) => {
+    const value = selected(bodyOf(row), fragment);
+    return typeof value === "string" ? [value] : [];
+  }).join("\n");
+
+const attributionOf =
+  (entity: Entity, subject: string | undefined) =>
+  (row: Json): Attribution => {
+    const { author, name } = authorshipOf(entity, row, subject);
+    return { author: author === null ? null : { id: author, name } };
+  };
+
+const objectRooted = (schema: AuthorSchema): schema is AuthorSchema & { readonly codec: Schema.Codec<unknown, ToolObject> } => schema.document["type"] === "object";
+
+const refusalOf = (refused: Refused): ToolResultError =>
+  refused === "InputInvalid" ? { _tag: "InputInvalid", details: [{ origin: "core", text: "The input does not fit the recipe's request for this tool." }] } : { _tag: refused };
+
+export const compileTools = (recipe: CompiledRecipe, context: RecipeContext, policy: unknown = {}): Result.Result<CompiledTools, CompileFailure> => {
+  const { document } = recipe;
+
+  const operationOf = (id: string): CompiledOperation => {
+    const operation = recipe.operations.get(id);
+    if (operation === undefined) throw new Error(`The compiled recipe holds no operation ${id}.`);
+    return operation;
+  };
+
+  const probes = new Set([...recipe.origins.values()].map(({ probe }) => probe));
+  const none: ReadonlyMap<RoleName, Json> = new Map();
+
+  const requestOf = (
+    operation: CompiledOperation,
+    input: JsonObject,
+    roles: ReadonlyMap<RoleName, Json>,
+    cursor?: string,
+    subject: string | undefined = context.subject,
+  ): Result.Result<SessionRequest, "InputInvalid" | "OriginDenied"> => {
+    const { declaration } = operation;
+    const slots = declaration.request?.slots ?? {};
+    const derived = recipe.origins.get(operation.origin)?.derived ?? {};
+    const headers: Record<string, string> = {};
+    const cookieHeaders: Record<string, CookieHeader> = {};
+    for (const [name, template] of Object.entries(declaration.request?.headers ?? {})) {
+      const slot = own(slots, whole.exec(template)?.[1] ?? "");
+      const value = slot?.from === "auth" ? own(derived, slot.value) : undefined;
+      if (value === undefined) headers[name] = template;
+      else cookieHeaders[name.toLowerCase()] = { cookie: value.cookie, transform: value.transform };
+    }
+    const valueOf = (name: string): Json | undefined => {
+      const slot = own(slots, name);
+      if (slot === undefined) return declaration.paging?.kind === "cursor" && declaration.paging.slot === name ? cursor : undefined;
+      switch (slot.from) {
+        case "input":
+          return own(input, slot.field);
+        case "binding":
+          return subject;
+        case "role": {
+          const output = roles.get(slot.role);
+          return isObject(output) ? own(output, slot.field) : undefined;
+        }
+        case "auth":
+          return undefined;
+      }
+    };
+    const built = buildRequest({ ...declaration, request: { ...declaration.request, headers } }, operation.origin, valueOf);
+    if (Result.isFailure(built)) return Result.fail(built.failure._tag === "RouteRefused" && built.failure.reason === "foreignOrigin" ? "OriginDenied" : "InputInvalid");
+    const { method, url, body } = built.success;
+    if (new URL(url).origin !== operation.origin) return Result.fail("OriginDenied");
+    const sent = body === undefined ? undefined : body.kind === "json" ? JSON.stringify(body.value) : new URLSearchParams(body.fields.map(({ name, value }): [string, string] => [name, value])).toString();
+    const replied = declaration.subject === undefined ? undefined : Result.getOrUndefined(compileSelector(declaration.subject));
+    return Result.succeed({
+      account: context.account,
+      operation: operation.id,
+      method,
+      url,
+      ...(sent === undefined ? {} : { body: sent }),
+      ...(Object.keys(built.success.headers).length === 0 ? {} : { headers: built.success.headers }),
+      ...(Object.keys(cookieHeaders).length === 0 ? {} : { cookieHeaders }),
+      ...(declaration.condition === undefined ? {} : { subject: { provider: declaration.condition.provider, mismatch: declaration.condition.mismatch } }),
+      ...(replied === undefined ? {} : { subject: { reply: replied.path } }),
+    });
+  };
+
+  const routed = (operation: CompiledOperation, input: JsonObject, roles: ReadonlyMap<RoleName, Json>): Effect.Effect<SessionRequest, OriginDenied> => {
+    const built = requestOf(operation, input, roles);
+    return Result.isSuccess(built) ? Effect.succeed(built.success) : Effect.fail(new OriginDenied({ operation: operation.id }));
+  };
+
+  const unchanged = (operation: CompiledOperation) => new UpstreamChanged({ operation: operation.id });
+
+  const throttled = (operation: CompiledOperation, reply: SessionReply, zeroEffect: boolean) =>
+    Effect.flatMap(cooldownUntil(reply), (cooldown) => Effect.fail(new Throttled({ operation: operation.id, ...cooldown, zeroEffect })));
+
+  const mappedError = (operation: CompiledOperation, reply: SessionReply, zeroEffect: boolean): Effect.Effect<never, WriteDecodeFailure> | undefined => {
+    const mapped = statusErrorOf(document, reply.status);
+    if (mapped === undefined) return undefined;
+    if (mapped === "SignedOut") return Effect.fail(new Rejected({ operation: operation.id, error: "SignedOut" }));
+    if (mapped === "RequestDenied" && reply.status === 999) return Effect.flatMap(cooldownUntil(reply), (cooldown) => Effect.fail(new Rejected({ operation: operation.id, error: "RequestDenied", cooldown })));
+    if (mapped === "RequestDenied") return Effect.fail(new Rejected({ operation: operation.id, error: "RequestDenied" }));
+    if (mapped === "UpstreamChanged") return Effect.fail(zeroEffect ? new Rejected({ operation: operation.id, error: "UpstreamChanged" }) : unchanged(operation));
+    return throttled(operation, reply, zeroEffect);
+  };
+
+  const markers = document.auth.checkpoint ?? [];
+
+  const probeErrorOf = (operation: CompiledOperation, reply: SessionReply) => {
+    if (reply.status >= 300 && reply.status < 400) {
+      const sent = Result.getOrUndefined(requestOf(operation, {}, none));
+      return sent === undefined ? undefined : redirectErrorOf(document, sent.url, reply);
+    }
+    const body = readBody(reply.body);
+    return markers.some((marker) => ("text" in marker ? reply.body.includes(marker.text) : "selector" in marker && selected(body, marker.selector) !== undefined)) ? "AccountCheckpoint" : undefined;
+  };
+
+  const classified = (operation: CompiledOperation) => (reply: SessionReply) =>
+    Effect.gen(function* () {
+      const probeError = reply.status !== 999 && probes.has(operation.id) ? probeErrorOf(operation, reply) : undefined;
+      if (probeError !== undefined) return yield* new Rejected({ operation: operation.id, error: probeError });
+      if (reply.status >= 300 && reply.status < 400) return yield* new Redirected({ operation: operation.id });
+      const mapped = mappedError(operation, reply, false);
+      if (mapped !== undefined) return yield* mapped;
+      if (reply.status < 200 || reply.status >= 300) return yield* unchanged(operation);
+    });
+
+  const projected = (operation: CompiledOperation, reply: SessionReply): Effect.Effect<Json, UpstreamChanged> => {
+    const value = evaluate(operation.projection, reply.body, operation.output.codec);
+    return Result.isSuccess(value) ? Effect.succeed(value.success) : Effect.fail(unchanged(operation));
+  };
+
+  const decodeRead = (operation: CompiledOperation) => (reply: SessionReply) =>
+    Effect.gen(function* () {
+      yield* classified(operation)(reply);
+      const { subject } = operation.declaration;
+      if (subject !== undefined && selected(readBody(reply.body), subject) !== context.subject) return yield* new SessionChanged({ account: context.account });
+      return yield* projected(operation, reply);
+    });
+
+  const operandOf = (operand: Operand, input: JsonObject, roles: ReadonlyMap<RoleName, Json>): Json | undefined => {
+    switch (operand.from) {
+      case "input":
+        return own(input, operand.field);
+      case "role": {
+        const output = roles.get(operand.role);
+        return isObject(output) ? own(output, operand.field) : undefined;
+      }
+      case "binding":
+        return context.subject;
+      case "const":
+        return operand.value;
+    }
+  };
+
+  const decodeWrite = (operation: CompiledOperation) => (reply: SessionReply, input: JsonObject, roles: ReadonlyMap<RoleName, Json>) =>
+    Effect.gen(function* () {
+      if (reply.status === operation.declaration.condition?.mismatch) return yield* new SessionChanged({ account: context.account });
+      const body = readBody(reply.body);
+      const matched = (operation.declaration.outcomes ?? []).filter(({ status, equal = {} }) => {
+        const statuses = typeof status === "number" ? [status] : status;
+        return (
+          statuses.includes(reply.status) &&
+          Object.entries(equal).every(([pointer, operand]) => {
+            const [observed, expected] = [selected(body, pointer), operandOf(operand, input, roles)];
+            return observed !== undefined && expected !== undefined && sameJson(observed, expected);
+          })
+        );
+      });
+      const outcomes = new Set(matched.map(({ outcome }) => outcome));
+      const [only] = outcomes;
+      if (outcomes.size !== 1 || only === undefined || only === "unknown") {
+        return yield* reply.status === 999 || statusErrorOf(document, reply.status) === "Cooldown" ? throttled(operation, reply, false) : Effect.fail(unchanged(operation));
+      }
+      if (only === "zeroEffect") return yield* mappedError(operation, reply, true) ?? Effect.fail(new Rejected({ operation: operation.id, error: "UpstreamChanged" }));
+      return yield* Effect.mapError(projected(operation, reply), () => new CommittedUnreadable({ operation: operation.id }));
+    });
+
+  const inputOf = (tool: Tool, operations: ReadonlyArray<CompiledOperation>, raw: Json): Result.Result<JsonObject, "InputInvalid"> =>
+    Result.flatMap(translateInput(tool, raw), (input) => {
+      if (!isObject(input)) return Result.fail("InputInvalid");
+      const declared = new Set(operations.flatMap(({ declaration }) => declaredOf(declaration.input)));
+      const picked = Object.fromEntries(Object.entries(input).filter(([name]) => declared.has(name)));
+      const valid = operations.every(({ declaration, input: { codec } }) =>
+        Result.isSuccess(Schema.decodeUnknownResult(codec)(Object.fromEntries(declaredOf(declaration.input).flatMap((name) => (Object.hasOwn(picked, name) ? [[name, picked[name] ?? null]] : []))))),
+      );
+      return valid ? Result.succeed(picked) : Result.fail("InputInvalid");
+    });
+
+  const sure = <A>(result: Result.Result<A, unknown>, what: string): A => {
+    if (Result.isFailure(result)) throw new Error(`The screened input no longer builds ${what}.`);
+    return result.success;
+  };
+
+  const mirrorOf = (operation: CompiledOperation, inputFor: (raw: Json) => Result.Result<JsonObject, "InputInvalid">): MirrorRule | undefined => {
+    const { output, cache, request } = operation.declaration;
+    const entity = output.entity === undefined ? undefined : own(document.entities, output.entity);
+    const maxAge = cache?.maxAge ?? entity?.maxAge ?? 0;
+    const field = Object.values(request?.slots ?? {}).find((slot) => slot.from === "input" && slot.field === entity?.key);
+    if (output.entity === undefined || entity === undefined || maxAge === 0 || field?.from !== "input") return undefined;
+    return {
+      entity: output.entity,
+      maxAgeMs: maxAge * 1000,
+      key: (raw) => textOf(own(sure(inputFor(raw), "the input"), field.field) ?? null),
+      owns: (value, key) => isObject(value) && textOf(own(value, entity.key) ?? null) === key,
+      scope: output.entity,
+      text: declaredText(entity),
+      attribution: attributionOf(entity, context.subject),
+    };
+  };
+
+  const pagesOf = (operation: CompiledOperation): PageRule | undefined => {
+    const { evidence, output } = operation.declaration;
+    const entity = output.entity === undefined ? undefined : own(document.entities, output.entity);
+    if (evidence === undefined || output.entity === undefined || entity === undefined) return undefined;
+    const name = output.entity;
+    const text = declaredText(entity);
+    const attribution = attributionOf(entity, context.subject);
+    return {
+      entity: name,
+      class: entity.class,
+      scope: (filter) => (evidence.scope === "account" ? name : `${name}${canonicalJson(filter)}`),
+      rows: (value) => {
+        const items = isObject(value) ? value["items"] : undefined;
+        if (entity.class !== "log" || !Array.isArray(items)) return [];
+        return items.flatMap((row) => {
+          const key = isObject(row) ? own(row, entity.key) : undefined;
+          return key === undefined ? [] : [{ key: textOf(key), body: row, text: text(row), attribution: attribution(row) }];
+        });
+      },
+    };
+  };
+
+  const attributed = (name: string, rowsAt: (output: Json) => Json | undefined) => {
+    const entity = own(document.entities, name);
+    if (entity === undefined) return [];
+    const attribution = attributionOf(entity, context.subject);
+    return [
+      (output: Json): ReadonlyArray<RowAttribution> => {
+        const rows = rowsAt(output);
+        return Array.isArray(rows) ? rows.flatMap((row) => Option.match(Option.fromUndefinedOr(isObject(row) ? own(row, entity.key) : undefined), { onNone: () => [], onSome: (key) => [{ key: textOf(key), attribution: attribution(row) }] })) : [];
+      },
+    ];
+  };
+
+  const rowsOf = (operation: CompiledOperation, listed: boolean) => {
+    const { output, rows = [] } = operation.declaration;
+    const sources = [
+      ...(listed && output.entity !== undefined ? attributed(output.entity, (items) => items) : []),
+      ...rows.flatMap(({ pointer, entity }) => attributed(entity, (value) => selected(bodyOf(value), pointer))),
+    ];
+    return sources.length === 0 ? undefined : (output: Json) => sources.flatMap((source) => source(output));
+  };
+
+  const withRows = (rows: ((output: Json) => ReadonlyArray<RowAttribution>) | undefined, outputOf: (value: Json) => ReadonlyArray<Json>) =>
+    rows === undefined ? {} : { rows: (value: Json) => outputOf(value).flatMap(rows) };
+
+  const compileTool = (name: string, tool: Tool): Result.Result<Binding, CompileFailure> => {
+    const summarized = summarizeTool(recipe, name, policy);
+    if (Result.isFailure(summarized)) return Result.fail(summarized.failure);
+    const summary: ToolSummary = summarized.success;
+    const roles = rolesOf(tool.task).map(([role, id]) => [role, operationOf(id)] as const);
+    const operations = roles.map(([, operation]) => operation);
+    const origins = [...new Set(operations.map(({ origin }) => origin))];
+    const [origin] = origins;
+    if (origin === undefined || origins.length > 1) return Result.fail({ _tag: "OriginsMixed", tool: name, origins });
+    const defined = definitionOf(name, tool);
+    if (Result.isFailure(defined)) return Result.fail(defined.failure);
+    const threaded: ReadonlyMap<RoleName, ReadonlyArray<RoleName>> = new Map<RoleName, ReadonlyArray<RoleName>>([
+      ["read", ["lookup"]],
+      ["detail", ["list"]],
+      ["write", ["token"]],
+    ]);
+    for (const [role, operation] of roles) {
+      const declaration = operation.declaration;
+      const used = [...Object.values(declaration.request?.slots ?? {}), ...(declaration.outcomes ?? []).flatMap(({ equal = {} }) => Object.values(equal))].flatMap((value) => (value.from === "role" ? [value.role] : []));
+      const stray = used.find((from) => !(threaded.get(role) ?? []).includes(from));
+      if (stray !== undefined) return Result.fail({ _tag: "RoleUnthreaded", tool: name, role, from: stray });
+    }
+    const inputFor = (raw: Json) => inputOf(tool, operations, raw);
+    const signedOut = document.auth.kind !== "anonymous" && context.subject === undefined;
+    const screening = context.subject ?? "subject";
+    const allowance = { invocation: summary.maxHandoffs, roles: Object.fromEntries(summary.roles.map(({ operation }) => [operation, summary.roles.filter((role) => role.operation === operation).reduce((total, role) => total + role.maxHandoffs, 0)])) };
+    const keysOf = (operation: CompiledOperation) => ({ output: defined.success.output, operation: operation.id, origin, class: operation.declaration.class, route: operation.declaration.route, weight: operation.declaration.weight, allowance, summary, signedOut });
+    const firstOf = (operation: CompiledOperation) => (raw: Json) => sure(Result.flatMap(inputFor(raw), (input) => requestOf(operation, input, none)), operation.id);
+    const screenOf =
+      (first: ReadonlyArray<CompiledOperation>) =>
+      (raw: Json): Result.Result<void, ToolResultError> =>
+        Result.mapError(
+          Result.flatMap(inputFor(raw), (input) => Result.map(Result.all(first.map((operation) => requestOf(operation, input, none, undefined, screening))), () => undefined)),
+          refusalOf,
+        );
+    const task = tool.task;
+    switch (task.kind) {
+      case "single": {
+        const operation = operationOf(task.operation);
+        const read: Role<Json, Json> = { request: firstOf(operation), decode: decodeRead(operation) };
+        const mirror = mirrorOf(operation, inputFor);
+        const binding: ReadBinding = { ...keysOf(operation), task: { kind: "single", read }, screen: screenOf([operation]), ...(mirror === undefined ? {} : { mirror }), ...withRows(rowsOf(operation, false), (value) => [value]) };
+        return Result.succeed(binding);
+      }
+      case "lookupThenRead": {
+        const [lookupOperation, readOperation] = [operationOf(task.lookup), operationOf(task.read)];
+        const lookup: Role<Json, SessionRequest> = {
+          request: firstOf(lookupOperation),
+          decode: (reply, raw) => Effect.flatMap(decodeRead(lookupOperation)(reply), (value) => routed(readOperation, sure(inputFor(raw), "the input"), new Map<RoleName, Json>([["lookup", value]]))),
+        };
+        const read: Role<SessionRequest, Json> = { request: (prebuilt) => prebuilt, decode: decodeRead(readOperation) };
+        const binding: ReadBinding = { ...keysOf(readOperation), task: { kind: "lookupThenRead", lookup, read }, screen: screenOf([lookupOperation]), ...withRows(rowsOf(readOperation, false), (value) => [value]) };
+        return Result.succeed(binding);
+      }
+      case "listThenDetail": {
+        const [listOperation, detailOperation] = [operationOf(task.list), operationOf(task.detail)];
+        const list: Role<Json, ReadonlyArray<SessionRequest>> = {
+          request: firstOf(listOperation),
+          decode: (reply, raw) =>
+            Effect.flatMap(decodeRead(listOperation)(reply), (value): Effect.Effect<ReadonlyArray<SessionRequest>, OriginDenied | UpstreamChanged> =>
+              Array.isArray(value) ? Effect.forEach(value, (item: Json) => routed(detailOperation, sure(inputFor(raw), "the input"), new Map<RoleName, Json>([["list", item]]))) : Effect.fail(unchanged(listOperation)),
+            ),
+        };
+        const detail: Role<SessionRequest, Json> = { request: (prebuilt) => prebuilt, decode: decodeRead(detailOperation) };
+        const binding: ReadBinding = {
+          ...keysOf(listOperation),
+          task: { kind: "listThenDetail", list, detail, cap: task.cap },
+          screen: screenOf([listOperation]),
+          ...withRows(rowsOf(detailOperation, false), (value) => (isObject(value) && Array.isArray(value["items"]) ? value["items"] : [])),
+        };
+        return Result.succeed(binding);
+      }
+      case "listPaged": {
+        const operation = operationOf(task.list);
+        const { paging } = operation.declaration;
+        const positionOf = (raw: Json) => {
+          const continuation = isObject(raw) ? own(raw, "continuation") : undefined;
+          const rest = isObject(raw) ? Object.fromEntries(Object.entries(raw).filter(([name]) => name !== "continuation")) : raw;
+          if ((paging?.kind !== "cursor" && paging?.kind !== "nextLink") || (continuation !== undefined && typeof continuation !== "string")) return Result.fail(refusalOf("InputInvalid"));
+          return Result.flatMap(Result.mapError(inputFor(rest), refusalOf), (input) =>
+            Result.map(
+              Result.mapError(pageCodec.read(operation.id, continuation, paging, context, input), (error): ToolResultError => (error === "InputInvalid" ? refusalOf(error) : { _tag: error })),
+              (position) => ({ input, paging, position, consumed: continuation }),
+            ),
+          );
+        };
+        const pageAt = (raw: Json, subject = context.subject) =>
+          Result.flatMap(positionOf(raw), ({ input, paging: declared, position, consumed }) =>
+            Result.map(Result.mapError(requestOf(operation, input, none, position?.cursor, subject), refusalOf), (built) => ({
+              input,
+              consumed,
+              paging: declared,
+              request: position?.values === undefined ? built : { ...built, url: pageCodec.append(built, position).href },
+            })),
+          );
+        const { evidence } = operation.declaration;
+        const pages = pagesOf(operation);
+        const list: Role<Json, Paged> = {
+          request: (raw) => sure(pageAt(raw), "the current page").request,
+          decode: (reply, raw) =>
+            Effect.flatMap(decodeRead(operation)(reply), (items): Effect.Effect<Paged, UpstreamChanged | OriginDenied> => {
+              const { input, consumed, paging: declared, request } = sure(pageAt(raw), "the current page");
+              const body = readBody(reply.body);
+              const next = pageCodec.select(body, declared.next);
+              if (Result.isFailure(next)) return Effect.fail(unchanged(operation));
+              const issued = pageCodec.issue(operation.id, declared, context, input, { request, next: next.success });
+              if (Result.isFailure(issued)) return Effect.fail(issued.failure === "OriginDenied" ? new OriginDenied({ operation: operation.id }) : unchanged(operation));
+              const value = issued.success === undefined ? { items } : { items, continuation: issued.success };
+              return Effect.succeed(evidence === undefined ? { value } : { value, page: pageOf(operation.id, evidence, context, { input, body, value: items, consumed, issued: issued.success }) });
+            }),
+        };
+        const binding: ReadBinding = {
+          ...keysOf(operation),
+          task: { kind: "listPaged", list, ...(pages === undefined ? {} : { pages }) },
+          screen: (raw) => Result.map(pageAt(raw, screening), () => undefined),
+          ...withRows(rowsOf(operation, true), (value) => [isObject(value) ? (value["items"] ?? []) : []]),
+        };
+        return Result.succeed(binding);
+      }
+      case "tokenThenWrite": {
+        const [liveOperation, tokenOperation, writeOperation] = [operationOf(task.live), operationOf(task.token), operationOf(task.write)];
+        const target = writeOperation.declaration.invalidates?.find(({ entity }) => entity === liveOperation.declaration.output.entity);
+        const key = target === undefined ? undefined : own(document.entities, target.entity)?.key;
+        const live: Role<Json, string> = {
+          request: firstOf(liveOperation),
+          decode: (reply) =>
+            Effect.flatMap(decodeRead(liveOperation)(reply), (value): Effect.Effect<string, UpstreamChanged> => {
+              const returned = key !== undefined && isObject(value) ? own(value, key) : undefined;
+              return returned === undefined ? Effect.fail(unchanged(liveOperation)) : Effect.succeed(textOf(returned));
+            }),
+        };
+        const token: Role<Json, Token> = {
+          request: firstOf(tokenOperation),
+          decode: (reply, raw) =>
+            Effect.flatMap(decodeRead(tokenOperation)(reply), (value) => Effect.map(routed(writeOperation, sure(inputFor(raw), "the input"), new Map<RoleName, Json>([["token", value]])), (request) => ({ value, request }))),
+        };
+        const write: WriteRole<{ readonly input: Json; readonly token: Token }, Json> = {
+          request: ({ token: { request } }) => request,
+          decode: (reply, { input, token: { value } }) => decodeWrite(writeOperation)(reply, sure(inputFor(input), "the input"), new Map<RoleName, Json>([["token", value]])),
+        };
+        const binding: WriteBinding = {
+          ...keysOf(writeOperation),
+          task: { kind: "tokenThenWrite", live, token, write, target: (raw) => (target === undefined ? "" : textOf(own(sure(inputFor(raw), "the input"), target.key) ?? null)) },
+          screen: (raw) => (writeOperation.declaration.condition === undefined ? Result.fail<ToolResultError>({ _tag: "UpstreamChanged" }) : screenOf([liveOperation, tokenOperation])(raw)),
+          canonical: (raw) => sure(Result.flatMap(translateInput(tool, raw), (input) => (isObject(input) ? Result.succeed(input) : Result.fail("InputInvalid"))), "the input"),
+          ...(writeOperation.declaration.invalidates === undefined
+            ? {}
+            : { invalidates: writeOperation.declaration.invalidates.map(({ entity, key: field }) => ({ entity, key: (raw: Json) => textOf(own(sure(inputFor(raw), "the input"), field) ?? null) })) }),
+        };
+        return Result.succeed(binding);
+      }
+    }
+  };
+
+  const definitionOf = (name: string, tool: Tool): Result.Result<ToolDefinition, CompileFailure> => {
+    if (tool.task.kind === "single" && recipe.document.operations[tool.task.operation]?.effect === "write") {
+      return Result.fail({ _tag: "ShapeRefused", tool: name, refusals: [{ declaration: `tools.${name}.task`, field: "operation", pointer: pointerOf(["tools", name, "task", "operation"]), reason: "a single tool binds a read, because the dispatcher has no write binding for a single task" }] });
+    }
+    const schemas = toolSchemasOf(recipe, name, tool);
+    if (Result.isFailure(schemas)) return Result.fail({ _tag: "ShapeRefused", tool: name, refusals: schemas.failure });
+    const { input, output } = schemas.success;
+    if (!objectRooted(input) || !objectRooted(output)) {
+      return Result.fail({ _tag: "ShapeRefused", tool: name, refusals: [{ declaration: `tools.${name}`, field: "task", pointer: pointerOf(["tools", name, "task"]), reason: "the input and the result of a tool are objects" }] });
+    }
+    const described = { name, description: tool.description, input: input.codec, output: output.codec };
+    return Result.succeed(
+      tool.task.kind === "tokenThenWrite" ? { ...described, annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, journaled: true } : { ...described, annotations: { readOnlyHint: true } },
+    );
+  };
+
+  const probeOf = (origin: string, operation: CompiledOperation): Result.Result<ProbeRole, CompileFailure> =>
+    Result.match(requestOf(operation, {}, none), {
+      onFailure: () => Result.fail({ _tag: "ProbeUnbuilt", origin, operation: operation.id }),
+      onSuccess: (request) =>
+        Result.succeed({
+          observesRedirect: [...markers, ...signedOutMarkersOf(document)].some((marker) => "location" in marker),
+          request: () => request,
+          decode: (reply) =>
+            Effect.map(classified(operation)(reply), (): Proof => {
+              if (document.auth.kind === "anonymous") return { _tag: "Anonymous" };
+              const { subject } = operation.declaration;
+              const value = subject === undefined ? undefined : selected(readBody(reply.body), subject);
+              return { _tag: "Subject", subject: typeof value === "string" ? value : undefined };
+            }),
+        }),
+    });
+
+  const compiled = Result.all(Object.fromEntries(Object.entries(document.tools).map(([name, tool]) => [name, compileTool(name, tool)] as const)));
+  const defined = Result.all(Object.entries(document.tools).map(([name, tool]) => definitionOf(name, tool)));
+  const probed = Result.all(Object.fromEntries([...recipe.origins].map(([origin, { probe }]) => [origin, probeOf(origin, operationOf(probe))] as const)));
+  return Result.map(Result.all({ bindings: compiled, definitions: defined, probes: probed }), ({ bindings, definitions, probes: roles }) => ({
+    bindings,
+    definitions,
+    probes: roles,
+    limits: {
+      classes: Object.fromEntries(Object.entries(document.limits.classes).map(([name, limit]) => [name, { window: limit.window, limit: limit.recommended }])),
+      routes: Object.fromEntries(Object.entries(document.limits.routes).map(([name, route]) => [name, { perMinute: route.perMinute }])),
+      accountPerDay: document.limits.accountPerDay,
+    },
+  }));
+};
+
+export const compileRecipe = (recipe: CompiledRecipe, context: RecipeContext, policy: unknown = {}): Result.Result<CompiledTools, CompileFailure> => {
+  const [first, ...rest] = Object.entries(recipe.document.operations).flatMap(([id, operation]) =>
+    operation.effect === "write" && operation.condition === undefined ? [pointerOf(["operations", id, "condition"])] : [],
+  );
+  return first === undefined ? compileTools(recipe, context, policy) : Result.fail({ _tag: "ConditionMissing", pointers: [first, ...rest] });
+};
