@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        part: [static]
+        part: [generation]
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -41,6 +41,14 @@ jobs:
         run: |
           export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
           bun test --timeout 60000 ./apps/engine/test/recipe-cases.test.ts ./packages/core/recipe.test.ts
+      - if: matrix.part == 'generation'
+        working-directory: repo
+        run: |
+          bun scripts/apt-sources.ts && bun scripts/apt-get.ts update
+          sudo apt-get install -y -q openbox xvfb xauth x11-utils
+          python3 -I ../probe/cases/generation.py "$PWD"
+          export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 240000 ./apps/engine/test/fixture/connect.ts -t PROBE"
       - if: matrix.part == 'times'
         working-directory: repo
         run: |
