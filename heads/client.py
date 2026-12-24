@@ -4,7 +4,8 @@ os.chdir(os.environ.get("REPO", os.getcwd()))
 dry = "--dry" in sys.argv
 C = "packages/actions/client.ts"
 R = "packages/contracts/errors.ts"
-T = "bun test --timeout 60000 ./packages/actions/client.test.ts ./packages/contracts/errors.test.ts"
+T = "bun test --timeout 60000 ./packages/actions/client.test.ts ./packages/contracts/errors.test.ts ./api/actions.test.ts"
+A = "packages/contracts/account-data.ts"
 KNOWN = "    if (Result.isSuccess(Schema.decodeUnknownResult(codec, strict)(message.exit))) return Effect.succeed(message);\n"
 UNREAD = "Effect.as(Effect.logWarning(`This copy of OwnMCP cannot read the answer of ${rpc._tag}.`), "
 KIND = 'effectOf(rpc) === "read" ? unreadable : lost'
@@ -31,6 +32,7 @@ faults = {
     "the-log-names-the-values": [(C, "unknownFields(value, known[name]) : [name]", "unknownFields(value, known[name]) : [`${name}=${String(value)}`]")],
     "unknown-fields-leave-no-line": [(C, "Effect.as(Effect.logWarning(`This copy of OwnMCP does not know", "Effect.as(Effect.logDebug(`This copy of OwnMCP does not know")],
     "an-unread-answer-leaves-no-line": [(C, UNREAD, UNREAD.replace("logWarning", "logDebug"))],
+    "an-answer-gets-a-smaller-form-first": [(A, 'Schema.Literals(["erased", "retained"])', 'Schema.Literals(["erased", "retained", "held"])')],
     "the-new-error-sends-to-the-journal": [(R, 'Quit OwnMCP and open it again.", next: askTheUser }', 'Quit OwnMCP and open it again.", next: checkOutcome }')],
 }
 
