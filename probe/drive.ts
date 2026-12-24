@@ -244,6 +244,7 @@ const measured = async ({ row, round, button, input, way, opens }: Case) => {
   const covered = opens ? undefined : topAt(200, 300) === other.pid;
   const came = await comeTo(button, way);
   const known = new Set(shownWindows().map(({ number }) => number));
+  const ipc = await evaluate("front.ipc.length");
   const [events, requests, appBefore, engineBefore] = [await evaluate("front.events.length"), await evaluate("front.requests.length"), appFronts().length, engineFronts().length];
   const started = performance.now();
   const passed = () => Math.round(performance.now() - started);
@@ -268,14 +269,17 @@ const measured = async ({ row, round, button, input, way, opens }: Case) => {
   const limit = opens ? 90_000 : 2_500;
   let lookedAt = 0;
   let reached = false;
+  let ended = false;
   for (;;) {
     const { pid } = inFront();
     if (seen.at(-1)?.pid !== pid) seen.push({ at: passed(), pid });
     if (opens) for (const { number } of newWindows(known)) if (!windows.has(number)) windows.set(number, passed());
-    if (!reached && passed() - lookedAt > 500) {
+    if ((!reached || opens) && passed() - lookedAt > 500) {
       lookedAt = passed();
       reached = (await clicked()) > 0;
     }
+    if (opens && reached && passed() > 5_000 && passed() - lookedAt < 25) ended = String(await evaluate("front.title()")).includes("did not finish");
+    if (ended && windows.size === 0) break;
     const [firstWindow] = windows.values();
     if (opens && firstWindow !== undefined && passed() > firstWindow + 4_000) break;
     if (opens && !reached && passed() > 6_000) break;
@@ -308,6 +312,7 @@ const measured = async ({ row, round, button, input, way, opens }: Case) => {
     presents: forms.filter((form: string) => form === "present").length,
     cancels: forms.filter((form: string) => form === "cancel").length,
     title: await evaluate("front.title()"),
+    ipc: await evaluate(`front.ipc.slice(${ipc})`),
     keyboard: keyboard === "" ? undefined : JSON.parse(keyboard),
     events: await evaluate(`front.events.slice(${events}, ${events} + 60)`),
     appAllowed: appFronts().slice(appBefore),
@@ -315,11 +320,17 @@ const measured = async ({ row, round, button, input, way, opens }: Case) => {
     third: { tries: tries.length, everInFront: tries.some(({ front, answered }) => front || answered) || seen.some((one) => one.pid === third.pid) },
   });
   await other.close();
-  return clicks;
+  return windows.size;
 };
 
-const opened = async (start: string) => {
-  await chosen(start);
+const opened = async () => {
+  for (let tried = 0; tried < 5; tried += 1) {
+    if (await evaluate(`front.has("Connect")`)) await evaluate(`front.press("Connect")`);
+    else if (await evaluate(`front.has("Try again")`)) await evaluate(`front.press("Try again")`);
+    await Bun.sleep(4_000);
+    if (await evaluate(`front.has("Show the window")`)) break;
+    say({ note: "a start by script opened no window", title: await evaluate("front.title()"), ipc: await evaluate("front.ipc.slice(-6)") });
+  }
   await windowOpened();
   await available("Show the window");
 };
@@ -340,28 +351,29 @@ if (scenario === "open") {
   for (let round = 1; round <= rounds; round += 1)
     for (const [input, way] of ways) {
       await chosen("Add account");
-      if ((await measured({ row: `Connect, ${input}`, round, button: "Connect", input, way, opens: true })) === 0) await opened("Connect");
+      if ((await measured({ row: `Connect, ${input}`, round, button: "Connect", input, way, opens: true })) === 0) await opened();
       await available("Show the window");
       closeWindowsOf(chrome);
       await windowGone();
-      if ((await measured({ row: `Try again, ${input}`, round, button: "Try again", input, way, opens: true })) === 0) await opened("Try again");
+      if ((await measured({ row: `Try again, ${input}`, round, button: "Try again", input, way, opens: true })) === 0) await opened();
       await cancelled();
     }
 } else {
   await chosen("Add account");
-  await opened("Connect");
+  await opened();
   user.SetWindowPos(chromeWindow, 0n, 0, 0, Math.min(coverWidth - 20, 520), 500, 0x0014);
   await Bun.sleep(500);
   for (let round = 1; round <= rounds; round += 1) {
     await measured({ row: "Show the window, Space", round, button: "Show the window", input: "Space", way: "script", opens: false });
     if (round % 10 !== 0 && round !== rounds) continue;
     await chosen("Close");
-    await until("The end of the dialog", 5_000, async () => ((await evaluate("document.querySelector('[role=dialog]') === null")) === true ? true : undefined));
+    await until("The end of the dialog", 15_000, async () => ((await evaluate("front.title() === null")) === true ? true : undefined));
     await evaluate("front.addPlain()");
     for (let plain = round - ((round - 1) % 10); plain <= round; plain += 1) await measured({ row: "plain button, Space", round: plain, button: "plain", input: "Space", way: "script", opens: false });
     await evaluate("front.removePlain()");
     await chosen("Continue");
   }
+  for (let round = 1; round <= Math.min(rounds, 10); round += 1) await measured({ row: "Show the window, mouse", round, button: "Show the window", input: "mouse", way: "pointer", opens: false });
   if (scenario === "show")
     for (let round = 1; round <= 5; round += 1) {
       await measured({ row: "Show the window, Tab then Space", round, button: "Show the window", input: "Space", way: "Tab", opens: false });

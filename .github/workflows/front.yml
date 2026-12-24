@@ -1,6 +1,7 @@
 name: front
 permissions:
   contents: read
+  actions: read
 env:
   BUN_PIN: 1.4.5
   CARGO_TERM_COLOR: never
@@ -37,8 +38,9 @@ jobs:
         sed -i 's/"visible": false,/"visible": false, "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9333 --remote-allow-origins=*",/' apps/desktop/src-tauri/tauri.conf.json
         sed -i 's/^    unsafe { \(windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow\)(process) };$/    let target = if std::env::var_os("FRONT_ANY").is_some() { u32::MAX } else { process };\n    let allowed = unsafe { \1(target) };\n    eprintln!("front {process} {allowed} {}", std::io::Error::last_os_error());/' apps/desktop/src-tauri/src/main.rs
         sed -i 's/^export const allowForeground = .*$/export const allowForeground = (pid: number) => { const allowed = user.AllowSetForegroundWindow(pid) !== 0; console.error(`engine front ${pid} ${allowed}`); return allowed; };/' packages/browser/windows.ts
+        git apply probes/probe/wait-for-the-pipe.patch
         git diff
-        test "$(git diff --numstat | awk '{ print $1 "-" $2 }' | sort | paste -sd ' ')" = "1-1 1-1 2-1 3-1"
+        test "$(git diff --numstat | awk '{ print $1 "-" $2 }' | sort | paste -sd ' ')" = "1-1 1-1 1-1 2-1 3-1 9-1"
     - run: |
         nsis=$(bun scripts/release/nsis.ts install "$RUNNER_TEMP")
         echo "NSIS_PATH=$nsis" >> "$GITHUB_ENV"
@@ -68,13 +70,12 @@ jobs:
         bun run tauri build --ci --no-sign --config src-tauri/tauri.release.json --config "$RUNNER_TEMP/native.json" --bundles nsis --features fixture-root -- --locked
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
-        name: setup
+        name: setup-waits
         path: apps/desktop/target/release/bundle/nsis/*-setup.exe
         if-no-files-found: error
         retention-days: 7
   measure:
     name: measure ${{ matrix.scenario }} ${{ matrix.machine }}
-    needs: package
     strategy:
       fail-fast: false
       matrix:
@@ -93,10 +94,13 @@ jobs:
           rounds: 50
         - scenario: open
           machine: 1
-          rounds: 5
+          rounds: 10
         - scenario: open
           machine: 2
-          rounds: 5
+          rounds: 10
+        - scenario: open
+          machine: 3
+          rounds: 10
         - scenario: any
           machine: 1
           rounds: 3
@@ -125,6 +129,8 @@ jobs:
       with:
         name: setup
         path: setup
+        run-id: '51654483200'
+        github-token: ${{ github.token }}
     - name: Install the app
       run: |
         powershell.exe -NoProfile -NonInteractive -Command "\$run = Start-Process (Get-Item setup/*-setup.exe).FullName -ArgumentList '/S' -Wait -PassThru; exit \$run.ExitCode"
@@ -139,6 +145,64 @@ jobs:
         name: front-${{ matrix.scenario }}-${{ matrix.machine }}
         path: front/out
         if-no-files-found: warn
+  measure_waits:
+    name: measure waits ${{ matrix.scenario }} ${{ matrix.machine }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - scenario: open
+          machine: 1
+          rounds: 10
+        - scenario: open
+          machine: 2
+          rounds: 10
+        - scenario: open
+          machine: 3
+          rounds: 10
+        - scenario: show
+          machine: 1
+          rounds: 10
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: ownmcp/ownmcp
+        ref: ${{ env.CANDIDATE }}
+        persist-credentials: false
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: probes
+        persist-credentials: false
+    - name: Keep temporary files on the workspace volume
+      run: |
+        echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+        echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: ${{ env.BUN_PIN }}
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - run: bash .github/chrome-stable.sh
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: setup-waits
+        path: setup
+    - name: Install the app
+      run: |
+        powershell.exe -NoProfile -NonInteractive -Command "\$run = Start-Process (Get-Item setup/*-setup.exe).FullName -ArgumentList '/S' -Wait -PassThru; exit \$run.ExitCode"
+        ls -la "$(cygpath -u "$LOCALAPPDATA")/OwnMCP"
+    - name: Measure
+      run: |
+        cp -r probes/probe front
+        bun front/drive.ts "${{ matrix.scenario }}" "${{ matrix.rounds }}"
+    - if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: front-waits-${{ matrix.scenario }}-${{ matrix.machine }}
+        path: front/out
+        if-no-files-found: warn
+    needs: package
 'on':
   push:
     branches:

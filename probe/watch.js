@@ -1,6 +1,7 @@
 (() => {
   const events = [];
   const requests = [];
+  const ipc = [];
   const nameOf = (target) => {
     if (target === window) return "window";
     if (target === document) return "document";
@@ -26,7 +27,19 @@
       const text = typeof options.body === "string" ? options.body : new TextDecoder().decode(options.body);
       if (text.includes("account connect")) requests.push({ at: Date.now(), text: text.slice(0, 600) });
     }
-    return fetched(resource, options);
+    const answer = fetched(resource, options);
+    const command = /ipc\.localhost\/([\w%|:]+)/.exec(String(resource))?.[1];
+    if (["rpc_open", "engine_front", "rpc_close"].includes(command)) {
+      const call = { at: Date.now(), command };
+      ipc.push(call);
+      answer.then(async (response) => {
+        const copy = response.clone();
+        call.answered = Date.now();
+        call.outcome = response.headers.get("Tauri-Response");
+        call.text = (await copy.text()).slice(0, 200);
+      }, (error) => void (call.outcome = String(error)));
+    }
+    return answer;
   };
   const dialog = () => document.querySelector("[role=dialog][data-open]") ?? document.querySelector("[role=dialog]");
   const button = (name) => {
@@ -43,6 +56,7 @@
   window.front = {
     events,
     requests,
+    ipc,
     has: (name) => button(name) !== null && document.getAnimations().length === 0,
     press: (name) => button(name) !== null && (button(name).click(), true),
     place: (name) => middle(button(name)),
