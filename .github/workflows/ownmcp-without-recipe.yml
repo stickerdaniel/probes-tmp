@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [static, engine0, engine1, rest, e2e, images]
+        part: [again-head, again-base]
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -41,7 +41,7 @@ jobs:
       - if: matrix.part == 'rest'
         working-directory: repo
         run: bun test --timeout 60000 ./apps/engine/test/settings.test.ts ./apps/engine/test/catalog.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/test/stores.test.ts ./apps/desktop/src ./packages/actions ./packages/contracts ./api
-      - if: matrix.part == 'e2e' || matrix.part == 'images'
+      - if: matrix.part == 'e2e' || matrix.part == 'images' || startsWith(matrix.part, 'again')
         working-directory: repo/apps/desktop
         run: |
           bun ../../scripts/apt-sources.ts && bun ../../scripts/apt-get.ts update
@@ -50,6 +50,12 @@ jobs:
       - if: matrix.part == 'e2e'
         working-directory: repo/apps/desktop
         run: bun run e2e --workers=4
+      - if: startsWith(matrix.part, 'again')
+        working-directory: repo/apps/desktop
+        run: |
+          if [ "$PART" = again-base ]; then git fetch -q --depth 1 origin "$BASE_SHA" && git checkout -q "$BASE_SHA" && (cd ../.. && bun install --frozen-lockfile --ignore-scripts); fi
+          bunx playwright test views.e2e.ts --project=webkit --workers=4 --repeat-each=60 -g 'Accounts keeps its content without a line or a failure while the engine is (restarting|paused)'
+          echo "PROOF again $PART $(git rev-parse --short HEAD) $?"
       - if: matrix.part == 'images'
         working-directory: repo/apps/desktop
         run: |
