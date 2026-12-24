@@ -1,0 +1,185 @@
+name: silent
+permissions:
+  contents: read
+concurrency:
+  group: silent-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  windows:
+    name: Windows
+    concurrency:
+      group: slot-linux-6
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: ownmcp/ownmcp
+        ref: 778058bff6f4a9b6d30bf7cab74c5737a7188f38
+        persist-credentials: false
+    - name: Keep temporary files on the workspace volume
+      run: |
+        echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+        echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: 1.4.5
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - run: bash .github/chrome-stable.sh
+    - name: Build SQLCipher and ICU
+      run: |
+        CC=clang bun packages/sqlcipher/build.ts build & sqlcipher=$!
+        bun packages/icu/build.ts fetch
+        bun packages/icu/build.ts build
+        wait $sqlcipher
+    - name: Sign in with a check that stays silent
+      run: |
+        bun test --timeout 400000 ./apps/engine/test/fixture/silent-chrome.ts
+  app:
+    name: app page
+    concurrency:
+      group: slot-linux-12
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: ownmcp/ownmcp
+        ref: 778058bff6f4a9b6d30bf7cab74c5737a7188f38
+        persist-credentials: false
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: 1.4.5
+    - name: Install the packages of the screen
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends xvfb openbox x11-utils xdotool dbus-x11 > /dev/null
+        bash .github/chrome-stable.sh
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - name: Build SQLCipher and ICU
+      run: |
+        bun packages/sqlcipher/build.ts build & sqlcipher=$!
+        bun packages/icu/build.ts fetch
+        bun packages/icu/build.ts build
+        wait $sqlcipher
+    - run: cd apps/desktop && bunx playwright install chromium --only-shell
+    - name: Sign in with a check that stays silent
+      run: |
+        cd apps/desktop
+        xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bunx playwright test --config e2e/interface/playwright.config.ts silent-chrome --workers=1"
+  main:
+    name: main on Linux
+    concurrency:
+      group: slot-linux-13
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: ownmcp/ownmcp
+        ref: 86d8a54acd936fce5251d9ea5b0daceed9706688
+        persist-credentials: false
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: probes
+        persist-credentials: false
+    - run: |
+        cp probes/probe/silent-chrome.ts apps/engine/test/
+        cp probes/probe/fixture/silent-chrome.ts apps/engine/test/fixture/
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: 1.4.5
+    - name: Install the packages of the screen
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends xvfb openbox x11-utils xdotool dbus-x11 > /dev/null
+        bash .github/chrome-stable.sh
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - name: Build SQLCipher and ICU
+      run: |
+        bun packages/sqlcipher/build.ts build & sqlcipher=$!
+        bun packages/icu/build.ts fetch
+        bun packages/icu/build.ts build
+        wait $sqlcipher
+    - name: Sign in with a check that stays silent
+      run: |
+        xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 400000 ./apps/engine/test/fixture/silent-chrome.ts"
+  main_windows:
+    name: main on Windows
+    concurrency:
+      group: slot-linux-3
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: ownmcp/ownmcp
+        ref: 86d8a54acd936fce5251d9ea5b0daceed9706688
+        persist-credentials: false
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: probes
+        persist-credentials: false
+    - run: |
+        cp probes/probe/silent-chrome.ts apps/engine/test/
+        cp probes/probe/fixture/silent-chrome.ts apps/engine/test/fixture/
+    - name: Keep temporary files on the workspace volume
+      run: |
+        echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+        echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: 1.4.5
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - run: bash .github/chrome-stable.sh
+    - name: Build SQLCipher and ICU
+      run: |
+        CC=clang bun packages/sqlcipher/build.ts build & sqlcipher=$!
+        bun packages/icu/build.ts fetch
+        bun packages/icu/build.ts build
+        wait $sqlcipher
+    - name: Sign in with a check that stays silent
+      run: |
+        bun test --timeout 400000 ./apps/engine/test/fixture/silent-chrome.ts
+  linux:
+    name: Linux
+    concurrency:
+      group: slot-linux-6
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: ownmcp/ownmcp
+        ref: 778058bff6f4a9b6d30bf7cab74c5737a7188f38
+        persist-credentials: false
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: 1.4.5
+    - name: Install the packages of the screen
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends xvfb openbox x11-utils xdotool dbus-x11 > /dev/null
+        bash .github/chrome-stable.sh
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - name: Build SQLCipher and ICU
+      run: |
+        bun packages/sqlcipher/build.ts build & sqlcipher=$!
+        bun packages/icu/build.ts fetch
+        bun packages/icu/build.ts build
+        wait $sqlcipher
+    - name: Sign in with a check that stays silent
+      run: |
+        xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 400000 ./apps/engine/test/fixture/silent-chrome.ts"
+'on':
+  push:
+    branches:
+    - probe/ownmcp-silent-chrome
