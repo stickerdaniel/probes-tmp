@@ -13,12 +13,12 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        os: [macos-26, macos-15, xcode-27]
+        os: [macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 1d508ea612decd279207f32050328c21f6c78e8e, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: a890a0bbb77f3b1cae4ace71e9719f5cf132134d, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: probe-source, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6

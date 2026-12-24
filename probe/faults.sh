@@ -24,7 +24,7 @@ PY
 }
 planted lookup-any-code-missing 'code === exits.done ? keyIn(text) : code === exits.missing ? missing : undefined=>>code === exits.done ? keyIn(text) : missing'
 planted removal-any-code-missing 'code === exits.done ? removal : code === exits.missing ? missing : undefined=>>code === exits.done ? removal : missing'
-planted file-not-looked-at '(answer.value !== missing || (yield* isWhole(before.file)))=>>before.file.length > 0'
+planted file-not-looked-at '(answer.value._tag !== "Missing" || (yield* isWhole(before.file)))=>>before.file.length > 0'
 planted any-content-whole '(start) => start === signature,=>>() => true,'
 planted unreadable-whole '() => false,=>>() => true,'
 planted never-whole '(start) => start === signature,=>>() => false,'
