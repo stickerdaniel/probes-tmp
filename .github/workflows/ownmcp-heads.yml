@@ -13,12 +13,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "top-static", "os": "ubuntu-latest", "sha": "8f90f22b71fbaa1b1fc0ee2a0fda254150b350c7", "native": false}
-          - {"name": "top-files-linux", "os": "ubuntu-latest", "sha": "8f90f22b71fbaa1b1fc0ee2a0fda254150b350c7", "native": true}
-          - {"name": "top-files-windows", "os": "windows-latest", "sha": "8f90f22b71fbaa1b1fc0ee2a0fda254150b350c7", "native": true}
-          - {"name": "top-files-mac", "os": "macos-latest", "sha": "8f90f22b71fbaa1b1fc0ee2a0fda254150b350c7", "native": true}
-          - {"name": "top-faults-setup", "os": "ubuntu-latest", "sha": "8f90f22b71fbaa1b1fc0ee2a0fda254150b350c7", "native": true}
-          - {"name": "delete-probe", "os": "ubuntu-latest", "sha": "1f367817b7bc60caadb0bca4fbec31f633c54739", "native": true}
+          - {"name": "stores-files-linux", "os": "ubuntu-latest", "sha": "3dd80985a5d1d65ad2c3cbb05c7a098a32b114bb", "native": true}
+          - {"name": "stores-files-windows", "os": "windows-latest", "sha": "3dd80985a5d1d65ad2c3cbb05c7a098a32b114bb", "native": true}
+          - {"name": "stores-files-mac", "os": "macos-latest", "sha": "3dd80985a5d1d65ad2c3cbb05c7a098a32b114bb", "native": true}
+          - {"name": "stores-faults-1", "os": "ubuntu-latest", "sha": "3dd80985a5d1d65ad2c3cbb05c7a098a32b114bb", "native": true}
+          - {"name": "stores-faults-2", "os": "ubuntu-latest", "sha": "3dd80985a5d1d65ad2c3cbb05c7a098a32b114bb", "native": true}
+          - {"name": "stores-look", "os": "ubuntu-latest", "sha": "3dd80985a5d1d65ad2c3cbb05c7a098a32b114bb", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
