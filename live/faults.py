@@ -1,6 +1,6 @@
 import subprocess,sys,re
 root=sys.argv[1]
-L='apps/engine/test/live-reads.ts'; F='apps/engine/test/live-folder.ts'; U='./apps/engine/test/live-reads.test.ts'; C='./apps/engine/test/fixture/live-reads.ts'
+L='apps/engine/test/live-reads.ts'; F='apps/engine/test/live-folder.ts'; U='./apps/engine/test/live-reads.test.ts'; C='./apps/engine/test/fixture/live-reads.ts'; G='packages/browser/page.ts'
 faults=[
 ('an eleventh read is taken',L,'reads.length > readsAtMost','reads.length > 99',U),
 ('a write is taken',L,'summary.success.effect === "write"','summary.success.effect === "none"',U),
@@ -19,8 +19,12 @@ faults=[
 ('a write leaves',L,'write: () => paused','write: executor.write',U),
 ('the text of an error is printed',L,'error instanceof Error ? error.name','error instanceof Error ? error.message',U),
 ('a browser folder may stay',F,'...foldersIn(folder).map((name) => `the browser folder ${name}`), ','',U),
-('the page itself is not checked',L,'if (!isGood(status)) stop(','if (status === 1) stop(',C),
-('the watch misses the requests of the engine',L,'expression.includes(inPage.toString())','expression.startsWith(inPage.toString())',C),
+('the page itself is not checked',L,'if (!loading && !isGood(status)) stop(','if (status === 1) stop(',U),
+('the page itself is not checked in Chrome',L,'if (!loading && !isGood(status)) stop(','if (status === 1) stop(',C),
+('a request leaves before the status is known',L,'!("contextId" in params) && (','(',U),
+('an unknown command reaches Chrome',L,'if (method !== "Runtime.evaluate") return ','if (method === "") return ',U),
+('a page is loaded after a stop',L,'if (opensPage.has(method)) return Effect.andThen(open, passed);','if (opensPage.has(method)) return passed;',U),
+('HOLDS: another wrapper around the request',G,'`"use strict"; (async (binding, request) =>','`"use strict"; void 0; (async (binding, request) =>',C),
 ('a page that does not open is loaded again',L,'Effect.tapError(work, ({ _tag }) => Effect.sync(() => stop(','Effect.tapError(work, ({ _tag }) => Effect.sync(() => void (',C),
 ('a named status excuses every error',L,'if (!watch.met()) watch','if (also.length === 0) watch',C),
 ('the run does not wait',L,'    if (previous !== undefined) await wait(pauseAfter(recipe, previous.tool));\n','',C),
@@ -50,6 +54,7 @@ for name,file,old,new,test in faults[part::parts]:
     try:
         r=subprocess.run(['bun','test','--timeout','180000',test],cwd=root,capture_output=True,text=True,errors='replace'); out=r.stdout+r.stderr
         failed=sorted(set(x.split(' [')[0] for x in re.findall(r'^\(fail\) (.*)$',out,re.M)))
-        print(('CAUGHT ' if r.returncode else 'MISSED ')+name+' | '+(' ; '.join(f[:120] for f in failed) or out[-300:].replace('\n',' ')),flush=True); missed+=r.returncode==0
+        holds=name.startswith('HOLDS'); right=(r.returncode==0)==holds
+        print(('CAUGHT ' if right else 'MISSED ')+name+' | '+(' ; '.join(f[:120] for f in failed) or out[-300:].replace('\n',' ')),flush=True); missed+=not right
     finally: open(p,'w').write(s)
 print('missed',missed)
