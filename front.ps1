@@ -9,6 +9,15 @@ function Windows-Now([string]$when) {
 Add-Type -AssemblyName System.Windows.Forms
 "screen $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
 Windows-Now 'before'
+Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -or $_.ProcessName -match 'Host|OOBE' } | ForEach-Object { "process $($_.ProcessName)" }
+Get-Process WWAHost, UserOOBEBroker, WebExperienceHostApp, CloudExperienceHostBroker, oobe* -ErrorAction Ignore | Stop-Process -Force
+Start-Sleep -Seconds 4
+"after the first-run screen: $(In-Front)"
+[Keys]::Press(27); Start-Sleep -Seconds 2
+"after Escape: $(In-Front)"
+Get-Process SearchHost, StartMenuExperienceHost -ErrorAction Ignore | Stop-Process -Force
+Start-Sleep -Seconds 4
+"after the search: $(In-Front)"
 Start-Process 'C:\Program Files\Google\Chrome\Application\chrome.exe' -ArgumentList '--user-data-dir=C:\run\front', '--no-first-run', '--no-default-browser-check', 'about:blank'
 Start-Sleep -Seconds 8
 Windows-Now 'chrome'
