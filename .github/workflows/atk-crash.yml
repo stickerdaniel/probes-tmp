@@ -13,12 +13,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [runtime, renewed, gate, lint]
+        part: [runtime, gate, lint]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 3e020572de1ac6a90fe2b7ea8ed634b6489f0046, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: c30cec0bf9c4d6fe58d0faeba7405d42af3291b7, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: probe-source, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -53,13 +53,6 @@ jobs:
           cargo test -p ownmcp --test renewed --no-run 2>&1 | tee /tmp/built.txt | tail -5
           program=$(sed -n 's/.*Executable tests\/renewed.rs (\(.*\))$/\1/p' /tmp/built.txt); echo "program $program"
           for round in 1 2 3; do for guard in GUARDED UNGUARDED; do echo "ROUND $round $guard"; export XDG_RUNTIME_DIR=$(mktemp -d); env $guard=1 dbus-run-session --config-file=/tmp/probe-source/probe/bare.conf -- xvfb-run -a -s "$SCREEN" python3 /tmp/probe-source/probe/drive.py "$PWD/$program" 2>&1 | grep -E 'STEP|STDERR|Error'; done; done
-      - name: Fault, the guard always hands on
-        if: matrix.part == 'runtime' && !cancelled()
-        working-directory: apps/desktop
-        run: |
-          set +e
-          sed -i 's/\&\& atk::Plug::new().id().is_some()/\&\& (true || atk::Plug::new().id().is_some())/' src-tauri/src/accessibility.rs; git diff --stat -- src-tauri/src
-          for round in 1 2 3; do dbus-run-session -- xvfb-run -a -s "$SCREEN" cargo test -p ownmcp --features custom-protocol --test runtime accessibility > /tmp/fault.txt 2>&1; echo "FAULT always-hands-on exit $? $(grep -E '^test result|panicked' /tmp/fault.txt | tr '\n' '|' | cut -c1-200)"; done
       - name: The page in the accessibility tree
         if: matrix.part == 'gate'
         working-directory: apps/desktop
@@ -67,11 +60,3 @@ jobs:
         run: |
           bun run build:gate
           for round in 1 2 3; do dbus-run-session -- xvfb-run -a -s "$SCREEN" cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test gate > /tmp/gate.txt 2>&1 || { tail -40 /tmp/gate.txt; exit 1; }; done; tail -5 /tmp/gate.txt
-      - name: Fault, the guard never hands on
-        if: matrix.part == 'gate' && !cancelled()
-        working-directory: apps/desktop
-        env: { TAURI_CONFIG: '{"build":{"frontendDist":"../dist-gate"}}', OWNMCP_GATE_SHOTS: /tmp/shots }
-        run: |
-          set +e
-          sed -i 's/\&\& atk::Plug::new().id().is_some()/\&\& atk::Plug::new().id().is_some_and(|id| id.is_empty())/' src-tauri/src/accessibility.rs; git diff --stat
-          dbus-run-session -- xvfb-run -a -s "$SCREEN" cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test gate > /tmp/fault.txt 2>&1; echo "FAULT never-hands-on exit $? $(grep -E '^test result|panicked|^test ' /tmp/fault.txt | tr '\n' '|' | cut -c1-400)"; grep -E 'names no window|error|focus' /tmp/fault.txt | head -5 | cut -c1-300
