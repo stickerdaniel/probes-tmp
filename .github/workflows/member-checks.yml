@@ -25,7 +25,7 @@
      "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
      "with": {
       "repository": "ownmcp/ownmcp",
-      "ref": "abb940c2f99cd398132bc74456a49826646405cd",
+      "ref": "c39267bff380df28936631f97bf3a7dd9b9266bd",
       "persist-credentials": false
      }
     },
@@ -57,6 +57,14 @@
       "GH_TOKEN": "${{ github.token }}"
      },
      "run": "gh release download v0.5.1 --repo github/gh-actions-lock --pattern linux-amd64 --output \"$RUNNER_TEMP/gh-actions-lock\"\necho \"94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a  $RUNNER_TEMP/gh-actions-lock\" | sha256sum --check --strict\nchmod +x \"$RUNNER_TEMP/gh-actions-lock\" && \"$RUNNER_TEMP/gh-actions-lock\" --no-narrow --verify"
+    },
+    {
+     "if": "!cancelled()",
+     "uses": "stickerdaniel/pr-guardrails@51403b5506f33dfceb572e310614ace0f6af5460",
+     "with": {
+      "check": "workflow-lint",
+      "workflow-exceptions": "[{\"path\": \".github/workflows/labels.yml\", \"job\": \"labels\", \"event\": \"pull_request_target\", \"permissions\": {\"pull-requests\": \"write\"}},\n {\"path\": \".github/workflows/changelog.yml\", \"job\": \"changelog\", \"event\": \"pull_request_target\", \"permissions\": {}, \"checkout\": true},\n {\"path\": \".github/workflows/required.yml\", \"job\": \"required\", \"event\": \"workflow_run\", \"permissions\": {\"statuses\": \"write\"}, \"checkout\": true},\n {\"path\": \".github/workflows/required.yml\", \"job\": \"members\", \"event\": \"workflow_run\", \"permissions\": {\"statuses\": \"write\"}, \"checkout\": true},\n {\"path\": \".github/workflows/retry.yml\", \"job\": \"rerun\", \"event\": \"workflow_run\", \"permissions\": {\"actions\": \"write\"}, \"checkout\": true},\n {\"path\": \".github/workflows/main-packages.yml\", \"job\": \"report\", \"event\": \"workflow_run\", \"permissions\": {\"issues\": \"write\"}, \"checkout\": true}]"
+     }
     }
    ]
   },
@@ -69,7 +77,7 @@
      "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
      "with": {
       "repository": "ownmcp/ownmcp",
-      "ref": "abb940c2f99cd398132bc74456a49826646405cd",
+      "ref": "c39267bff380df28936631f97bf3a7dd9b9266bd",
       "persist-credentials": false
      }
     },
