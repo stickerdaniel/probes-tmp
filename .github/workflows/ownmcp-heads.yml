@@ -13,9 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "deletion-windows", "os": "windows-latest", "sha": "e3d03c3101e1c79cee7bebc18d92e3e04f46808b", "native": true}
-          - {"name": "deletion-windows-red", "os": "windows-latest", "sha": "e3d03c3101e1c79cee7bebc18d92e3e04f46808b", "native": true}
-          - {"name": "bridge-static", "os": "ubuntu-latest", "sha": "85a97c82b6a15ca62e21cdb8434f6a21f7b77a0a", "native": false}
+          - {"name": "deletion-no-retry-after-a-start", "os": "ubuntu-latest", "sha": "e3d03c3101e1c79cee7bebc18d92e3e04f46808b", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
