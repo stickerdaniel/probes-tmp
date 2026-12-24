@@ -1,0 +1,63 @@
+name: registry fetch
+on:
+  push:
+    branches: [probe/ownmcp-registry-fetch]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+defaults:
+  run:
+    shell: bash
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    env:
+      WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 275b9fab9169e398b59d0bd2a897f98a752e6a75, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5, no-cache: true }
+      - name: Install the system libraries
+        if: runner.os == 'Linux'
+        run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh describe platform && bash .github/apt-packages.sh install platform
+      - run: bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run --cwd apps/desktop build
+      - run: mkdir -p "$RUNNER_TEMP/results"
+      - name: Clippy
+        working-directory: apps/desktop
+        run: set -o pipefail; cargo clippy --locked --workspace --all-targets 2>&1 | tee "$RUNNER_TEMP/results/clippy.txt"
+      - name: The whole workspace
+        if: ${{ !cancelled() }}
+        working-directory: apps/desktop
+        run: set -o pipefail; cargo test --locked --workspace --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/results/workspace.txt"
+      - name: The registry tests ten more times
+        if: ${{ !cancelled() }}
+        working-directory: apps/desktop
+        run: set -o pipefail; failed=0; for round in $(seq 10); do cargo test --locked -p ownmcp --bin ownmcp registry:: 2>&1 || { echo "ROUND $round FAILED"; failed=1; }; done | tee "$RUNNER_TEMP/results/repeated.txt"; ! grep -q "ROUND .* FAILED" "$RUNNER_TEMP/results/repeated.txt"
+      - name: Build the engine and the app
+        if: ${{ !cancelled() }}
+        run: bun run build:engine && cd apps/desktop && cargo build --locked -p ownmcp --features custom-protocol
+      - name: The real app with its engine
+        if: ${{ !cancelled() }}
+        working-directory: apps/desktop
+        run: set -o pipefail; ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"' || '' }} cargo test --locked -p ownmcp --features custom-protocol --test runtime --test owner 2>&1 | tee "$RUNNER_TEMP/results/runtime.txt"
+      - name: Grants, links and sidebar
+        if: ${{ !cancelled() }}
+        working-directory: apps/desktop
+        run: set -o pipefail; ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"' || '' }} cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test grants --test links --test sidebar 2>&1 | tee "$RUNNER_TEMP/results/grants.txt"
+      - name: Pause under the tray
+        if: ${{ !cancelled() && runner.os != 'Linux' }}
+        working-directory: apps/desktop
+        run: set -o pipefail; cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test pause -- --nocapture 2>&1 | tee "$RUNNER_TEMP/results/pause.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with: { name: "results-${{ matrix.os }}", path: "${{ runner.temp }}/results" }
