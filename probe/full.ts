@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, truncateSync, writeSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statfsSync, statSync, truncateSync, writeSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -51,6 +51,30 @@ for (const free of [0, 4096, 8192, 12288, 16384, 24576, 32768]) {
   if (full.status !== 0) refused += 1;
   row(`${free} free bytes, ${full.status === 0 ? "passed" : "refused"}`, full.status === 0 ? whole() === "1,1001,1001" : after?.equals(before) === true, { ...full, versions: whole() });
   rmSync(filler, { force: true });
+  const freed = () => {
+    const { bavail, bsize } = statfsSync(volume);
+    return bavail * bsize;
+  };
+  const atOnce = freed();
+  const started = performance.now();
+  const room = path.join(volume, "room");
+  for (;;) {
+    try {
+      const file = openSync(room, "w");
+      try {
+        writeSync(file, new Uint8Array(262144));
+      } finally {
+        closeSync(file);
+      }
+      break;
+    } catch (error) {
+      if (performance.now() - started > 30_000) throw error;
+      await Bun.sleep(20);
+    } finally {
+      rmSync(room, { force: true });
+    }
+  }
+  console.log(`NOTE ${free}: ${atOnce} bytes free right after the removal, a write of 256 KiB fits after ${Math.round(performance.now() - started)} ms, then ${freed()} free`);
   const again = refresh("registry-news");
   row(`${free} free bytes, with room again`, again.status === 0 && whole() === "1,1001,1001", { ...again, versions: whole() });
 }

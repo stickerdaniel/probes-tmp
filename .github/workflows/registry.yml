@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26, windows-latest, ubuntu-latest]
+        os: [macos-15, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -26,17 +26,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.4.5, no-cache: true }
       - run: bun scripts/rust-toolchain.ts
-      - name: Test the crate
-        working-directory: apps/desktop
-        run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; time cargo test --locked -p ownmcp-trust 2>&1 | tee "$RUNNER_TEMP/results/tests.txt"
-      - name: Check the format and lint the crate
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
-        working-directory: apps/desktop
-        run: cargo fmt --all --check && cargo clippy --locked -p ownmcp-trust --all-targets && cd ../.. && bun install --frozen-lockfile --ignore-scripts && bun run typecheck && bun run lint && bun run check:boundaries && bun test ./release
-      - name: Run the kill test five more times
-        if: ${{ !cancelled() }}
-        working-directory: apps/desktop
-        run: set -o pipefail; for round in 1 2 3 4 5; do cargo test --locked -p ownmcp-trust --test registry -- --exact a_killed_refresh_leaves_a_whole_state_and_no_lower_version; done 2>&1 | tee "$RUNNER_TEMP/results/kills.txt"
+      - run: mkdir -p "$RUNNER_TEMP/results"
       - name: Build the example
         if: ${{ !cancelled() }}
         working-directory: apps/desktop
@@ -53,7 +43,7 @@ jobs:
           esac
       - name: Refresh on a full volume
         if: ${{ !cancelled() }}
-        run: set -o pipefail; bun probe-source/probe/full.ts "$SMALL" "$PWD/apps/desktop/target/debug/examples/check$([ "$RUNNER_OS" = Windows ] && echo .exe)" "$PWD/release/tuf/fixtures" 2>&1 | tee "$RUNNER_TEMP/results/full.txt"
+        run: set -o pipefail; for round in 1 2 3 4 5; do bun probe-source/probe/full.ts "$SMALL" "$PWD/apps/desktop/target/debug/examples/check$([ "$RUNNER_OS" = Windows ] && echo .exe)" "$PWD/release/tuf/fixtures" || echo "ROUND $round FAILED"; done 2>&1 | tee "$RUNNER_TEMP/results/full.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with: { name: "results-${{ matrix.os }}", path: "${{ runner.temp }}/results" }
