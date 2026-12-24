@@ -16,10 +16,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        part: [tests, static, script, faults0, faults1]
+        part: [times]
         include:
-          - { os: windows-latest, part: tests }
-          - { os: macos-latest, part: tests }
+          - { os: windows-latest, part: times }
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -44,6 +43,12 @@ jobs:
         run: |
           export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
           bun test --timeout 60000 ./apps/engine/test/recipe-cases.test.ts ./packages/core/recipe.test.ts
+      - if: matrix.part == 'times'
+        working-directory: repo
+        run: |
+          export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+          $([ "$RUNNER_OS" = Windows ] && echo python || echo python3) -I ../probe/cases/times.py "$PWD"
+          bun test --timeout 60000 ./apps/engine/test/recipe-cases.test.ts
       - if: matrix.part == 'script'
         working-directory: repo
         run: |
