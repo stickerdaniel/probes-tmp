@@ -6,6 +6,7 @@ import os
 import pathlib
 import re
 import tempfile
+import time
 import unittest
 import urllib.error
 from unittest import mock
@@ -137,6 +138,65 @@ class Guard(unittest.TestCase):
         self.assertEqual((code, posted), (1, ["8/cancel", "8/force-cancel"]))
 
 
+def lengths(kind, empty):
+    return {kind: [0 if i + 1 in empty else 5 for i in range(slots.COUNT[kind])]}
+
+
+def tables(text):
+    """Return the numbers a matrix job gets, by kind."""
+    return {kind: [int(n) for n in table.split(",")] for kind, table in re.findall(r"slot-([a-z-]+)-\{0\}', fromJSON\('\[([\d,]+)\]", text)}
+
+
+class Choice(unittest.TestCase):
+    @contextlib.contextmanager
+    def gh(self, script):
+        with tempfile.TemporaryDirectory() as folder:
+            command = pathlib.Path(folder) / "gh"
+            command.write_text("#!/bin/bash\n" + script)
+            command.chmod(0o755)
+            with mock.patch.dict(os.environ, {"PATH": f"{folder}:{os.environ['PATH']}"}), contextlib.redirect_stderr(io.StringIO()):
+                yield
+
+    def test_jobs_go_to_the_empty_slots(self):
+        text = FILE.replace("[ubuntu-latest, macos-latest]", "[ubuntu-latest, windows-latest]")
+        last = slots.COUNT["linux"]
+        stamped = slots.stamp(text, "a.yml", "probe/x", slots.Queues(lengths("linux", {1, last - 1, last}), 0))
+        single = int(re.search(r"group: slot-linux-(\d+)", stamped)[1])
+        self.assertEqual({single, *tables(stamped)["linux"][:2]}, {1, last - 1, last})
+        self.assertEqual(found({"a.yml": stamped}), [])
+
+    def test_every_system_of_a_matrix_uses_its_empty_slots(self):
+        text = "jobs:\n  a:\n    strategy:\n      matrix:\n        part: [1, 2]\n        os:\n          - ubuntu-latest\n          - macos-latest\n    runs-on: ${{ matrix.os }}\n"
+        last = slots.COUNT["linux"]
+        stamped = slots.stamp(text, "a.yml", "probe/x", slots.Queues(lengths("linux", {last - 1, last}), 0))
+        chosen = tables(stamped)
+        self.assertEqual({chosen["linux"][0], chosen["linux"][2]}, {last - 1, last})
+        self.assertEqual({chosen["macos"][1], chosen["macos"][3]}, set(range(1, slots.COUNT["macos"] + 1)))
+        self.assertEqual(found({"a.yml": stamped}), [])
+
+    def test_computed_matrix_still_gets_slots(self):
+        text = "jobs:\n  a:\n    strategy:\n      matrix: ${{ fromJSON(needs.plan.outputs.cases) }}\n    runs-on: ${{ matrix.os }}\n"
+        stamped = slots.stamp(text, "a.yml", "check/x", slots.Queues({}, 3))
+        self.assertEqual(found({"a.yml": stamped}, "check/x"), [])
+
+    def test_queues_come_from_github(self):
+        script = """case $2 in
+*/slot-linux-2) echo '{"message":"Not Found","status":"404"}'; exit 1;;
+*) echo '{"group_name":"x","total_count":3,"group_members":[]}';;
+esac"""
+        with self.gh(script):
+            queues = slots.live_queues(False)
+        self.assertEqual(queues.lengths["linux"][:3], [3, 0, 3][: slots.COUNT["linux"]])
+
+    def test_command_works_without_an_answer(self):
+        for script in ("exit 1", "echo '{\"message\":\"Bad credentials\",\"status\":\"401\"}'; exit 1", "sleep 30"):
+            with self.gh(script), mock.patch.object(slots, "PATIENCE", 0.3):
+                started = time.monotonic()
+                self.assertIsNone(slots.live_queues(True))
+                self.assertLess(time.monotonic() - started, 10)
+        self.assertEqual(found({"a.yml": slots.stamp(FILE, "a.yml", "probe/x", None)}), [])
+
+
 class Slots(unittest.TestCase):
     def test_stamp_gives_every_job_a_slot_once(self):
         self.assertEqual(len(found({"a.yml": FILE})), 2)
@@ -188,7 +248,7 @@ class Slots(unittest.TestCase):
                 slots.stamp(text, "a.yml", "probe/x")
 
     def test_guard_file_keeps_its_own_group(self):
-        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()), contextlib.chdir(folder), mock.patch("sys.argv", ["slots.py", "--branch", "probe/x"]):
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()), contextlib.chdir(folder), mock.patch.object(slots, "live_queues", return_value=None), mock.patch("sys.argv", ["slots.py", "--branch", "probe/x"]):
             workflows = pathlib.Path(".github/workflows")
             workflows.mkdir(parents=True)
             for name in ("guard.yml", "probe.yml"):

@@ -12,6 +12,7 @@ Every job needs a slot. This command writes the slots into all files in `.github
 curl -fsSL https://raw.githubusercontent.com/stickerdaniel/probes-tmp/main/slots.py | python3 -
 ```
 
+- It asks GitHub through `gh` which slots are empty and gives each job the shortest queue. Run it right before the push. Without an answer it spreads the jobs by branch and file name.
 - Run it after you add or rename a job, and again when `JOBS` or `MACOS` changed.
 - A slot is a job-level `concurrency` group with `queue: max`. Waiting jobs run in the order they came. GitHub cancels a job that finds 100 others waiting for its slot.
 - A job has room for one group. Put `cancel-in-progress` at the top level of the file.

@@ -13,11 +13,16 @@ CHECK_MACOS = 1
 GUARD_JOBS = 1
 
 import argparse
+import concurrent.futures
+import functools
 import http.client
+import itertools
 import json
 import os
 import pathlib
+import random
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -36,8 +41,11 @@ if min(COUNT["macos"], COUNT["linux"]) < 1 or min(COUNT.values()) < 0:
     sys.exit(f"slots.py: these numbers leave no slot for some jobs: {COUNT}")
 
 TABLE = 64
+GUESS = 4
+PATIENCE = 10
 KEY = re.compile(r"""^( *)(["']?)([\w.-]+)\2 *:(?: +(.*))?$""")
 SLOT = re.compile(r"slot-((?:check-)?(?:linux|macos))-(?:(\d+)|\{0\}', fromJSON\('\[([\d,]+)\]'\))")
+REPOSITORY = "stickerdaniel/probes-tmp"
 RAW = "https://raw.githubusercontent.com/stickerdaniel/probes-tmp/main/slots.py"
 
 
@@ -46,12 +54,13 @@ class Unreadable(Exception):
 
 
 class Job:
-    def __init__(self, name, runs_on, uses, matrix, concurrency):
+    def __init__(self, name, runs_on, uses, matrix, concurrency, read_axes=None):
         self.name = name
         self.runs_on = runs_on
         self.uses = uses
         self.matrix = matrix
         self.concurrency = concurrency
+        self.read_axes = read_axes
         self.insert_at = None
         self.remove = None
         self.indent = 0
@@ -95,11 +104,85 @@ def children(lines, start, end):
     return found
 
 
+def values(text):
+    if text.startswith("[") and text.endswith("]") and not re.search(r"[\[{]", text[1:-1]):
+        return [scalar(part) for part in text[1:-1].split(",") if part.strip()]
+    raise Unreadable(text)
+
+
+def fields(text):
+    if text.startswith("{") and text.endswith("}") and not re.search(r"[\[{]", text[1:-1]):
+        return {scalar(key): scalar(value) for key, _, value in (part.partition(":") for part in text[1:-1].split(",") if part.strip())}
+    raise Unreadable(text)
+
+
+def items(lines, start, end):
+    """Read a block list of plain values or of flat `key: value` entries."""
+    rows = [line for line in lines[start:end] if not blank(line)]
+    indent = min(len(row) - len(row.lstrip(" ")) for row in rows)
+    found = []
+    for row in rows:
+        if row[indent : indent + 2] == "- ":
+            found.append([row[indent + 2 :].strip()])
+        elif found:
+            found[-1].append(row.strip())
+        else:
+            raise Unreadable(row)
+    result = []
+    for first, *rest in found:
+        if first.startswith("{") and not rest:
+            result.append(fields(first))
+        elif KEY.match(first):
+            result.append({match[3]: scalar(match[4]) for match in map(KEY.match, [first, *rest]) if match})
+        elif not rest:
+            result.append(scalar(first))
+        else:
+            raise Unreadable(first)
+    return result
+
+
+def matrix_of(lines, strategy):
+    """Return the axes of a matrix, or None when it is computed or written in a way this script does not read."""
+    try:
+        parts = {part[0]: part for part in children(lines, strategy[2] + 1, strategy[3])}
+        _, inline, start, end, _ = parts["matrix"]
+        if scalar(inline):
+            return None
+        return {
+            key: values(scalar(value)) if scalar(value) else items(lines, first + 1, stop)
+            for key, value, first, stop, _ in children(lines, start + 1, end)
+        }
+    except (Unreadable, KeyError, ValueError):
+        return None
+
+
+def kinds(runs_on, axes):
+    """Return `macos` or `linux` for every job of a matrix in the order of `strategy.job-index`, or None when unknown."""
+    key = re.fullmatch(r"\s*\$\{\{\s*matrix\.([\w-]+)\s*\}\}\s*", runs_on.strip('"'))
+    if not isinstance(axes, dict) or "exclude" in axes or (not key and "${{" in runs_on):
+        return None
+    include = axes.get("include", [])
+    lists = {name: value for name, value in axes.items() if name != "include"}
+    if not all(isinstance(value, list) for value in [include, *lists.values()]) or not all(isinstance(entry, dict) for entry in include):
+        return None
+    base = [dict(zip(lists, combination)) for combination in itertools.product(*lists.values())] if lists else []
+    jobs = [dict(entry) for entry in base]
+    for entry in include:
+        same = [i for i, job in enumerate(base) if all(str(entry[name]) == str(job[name]) for name in lists if name in entry)]
+        if same and set(entry) - set(lists):
+            for i in same:
+                jobs[i].update(entry)
+        else:
+            jobs.append(dict(entry))
+    labels = [str(job.get(key[1], "")) if key else runs_on for job in jobs]
+    return ["macos" if "macos" in label.lower() else "linux" for label in labels] or None
+
+
 def parse(text):
     if text.lstrip().startswith("{"):
         data = json.loads(text)
         return [
-            Job(name, json.dumps(job["runs-on"]) if "runs-on" in job else None, job.get("uses"), "strategy" in job, job.get("concurrency"))
+            Job(name, json.dumps(job["runs-on"]) if "runs-on" in job else None, job.get("uses"), "strategy" in job, job.get("concurrency"), functools.partial(job.get("strategy", {}).get, "matrix"))
             for name, job in data["jobs"].items()
         ]
     lines = text.replace("\r\n", "\n").split("\n")
@@ -123,7 +206,7 @@ def parse(text):
             runs_on = "\n".join([scalar(inline)] + [line for line in lines[start + 1 : stop] if not blank(line)])
             if re.search(r"(^|[\s\[,])\*\w", re.sub(r"\$\{\{.*?\}\}", "", runs_on, flags=re.S)):
                 raise Unreadable(f"job {name} takes its `runs-on` from a YAML alias, write the label out")
-        job = Job(name, runs_on, scalar(parts["uses"][1]) if "uses" in parts else None, "strategy" in parts, held)
+        job = Job(name, runs_on, scalar(parts["uses"][1]) if "uses" in parts else None, "strategy" in parts, held, functools.partial(matrix_of, lines, parts.get("strategy")))
         anchor = parts.get("runs-on") or parts["uses"]
         job.insert_at, job.indent = anchor[2], anchor[4]
         if held is not None:
@@ -135,33 +218,51 @@ def parse(text):
     return jobs
 
 
-def numbers(kind, start):
-    count = COUNT[kind]
-    return [(start + i + i // count) % count + 1 for i in range(TABLE if count > 1 else 1)]
+class Queues:
+    """Give each job the slot with the shortest queue. `start` decides between equal ones."""
+
+    def __init__(self, lengths, start):
+        self.lengths = {kind: list(lengths.get(kind, [0] * count)) for kind, count in COUNT.items()}
+        self.start = start
+
+    def pick(self, kind, lengths=None):
+        lengths = self.lengths[kind] if lengths is None else lengths
+        chosen = min(range(len(lengths)), key=lambda i: (lengths[i], (i - self.start) % len(lengths)))
+        lengths[chosen] += 1
+        return chosen + 1
+
+    def numbers(self, kind, job, wanted):
+        if not job.matrix:
+            return [self.pick(kind)]
+        known = kinds(job.runs_on, job.read_axes()) or [wanted] * GUESS
+        table = [self.pick(kind) if one == wanted else 1 for one in known[:TABLE]]
+        later = list(self.lengths[kind])
+        return table + [self.pick(kind, later) for _ in range(TABLE - len(table))]
 
 
-def slot(kind, job, check, start):
-    if check and COUNT["check-" + kind]:
-        kind = "check-" + kind
+def slot(wanted, job, check, numbers):
+    kind = "check-" + wanted if check and COUNT["check-" + wanted] else wanted
+    chosen = numbers(kind, job, wanted)
     if not job.matrix:
-        return f"slot-{kind}-{start % COUNT[kind] + 1}", False
-    table = ",".join(map(str, numbers(kind, start)))
-    return f"format('slot-{kind}-{{0}}', fromJSON('[{table}]')[strategy.job-index] || 1)", True
+        return f"slot-{kind}-{chosen[0]}", False
+    return f"format('slot-{kind}-{{0}}', fromJSON('[{','.join(map(str, chosen))}]')[strategy.job-index] || 1)", True
 
 
-def group(job, check, start):
-    macos = slot("macos", job, check, start)
-    linux = slot("linux", job, check, start)
+def group(job, check, numbers):
     expressions = re.findall(r"\$\{\{(.*?)\}\}", job.runs_on, re.S)
     outside = re.sub(r"\$\{\{.*?\}\}", "", job.runs_on, flags=re.S)
     if "macos" in outside.lower() or not expressions:
-        text, is_expression = macos if "macos" in outside.lower() else linux
+        text, is_expression = slot("macos" if "macos" in outside.lower() else "linux", job, check, numbers)
         return f"${{{{ {text} }}}}" if is_expression else text
     is_macos = " || ".join(f"contains(toJSON({' '.join(e.split())}), 'macos')" for e in expressions)
     if len(expressions) > 1:
         is_macos = f"({is_macos})"
-    yes, no = (text if is_expression else f"'{text}'" for text, is_expression in (macos, linux))
+    yes, no = (text if is_expression else f"'{text}'" for text, is_expression in (slot(wanted, job, check, numbers) for wanted in ("macos", "linux")))
     return f"${{{{ {is_macos} && {yes} || {no} }}}}"
+
+
+def any_number(kind, job, wanted):
+    return [1]
 
 
 def shape(text):
@@ -178,7 +279,7 @@ def problem(job, check):
         return "has no slot"
     if set(held) != {"group", "queue"} or held["queue"] != "max":
         return "needs exactly `group` and `queue: max` under `concurrency`"
-    allowed = {shape(group(job, False, 0))} | ({shape(group(job, True, 0))} if check else set())
+    allowed = {shape(group(job, False, any_number))} | ({shape(group(job, True, any_number))} if check else set())
     if shape(held["group"]) not in allowed:
         return "has a slot that does not fit its `runs-on` or its branch"
     for kind, one, many in SLOT.findall(held["group"]):
@@ -187,18 +288,18 @@ def problem(job, check):
     return None
 
 
-def stamp(text, path, branch):
+def stamp(text, path, branch, queues=None):
     jobs = parse(text)
     check = branch.startswith("check/")
-    first = zlib.crc32(f"{branch}:{path}".encode())
+    queues = queues or Queues({}, zlib.crc32(f"{branch}:{path}".encode()))
     wanted = {}
-    for position, job in enumerate(jobs):
+    for job in jobs:
         if job.concurrency is not None and not job.owns_slot():
             raise Unreadable(f"job {job.name} has a `concurrency` of its own. Move it to the top level of the file, a job has room for one group")
         if job.uses and not job.uses.startswith("./"):
             raise Unreadable(f"job {job.name} {problem(job, check)}")
         if not job.uses:
-            wanted[job.name] = {"group": group(job, check, first + position), "queue": "max"}
+            wanted[job.name] = {"group": group(job, check, queues.numbers), "queue": "max"}
     if text.lstrip().startswith("{"):
         data = json.loads(text)
         for name, job in data["jobs"].items():
@@ -323,6 +424,32 @@ def guard(only):
     return 1 if failed else 0
 
 
+def queue_length(name):
+    command = ["gh", "api", f"repos/{REPOSITORY}/actions/concurrency_groups/{name}"]
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
+    try:
+        output, _ = process.communicate(timeout=PATIENCE)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.communicate()
+        raise
+    answer = json.loads(output)
+    return 0 if answer.get("status") == "404" else answer["total_count"]
+
+
+def live_queues(check):
+    """Ask GitHub how many jobs hold or wait for each slot this branch may use, or return None without an answer."""
+    asked = [kind for kind in COUNT if kind.startswith("check-") == check]
+    names = [(kind, i + 1) for kind in asked for i in range(COUNT[kind])]
+    try:
+        with concurrent.futures.ThreadPoolExecutor(8) as pool:
+            lengths = list(pool.map(lambda name: queue_length(f"slot-{name[0]}-{name[1]}"), names))
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, AttributeError):
+        print("slots.py: GitHub did not say which slots are empty, chosen without it", file=sys.stderr)
+        return None
+    return Queues({kind: [length for name, length in zip(names, lengths) if name[0] == kind] for kind in asked}, random.randrange(1000))
+
+
 def current_branch():
     result = subprocess.run(["git", "branch", "--show-current"], stdout=subprocess.PIPE, text=True)
     return result.stdout.strip()
@@ -344,12 +471,13 @@ def main():
         print("slots.py: no workflow file found, start it in the root of the checkout", file=sys.stderr)
         return 1
     failed = False
+    queues = None if options.check else live_queues(branch.startswith("check/"))
     for path in files:
         file = pathlib.Path(path)
         if not options.check:
             try:
                 text = file.read_bytes().decode()
-                new = stamp(text, path, branch)
+                new = stamp(text, path, branch, queues)
                 if new != text:
                     file.write_bytes(new.encode())
             except (Unreadable, ValueError, KeyError) as error:
