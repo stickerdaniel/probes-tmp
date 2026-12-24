@@ -9,9 +9,9 @@ for i in range(1,7):
             for t in sp['tests']:
                 for r in t['results']: v.append((datetime.datetime.fromisoformat(r['startTime'].replace('Z','+00:00')).timestamp(),r['duration']/1000,r['status'],sp['line']))
     try: walk(json.load(open(f'{D}alt{i}.json')))
-    except (OSError,ValueError) as e: print(i,'no report',e); continue
+    except (OSError,ValueError) as e: print(i,'no report',e) if i==1 else None; continue
     v.sort(); a=v[0][0]; e=max(x[0]+x[1] for x in v)
-    print(f'## round {i} {"sign-in" if i%2 else "views"}: {len(v)} tests, {e-a:.0f} s, not passed {[x[3] for x in v if x[2]!="passed"]}')
+    print(f'## round {i} {""}: {len(v)} tests, {e-a:.0f} s, not passed {[x[3] for x in v if x[2]!="passed"]}')
     print('  from  tests  mean s | cores used  cores waited for  swap MB  cpu-psi mem-psi load | biggest')
     w=a
     while w<e:
