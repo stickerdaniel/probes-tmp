@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        part: [package-none, static]
+        part: [package-none, package-depends, package-lines, package-id, tests, static, faults0, faults1]
         way: [bare]
         turn: [1]
     env:
@@ -54,7 +54,7 @@ jobs:
           sudo apt-get install -y -q gnome-keyring libsecret-1-0 dbus openbox xvfb xauth
           export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"; nproc; uptime
           sectors() { awk '$3 ~ /^(sd[a-z]|nvme[0-9]+n[0-9]+)$/ { r += $6; t += $7 } END { print r, t }' /proc/diskstats; }
-          for i in first warm; do
+          for i in first; do
             if [ "$i" = dropped ]; then sync; echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null; fi
             read -r r0 t0 < <(sectors)
             if [ "${{ matrix.way }}" = bare ]; then env -u DISPLAY dbus-run-session -- bun run e2e:preview "$RUNNER_TEMP/bundle"; else dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c 'openbox & sleep 1; bun run e2e:preview $RUNNER_TEMP/bundle'; fi
