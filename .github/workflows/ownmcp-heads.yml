@@ -1,7 +1,7 @@
 name: ownmcp three heads
 on:
   push:
-    branches: [probe/ownmcp-client]
+    branches: [probe/ownmcp-ownerdelete]
 permissions:
   contents: read
 defaults:
@@ -14,7 +14,7 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         head:
-          - { name: client, sha: 1cec4cfe7319289afd180f50da4684861fff5737, base: 5ae075020a34c1b31f137878a664b28ea7724411, breaks: "", mac: "./api ./packages/actions ./packages/contracts ./packages/format ./apps/engine/src/rpc.test.ts ./apps/engine/src/three-faces.test.ts ./apps/engine/src/cli-projection.test.ts ./apps/engine/src/doctor-route.test.ts", just: "" }
+          - { name: ownerdelete, sha: 736f7b2a35f78be19e4ddeb9bc10f26813727d86, base: d96f7b100799ba4b454ff1ccdd1ea6ea38361b85, breaks: "", mac: "./apps/engine/src/account-delete.test.ts ./apps/engine/src/grant-actions.test.ts ./packages/actions/registry.test.ts ./apps/engine/src/client-profiles.test.ts", just: "" }
     name: static ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -72,7 +72,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         part: [1, 2, 3]
         head:
-          - { name: client, sha: 1cec4cfe7319289afd180f50da4684861fff5737, base: 5ae075020a34c1b31f137878a664b28ea7724411, breaks: "", mac: "./api ./packages/actions ./packages/contracts ./packages/format ./apps/engine/src/rpc.test.ts ./apps/engine/src/three-faces.test.ts ./apps/engine/src/cli-projection.test.ts ./apps/engine/src/doctor-route.test.ts", just: "" }
+          - { name: ownerdelete, sha: 736f7b2a35f78be19e4ddeb9bc10f26813727d86, base: d96f7b100799ba4b454ff1ccdd1ea6ea38361b85, breaks: "", mac: "./apps/engine/src/account-delete.test.ts ./apps/engine/src/grant-actions.test.ts ./packages/actions/registry.test.ts ./apps/engine/src/client-profiles.test.ts", just: "" }
         exclude:
           - { os: macos-latest, part: 2 }
           - { os: macos-latest, part: 3 }
@@ -130,7 +130,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         head:
-          - { name: client, sha: 1cec4cfe7319289afd180f50da4684861fff5737, base: 5ae075020a34c1b31f137878a664b28ea7724411, breaks: "", mac: "./api ./packages/actions ./packages/contracts ./packages/format ./apps/engine/src/rpc.test.ts ./apps/engine/src/three-faces.test.ts ./apps/engine/src/cli-projection.test.ts ./apps/engine/src/doctor-route.test.ts", just: "" }
+          - { name: ownerdelete, sha: 736f7b2a35f78be19e4ddeb9bc10f26813727d86, base: d96f7b100799ba4b454ff1ccdd1ea6ea38361b85, breaks: "", mac: "./apps/engine/src/account-delete.test.ts ./apps/engine/src/grant-actions.test.ts ./packages/actions/registry.test.ts ./apps/engine/src/client-profiles.test.ts", just: "" }
     name: faults ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
