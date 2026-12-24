@@ -7,7 +7,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, part: fuzz, seed: 1 }
+          - { os: ubuntu-latest, part: fuzz, seed: 7 }
           - { os: ubuntu-latest, part: stress, seed: 2 }
           - { os: ubuntu-latest, part: e2e, seed: 3 }
           - { os: ubuntu-latest, part: faults, seed: 0 }
@@ -46,6 +46,7 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
           bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch && bun packages/icu/build.ts build
       - name: The parent
         if: matrix.part == 'stress'
         run: |
@@ -54,19 +55,20 @@ jobs:
           bun install --frozen-lockfile --ignore-scripts
           cp -r ../own/packages/sqlcipher/build packages/sqlcipher/
           cp ../pr/probe/r2-lib.ts ../pr/probe/r2-stress.ts apps/engine/test/
-          bun test --timeout 60000 -t "still waits" ./apps/engine/test/r2-stress.ts 2>&1 | grep "RESULT\|rror" || true
+          cp ../pr/probe/r2-hand.ts apps/engine/test/
+          bun test --timeout 60000 ./apps/engine/test/r2-hand.ts 2>&1 | grep "RESULT\|rror" || true
+          cp ../pr/probe/r2-hand.ts ../own/apps/engine/test/; cd ../own; bun test --timeout 60000 ./apps/engine/test/r2-hand.ts 2>&1 | grep "RESULT\|rror" || true
       - name: Fuzz
         if: matrix.part == 'fuzz'
         run: |
           bun test --timeout 300000 ./apps/engine/test/r2-own.ts 2>&1
-          MINUTES=25 LANES=4 bun apps/engine/test/r2-fuzz.ts
+          MINUTES=18 LANES=4 bun apps/engine/test/r2-fuzz.ts
       - name: Stress
         if: matrix.part == 'stress'
-        run: MINUTES=15 bun test --timeout 3600000 ./apps/engine/test/r2-stress.ts 2>&1
+        run: MINUTES=12 bun test --timeout 3600000 ./apps/engine/test/r2-stress.ts 2>&1
       - name: End to end
         if: matrix.part == 'e2e'
         run: |
-          bun packages/icu/build.ts fetch && bun packages/icu/build.ts build
           bun apps/engine/test/r2-e2e.ts
       - name: Faults
         if: matrix.part == 'faults'

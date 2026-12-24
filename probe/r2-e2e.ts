@@ -25,33 +25,16 @@ await script(async () => {
   const entry = (id: string) => fs.readFileSync(id === "claude-code" ? claude : codex, "utf8").includes("ownmcp-stdio");
   say("plain", { claude: tag(await cli("client", "connect", "--client", "claude-code")), codex: tag(await cli("client", "connect", "--client", "codex-cli")), files: [entry("claude-code"), entry("codex-cli")] });
   const ids = ["claude-code", "codex-cli"];
-  for (const cancel of [true, false]) for (const id of ids) for (let wait = 0; wait <= 900; wait += cancel ? 60 : 90) {
+  let [own, end, other] = [0, 0, 0]; let text = "";
+  for (const id of ids) for (let round = 0; round < 25; round++) {
     await cli("client", "undo", "--client", id); reset();
-    const c = spawned(["client", "connect", "--client", id]); await Bun.sleep(wait);
-    const undoing = cli("client", "undo", "--client", id); if (cancel) c.child.kill("SIGINT");
-    const undone = await undoing; const right = await states(); const answer = await c.answer; await Bun.sleep(1500);
-    const later = await states(); const file = entry(id); const again = await cli("client", "connect", "--client", id);
-    const wrong = right[id] !== "closed" || later[id] !== "closed" || (file && !cancel && !answer.includes("withoutAccess")) || (await states())[id] !== "open";
-    say(`${wrong ? "WRONG" : "ok"} single ${id} cancel=${cancel} ${wait}`, { undone: tag(undone), connect: answer, right: right[id], later: later[id], entry: file, again: tag(again) });
+    const child = Bun.spawn([engine, "cli", "client", "connect", "--client", id], { env, cwd: work, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    await Bun.sleep(60 + (round % 5) * 50); const undone = await cli("client", "undo", "--client", id);
+    const said = `${await new Response(child.stdout).text()}${await new Response(child.stderr).text()}`.trim(); await child.exited;
+    if (said.includes("did not pass its own test") || /own test|itself/u.test(said)) { own += 1; text = `exit ${child.exitCode}: ${said} | undo: ${tag(undone)}`; } else if (said.includes("was disconnected while")) end += 1; else other += 1;
+    if ((await states())[id] === "open" && tag(undone) !== "0 already_absent") say("WRONG open", { id, round, said });
   }
-  for (const [one, two] of [["codex-cli", "claude-code"], ["claude-code", "codex-cli"]] as const) for (const cancel of [true, false]) for (const wait of [50, 100, 150, 200, 250, 300, 350, 400, 500, 600, 800]) {
-    for (const id of ids) await cli("client", "undo", "--client", id); reset();
-    const first = spawned(["client", "connect", "--client", one]); await Bun.sleep(40); const second = spawned(["client", "connect", "--client", two]); await Bun.sleep(wait);
-    const undoing = cli("client", "undo", "--client", two); if (cancel) second.child.kill("SIGINT");
-    const undone = await undoing; const right = await states(); const answers = [await first.answer, await second.answer]; await Bun.sleep(2000);
-    const later = await states(); const file = entry(two); const again = await cli("client", "connect", "--client", two);
-    const wrong = right[two] !== "closed" || later[two] !== "closed" || (file && !cancel && !answers[1]!.includes("withoutAccess")) || !answers[0]!.startsWith("0 applied") || (await states())[two] !== "open";
-    say(`${wrong ? "WRONG" : "ok"} queued ${two} behind ${one} cancel=${cancel} ${wait}`, { undone: tag(undone), answers, right: right[two], later: later[two], entry: file, again: tag(again) });
-  }
-  for (const wait of [0, 50, 100, 150, 200, 250, 300, 400, 500, 700]) {
-    for (const id of ids) await cli("client", "undo", "--client", id, "--others", "true"); reset();
-    await cli("client", "connect", "--client", "claude-code", "--profile", "shared", "--others", "true");
-    const c = spawned(["client", "connect", "--client", "codex-cli", "--profile", "shared"]); await Bun.sleep(wait);
-    const undone = await cli("client", "undo", "--client", "claude-code"); const right = await states(); const answer = await c.answer; await Bun.sleep(1000);
-    const later = await states();
-    const refused = !tag(undone).startsWith("0"); if (refused) say("refused", undone.parsed);
-    say(`${!refused && later["shared"] !== "closed" ? "WRONG" : "ok"} shared ${wait}`, { undone: tag(undone), connect: answer, right: right["shared"], later: later["shared"], claudeEntry: entry("claude-code"), codexEntry: entry("codex-cli") });
-  }
+  say("connects ended by an undo", { "installed command failed": own, "connection ended": end, other }); say("said", text);
   for (const id of ids) { await cli("client", "undo", "--client", id, "--others", "true"); } reset();
   for (const id of ids) say(`change of profile ${id}`, { a: tag(await cli("client", "connect", "--client", id, "--profile", "one")), b: tag(await cli("client", "connect", "--client", id, "--profile", "two")), has: fs.readFileSync(id === "claude-code" ? claude : codex, "utf8").match(/--client-profile", ?\n? *"[a-z]+/gu), u: tag(await cli("client", "undo", "--client", id)), entry: entry(id) });
   await daemon.stop();

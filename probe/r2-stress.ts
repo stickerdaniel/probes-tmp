@@ -8,7 +8,7 @@ import { Profiles } from "../src/profiles.ts";
 
 const ids = ["claude-code", "codex-cli", "grok-build"] as const;
 const minutes = Number(process.env["MINUTES"] ?? 8);
-const names = ["default", "claude-code", "work", "team"];
+const names = ["default", "home", "work", "team"];
 const rnd = (n: number) => Math.floor(Math.random() * n);
 const tag = (r: Result.Result<any, any>) => (Result.isSuccess(r) ? `${r.success.state}${r.success.withoutAccess ? "/withoutAccess" : ""}` : r.failure._tag);
 type Log = { op: "connect" | "undo"; id: (typeof ids)[number]; profile?: string; others: boolean; start: number; end: number; outcome: string; cancelled: boolean };

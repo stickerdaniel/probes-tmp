@@ -116,6 +116,7 @@ const one = async (seed: number) => {
       const multi = /args\s*=\s*\[\s*$|args = \["[^\]]*$|"""--client/mu.test(before);
       const [ka, kb] = [keep(la), keep(lb).filter((l) => l !== "[mcp_servers]" || la.includes(l))];
       if (!multi && ka.join("\n") !== kb.join("\n")) bad(`${label} lines ${[...ka].sort().join("\n") === [...kb].sort().join("\n") ? "moved" : "lost or changed"}`, seed, { ...detail, lost: ka.filter((l) => !kb.includes(l)), added: kb.filter((l) => !ka.includes(l)) });
+      const notes = (t: string) => (t.match(/#.*/gu) ?? []).map((l) => l.trim()).sort().join("\n"); if (notes(before) !== notes(after)) bad(`${label} a comment is lost`, seed, detail);
       if (kind === "connect") {
         const extra = Object.entries(a.own ?? {}).filter(([k]) => k !== "command" && k !== "args");
         if (extra.some(([k, v]) => JSON.stringify(b.own?.[k]) !== JSON.stringify(v))) bad(`${label} own extras lost`, seed, detail);

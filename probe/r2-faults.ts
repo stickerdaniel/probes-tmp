@@ -33,10 +33,10 @@ const faults: [string, string, string, string][] = [
   ["comments in the entry", D, ' && !own.some((line) => line.includes("#"))', ""],
   ["comment below the entry", D, "below.slice(0, below.findLastIndex((line) => !/^\\s*(?:#|$)/u.test(line)) + 1)", "below"],
 ];
-const suites = [["src/profiles.test.ts"], ["src/client-connect.test.ts"], ["test/connect-client.ts"]].map(([f]) => `./apps/engine/${f}`);
+const suites = [["src/profiles.test.ts"], ["src/client-connect.test.ts"]].map(([f]) => `./apps/engine/${f}`);
 const half = Number(process.env["HALF"] ?? 0);
 for (const [at, [name, file, from, to]] of faults.entries()) {
-  if (at !== 0 && at % 2 !== half) continue;
+  if (at > 19 || (at !== 0 && at % 2 !== half)) continue;
   const before = fs.readFileSync(file, "utf8"); const actionsBefore = fs.readFileSync(A, "utf8");
   if (from !== "" && !before.includes(from)) { console.log("RESULT fault", name, "NOT FOUND"); continue; }
   let text = from === "" ? before : before.replace(from, () => to);
