@@ -5,4 +5,4 @@ faults={
  'key-never-removed':(E,'Effect.forEach(generations, (generation) => Effect.result(removedKey(scope.account, generation)))','Effect.forEach([], (generation: string) => Effect.result(removedKey(scope.account, generation)))'),
  'no-retry-after-a-start':(D,'Effect.andThen(Effect.andThen(opening, held.open), Effect.forever(round))','Effect.andThen(opening, Effect.forever(round))'),
 }
-f,a,b=faults[sys.argv[1]]; s=open(f).read(); assert s.count(a)==1,(f,s.count(a)); open(f,'w').write(s.replace(a,b))
+f,a,b=faults[sys.argv[1]]; s=open(f,encoding='utf-8',newline='').read(); assert s.count(a)==1,(f,s.count(a)); open(f,'w',encoding='utf-8',newline='').write(s.replace(a,b))
