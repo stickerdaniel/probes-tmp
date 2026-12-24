@@ -1,0 +1,67 @@
+name: ownmcp dry run
+on:
+  push:
+    branches: [probe/ownmcp-dry-run]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  pack:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false, path: probe }
+      - run: |
+          echo "HEAD_SHA=$(cat probe/dry/head)" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: "${{ env.HEAD_SHA }}", persist-credentials: false, path: repo }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - working-directory: repo
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+          git status --short --ignored | grep -v node_modules | head -20
+          cp ../probe/dry/dry-run.ts apps/engine/test/dry-run.ts
+          cp "$(command -v bun)" ../bun.exe || cp "$(command -v bun).exe" ../bun.exe
+          cd .. && tar --exclude=node_modules --exclude=.git -czf ownmcp-dry-run.tgz repo bun.exe && ls -la ownmcp-dry-run.tgz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: ownmcp-dry-run, path: ownmcp-dry-run.tgz, retention-days: 1, compression-level: 0 }
+  run:
+    needs: pack
+    name: run ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-latest, windows-11-arm] }
+    steps:
+      - run: echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"; echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: { name: ownmcp-dry-run }
+      - run: tar -xzf ownmcp-dry-run.tgz && cd repo && ../bun.exe --version && ../bun.exe -e 'console.log(process.arch)' && ../bun.exe install --frozen-lockfile --ignore-scripts
+      - if: matrix.os == 'windows-11-arm'
+        shell: pwsh
+        run: |
+          $old = 'C:\Program Files\Google\Chrome\Application\chrome.exe', 'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe' | Where-Object { Test-Path $_ }
+          "Chrome before: $old"
+          if (-not $old) {
+            Invoke-WebRequest https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise_arm64.msi -OutFile $env:RUNNER_TEMP\chrome.msi
+            $sign = Get-AuthenticodeSignature $env:RUNNER_TEMP\chrome.msi
+            "signature: $($sign.Status) $($sign.SignerCertificate.Subject)"
+            if ($sign.Status -ne 'Valid') { exit 1 }
+            $install = Start-Process msiexec.exe -ArgumentList @('/i', "`"$env:RUNNER_TEMP\chrome.msi`"", '/qn', '/norestart') -Wait -PassThru
+            "msi $($install.ExitCode)"
+          }
+          Get-ChildItem 'C:\Program Files\Google\Chrome\Application', 'C:\Program Files (x86)\Google\Chrome\Application' -ErrorAction Ignore | Select-Object -ExpandProperty FullName
+      - working-directory: repo
+        timeout-minutes: 12
+        run: ../bun.exe apps/engine/test/dry-run.ts
