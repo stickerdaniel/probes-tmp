@@ -10,7 +10,7 @@ failed=0
 row() { if [ "$2" = "$3" ]; then echo "PASS $1: $2"; else echo "FAIL $1: $2, expected $3"; failed=1; fi; }
 verify() { codesign --verify --strict --deep "$app" > "$root/verify" 2>&1; echo $?; }
 row "the installed app has a valid signature" "$(verify)" 0
-for name in local leave-client; do
+for file in "$sources"/*.md; do name=$(basename "$file" .md);
   cmp -s "$sources/$name.md" "$app/Contents/Resources/guides/$name.txt"; row "$name.txt has the bytes of its source" $? 0
   row "the seal lists $name.txt" "$(grep -c "<key>Resources/guides/$name.txt</key>" "$app/Contents/_CodeSignature/CodeResources")" 2
 done
