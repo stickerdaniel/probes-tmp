@@ -26,6 +26,8 @@ faults=[
 ('the check after the sign-in is not guarded',L,'identify: (account) => guarded(account, inner.identify(account))','identify: inner.identify',U),
 ('an unreadable state of the page counts as good',L,'onNone: () => [true, true, 0] as const','onNone: () => [true, true, 200] as const',U),
 ('a refusal in the window is not seen',L,'if (neverExpected.includes(status.value)) stop(','if (status.value === 1) stop(',C),
+('a page that closed unseen is no stop',L,'if (!isSeen) stop(','if (misses < 0) stop(',U),
+('an empty page counts as seen',L,'isSeen ||= status.value > 0;','isSeen = true;',U),
 ('the watch waits for a lost answer',L,'returnByValue: true }, sessionId, lookWithin)','returnByValue: true }, sessionId)',U),
 ('a watch that sees nothing goes on',L,'else if ((misses += 1) > 20) {','else if ((misses += 1) > 9999) {',U),
 ('the program hears what a person types',L,'      const look = Effect.gen(function* () {','      yield* chrome.call("Network.enable", {}, sessionId);\n      const look = Effect.gen(function* () {',C),
