@@ -1,0 +1,70 @@
+name: ownmcp preview build
+on:
+  push:
+    branches: [probe/ownmcp-preview]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [package, skeleton, tests, faults0, faults1, static]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - run: echo "HEAD_SHA=$(cat probe/preview/head)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          path: repo
+          fetch-depth: 3
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: git rev-parse HEAD && bun install --frozen-lockfile --ignore-scripts
+      - if: matrix.part != 'static'
+        working-directory: repo
+        run: |
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: matrix.part == 'package'
+        working-directory: repo
+        run: |
+          bun scripts/apt-sources.ts && bun scripts/apt-get.ts update
+          sudo apt-get install -y -q gnome-keyring libsecret-1-0 dbus dbus-x11 xvfb openbox x11-utils
+          google-chrome --version
+          export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:preview"
+      - if: matrix.part == 'skeleton'
+        working-directory: repo
+        run: bun run e2e:skeleton
+      - if: matrix.part == 'tests'
+        working-directory: repo
+        run: bun test --timeout 60000 packages/format/directory.test.ts packages/core/recipe.test.ts apps/engine/src/recipe.test.ts apps/engine/src/recipes.test.ts apps/engine/build.test.ts apps/engine/preview.test.ts
+      - if: startsWith(matrix.part, 'faults')
+        working-directory: repo
+        env:
+          PART: ${{ matrix.part }}
+        run: python3 -I ../probe/preview/faults.py "$PWD" "${PART#faults}/2"
+      - if: matrix.part == 'static'
+        working-directory: repo
+        run: |
+          set +e
+          bun run typecheck; a=$?
+          bun run lint; b=$?
+          bun run check:boundaries; c=$?
+          bun run check:api; d=$?
+          echo "typecheck $a lint $b boundaries $c api $d"
+          exit $((a + b + c + d))
