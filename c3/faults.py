@@ -79,10 +79,10 @@ if os.name == "nt":
     OPEN_ON = OPEN.replace("'", '"')
 else:
     READS_ON, OPEN_ON = READS, OPEN
-command = {SET: SET, REG: REG, READS: READS_ON, OPEN: OPEN_ON}
+command = {SET: SET, REG: REG, LAYER: LAYER, STORES: STORES, READS: READS_ON, OPEN: OPEN_ON}
 
 missed = []
-for name in (SET, REG, READS, OPEN):
+for name in (SET, REG, LAYER, STORES, READS, OPEN):
     control = sh(command[name])
     print("control", control.returncode, red(control.stdout + control.stderr), flush=True)
     if control.returncode != 0 or re.search(r"^\s*0 pass", control.stdout + control.stderr, re.M):
