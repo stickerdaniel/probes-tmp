@@ -124,6 +124,11 @@ const groups = [
 ];
 const [shard, shards] = [Number(process.env.SHARD ?? 0), Number(process.env.SHARDS ?? 1)];
 let [green, count] = [0, 0];
+const untouched = Bun.spawn(["bun", "test", "--timeout", "60000", ...new Set(groups.flatMap(({ run }) => run))], { stdout: "ignore", stderr: "inherit" });
+if ((await untouched.exited) !== 0) {
+  console.log("GREEN | no fault counts, the tests fail without one");
+  process.exit(1);
+}
 const pairs: Readonly<Record<string, string>> = { "release/registry/site.ts": "release/registry/state.ts" };
 for (const { file: named, faults, run } of groups) {
   for (const [name, from, to] of faults) {
