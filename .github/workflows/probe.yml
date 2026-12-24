@@ -3,7 +3,7 @@ on: push
 permissions: { contents: read }
 jobs:
   cdp:
-    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-15, windows-latest] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15, windows-latest] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     defaults: { run: { shell: bash } }
@@ -13,29 +13,3 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.4.5 }
       - run: bun f1/alone.ts
-  engine:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { part: alone, scope: networkonly }
-          - { part: alone, scope: page }
-          - { part: writes, scope: networkonly }
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    defaults: { run: { shell: bash } }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { path: probes, persist-credentials: false }
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 6e4704d1593a5569a540801201d2a086def62dd3, path: own, persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with: { bun-version: 1.4.5 }
-      - working-directory: own
-        run: |
-          bun install --frozen-lockfile --ignore-scripts
-          bun packages/sqlcipher/build.ts build && bun packages/icu/build.ts fetch && bun packages/icu/build.ts build
-          cp ../probes/f1/*.ts apps/engine/test/
-      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends xvfb openbox x11-utils xauth && google-chrome --version
-      - working-directory: own
-        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun apps/engine/test/freeze.ts ${{ matrix.part }} ${{ matrix.scope }}"

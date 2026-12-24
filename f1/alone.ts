@@ -21,7 +21,7 @@ if (win) {
   const native = dlopen("ntdll.dll", { NtSuspendProcess: { args: ["ptr"], returns: "i32" }, NtResumeProcess: { args: ["ptr"], returns: "i32" } }).symbols;
   nt = (pid: number, stop: boolean) => { const h = kernel.OpenProcess(0x0800, 0, pid); const status = stop ? native.NtSuspendProcess(h) : native.NtResumeProcess(h); kernel.CloseHandle(h); return status; };
 }
-const hold = (pids: number[], stop: boolean) => { for (const p of pids) if (win) { const s = nt(p, stop); if (s !== 0) throw new Error(`status ${s} for ${stop}`); } else process.kill(p, stop ? "SIGSTOP" : "SIGCONT"); };
+const hold = (pids: number[], stop: boolean) => { let held = 0; for (const p of pids) try { if (win) { const s = nt(p, stop); if (s !== 0) throw new Error(`status ${s}`); } else process.kill(p, stop ? "SIGSTOP" : "SIGCONT"); held++; } catch (e) { console.log(`NOTE ${process.platform} process ${p} ${stop ? "not stopped" : "not resumed"}: ${String(e)}`); } if (stop && pids.length > 0 && held === 0) throw new Error("nothing stopped"); return held; };
 const got: string[] = [];
 const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 0, async fetch(q) {
   const u = new URL(q.url);
@@ -48,18 +48,18 @@ const session = async (round: number, scope: string) => {
   const pids = scope === "none" || scope === "slow" ? [] : scope === "main" ? [main] : scope === "network" ? all.filter((r) => r.args.includes("network.mojom.NetworkService")).map((r) => r.pid) : all.filter((r) => r.args.includes("--type=renderer") && !r.args.includes("--extension-process")).map((r) => r.pid);
   if (pids.length === 0 && scope !== "none" && scope !== "slow") throw new Error(`no process for ${scope}`);
   const questions = async () => {
-    const q: [string, any][] = [["Browser.getVersion", ask("Browser.getVersion")], ["Storage.getCookies", ask("Storage.getCookies")], ["Network.getCookies", ask("Network.getCookies", { urls: [`${origin}/`] }, sessionId)], ["Page.getFrameTree", ask("Page.getFrameTree", {}, sessionId)], ["Runtime.evaluate", ask("Runtime.evaluate", { expression: "1" }, sessionId)]];
-    return Object.fromEntries(await Promise.all(q.map(async ([k, p]) => { const a = await p; return [k, a === undefined ? "none" : a.v.error ? `error ${a.v.error.message}` : a.ms]; })));
+    const q: [string, any][] = [["Browser.getVersion", ask("Browser.getVersion")], ["cookies of .invalid", ask("Network.getCookies", { urls: ["https://ownmcp.invalid/"] }, sessionId)], ["cookies of the site", ask("Network.getCookies", { urls: [`${origin}/`] }, sessionId)], ["Page.getFrameTree", ask("Page.getFrameTree", {}, sessionId)], ["Runtime.evaluate", ask("Runtime.evaluate", { expression: "1" }, sessionId)]];
+    return Object.fromEntries(await Promise.all(q.map(async ([k, p]) => { const a = await p; return [k, a === undefined ? "none" : a.v.error ? `error ${a.v.error.message}` : k.startsWith("cookies") ? `${a.ms} ms, ${a.v.result.cookies.length} cookies` : a.ms]; })));
   };
   const n = `${scope}-${round}`; const post = (p: string, ms: number) => ask("Runtime.evaluate", { expression: `fetch("${p}?n=${n}", { method: "POST", body: "x", signal: AbortSignal.timeout(${ms}) }).then((r) => "answer " + r.status, (e) => "lost " + e.name)`, awaitPromise: true, returnByValue: true }, sessionId, ms + 4000);
-  hold(pids, true);
+  const held = hold(pids, true);
   let writing: Promise<any> | undefined;
   if (scope === "network") writing = post("/send", 6000); else if (scope === "slow") writing = post("/silent", 6000);
   const frozen = await questions();
   const wrote = (await writing)?.v?.result?.result?.value; const before = got.filter((x) => x === n).length;
   await Bun.sleep(2000); hold(pids, false); await Bun.sleep(4000);
   const thawed = await questions();
-  console.log(`RESULT ${process.platform} ${scope} #${round} ${JSON.stringify({ stopped: pids.length, frozen, ...(writing ? { wrote, arrivedBefore: before, arrivedAfter: got.filter((x) => x === n).length } : {}), thawed })}`);
+  console.log(`RESULT ${process.platform} ${scope} #${round} ${JSON.stringify({ stopped: held, frozen, ...(writing ? { wrote, arrivedBefore: before, arrivedAfter: got.filter((x) => x === n).length } : {}), thawed })}`);
   await ask("Browser.close", {}, undefined, 5000); ws.close(); await Bun.sleep(1000); try { chrome.kill("SIGKILL"); } catch {}
 };
 for (let round = 1; round <= 3; round++) for (const scope of ["none", "slow", "main", "network", "page"]) try { await session(round, scope); } catch (e) { console.log(`RESULT ${process.platform} ${scope} #${round} ERROR ${String((e as Error).stack ?? e).slice(0, 600)}`); }
