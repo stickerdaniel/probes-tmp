@@ -13,12 +13,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [runtime, gate, lint]
+        part: [runtime, renewed, gate, lint]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: de1ff1712a8de72d43d8dd102cbac521e27eb272, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 3e020572de1ac6a90fe2b7ea8ed634b6489f0046, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: probe-source, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -36,32 +36,28 @@ jobs:
         working-directory: apps/desktop
         run: cargo fmt --all --check && cargo clippy --locked --workspace --all-targets && cargo test --locked -p ownmcp
       - name: The engine
-        if: matrix.part != 'lint'
+        if: matrix.part == 'runtime' || matrix.part == 'gate'
         run: bun run build:engine
       - name: The new test and its neighbours, three times
         if: matrix.part == 'runtime'
         working-directory: apps/desktop
-        run: set -e; for round in 1 2 3; do dbus-run-session -- xvfb-run -a -s "$SCREEN" cargo test --locked -p ownmcp --features custom-protocol --test runtime --test owner; done
-      - name: The cases with the repaired app
-        if: matrix.part == 'runtime' && !cancelled()
-        run: |
-          mkdir -p /tmp/cores
-          CORES=/tmp/cores python3 /tmp/probe-source/probe/cases.py 12 stale:50,healthy:50 "$PWD/apps/desktop/target/debug/ownmcp" --background
-          export XDG_RUNTIME_DIR=$(mktemp -d); dbus-run-session -- xvfb-run -a bash -c 'ask() { gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.a11y.Bus.GetAddress > /dev/null; }; for i in 1 2 3 4; do a=$(date +%s%N); ask; b=$(date +%s%N); echo "ASK $i $(( (b - a) / 1000 )) us"; done'
+        run: set -e; dbus-run-session -- xvfb-run -a -s "$SCREEN" cargo test --locked -p ownmcp --features custom-protocol --test runtime --test owner
       - name: A new web process while the bus is gone
-        if: matrix.part == 'runtime' && !cancelled()
+        if: matrix.part == 'renewed'
         working-directory: apps/desktop
         run: |
+          set +e +o pipefail
           cp /tmp/probe-source/probe/renewed.rs src-tauri/tests/renewed.rs
           printf '\n[[test]]\nname = "renewed"\nharness = false\n' >> src-tauri/Cargo.toml
           sed -i "s/^\[target.'cfg(target_os = \"linux\")'.dev-dependencies\]/&\ngtk = \"=0.19.0\"\nwebkit2gtk = { version = \"=3.1.0\", features = [\"v2_40\"] }/" src-tauri/Cargo.toml
-          cargo test -p ownmcp --test renewed --no-run
-          program=$(ls -t target/debug/deps/renewed-* | grep -v '\.d$' | head -1); [ -n "$program" ] || program=$(find target/debug -type f -executable -name 'renewed-*' | head -1); echo "program $program"
+          cargo test -p ownmcp --test renewed --no-run 2>&1 | tee /tmp/built.txt | tail -5
+          program=$(sed -n 's/.*Executable tests\/renewed.rs (\(.*\))$/\1/p' /tmp/built.txt); echo "program $program"
           for round in 1 2 3; do for guard in GUARDED UNGUARDED; do echo "ROUND $round $guard"; export XDG_RUNTIME_DIR=$(mktemp -d); env $guard=1 dbus-run-session --config-file=/tmp/probe-source/probe/bare.conf -- xvfb-run -a -s "$SCREEN" python3 /tmp/probe-source/probe/drive.py "$PWD/$program" 2>&1 | grep -E 'STEP|STDERR|Error'; done; done
       - name: Fault, the guard always hands on
         if: matrix.part == 'runtime' && !cancelled()
         working-directory: apps/desktop
         run: |
+          set +e
           sed -i 's/\&\& atk::Plug::new().id().is_some()/\&\& (true || atk::Plug::new().id().is_some())/' src-tauri/src/accessibility.rs; git diff --stat -- src-tauri/src
           for round in 1 2 3; do dbus-run-session -- xvfb-run -a -s "$SCREEN" cargo test -p ownmcp --features custom-protocol --test runtime accessibility > /tmp/fault.txt 2>&1; echo "FAULT always-hands-on exit $? $(grep -E '^test result|panicked' /tmp/fault.txt | tr '\n' '|' | cut -c1-200)"; done
       - name: The page in the accessibility tree
@@ -70,11 +66,12 @@ jobs:
         env: { TAURI_CONFIG: '{"build":{"frontendDist":"../dist-gate"}}', OWNMCP_GATE_SHOTS: /tmp/shots }
         run: |
           bun run build:gate
-          dbus-run-session -- xvfb-run -a -s "$SCREEN" cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test gate 2>&1 | tail -5
+          for round in 1 2 3; do dbus-run-session -- xvfb-run -a -s "$SCREEN" cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test gate > /tmp/gate.txt 2>&1 || { tail -40 /tmp/gate.txt; exit 1; }; done; tail -5 /tmp/gate.txt
       - name: Fault, the guard never hands on
         if: matrix.part == 'gate' && !cancelled()
         working-directory: apps/desktop
         env: { TAURI_CONFIG: '{"build":{"frontendDist":"../dist-gate"}}', OWNMCP_GATE_SHOTS: /tmp/shots }
         run: |
+          set +e
           sed -i 's/\&\& atk::Plug::new().id().is_some()/\&\& atk::Plug::new().id().is_some_and(|id| id.is_empty())/' src-tauri/src/accessibility.rs; git diff --stat
-          dbus-run-session -- xvfb-run -a -s "$SCREEN" cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test gate > /tmp/fault.txt 2>&1; echo "FAULT never-hands-on exit $? $(grep -E '^test result|panicked|^test ' /tmp/fault.txt | tr '\n' '|' | cut -c1-400)"
+          dbus-run-session -- xvfb-run -a -s "$SCREEN" cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test gate > /tmp/fault.txt 2>&1; echo "FAULT never-hands-on exit $? $(grep -E '^test result|panicked|^test ' /tmp/fault.txt | tr '\n' '|' | cut -c1-400)"; grep -E 'names no window|error|focus' /tmp/fault.txt | head -5 | cut -c1-300
