@@ -1,0 +1,71 @@
+name: guide checks
+on:
+  push:
+    branches: [probe/ownmcp-guide-checks]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+defaults:
+  run:
+    shell: bash
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - bun run lint
+          - bun run typecheck
+          - bun run check:boundaries
+          - bun run check:api
+          - bun scripts/action-schema.ts && git diff --exit-code api
+          - bun test ./release ./scripts/release ./scripts/package-inputs.test.ts
+          - bun test ./packages/actions ./fixtures/site/routes.test.ts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 0d10acf9676a5d3f5a6e23da075a19abb9c92ff6, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5, no-cache: true }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: The check
+        run: |
+          ${{ matrix.run }}
+  native:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, name: engine-src, run: "bun test --timeout 60000 ./apps/engine/src" }
+          - { os: ubuntu-latest, name: engine-test, run: "bun test --timeout 60000 ./apps/engine/test" }
+          - { os: ubuntu-latest, name: command-linux, run: "bun run e2e:command" }
+          - { os: macos-26, name: command-macos, run: "bun run e2e:command" }
+          - { os: windows-latest, name: command-windows, run: "bun run e2e:command" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 0d10acf9676a5d3f5a6e23da075a19abb9c92ff6, persist-credentials: false }
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5, no-cache: true }
+      - run: bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build SQLCipher and ICU
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: The check
+        run: |
+          mkdir -p "$RUNNER_TEMP/results"; set -o pipefail
+          ${{ matrix.run }} 2>&1 | tee "$RUNNER_TEMP/results/${{ matrix.name }}.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with: { name: "${{ matrix.name }}", path: "${{ runner.temp }}/results" }
