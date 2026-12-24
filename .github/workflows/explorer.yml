@@ -1,0 +1,88 @@
+name: explorer
+
+on:
+  push:
+    branches: [probe/ownmcp-pipe]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  run:
+    name: explorer ${{ matrix.system }} ${{ matrix.mode }}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.system), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[8,9,10,11,12,13,1,2,3,4,5,6,7,9,10,11,12,13,1,2,3,4,5,6,7,8,10,11,12,13,1,2,3,4,5,6,7,8,9,11,12,13,1,2,3,4,5,6,7,8,9,10,12,13,1,2,3,4,5,6,7,8,9,10]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: windows-latest, mode: proof }
+          - { system: windows-latest, mode: codex }
+          - { system: windows-latest, mode: claude }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "HERE=$(if [ "$RUNNER_OS" = Windows ]; then cygpath -w "$PWD"; else pwd; fi)" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Native parts
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build --repeat
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build --repeat
+      - if: runner.os == 'Linux' && matrix.mode == 'all'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox xdotool sway x11-utils xauth dbus
+      - if: matrix.mode == 'all'
+        run: |
+          mv probe "$RUNNER_TEMP/probe-kept"
+          bash "$RUNNER_TEMP/probe-kept/suites.sh" ${{ runner.os == 'Linux' && 'lint rust' || '' }} checks e2e:command e2e:skeleton e2e:front e2e:local-boundary e2e:development e2e:connect-client e2e:agent-setup && code=0 || code=$?
+          mv "$RUNNER_TEMP/probe-kept" probe
+          exit $code
+      - if: ${{ !cancelled() && runner.os == 'Linux' && matrix.mode == 'all' }}
+        name: Planted faults
+        run: bash probe/still-faults.sh && bash probe/wait-faults.sh
+      - if: matrix.mode == 'lines'
+        run: |
+          mv probe "$RUNNER_TEMP/probe-kept"
+          bun run typecheck && types=0 || types=$?
+          bun test --timeout 60000 apps/engine/src/start.test.ts apps/engine/src/engine.test.ts apps/engine/src/shim.test.ts apps/engine/src/installation-check.test.ts packages/browser/windows.test.ts && unit=0 || unit=$?
+          bash "$RUNNER_TEMP/probe-kept/suites.sh" e2e:command e2e:skeleton && start=0 || start=$?
+          mv "$RUNNER_TEMP/probe-kept" probe
+          echo "LINES typecheck $types, unit $unit, start $start"
+          [ "$types$unit$start" = 000 ]
+      - if: ${{ !cancelled() && runner.os != 'Windows' }}
+        name: The end of the process group
+        run: bun probe/group.ts "$HERE"
+      - if: ${{ !cancelled() && runner.os == 'Windows' && matrix.mode == 'late' }}
+        name: A late engine
+        run: bash probe/late-engine.sh
+      - if: matrix.mode == 'start' || matrix.mode == 'proof' || matrix.mode == 'codex' || matrix.mode == 'claude' || matrix.mode == 'job'
+        name: The installed app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash probe/installed.sh ${{ matrix.mode }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: final-${{ matrix.system }}-${{ matrix.mode }}-attempt${{ github.run_attempt }}
+          path: ${{ runner.temp }}/kept
+          if-no-files-found: ignore

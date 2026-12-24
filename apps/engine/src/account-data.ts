@@ -1,0 +1,68 @@
+import type { DataClass, DataDeletion } from "@ownmcp/contracts/account-data";
+import type { CatalogError } from "@ownmcp/contracts/errors";
+import type { Step } from "@ownmcp/core/account";
+import { Context, Duration, Effect, Latch, Layer } from "effect";
+import { AccountRegistry } from "./accounts.ts";
+import { Connects } from "./connect.ts";
+import { DeviceStores, FenceStore } from "./platform.ts";
+import { isConnected, isDisconnected } from "./publication-rule.ts";
+import { SavedAccounts } from "./saved-accounts.ts";
+
+type Answer = ({ readonly _tag: "Done" } & Omit<DataDeletion, "account">) | Extract<Step, { readonly _tag: "Refused" }> | { readonly _tag: "Absent" };
+
+export type AccountData = { readonly erase: (account: string, classes: ReadonlyArray<DataClass>) => Effect.Effect<Answer, CatalogError> };
+
+export const AccountData = Context.Reference<AccountData>("ownmcp/engine/AccountData", { defaultValue: () => ({ erase: () => Effect.fail({ _tag: "StoreRefused" }) }) });
+
+export const HeldRetry = Context.Reference<Duration.Duration>("ownmcp/engine/HeldRetry", { defaultValue: () => Duration.seconds(30) });
+
+export const layerAccountData = Layer.effect(AccountData)(
+  Effect.gen(function* () {
+    const registry = yield* AccountRegistry;
+    const saved = yield* SavedAccounts;
+    const stores = yield* DeviceStores;
+    const fence = yield* FenceStore;
+    const connects = yield* Connects;
+    const every = yield* HeldRetry;
+    const held = yield* Latch.make(false);
+    const pending = fence.use((register) => register.pending);
+    const unfinished = Effect.map(Effect.all([fence.use((register) => register.erasures), pending, registry.known]), ([asked, open, rows]) =>
+      asked.filter((account) => open.some((row) => row.account === account) || rows.some((row) => row.account === account && isDisconnected(row))),
+    );
+    const finished = (account: string) =>
+      Effect.catchCause(saved.inSettledTurn(account, Effect.uninterruptible(Effect.flatMap(connects.repairs(account), (repairs) => (repairs ? Effect.succeed(false) : stores.finish(account))))), () => Effect.succeed(false));
+    const retried = Effect.gen(function* () {
+      yield* held.close;
+      const ends = yield* Effect.forEach(yield* unfinished, finished);
+      if (ends.includes(false) || (yield* pending).length > 0) yield* held.open;
+    }).pipe(Effect.onError(() => held.open));
+    const round = Effect.andThen(Effect.andThen(held.await, Effect.sleep(every)), Effect.exit(retried));
+    const opening = Effect.raceFirst(fence.opened, Effect.forever(Effect.andThen(Effect.sleep(every), Effect.exit(stores.resume))));
+    yield* Effect.forkScoped(Effect.andThen(Effect.andThen(opening, held.open), Effect.forever(round)));
+    const isKept = (account: string) => Effect.map(registry.known, (rows) => rows.some((row) => row.account === account && isConnected(row)));
+    const erased = (account: string, classes: ReadonlyArray<DataClass>) =>
+      saved.inSettledTurn(
+        account,
+        Effect.uninterruptible(
+          Effect.gen(function* () {
+            if (!(yield* isKept(account)) && (yield* connects.repairs(account))) return undefined;
+            yield* stores.ensure;
+            const step = yield* registry.apply(account, { _tag: "Delete" });
+            if (step._tag === "Refused") return step;
+            if (step._tag !== "Moved" && step._tag !== "Unchanged") return { _tag: "Absent" } as const;
+            return { _tag: "Done", ...(yield* Effect.ensuring(stores.erase(account, classes), held.open)) } as const;
+          }),
+        ),
+      );
+    return {
+      erase: (account, classes) =>
+        Effect.gen(function* () {
+          for (;;) {
+            if (!(yield* isKept(account))) yield* connects.ended(account);
+            const answer = yield* erased(account, classes);
+            if (answer !== undefined) return answer;
+          }
+        }),
+    };
+  }),
+);

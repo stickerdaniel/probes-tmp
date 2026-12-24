@@ -1,0 +1,63 @@
+import { type Client, connect } from "@ownmcp/actions/client";
+import type { CatalogError } from "@ownmcp/contracts/errors";
+import { Channel, invoke } from "@tauri-apps/api/core";
+import { Effect, Queue, Stream } from "effect";
+import { Socket } from "effect/socket";
+import type { Delivery } from "./links.ts";
+
+export const listenForLinks = (onDelivery: (delivery: Delivery) => void) => invoke<null>("links", { listener: new Channel<Delivery>(onDelivery) });
+
+export const linksApplied = (subscription: number, number: number) => invoke<null>("links_applied", { subscription, number });
+
+export const shown = (destination: string) => invoke("shown", { destination });
+
+export const deviceName = () => invoke<string>("device_name");
+
+export type EngineState = { readonly phase: string; readonly since: number; readonly episode: number; readonly version: string };
+
+export const engineStates = Stream.callback<EngineState>((queue) =>
+  Effect.acquireRelease(
+    Effect.promise(() => invoke<number>("phases", { listener: new Channel<EngineState>((state) => Queue.offerUnsafe(queue, state)) })),
+    (id) => Effect.promise(() => invoke("phases_close", { id }).catch(() => undefined)),
+  ),
+);
+
+export const enginePhases = Stream.map(engineStates, (state) => state.phase);
+
+export const restartEngine = (episode: number) => invoke<null>("restart", { episode });
+
+export const allowEngineFront = () => invoke<null>("engine_front").catch(() => null);
+
+const opened = (cause: unknown) => new Socket.SocketError({ reason: new Socket.SocketOpenError({ kind: "Unknown", cause }) });
+
+const engineStreams = Effect.acquireRelease(
+  Effect.tryPromise({
+    try: async () => {
+      const incoming = new Channel<ArrayBuffer>();
+      const readable = new ReadableStream<Uint8Array>({
+        start: (controller) => {
+          incoming.onmessage = (bytes) => (bytes.byteLength === 0 ? controller.close() : controller.enqueue(new Uint8Array(bytes)));
+        },
+        cancel: () => {
+          incoming.onmessage = () => undefined;
+        },
+      });
+      const id = await invoke<number>("rpc_open", { incoming });
+      const writable = new WritableStream<Uint8Array>({ write: (chunk) => invoke("rpc_send", chunk, { headers: { "ownmcp-connection": String(id) } }) });
+      return { id, readable, writable };
+    },
+    catch: opened,
+  }),
+  ({ id }) => Effect.promise(() => invoke("rpc_close", { id }).catch(() => undefined)),
+);
+
+const unopened: CatalogError = { _tag: "OutcomeUnknown" };
+
+type Engine = Omit<Client, "tool call">;
+
+const withoutOwnerRun = ({ "tool call": _ownerRun, ...client }: Client): Engine => client;
+
+export const engine = Effect.flatMap(
+  Effect.mapError(engineStreams, () => unopened),
+  (streams) => Effect.flatMap(Socket.fromTransformStream(Effect.succeed(streams)), (socket) => Effect.map(connect(socket, { face: "interface" }), withoutOwnerRun)),
+);
