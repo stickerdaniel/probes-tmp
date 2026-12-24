@@ -11,6 +11,7 @@ faults = {
     "the-start-searches-every-waiting-call": ([(J, "FROM claim INDEXED BY claim_waiting WHERE state", "FROM claim NOT INDEXED WHERE state")], journal, only),
     "sqlite-chooses-the-index-of-a-saved-read": ([(J, "SELECT claim.id FROM claim INDEXED BY claim_running JOIN", "SELECT claim.id FROM claim INDEXED BY claim_identity JOIN")], journal, only),
     "a-list-searches-once-for-each-row": ([(J, "SELECT 1 FROM claim INDEXED BY claim_running JOIN", "SELECT 1 FROM claim INDEXED BY claim_identity JOIN")], journal, only),
+    "a-query-asks-for-more-than-its-index-has": ([(J, "AND claim.state = 'dispatched' AND claim.outcome IS NULL LIMIT 1", "AND claim.state = 'dispatched' LIMIT 1")], journal, only),
     "the-migration-lacks-an-index": ([(J, "    yield* sql`CREATE INDEX claim_waiting ON claim (created_at) WHERE state = 'claimed'`;\n", "")], journal, only),
 }
 
