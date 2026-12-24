@@ -104,6 +104,12 @@ function Settled([string[]]$leaving, [int]$seconds) {
   End-Here 'no page settled in time'
 }
 
+function In-Front {
+  $front = [Keys]::GetForegroundWindow()
+  if ($front -eq [IntPtr]::Zero) { return 'no window' }
+  try { $one = [System.Windows.Automation.AutomationElement]::FromHandle($front).Current; "a window of $((Get-Process -Id $one.ProcessId -ErrorAction Ignore).ProcessName) of the class $($one.ClassName)" } catch { 'an unknown window' }
+}
+
 function Focused-Id { try { [System.Windows.Automation.AutomationElement]::FocusedElement.GetRuntimeId() -join '.' } catch { '' } }
 
 function Write-Into($seen, $field, [string]$text) {
@@ -116,7 +122,7 @@ function Write-Into($seen, $field, [string]$text) {
   $box = $field.Current.BoundingRectangle
   [Keys]::Click([int]($box.Left + $box.Width / 3), [int]($box.Top + $box.Height / 2))
   Start-Sleep -Milliseconds 400
-  if ([Keys]::GetForegroundWindow() -ne $handle) { End-Here 'the window does not come to the front' }
+  if ([Keys]::GetForegroundWindow() -ne $handle) { End-Here "the window does not come to the front, $(In-Front) is there" }
   $field.SetFocus()
   Start-Sleep -Milliseconds 300
   $id = $field.GetRuntimeId() -join '.'
