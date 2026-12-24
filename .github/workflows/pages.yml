@@ -12,18 +12,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: probe, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: stickerdaniel/sosie, ref: 616486da61acd8e4accb358e215675c343ab8f31, path: sosie, persist-credentials: false }
+        with: { repository: stickerdaniel/sosie, ref: 1ce36e364284cd922311646580680b2f05d57e1b, path: sosie, persist-credentials: false }
       - working-directory: sosie
         env: { GH_TOKEN: "${{ github.token }}" }
         run: tools/oracle/ref/verify.sh > ../verify.log 2>&1 || { tail -30 ../verify.log; exit 1; }
       - run: |
           mkdir -p out/chromium
-          docker run --rm -v $PWD/sosie:/work:ro -v $PWD/probe/p:/pic:ro -v $PWD/out:/out -w /work sosie-ref:verify node /pic/minus.mjs /pic/cases.json /out/chromium light-800
+          docker run --rm -v $PWD/sosie:/work:ro -v $PWD/probe/p:/pic:ro -v $PWD/out:/out -w /work sosie-ref:verify node /pic/minus.mjs /pic/cases.json /out/chromium light-800,dark-390,light-390
       - working-directory: sosie
         run: |
           pip install -q numpy pillow
+          git apply ../probe/p/before.patch
           cargo build --release --locked -p sosie-cli && cp target/release/sosie ../out/sosie-before
-          git apply ../probe/p/422.patch
+          git checkout -q -- . && git clean -fdq -e target && git apply ../probe/p/after.patch
+          find crates -name '*.rs' -exec touch {} +
           cargo build --release --locked -p sosie-cli && cp target/release/sosie ../out/sosie-after
           for v in before after; do python3 ../probe/p/compare.py ../out/sosie-$v ../probe/p/cases.json ../out/chromium ../out/$v > ../out/$v.txt; done
           paste -d'|' <(cut -c1-64 ../out/before.txt) <(cut -c37-64 ../out/after.txt)
