@@ -1,0 +1,206 @@
+[
+ [
+  "every Mac leaves and the train is green",
+  "scripts/mac-requests.ts",
+  "...(isObject(result) ? [{ ...result, name: macRequests[0] }] : [])",
+  "{ ...(isObject(result) ? result : { id: 0, conclusion: \"success\", steps: [] }), name: macRequests[0] }"
+ ],
+ [
+  "a test that breaks off counts as never started",
+  "scripts/mac-requests.ts",
+  "field(job, \"conclusion\") === \"cancelled\" && steps.length === 0",
+  "field(job, \"conclusion\") === \"cancelled\""
+ ],
+ [
+  "any job without steps was never started",
+  "scripts/mac-requests.ts",
+  "field(job, \"conclusion\") === \"cancelled\" && steps.length === 0",
+  "steps.length === 0"
+ ],
+ [
+  "one green test hides a red one",
+  "scripts/mac-requests.ts",
+  "results.find((job) => field(job, \"conclusion\") !== \"success\") ?? results[0]",
+  "results.find((job) => field(job, \"conclusion\") === \"success\") ?? results[0]"
+ ],
+ [
+  "only the first test counts",
+  "scripts/mac-requests.ts",
+  "results.find((job) => field(job, \"conclusion\") !== \"success\") ?? results[0]",
+  "results[0]"
+ ],
+ [
+  "a similar job name counts",
+  "scripts/mac-requests.ts",
+  "macRequests.includes(String(field(job, \"name\")))",
+  "String(field(job, \"name\")).includes(\"platform macos-latest\")"
+ ],
+ [
+  "a fourth Mac counts",
+  "scripts/mac-requests.ts",
+  "[\"platform\", \"platform 2\", \"platform 3\"]",
+  "[\"platform\", \"platform 2\", \"platform 3\", \"platform 4\"]"
+ ],
+ [
+  "the third Mac does not count",
+  "scripts/mac-requests.ts",
+  "[\"platform\", \"platform 2\", \"platform 3\"]",
+  "[\"platform\", \"platform 2\"]"
+ ],
+ [
+  "a green Mac counts in its own attempt only",
+  "scripts/mac-requests.ts",
+  "requests.filter(tested)",
+  "requests.filter((job) => tested(job) && String(field(job, \"started_at\")) > \"2026-12-24T20\")"
+ ],
+ [
+  "a later step does not matter",
+  "scripts/mac-requests.ts",
+  "conclusion === \"skipped\" || name === \"Complete job\"",
+  "true"
+ ],
+ [
+  "a step before it does not matter",
+  "scripts/mac-requests.ts",
+  "index < left ? name === \"Set up job\" && conclusion === \"success\" :",
+  "index < left ? true :"
+ ],
+ [
+  "a failed set up counts as leaving",
+  "scripts/mac-requests.ts",
+  "name === \"Set up job\" && conclusion === \"success\"",
+  "name === \"Set up job\""
+ ],
+ [
+  "a similar step name counts",
+  "scripts/mac-requests.ts",
+  "field(step, \"name\") === leaveStep",
+  "String(field(step, \"name\")).startsWith(leaveStep)"
+ ],
+ [
+  "any red step before nothing counts as leaving",
+  "scripts/mac-requests.ts",
+  "    left >= 0 &&\n",
+  ""
+ ],
+ [
+  "the step may be green",
+  "scripts/mac-requests.ts",
+  "if (index === left) return conclusion === \"failure\";",
+  "if (index === left) return true;"
+ ],
+ [
+  "the end of the job counts as a later step",
+  "scripts/mac-requests.ts",
+  " || name === \"Complete job\"",
+  ""
+ ],
+ [
+  "the step has another name",
+  "scripts/mac-requests.ts",
+  "\"Leave the test to the first Mac\"",
+  "\"Leave the test to another Mac\""
+ ],
+ [
+  "two Macs with one name count once",
+  "scripts/mac-requests.ts",
+  " || new Set(requests.map((job) => field(job, \"name\"))).size < requests.length",
+  ""
+ ],
+ [
+  "the result keeps the name of its request",
+  "scripts/mac-requests.ts",
+  "{ ...result, name: macRequests[0] }",
+  "{ ...result }"
+ ],
+ [
+  "the other jobs are forgotten",
+  "scripts/mac-requests.ts",
+  "...jobs.filter((job) => !isRequest(job)), ",
+  ""
+ ],
+ [
+  "a lost Mac counts as a test",
+  "scripts/mac-requests.ts",
+  "!(neverStarted(job, steps) || leftTheTest(job, steps))",
+  "!leftTheTest(job, steps)"
+ ],
+ [
+  "a Mac that left counts as a test",
+  "scripts/mac-requests.ts",
+  "!(neverStarted(job, steps) || leftTheTest(job, steps))",
+  "!neverStarted(job, steps)"
+ ],
+ [
+  "the verdict reads each request on its own",
+  "scripts/required.ts",
+  "jobsOf(get, repo, run.id, testedOnce)",
+  "jobsOf(get, repo, run.id)"
+ ],
+ [
+  "the skipped jobs of the second request are unexpected",
+  "scripts/required.ts",
+  "/^platform( [23]$|( [23])? \\/ )/u",
+  "/^platform( [23]$| \\/ )/u"
+ ],
+ [
+  "the calls that main leaves out are unexpected",
+  "scripts/required.ts",
+  "/^platform( [23]$|( [23])? \\/ )/u",
+  "/^platform( [23])? \\/ /u"
+ ],
+ [
+  "the skipped call of a train is forgotten",
+  "scripts/required.ts",
+  "/^platform( [23]$|( [23])? \\/ )/u",
+  "/^platform/u"
+ ],
+ [
+  "the skipped jobs of any call are forgotten",
+  "scripts/required.ts",
+  " && job.name !== inPlatform && skipped(job);",
+  " && job.name !== inPlatform;"
+ ],
+ [
+  "the retry asks for a Mac beside a green test",
+  "scripts/acquisition.ts",
+  "stillWanted(unfinished, jobs).length",
+  "unfinished.length"
+ ],
+ [
+  "another lost job stays lost beside a green test",
+  "scripts/mac-requests.ts",
+  "lost.filter((job) => !isRequest(job))",
+  "[]"
+ ],
+ [
+  "a Mac that was cancelled while it left counts as leaving",
+  "scripts/mac-requests.ts",
+  "field(job, \"conclusion\") === \"failure\" &&\n",
+  "field(job, \"conclusion\") !== \"success\" &&\n"
+ ],
+ [
+  "the retry stops beside any test",
+  "scripts/mac-requests.ts",
+  "isRequest(job) && field(job, \"conclusion\") === \"success\"",
+  "isRequest(job) && field(job, \"conclusion\") !== \"failure\""
+ ],
+ [
+  "the retry stops beside any green job",
+  "scripts/mac-requests.ts",
+  "isRequest(job) && field(job, \"conclusion\") === \"success\"",
+  "field(job, \"conclusion\") === \"success\""
+ ],
+ [
+  "the verdict checks out no list",
+  ".github/workflows/required.yml",
+  "            scripts/mac-requests.ts\n",
+  ""
+ ],
+ [
+  "the retry checks out no list",
+  ".github/workflows/retry.yml",
+  "            scripts/mac-requests.ts\n",
+  ""
+ ]
+]
