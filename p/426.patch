@@ -489,11 +489,11 @@ index 0000000..513c23e
 +++ b/changelog.d/467.fix.md
 @@ -0,0 +1 @@
 +Underlines, emoji, task boxes and table borders are on the same pixels as on GitHub.
-diff --git a/changelog.d/469.fix.md b/changelog.d/469.fix.md
+diff --git a/changelog.d/472.fix.md b/changelog.d/472.fix.md
 new file mode 100644
 index 0000000..5cbf4cd
 --- /dev/null
-+++ b/changelog.d/469.fix.md
++++ b/changelog.d/472.fix.md
 @@ -0,0 +1 @@
 +Round corners, circles and icons have the same edge pixels as on GitHub.
 diff --git a/crates/sosie-core/src/display.rs b/crates/sosie-core/src/display.rs
@@ -1736,7 +1736,7 @@ index dc241d3..5540371 100644
          .segments()
          .filter(|s| matches!(s, PathSegment::MoveTo(_)));
 diff --git a/crates/sosie-core/src/paint/emoji.rs b/crates/sosie-core/src/paint/emoji.rs
-index b8a05c3..0ee7724 100644
+index b8a05c3..32d2e1b 100644
 --- a/crates/sosie-core/src/paint/emoji.rs
 +++ b/crates/sosie-core/src/paint/emoji.rs
 @@ -1,4 +1,6 @@
@@ -1928,6 +1928,62 @@ index b8a05c3..0ee7724 100644
          data,
      })
  }
+@@ -205,9 +150,9 @@ pub(crate) fn sprite(face: &Face, glyph: u32, size_dev: f32, x: f32, y: f32) ->
+ mod tests {
+     use super::*;
+     use crate::{Fonts, Pack};
++    use skrifa::MetadataProvider;
+ 
+-    #[test]
+-    fn a_missing_emoji_glyph_leaves_no_cache_entry() {
++    fn with_emoji(check: impl Fn(&Face)) {
+         let mut fonts = Fonts::new();
+         let bytes = std::fs::read(concat!(
+             env!("CARGO_MANIFEST_DIR"),
+@@ -219,13 +164,35 @@ mod tests {
+             .filter_map(|id| fonts.face(id))
+             .find(|f| f.is_emoji())
+             .unwrap_or_else(|| panic!("emoji face not loaded"));
+-        let missing = 1_000_000..1_004_096u32;
+-        for glyph in missing.clone() {
+-            assert!(sprite(face, glyph, 32.0, 0.0, 0.0).is_none());
+-        }
+-        let cache = strikes().lock().unwrap_or_else(|e| e.into_inner());
+-        assert!(missing
+-            .into_iter()
+-            .all(|g| !cache.map.contains_key(&(face.id, g))));
++        check(face);
++    }
++
++    #[test]
++    fn a_square_emoji_is_opaque_inside_at_every_weight() {
++        with_emoji(|face| {
++            let glyph = face.font_ref().charmap().map('\u{1f7e5}').unwrap().to_u32();
++            for (size, x) in (14..60).flat_map(|size| [0.0, 0.25, 0.5, 0.75].map(|x| (size, x))) {
++                let s = sprite(face, glyph, size as f32, x, 0.0).unwrap();
++                let middle = |side: u32| side / 4..side - side / 4;
++                for (x, y) in middle(s.h).flat_map(|y| middle(s.w).map(move |x| (x, y))) {
++                    let alpha = s.data[((y * s.w + x) * 4 + 3) as usize];
++                    assert_eq!(alpha, 255, "{size} px, pixel {x}, {y}");
++                }
++            }
++        });
++    }
++
++    #[test]
++    fn a_missing_emoji_glyph_leaves_no_cache_entry() {
++        with_emoji(|face| {
++            let missing = 1_000_000..1_004_096u32;
++            for glyph in missing.clone() {
++                assert!(sprite(face, glyph, 32.0, 0.0, 0.0).is_none());
++            }
++            let cache = strikes().lock().unwrap_or_else(|e| e.into_inner());
++            assert!(missing
++                .into_iter()
++                .all(|g| !cache.map.contains_key(&(face.id, g))));
++        });
+     }
+ }
 diff --git a/crates/sosie-core/src/paint/glyph.rs b/crates/sosie-core/src/paint/glyph.rs
 index 5941962..9aa9e77 100644
 --- a/crates/sosie-core/src/paint/glyph.rs
@@ -2100,10 +2156,10 @@ index 521e11d..f27ce61 100644
          }
 diff --git a/crates/sosie-core/src/paint/sampler.rs b/crates/sosie-core/src/paint/sampler.rs
 new file mode 100644
-index 0000000..fb07509
+index 0000000..9ed3eb0
 --- /dev/null
 +++ b/crates/sosie-core/src/paint/sampler.rs
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,79 @@
 +use super::images::Bitmap;
 +
 +#[derive(Clone, Copy)]
@@ -2171,17 +2227,15 @@ index 0000000..fb07509
 +}
 +
 +pub(super) fn mix(bitmap: &Bitmap, x: Tap, y: Tap) -> [u8; 4] {
-+    let both = x.sixteenths * y.sixteenths;
 +    let texels = bitmap.premultiplied.as_chunks::<4>().0;
 +    let texel = |x: u32, y: u32| texels[(y * bitmap.width + x) as usize].map(u32::from);
++    let (right, below) = (x.sixteenths, y.sixteenths);
++    let (left, above) = (16 - right, 16 - below);
 +    let four = [
-+        (
-+            texel(x.near, y.near),
-+            256 - 16 * (x.sixteenths + y.sixteenths) + both,
-+        ),
-+        (texel(x.far, y.near), 16 * x.sixteenths - both),
-+        (texel(x.near, y.far), 16 * y.sixteenths - both),
-+        (texel(x.far, y.far), both),
++        (texel(x.near, y.near), left * above),
++        (texel(x.far, y.near), right * above),
++        (texel(x.near, y.far), left * below),
++        (texel(x.far, y.far), right * below),
 +    ];
 +    std::array::from_fn(|k| (four.iter().map(|(t, w)| t[k] * w).sum::<u32>() >> 8) as u8)
 +}
