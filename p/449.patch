@@ -1,3 +1,74 @@
+diff --git a/SPEC.md b/SPEC.md
+index a685095..fa14bb1 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -74,8 +74,8 @@ This file states what the core guarantees, how each guarantee is checked, and th
+ - Coverage: analytic area coverage with 16 y-subsamples per pixel.
+ - Glyphs: x quantized to 1/4 device px, baseline y rounded to the device pixel.
+ - Mask gamma: Skia's preblend with contrast 0.2 and gamma 1.2. The table is chosen by the top 3 bits of the luminance `(r*54 + g*183 + b*19) >> 8`. The 8 tables are embedded as bytes, so no float library call reaches the output.
+-- Emoji: the 109 ppem CBDT strike, one 2 by 2 box mip level per halving, then bilinear sampling.
+-- Blending: `(s*a + d*(255 - a) + 127) / 255` per channel. The page background must be opaque.
++- Emoji: the 109 ppem CBDT strike with premultiplied 8-bit texels, one 2 by 2 box mip level per halving, rounded down, then Skia's bilinear sampling with weights in sixteenths and clamped edges for each pixel whose center is in the image. The texel positions step in 32.32 fixed point along a row and in 16.16 down the rows.
++- Blending: `(s*a + d*(255 - a) + 127) / 255` per channel, for an emoji `s + (d*(256 - a) >> 8)` with premultiplied `s`. The page background must be opaque.
+ - Rounded rects: each corner has a horizontal and a vertical radius, as CSS `border-radius` does. When the radii along a side sum past its length, every radius shrinks by the smallest ratio of length to sum over the four sides, as CSS does. A corner with a zero radius is square, and each round corner is one cubic Bézier per quarter ellipse. A border's inner radii are the fitted outer radii minus `width`, each at least 0.
+ - Clipped fills: the fill's mask and the clip's mask cover the fill's device bounds, and each pixel takes `(a*b + 127) / 255` of both.
+ - Open-left borders: one contour along the top, right and bottom of the rect, `width` thick, with the outer right radii fitted as for fills and the inner right radii reduced by `width`. Its mask, non-zero, times the clip's mask, as for clipped fills.
+@@ -118,7 +118,7 @@ Images: an encoded avatar may hold at most 5 MiB, at most 8,192 px per side and
+ - Input limits: at most 1 MiB of HTML (`html-too-large`, checked before parsing) and an element depth of at most 128 (`nesting-too-deep`, checked after every 512 bytes of parsing, so a deeper body stops the parse early). The output limits of Limits apply to the drawn surface (`output-too-large`).
+ - Blocks drawn: `p`, `h1` to `h6`, `ul`, `ol`, `li`, `blockquote`, `hr`, `pre`, `div.markdown-alert`, `table` with `thead`, `tbody`, `tfoot`, `tr`, `th` and `td`, `details` with its `summary`, `section.footnotes`, and the `div.Box` of a permalink snippet. An empty block without padding or border lets its margins collapse with the margins around it, as the empty `p` that GitHub puts after a permalink snippet does. Inline: `strong`, `b`, `em`, `i`, `del`, `s`, `strike`, `code`, `tt`, `a`, `g-emoji`, `br`, `span`, `sub`, `sup`, and `img` with its bytes. Top-level lists draw disc and decimal markers, a list inside a list circle and lower roman, deeper lists square and lower alpha.
+ - Headings: the `.3em` bottom padding of `h1` and `h2` is 0.3 times the heading's scaled font size, truncated to 1/64 px, as Blink 141 converts a fixed length with `LayoutUnit(float)` in `MinimumValueForLength`. At font scale 1, an `h1` gets 8.390625 px, an `h2` 6.296875 px; at 1.875, an `h1` gets 15.75 px. `tests/fixtures/github/heading-padding.json` holds Chromium's heading heights at 159 font scales from 0.5 to 2.
+-- Code blocks: the `pl-*` classes of GitHub's highlighter map to the prettylights tokens of `assets/primer-tokens.json`, with the class map of github-markdown-css 5.9.0.
++- Code blocks: the `pl-*` classes of GitHub's highlighter map to the prettylights tokens of `assets/primer-tokens.json`, with the class map of github-markdown-css 5.9.0. A token without a color of its own, such as `pl-cce` or `pl-kos`, keeps the color, weight and background of the token around it, in code blocks, diff rows and suggested changes.
+ - Tables: GitHub lays a table out as a block of `width: max-content; max-width: 100%` with collapsed 1 px borders. Each column's minimum is its widest unbreakable run plus padding and border, its maximum its widest unwrapped line. A table whose maximum fits takes the maximum widths; otherwise each column gets its minimum plus a share of the free width in proportion to its maximum minus its minimum, in 1/64 px, with the rest on the last column, as in Blink's `DistributeInlineSizeToComputedInlineSizeAuto`. `th` is bold and centered, cells take `align` or `style="text-align: …"`, cell content is vertically centered in its row, and every even body row takes the muted background. A cell can contain paragraphs, ordinary lists, flat unordered task lists, code blocks and `details` panels. Only the marker and summary of a closed panel contribute to the column width and row height. An open panel includes its body. A `pre` can be a direct child or sit inside `div.highlight` or `div.snippet-clipboard-content`. In a flat task list, every item has a checkbox and inline content only. Paragraphs and each line of code use the cell's alignment. The cell's content height includes the last block's border box, even for an empty paragraph. A `th` keeps the last block's bottom margin. A `td` removes it. The column's minimum and maximum widths include the ordinary list indent of 2 em or the space for a task's handle, checkbox, gaps and actions. Code lines do not wrap. The widest code line plus 16 px of padding on each side determines the minimum width. Each newline ends a line, including a blank one, without adding width. Only highlighted blocks have a minimum height of 52 px. A bare `pre` has no bottom margin at the end of a `td`. A clipboard wrapper keeps the 16 px margin inside the cell, including for the equivalent `POST /markdown` input. Other blocks in a cell appear as paragraph text with `unsupported-element`. `tests/fixtures/github/table-cells.json` contains Chromium's block boxes and text positions for ten cases at 390 and 800 px in both themes. Row groups draw in source order, and every row draws borders for as many cells as the widest row holds; Chromium moves a `tfoot` below the body and draws no borders for missing cells. GitHub's pipe tables give every row the same cells and no `tfoot`. A list marker beside a table that starts its item takes the first row's bottom content edge as its baseline, and a disc, circle or square sits as many px higher as the subpixel ascent of its font is below the whole-pixel ascent, 1 px for Noto Sans at 14 px and a dpr above 1; `tests/fixtures/github/table-markers.json` holds the Chromium rows that `a_list_marker_sits_on_the_first_table_row_baseline` checks.
+ - Overflow: GitHub scrolls a code block, a table or a diff row wider than its box, and the page shows the left part. sosie draws that view: the content is clipped at the box edge, each clipped line counts in `clipped_lines`, and the render adds the warning `overflow-clipped` with the element `pre`, `table` or `diff`. The copy button hides code too: when ink of a code character lies under it, the render adds `overflow-clipped` with the element `clipboard-copy`, as `code_under_the_copy_button_is_reported_once_per_line` checks. Spaces under the button add no warning. Such a line counts once in `clipped_lines`, also when the block's or the table's edge clips it as well.
+ - Any other element draws its text content in the style around it: a block as one paragraph, an inline element as one run. It adds the warning `unsupported-element` with the element name, and for a `div` or `section` its first class. Inside a code block every element except `span` and `code` adds the warning. Inline `code` draws all its text as one padded box; each element inside it except `span` adds the warning. An `img` or `picture` without decoded bytes for its selected source draws its alt text and adds `missing-media`. When its host answered with an error, or its bytes are corrupt or in no image format, and the `img` has no `width` or `height`, Chromium's 16 px broken-image icon comes first, its top on the top of the line's strut. The 8 fallback fixtures (broken image, kbd, inline and block math, dl, ins, samp, var) check this code.
+@@ -141,10 +141,11 @@ Images: an encoded avatar may hold at most 5 MiB, at most 8,192 px per side and
+ | A glyph whose outline is one upright rectangle covers its pixels exactly when its pixel box is 3 to 32 px wide and, with rows padded to 4 bytes, holds at most 1,024 bytes. Coverage below 8 of 255 is 0 and above 247 is 255. Other glyphs snap as in the row above. | source, captured | Skia `try_blit_fat_anti_rect` in `src/core/SkScan_AAAPath.cpp`; `crates/sosie-core/tests/glyph-coverage.json`: 180 cases of `−`, `-`, `_`, `|`, `l` and `.` within 8 of 255 levels, captured by `tools/oracle/capture-glyph-coverage.sh` |
+ | A bold or italic glyph of a regular face: its outline on the grid of 1/64 device px leans by 1/4. The bold stroke runs along it at the CSS size and joins it under the nonzero rule. | source, captured | Skia `useStrokeForFakeBold` in `src/core/SkScalerContext.cpp` and `SkStroke::strokePath` in `src/core/SkStroke.cpp`; `crates/sosie-core/tests/glyph-coverage.json`: 11 of 19 glyphs at 14 px within 10 of 255 levels, `►`, `Հ`, `ש`, `ক্ষ`, `ខ្មែ`, `ທີ່`, `கொ` and `あ` within 48 |
+ | Each inline item starts at the sum of the earlier items' widths, each rounded up to 1/64 px, with FreeType advances | source, probe | Blink `ShapeResult::SnappedWidth`, `platform/fonts/shaping/shape_result.h:173`, `core/layout/inline/line_breaker.cc:1437` to 1454; reference probe: `del` starts at 84.671875 and 203.296875 px |
+-| Underline at ascent + round(`text-underline-offset`), thickness `floor(size / 10)` at least 1 px, y snapped with `floor(y + 0.5)` on the page grid. Each line starts at the text top of the run it crosses. An underline takes its color from its link and its size and ascent from the run. A `g-emoji` is an inline block on github.com and takes no line-through or underline from its parents. A `pl-corl` span in a code block, diff row or suggested change has `text-underline-offset: auto`. Its underline sits at ascent + max(1, ceil(size / 20)) in its token color, on every line it wraps to. Every underline skips ink, as `text-decoration-skip-ink: auto` does. The band reaches from offset + 0.5 to offset + size / 10 − 0.5 CSS px below the baseline, with the unrounded thickness size / 10, and moves with each glyph's vertical offset. A glyph whose outline crosses the band, or has a point inside it, cuts the line from the leftmost to the rightmost such x, widened on both sides by size / 10, at most 13 CSS px. Glyphs of `/`, `\`, `_`, of CJK ideographs and symbols, of emoji presentation characters and of the Hangul and Linear B blocks cut nothing. The band also moves by the distance from the unrounded top of the text's parent box to its whole-px top on the page, so an h4 link over a `g` cuts on a line at y 32.5 and not on a line at y 15 | source, probe, captured | Blink `core/paint/text_decoration_info.cc:79`, `core/paint/decoration_line_painter.cc:19` to 27, `core/layout/text_decoration_offset.cc:16` to 34 and 105 to 108, `core/paint/text_decoration_info.cc:342` to 352 (`OffsetFromDecoratingBox`), `core/paint/text_painter.cc:46` and 578 to 615, `platform/text/character.cc:220` to 244 with `platform/text/character_property_data.h:12` to 140; Skia `src/core/SkGlyph.cpp` `calculate_path_gap` and `src/core/SkTextBlob.cpp` `get_glyph_run_intercepts`; computed styles and underline pixels on github.com on 2026-12-10, and the skipped columns of each line in Chromium 141 on 2026-12-12, in `tests/fixtures/github/corl-underline.json`, which `corl_underlines_draw_like_github` checks, and the cuts of `pl-corl` spans, links and h1 links with these characters in `tests/fixtures/github/skip-ink-exceptions.json`, which `underlines_skip_ink_where_chromium_does` checks, and the cuts of six lines at y fractions 0, .25, .5 and .75 in `tests/fixtures/github/skip-ink-lines.json`, which `each_line_moves_the_skip_band_with_its_subpixel_top` checks |
++| Underline at ascent + round(`text-underline-offset`), thickness `floor(size / 10)` at least 1 px, y snapped with `floor(y + 0.5)` on the page grid. The underline of a link takes its color, size and ascent from the link, also under inline code in the link, and starts at the unrounded text top of the link. The underline of a token takes them from the token. A `g-emoji` is an inline block on github.com and takes no line-through or underline from its parents. Its text top rounds after its `vertical-align`. A `pl-corl` span in a code block, diff row or suggested change has `text-underline-offset: auto`. Its underline sits at ascent + max(1, ceil(size / 20)) in its token color, on every line it wraps to. Every underline skips ink, as `text-decoration-skip-ink: auto` does. The band reaches from offset + 0.5 to offset + size / 10 − 0.5 CSS px below the baseline, with the unrounded thickness size / 10, and moves with each glyph's vertical offset. A glyph whose outline crosses the band, or has a point inside it, cuts the line from the leftmost to the rightmost such x, widened on both sides by size / 10, at most 13 CSS px. Both ends of a cut round to whole device pixels. Glyphs of `/`, `\`, `_`, of CJK ideographs and symbols, of emoji presentation characters and of the Hangul and Linear B blocks cut nothing. The band also moves by the distance from the unrounded top of the text's parent box to its whole-px top on the page, so an h4 link over a `g` cuts on a line at y 32.5 and not on a line at y 15 | source, probe, captured | Blink `core/paint/text_decoration_info.cc:79`, `core/paint/decoration_line_painter.cc:19` to 27, `core/layout/text_decoration_offset.cc:16` to 34 and 105 to 108, `core/paint/text_decoration_info.cc:342` to 352 (`OffsetFromDecoratingBox`), `core/paint/text_painter.cc:46` and 578 to 615, `platform/text/character.cc:220` to 244 with `platform/text/character_property_data.h:12` to 140; Skia `src/core/SkGlyph.cpp` `calculate_path_gap` and `src/core/SkTextBlob.cpp` `get_glyph_run_intercepts`; computed styles and underline pixels on github.com on 2026-12-10, and the skipped columns of each line in Chromium 141 on 2026-12-12, in `tests/fixtures/github/corl-underline.json`, which `corl_underlines_draw_like_github` checks, and the cuts of `pl-corl` spans, links and h1 links with these characters in `tests/fixtures/github/skip-ink-exceptions.json`, which `underlines_skip_ink_where_chromium_does` checks, and the cuts of six lines at y fractions 0, .25, .5 and .75 in `tests/fixtures/github/skip-ink-lines.json`, which `each_line_moves_the_skip_band_with_its_subpixel_top` checks |
+ | Line-through at 2 × ascent / 3 − max(1, size / 10) / 2 below the text top of the run it crosses, thickness `floor(size / 10)` at least 1 px. The text top is the parent box top rounded on the page plus the run's offset in it; the line's y is that value plus the offset, snapped with `floor(y + 0.5)` on the page, so a line at exactly half a pixel goes down. A line-through takes its color, size and ascent from its `del`, `s` or `strike`, also over a nested link or inline code. An inline `code` whose parent is `del`, `s` or `strike` inside a `del` draws a second line-through from its own font (`.markdown-body del code { text-decoration: inherit }`) | source, captured | Blink `core/paint/text_fragment_painter.cc:78` to 81, `core/paint/text_decoration_painter.cc:102` to 108, `core/paint/text_decoration_info.cc:207` to 272, 400 and 464 to 485, `core/paint/decoration_line_painter.cc:23` to 27; `tests/golden/synthetic/strike`: 1,908 of 1,908 cases |
+ | Disc, circle and square markers in CSS px: `offset = A * 2 / 3` with `A` the text's integer ascent, size `(offset + 1) / 2`, x `content - offset - 7`, y `text top + 3 * (A - offset) / 2`, the rect snapped to whole CSS px on the page. Every pending marker sits on the first line laid out inside its item, also when that line is in a nested list. When an item's children give no line, every pending marker sits on an empty line at the item's top, and the item is at least that line tall | source, probe | Blink `core/layout/list/list_marker.cc:400` to 463; reference probe at dpr 1, 2 and 4 and font scales 0.5, 1 and 2: same CSS position at every dpr |
+-| Inline code backgrounds, block fills and borders snap to whole CSS px on the page | probe | reference probe: code background rows 48 to 85 for layout 48.97 to 86.47 |
++| Inline code backgrounds, block fills, borders, checkboxes and the clip of a wide table snap to whole CSS px on the page | probe, captured | reference probe: code background rows 48 to 85 for layout 48.97 to 86.47; the `k11` to `k17`, `t03` and `t05` captures |
++| The check mark of a GitHub task box fills the snapped rect of its mask: 11 by 8 CSS px at 2 and 3 px in the 14 px box, for a 12 by 9 image at 75 % of the width | source, captured | Blink `core/paint/background_image_geometry.cc` `SetNoRepeatX` and `SetNoRepeatY`; the `k01` to `k07` captures |
+ | Wrapped inline code keeps the 6 px radius at the two ends of the span. The corners at line breaks are square (`box-decoration-break: slice`). | captured | `tests/fixtures/github/wrapped-code.json` records the fragment edges relative to the table or blockquote on github.com at 390 and 800 px in both themes. `wrapped_inline_code_rounds_only_its_first_and_last_ends` compares the four edges within 0.5 px and the radii exactly in document order. |
+ | Commit links: `a.commit-link` and its `tt` take weight 400 and the link color, also inside `strong` and headings; the `tt` keeps the inline code box, and the link's underline runs under it | source, captured | `.commit-link { font-weight: normal }` on github.com; computed styles on github.com on 2026-12-10 in `tests/fixtures/github/commit-links.json`, which `commit_links_draw_like_github` checks |
+ | Closing keywords: in a pull request description, GitHub puts the word before a closing issue link into `span.issue-keyword`, with a label and the classes `tooltipped` and `tooltipped-se` or without them. `POST /markdown` returns plain text for the same word. The word has a dotted bottom border in `borderColor-default`, 1 CSS px thick, or 2 at font scale 2, because Blink rounds a border width above 1 px down. The box of the word is its ascent and descent plus the border, snapped to whole CSS px on the page, and the border is its last CSS px. A dot sits at each end of the box. The dots between them are as wide and as far apart as the border is thick, so at 1 px and an even width the second dot touches the first. The border changes neither the line height nor the width of the word | source, captured | `.issue-keyword` on github.com on 2026-12-23; Blink `core/paint/box_border_painter.cc:399` to 470; the `p01-closing-keywords` page captures, whose border pixels `closing_keywords_take_every_border_pixel_of_their_captures` compares one by one; `tests/fixtures/github/issue-keyword.json`, the dots at four font scales, which `closing_keyword_dots_match_chromium_at_other_font_scales` checks |
+@@ -185,7 +186,7 @@ Images: an encoded avatar may hold at most 5 MiB, at most 8,192 px per side and
+ - Diff rows: two 50 px number columns, then the marker at x 8, 1 px below the code line as GitHub's `top: 1px`, and the code at 12 px mono with a 4-space tab, 22 px from the column edge. A row is 20 px tall, a hunk header 28 px. Line numbers on addition and deletion rows use the default foreground, on context rows the muted one. GitHub gives a file the `soft-wrap` table when a Linguist language with `wrap: true` claims its path, by path alone: a language that lists the exact file name decides, else the longest extension, case-insensitive, that any language lists, and that extension wraps when any of its languages wraps. `CMakeLists.txt` stays on one line, because the CMake language claims it, while `LICENSE`, `.mdx`, `.rst`, `.adoc`, `.tex`, `.org` and `.1` wrap, and so does an Apex `.cls` file, because TeX also claims `.cls`. `tests/fixtures/github/soft-wrap.json` holds 74 threads on 45 file kinds of public pull requests, read logged out by `tools/canary/record-soft-wrap.mjs`, and a test renders each path and compares the wrap. `tools/extract-soft-wrap.mjs` writes the 40 file names and 95 extensions that decide from `linguist-languages` 9.5.0 to `crates/sosie-core/src/github/soft_wrap.rs`; Linguist's `main` gives the same tables. Rows of such a file wrap with `white-space: pre-wrap` from the rule `.soft-wrap .blob-code-inner` and `overflow-wrap: anywhere` from the rule `.blob-code-inner`, both in the captured `global-0205e15f8e92a107.css` (SHA-256 `c7c140cc6157f4ec7d9c5146d5e9e9736abb3dcd8b8ac15eaef2ee7bf07cabe1` in all four capture variants), with 4-space tabs, and continuation lines carry no number. Every other row has `white-space: pre`, stays on one line and is clipped at the inner edge of the thread's border, as the captures show: in `r2-long-range` and `r4-short` at 390 px, Chromium draws text into the last CSS pixel inside the 1 px border. Each clipped row counts in `clippedLines`. GitHub's page draws no "No newline at end of file" row, so sosie draws none.
+ - Word marks: a marked word keeps the base foreground on a 3 px rounded fill. Marks that touch within 1/64 px merge into one box, as GitHub rounds only the ends of a run of `x` spans. The box is square where a line break or the edge of a clipped row cuts the run. It covers the spaces that hang at a line break, up to the edge of the row. `marks::word_marks` derives the marks of a changed row pair: it trims the common prefix and suffix on single-character tokens, then diffs the middle with runs of `-+*/=<>!&|%^~` as one token, by patience diff without spaces as anchors and without a longest-common-subsequence fallback. On the canary it reproduces 18 of 18 diff rows and 32 of 34 suggestion pairs; the two others are the fallback fixtures. `sosie-resolve` adds `suggestion-word-marks-approximate` when the marks of a suggested pair cover more than 40 % and less than all of its deleted row: the two misses mark 46 and 68 %, the parity pairs at most 37.5 %.
+ - Suggested change: a box with the header "Suggested change", the deleted rows, then the added rows, 18 px per line at 12 px mono with an 8-space tab. The cells of the last row have square bottom corners over the box's round border, as on GitHub. The first row and every second row after it have the page background below their cells, so the border shows through a translucent cell only in the other rows. Each suggested line takes the syntax classes of its own highlighted block, as on GitHub's page. A suggestion on a whole file pairs its empty deleted row with the first added row only. GitHub's suggestion row of a single deleted comment line has no classes while `POST /markdown` gives `pl-c`, so `sosie-resolve` adds `suggestion-highlight-approximate` to a suggestion without added lines whose deleted line is wholly a comment.
+-- Summary line: a 32 px badge with the event's octicon (`eye` for `COMMENT`, `check` for `APPROVE`, `file-diff` for `REQUEST_CHANGES`), the author, the action ("reviewed", "commented" when the reviewer wrote the pull request, "approved these changes", "requested changes"), the time label and the "View reviewed changes" button. The button's 12 px text has GitHub's button color, `#25292e` in the light theme, and a 19.5 px line, centered in 28 px. The canary holds `COMMENT` reviews alone, so `APPROVE` and `REQUEST_CHANGES` follow read-only captures of other public pull requests and add `review-summary-derived`.
++- Summary line: a round 32 px badge with a 2 px border in the page color and the event's octicon (`eye` for `COMMENT`, `check` for `APPROVE`, `file-diff` for `REQUEST_CHANGES`), the author, the action ("reviewed", "commented" when the reviewer wrote the pull request, "approved these changes", "requested changes"), the time label and the "View reviewed changes" button. The button's 12 px text has GitHub's button color, `#25292e` in the light theme, and a 19.5 px line, centered in 28 px. The canary holds `COMMENT` reviews alone, so `APPROVE` and `REQUEST_CHANGES` follow read-only captures of other public pull requests and add `review-summary-derived`.
+ - Linked thread: `options.linked` in `render_thread` draws the 1 px `fgColor-accent` ring with radius 7 around the first comment, as GitHub's rule `.review-comment:target` does. The comment spans the thread's inner width, from 16 px above its header to the top of the first reply, 8 px below its body or reaction row, or to the thread's inner bottom without replies, and the ring covers the thread border on both sides. The thread keeps its size.
+ - Linked review: `options.linked` in `render_review` draws the body box with a `borderColor-accent-emphasis` border and caret and the `fgColor-accent` ring outside it, and the surface grows by 1 px on the left and right. The ring encloses the body's reaction row. A review without a body draws no ring, as GitHub outlines nothing for it.
+ - Limits: each HTML field, the body and each diff or suggested row, holds at most 1 MiB (`html-too-large`) and nests at most 128 elements (`nesting-too-deep`). Before layout the diff rows are charged their minimum height, 20 px a row and 28 px a hunk header, against the output limits.
+@@ -486,7 +487,13 @@ The 116 parity fixtures in 4 variants give 464 captures. A capture passes when i
+ 
+ All 464 captures pass every geometry gate. The largest masked share is 4.39 % (light-390/m43-pre-long-line).
+ 
+-The 72 task list captures hold 200 checkboxes. Each checkbox's edges are within 0.5 px and its state equals Chromium's. In the checkbox's box plus 1 px on each side, at most 20 % of the device pixels differ by more than 2 levels; the worst is 18.28 % (dark-800/k20-task-mixed-pull-body#0), on Chromium's native checkbox.
++The 72 task list captures hold 200 checkboxes. Each checkbox's edges are within 0.5 px and its state equals Chromium's. In the checkbox's box plus 1 px on each side, at most 10 % of the device pixels differ by more than 2 levels; the worst is 9.44 % (dark-800/k06-task-formatted).
++
++In the box of each emoji in the captures, plus 1 px on each side, at most 1 % of the device pixels differ by more than 8 levels.
++
++In the box of each of the 36 tables in the captures, plus 1 px on each side, at most 0.1 % of the device pixels differ by more than 8 levels.
++
++The captures hold 194 pieces of link underlines. In the box of each piece plus 1 px on each side, at most 5 % of the device pixels differ by more than 8 levels; the worst is 3.33 % (light-390/m08-links).
+ 
+ The 48 drawn images in the image captures each have the box Chromium gives them, within 0.5 px per edge. In each image box, at most 2 % of the device pixels differ by more than 8 levels; the worst is 1.69 % (light-800/i10-emoji-image#0). Chromium samples a scaled image from the half-size level that still covers the drawn size, bilinearly, and sosie keeps that level, within the 64 MiB a render retains.
+ 
+@@ -507,7 +514,7 @@ All 432 captures pass every geometry gate. The largest masked share is 3.02 %. T
+ 
+ ### Review pages
+ 
+-The 51 parity threads and the 3 whole reviews whose threads are all in the parity suite, in 4 variants, give 216 captures. Each runs twice, once with the posted body (`posted`) and once with the body and suggested changes from `POST /markdown` (`markdown-endpoint`): 432 gate runs. A capture passes when the surface width is within 0.5 px and its height within 1 px, the edges of the summary line and of each thread's box, path header, comment header, body and label are within 0.5 px, each diff row's y and height are within 0.5 px, each diff row's, each body's and each suggested row's line breaks match and its line widths are within 4/64 px, the body's block edges are within 0.5 px, the masks cover at most 5 %, and its pixel ratio is at most 1.5 %. For every diff row and suggested row, the set of `pl-*` classes and the word marks of each character equal the page's. Each corner of a word mark is on the device pixel of the page's, round or square as there. The bottom corners of each box with a 6 px radius are within 16 of 255 levels of the page's. Each pixel of a thread's arrow and around the `+` and `-` of a diff row is within 32 levels of a pixel of the page at most one device pixel away. At most 16 pixels of a summary line are not. The text of its button has the page's color. A pool is one origin in one theme over both widths, with threads and whole reviews in separate pools and budget B.
++The 51 parity threads and the 3 whole reviews whose threads are all in the parity suite, in 4 variants, give 216 captures. Each runs twice, once with the posted body (`posted`) and once with the body and suggested changes from `POST /markdown` (`markdown-endpoint`): 432 gate runs. A capture passes when the surface width is within 0.5 px and its height within 1 px, the edges of the summary line and of each thread's box, path header, comment header, body and label are within 0.5 px, each diff row's y and height are within 0.5 px, each diff row's, each body's and each suggested row's line breaks match and its line widths are within 4/64 px, the body's block edges are within 0.5 px, the masks cover at most 5 %, and its pixel ratio is at most 1.5 %. For every diff row and suggested row, the set of `pl-*` classes and the word marks of each character equal the page's. Each corner of a word mark is on the device pixel of the page's, round or square as there. The bottom corners of each box with a 6 px radius are within 16 of 255 levels of the page's. Each pixel of a thread's arrow and around the `+` and `-` of a diff row is within 32 levels of a pixel of the page at most one device pixel away. At most 16 pixels of a summary line are not. In the box of a review's badge at most 60 pixels differ by more than 8 levels. The text of its button has the page's color. A pool is one origin in one theme over both widths, with threads and whole reviews in separate pools and budget B.
+ 
+ | Pool | Captures | Gate / strict | Worst capture |
+ | --- | --- | --- | --- |
 diff --git a/crates/sosie-core/src/github/checkbox.rs b/crates/sosie-core/src/github/checkbox.rs
 index ea30dfd..e60234d 100644
 --- a/crates/sosie-core/src/github/checkbox.rs
@@ -554,76 +625,208 @@ index c0152b9..00bc509 100644
                      notdef: r.notdef.clone(),
                  });
 diff --git a/crates/sosie-core/tests/markdown.rs b/crates/sosie-core/tests/markdown.rs
-index 79acd61..2ddea08 100644
+index 79acd61..2ae12b0 100644
 --- a/crates/sosie-core/tests/markdown.rs
 +++ b/crates/sosie-core/tests/markdown.rs
-@@ -19,8 +19,10 @@ const DPR: f32 = 2.0;
+@@ -19,8 +19,14 @@ const DPR: f32 = 2.0;
  const VARIANTS: [&str; 4] = ["light-390", "light-800", "dark-390", "dark-800"];
  const PARITY_FIXTURES: usize = 116;
  const FALLBACK_FIXTURES: usize = 8;
 -const CHECKBOX_PAINT: f64 = 0.2;
-+const CHECKBOX_PAINT: f64 = 0.15;
++const CHECKBOX_PAINT: f64 = 0.1;
  const MIN_CHECKBOXES: usize = 200;
++const EMOJI_PAINT: f64 = 0.01;
++const MIN_EMOJI: usize = 60;
++const TABLE_PAINT: f64 = 0.001;
++const MIN_TABLES: usize = 36;
 +const UNDERLINE_PAINT: f64 = 0.05;
 +const MIN_UNDERLINES: usize = 190;
  const IMAGE_PAINT: f64 = 0.02;
  const MIN_IMAGES: usize = 48;
  const COPY_BUTTONS: usize = 68;
-@@ -487,6 +489,7 @@ fn page_fixtures_within_the_gates() {
+@@ -474,6 +480,40 @@ fn the_broken_image_draws_chromium_s_icon_before_its_alt_text() {
+     }
+ }
+ 
++struct Paint {
++    name: &'static str,
++    limit: f64,
++    shares: Vec<(String, f64)>,
++}
++
++impl Paint {
++    fn new(name: &'static str, limit: f64) -> Paint {
++        Paint {
++            name,
++            limit,
++            shares: Vec::new(),
++        }
++    }
++
++    fn add(&mut self, key: &str, (diff, area): (u64, u64)) {
++        let share = diff as f64 / area.max(1) as f64;
++        self.shares.push((key.to_string(), share));
++    }
++
++    fn check(&self, least: usize) {
++        let Paint {
++            name,
++            limit,
++            shares,
++        } = self;
++        let worst = shares.iter().max_by(|a, b| a.1.total_cmp(&b.1));
++        println!("{name} paint: {} boxes, worst {worst:?}", shares.len());
++        assert!(shares.len() >= least, "{} {name} boxes", shares.len());
++        let above: Vec<_> = shares.iter().filter(|(_, share)| share > limit).collect();
++        assert!(above.is_empty(), "{name} boxes above {limit}: {above:#?}");
++    }
++}
++
+ #[test]
+ fn page_fixtures_within_the_gates() {
+     let Some(dir) = bundle() else {
+@@ -486,9 +526,12 @@ fn page_fixtures_within_the_gates() {
+     let mut pools: BTreeMap<String, Pool> = BTreeMap::new();
      let mut failures: Vec<String> = Vec::new();
      let mut captures = Vec::new();
-     let mut checkbox_paint: Vec<(String, f64)> = Vec::new();
-+    let mut underline_paint: Vec<(String, f64)> = Vec::new();
-     let mut image_paint: Vec<(String, f64)> = Vec::new();
-     let mut button_paint: Vec<(String, f64)> = Vec::new();
+-    let mut checkbox_paint: Vec<(String, f64)> = Vec::new();
+-    let mut image_paint: Vec<(String, f64)> = Vec::new();
+-    let mut button_paint: Vec<(String, f64)> = Vec::new();
++    let mut checkbox_paint = Paint::new("checkbox", CHECKBOX_PAINT);
++    let mut emoji_paint = Paint::new("emoji", EMOJI_PAINT);
++    let mut table_paint = Paint::new("table", TABLE_PAINT);
++    let mut underline_paint = Paint::new("underline", UNDERLINE_PAINT);
++    let mut image_paint = Paint::new("image", IMAGE_PAINT);
++    let mut button_paint = Paint::new("copy button", COPY_BUTTON_PAINT);
      for f in fixtures().iter().filter(|f| f.suite == "parity") {
-@@ -681,6 +684,21 @@ fn page_fixtures_within_the_gates() {
-                 let share = diff as f64 / area.max(1) as f64;
-                 checkbox_paint.push((format!("{key}#{i}"), share));
-             }
+         for variant in VARIANTS {
+             let key = format!("{variant}/{}", f.key);
+@@ -674,22 +717,48 @@ fn page_fixtures_within_the_gates() {
+             let (strict, _) = masked_diff(&pm.rgba, &expected, w, h, &mask, STRICT_TOLERANCE, 0);
+             let ratio = gate as f64 / pixels.max(1) as f64;
+             captures.push((key.clone(), ratio));
+-            for (i, t) in cap.tasks.iter().enumerate() {
+-                let outside = outside(&t.rect, w, h);
+-                let (diff, area) =
+-                    masked_diff(&pm.rgba, &expected, w, h, &outside, STRICT_TOLERANCE, 0);
+-                let share = diff as f64 / area.max(1) as f64;
+-                checkbox_paint.push((format!("{key}#{i}"), share));
++            let paint = |r: [f32; 4], tolerance| {
++                let outside = common::outside(r, DPR, w, h);
++                masked_diff(&pm.rgba, &expected, w, h, &outside, tolerance, 0)
++            };
++            let area = |r: &Rect| [r.x, r.y, r.w, r.h];
++            for t in &cap.tasks {
++                checkbox_paint.add(&key, paint(area(&t.rect), STRICT_TOLERANCE));
++            }
++            for b in cap.blocks.iter().filter(|b| b.tag == "table") {
++                table_paint.add(&key, paint(area(&b.rect), TOLERANCE));
++            }
 +            let accent = match theme(variant) {
 +                Theme::Light => Rgba::rgb(9, 105, 218),
 +                Theme::Dark => Rgba::rgb(68, 147, 248),
 +            };
-+            let underlines = list.items.iter().filter_map(|item| match item {
-+                Item::Fill { shape, color } if *color == accent && shape.rect.h <= 2.0 => {
-+                    Some(shape.rect)
++            for item in &list.items {
++                match item {
++                    Item::Fill { shape, color } if *color == accent && shape.rect.h <= 2.0 => {
++                        let r = shape.rect;
++                        underline_paint.add(&key, paint([r.x, r.y, r.w, r.h], TOLERANCE));
++                    }
++                    Item::Glyphs {
++                        face,
++                        size,
++                        x,
++                        baseline,
++                        glyphs,
++                        ..
++                    } if fonts.face(*face).is_some_and(|f| f.is_emoji()) => {
++                        for g in glyphs {
++                            let r = [x + g.x, baseline - size, 1.25 * size, 1.25 * size];
++                            emoji_paint.add(&key, paint(r, TOLERANCE));
++                        }
++                    }
++                    _ => {}
 +                }
-+                _ => None,
-+            });
-+            for (i, r) in underlines.enumerate() {
-+                let outside = common::outside([r.x, r.y, r.w, r.h], DPR, w, h);
-+                let (diff, area) = masked_diff(&pm.rgba, &expected, w, h, &outside, TOLERANCE, 0);
-+                underline_paint.push((format!("{key}#{i}"), diff as f64 / area.max(1) as f64));
-+            }
-             for (i, r) in copies.iter().enumerate() {
-                 let outside = outside(r, w, h);
-                 let (diff, area) = masked_diff(&pm.rgba, &expected, w, h, &outside, TOLERANCE, 0);
-@@ -757,6 +775,24 @@ fn page_fixtures_within_the_gates() {
-         blotted.is_empty(),
-         "checkboxes above {CHECKBOX_PAINT}: {blotted:#?}"
-     );
-+    let moved: Vec<&(String, f64)> = underline_paint
-+        .iter()
-+        .filter(|(_, share)| *share > UNDERLINE_PAINT)
-+        .collect();
-+    println!(
-+        "underline paint: {} pieces, worst {:?}",
-+        underline_paint.len(),
-+        underline_paint.iter().max_by(|a, b| a.1.total_cmp(&b.1))
-+    );
-+    assert!(
-+        underline_paint.len() >= MIN_UNDERLINES,
-+        "{} underline pieces",
-+        underline_paint.len()
-+    );
-+    assert!(
-+        moved.is_empty(),
-+        "underline pieces above {UNDERLINE_PAINT}: {moved:#?}"
-+    );
-     let misdrawn: Vec<&(String, f64)> = button_paint
-         .iter()
-         .filter(|(_, share)| *share > COPY_BUTTON_PAINT)
+             }
+-            for (i, r) in copies.iter().enumerate() {
+-                let outside = outside(r, w, h);
+-                let (diff, area) = masked_diff(&pm.rgba, &expected, w, h, &outside, TOLERANCE, 0);
+-                button_paint.push((format!("{key}#{i}"), diff as f64 / area.max(1) as f64));
++            for r in &copies {
++                button_paint.add(&key, paint(area(r), TOLERANCE));
+             }
+-            for (i, r) in cap.images.iter().enumerate() {
+-                let outside = outside(r, w, h);
+-                let (diff, area) = masked_diff(&pm.rgba, &expected, w, h, &outside, TOLERANCE, 0);
+-                image_paint.push((format!("{key}#{i}"), diff as f64 / area.max(1) as f64));
++            for r in &cap.images {
++                image_paint.add(&key, paint(area(r), TOLERANCE));
+             }
+             let pool = pools
+                 .entry(format!(
+@@ -739,56 +808,12 @@ fn page_fixtures_within_the_gates() {
+         println!("  {k}: {:.4} %", 100.0 * r);
+     }
+     assert_eq!(captures.len(), PARITY_FIXTURES * VARIANTS.len());
+-    let blotted: Vec<&(String, f64)> = checkbox_paint
+-        .iter()
+-        .filter(|(_, share)| *share > CHECKBOX_PAINT)
+-        .collect();
+-    println!(
+-        "checkbox paint: {} boxes, worst {:?}",
+-        checkbox_paint.len(),
+-        checkbox_paint.iter().max_by(|a, b| a.1.total_cmp(&b.1))
+-    );
+-    assert!(
+-        checkbox_paint.len() >= MIN_CHECKBOXES,
+-        "{} checkboxes",
+-        checkbox_paint.len()
+-    );
+-    assert!(
+-        blotted.is_empty(),
+-        "checkboxes above {CHECKBOX_PAINT}: {blotted:#?}"
+-    );
+-    let misdrawn: Vec<&(String, f64)> = button_paint
+-        .iter()
+-        .filter(|(_, share)| *share > COPY_BUTTON_PAINT)
+-        .collect();
+-    println!(
+-        "copy button paint: {} buttons, worst {:?}",
+-        button_paint.len(),
+-        button_paint.iter().max_by(|a, b| a.1.total_cmp(&b.1))
+-    );
+-    assert_eq!(button_paint.len(), COPY_BUTTONS);
+-    assert!(
+-        misdrawn.is_empty(),
+-        "copy buttons above {COPY_BUTTON_PAINT}: {misdrawn:#?}"
+-    );
+-    let smeared: Vec<&(String, f64)> = image_paint
+-        .iter()
+-        .filter(|(_, share)| *share > IMAGE_PAINT)
+-        .collect();
+-    println!(
+-        "image paint: {} images, worst {:?}",
+-        image_paint.len(),
+-        image_paint.iter().max_by(|a, b| a.1.total_cmp(&b.1))
+-    );
+-    assert!(
+-        image_paint.len() >= MIN_IMAGES,
+-        "{} images",
+-        image_paint.len()
+-    );
+-    assert!(
+-        smeared.is_empty(),
+-        "images above {IMAGE_PAINT}: {smeared:#?}"
+-    );
++    checkbox_paint.check(MIN_CHECKBOXES);
++    emoji_paint.check(MIN_EMOJI);
++    table_paint.check(MIN_TABLES);
++    underline_paint.check(MIN_UNDERLINES);
++    button_paint.check(COPY_BUTTONS);
++    image_paint.check(MIN_IMAGES);
+     assert!(
+         failures.is_empty(),
+         "{} geometry failures: {failures:#?}",
 diff --git a/crates/sosie-core/tests/markup.rs b/crates/sosie-core/tests/markup.rs
 index 72e6085..e0ccc92 100644
 --- a/crates/sosie-core/tests/markup.rs
