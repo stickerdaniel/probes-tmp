@@ -11,7 +11,7 @@ const candidate: readonly Fault[] = [
   ["the current request counts as waiting", "new Set([signInDigest(after.recipe), ...after.entry.sameId])", "new Set(after.entry.sameId)"],
   ["a blank reason passes", "Schema.isPattern(/\\S/u)", "Schema.isPattern(/./u)"],
   ["a missing reviewed folder passes", "if (!(await stat(previousDirectory)).isDirectory())", "if (stat === undefined)"],
-  ["an unreadable served file stays out of the summary", "\\nThe host serves a file that no device can read. The release was not compared with it.\\n", ""],
+  ["an unreadable served file stays out of the summary", "\\nNo reviewed root vouches for the state on the host. The release was not compared with it. Find the reason before you approve.\\n", ""],
   ["the source is undefined", "source.source.repository", "Reflect.get(source, \"repository\")"],
   ["the rules skip the served recipe", "return shown === undefined ? [] : brokenRules(shown, after);", "return [];"],
   ["the rules also bind a withdrawn served version", "if (withdrawnBy({ withdrawn }, served) !== undefined) return [];", ""],
@@ -43,6 +43,7 @@ const site: readonly Fault[] = [
   ["the signature of the timestamp does not count", "  isSigned(timestamp, \"timestamp\", root) &&\n", ""],
   ["an absent recipes file passes", ".includes(`${hashIn(served.targets)}.${targetName}`)", ".length > -1"],
   ["an unreviewed root passes", "root.name === name && root.text === bytes.toString(\"utf8\")", "name.endsWith(\"root.json\")"],
+  ["metadata with a foreign text passes", " || text !== `${JSON.stringify({ signed, signatures: [{ keyid, sig }] }, null, 2)}\\n`", ""],
   ["the download takes what no reviewed root signed", "|| !isReadable(served, root)) throw", ") throw"],
   ["the download takes another file than the signed one", "recipes === undefined || sha256(recipes) !== hash", "recipes === undefined"],
   ["an unreadable host counts as empty", "Buffer.from(\"unreadable\")", "Buffer.from(\"\")"],
@@ -81,6 +82,8 @@ const roots: readonly Fault[] = [
 ];
 const theft: readonly Fault[] = [["a stolen number holds the repair up", "isReadable(served, root)) checkOrder", "isReadable(served, reviewed[0] ?? root)) checkOrder"]];
 const forged: readonly Fault[] = [["another first root passes", "first !== undefined && roots[0]?.text !== first", "first === \"\""]];
+const resigned: readonly Fault[] = [["a root counts by its bytes", "bodyOf(Buffer.from((await read(`metadata/${name}`, metadataLimit)) ?? []).toString(\"utf8\")) === bodyOf(text)", "Buffer.from((await read(`metadata/${name}`, metadataLimit)) ?? []).toString(\"utf8\") === text"]];
+const removed: readonly Fault[] = [["a removed root passes", "previous !== undefined && follows(text, previous) ? version : undefined", "undefined"], ["any root on the host blocks", "previous !== undefined && follows(text, previous) ? version : undefined", "version"]];
 const vouched: readonly Fault[] = [["a registry under another first root counts", "if (other === 0 || root === undefined || !isReadable(served, root)) throw", "if (root === undefined) throw"]];
 const daily: readonly Fault[] = [
   ["a changed workflow passes", "if (template === text) return [];", "if (text !== undefined) return [];"],
@@ -98,6 +101,8 @@ const groups = [
   { file: "release/registry/candidate.ts", faults: candidate, run: tests("candidate", "approval") },
   { file: "release/registry/sign.ts", faults: signer, run: tests("sign", "site") },
   { file: "release/registry/sign.ts", faults: theft, run: tests("approval") },
+  { file: "release/registry/site.ts", faults: resigned, run: tests("approval") },
+  { file: "release/registry/root.ts", faults: removed, run: tests("approval") },
   { file: "release/registry/site.ts", faults: vouched, run: tests("approval") },
   { file: "release/registry/site.ts", faults: site, run: tests("sign", "site") },
   { file: "release/registry/root.ts", faults: roots, run: tests("root") },
