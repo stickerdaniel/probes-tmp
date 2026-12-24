@@ -1,138 +1,61 @@
 [
  [
-  "old code of #444",
-  "444",
-  "--test markup token",
+  "fill to the edge of the border",
+  "451",
+  "--test pixel_parity --test markdown --test review_page --test comment",
   [
    [
-    "crates/sosie-core/src/github/markdown.rs",
-    "(1..=stack.len()).rev().find_map(|end| {\n        let (class, bold) = effective_class(&stack[..end]);\n        let rule = pal.syntax.iter().find(|s| s.class == class)?;\n        Some((rule",
-    "(stack.len()..=stack.len()).rev().find_map(|end| {\n        let (class, bold) = effective_class(&stack[..end]);\n        let rule = pal.syntax.iter().find(|s| s.class == class)?;\n        Some((rule"
+    "crates/sosie-core/src/display.rs",
+    "if edge.a < 255 || self.radii",
+    "if edge.a <= 255 || self.radii"
    ]
   ]
  ],
  [
-  "outermost color wins",
-  "444",
-  "--test markup token",
+  "one curve per corner",
+  "451",
+  "--test pixel_parity --test markdown --test review_page --test comment",
   [
    [
-    "crates/sosie-core/src/github/markdown.rs",
-    "(1..=stack.len()).rev().find_map(|end| {\n        let (class, bold) = effective_class(&stack[..end]);\n        let rule = pal.syntax.iter().find(|s| s.class == class)?;\n        Some((rule",
-    "(1..=stack.len()).find_map(|end| {\n        let (class, bold) = effective_class(&stack[..end]);\n        let rule = pal.syntax.iter().find(|s| s.class == class)?;\n        Some((rule"
+    "crates/sosie-core/src/paint/shapes.rs",
+    "const CONIC_TOLERANCE: f32 = 0.25;",
+    "const CONIC_TOLERANCE: f32 = 8.0;"
    ]
   ]
  ],
  [
-  "badge without its border",
-  "453",
-  "--test review_page",
+  "border as two filled corners",
+  "451",
+  "--test pixel_parity --test markdown --test review_page --test comment",
   [
    [
-    "crates/sosie-core/src/github/review.rs",
-    "        color: ctx.pal.background,",
-    "        color: badge_bg,"
+    "crates/sosie-core/src/paint/shapes.rs",
+    "let kind = if stroked {",
+    "let kind = if stroked && width > 1e9 {"
    ]
   ]
  ],
  [
-  "badge border of 1 px",
-  "453",
-  "--test review_page",
+  "icon arcs in quarters",
+  "451",
+  "--test pixel_parity --test markdown --test review_page --test comment",
   [
    [
-    "crates/sosie-core/src/github/review.rs",
-    "const BADGE_BORDER: f32 = 2.0;",
-    "const BADGE_BORDER: f32 = 1.0;"
+    "crates/sosie-core/src/paint/svg/path.rs",
+    "Some(_) => 2.0 * std::f64::consts::FRAC_PI_3,",
+    "Some(_) => std::f64::consts::FRAC_PI_2,"
    ]
   ]
  ],
  [
-  "underline from the code box",
-  "449",
-  "--test markdown page_fixtures",
+  "round box as an outline that is not convex",
+  "451",
+  "--test pixel_parity --test markdown --test review_page --test comment",
   [
    [
-    "crates/sosie-core/src/github/markdown.rs",
-    "y: self.snap(at),",
-    "y: self.snap(glyphs + u.gap(underline_size, self.scale)),"
-   ]
-  ]
- ],
- [
-  "exact ends of a cut",
-  "449",
-  "--test markdown page_fixtures",
-  [
-   [
-    "crates/sosie-core/src/github/markdown.rs",
-    "(v * dpr + 0.5).floor() / dpr",
-    "v"
-   ]
-  ]
- ],
- [
-  "exact weights",
-  "449",
-  "--test markdown page_fixtures",
-  [
-   [
-    "crates/sosie-core/src/paint/emoji.rs",
-    "(at >> 12 & 15)",
-    "(at >> 12 & 12)"
-   ]
-  ]
- ],
- [
-  "emoji of a g-emoji rounds first",
-  "449",
-  "--test markdown page_fixtures",
-  [
-   [
-    "crates/sosie-core/src/text.rs",
-    "let baseline = baseline + relative + aligned;",
-    "let baseline = baseline + relative;"
-   ],
-   [
-    "crates/sosie-core/src/text.rs",
-    "                        snap(top) - r.parent\n                    }),",
-    "                        snap(top) - r.parent\n                    }) + aligned,"
-   ]
-  ]
- ],
- [
-  "checkbox on the device pixel",
-  "449",
-  "--test markdown page_fixtures",
-  [
-   [
-    "crates/sosie-core/src/github/markdown.rs",
-    "x: rect.x.round(),",
-    "x: (rect.x * self.dpr).round() / self.dpr,"
-   ]
-  ]
- ],
- [
-  "check mark without rounding",
-  "449",
-  "--test markdown page_fixtures",
-  [
-   [
-    "crates/sosie-core/src/github/checkbox.rs",
-    "(at.round(), (at.round() + size).round() - at.round())",
-    "(at, size)"
-   ]
-  ]
- ],
- [
-  "table clip without rounding",
-  "449",
-  "--test markdown page_fixtures",
-  [
-   [
-    "crates/sosie-core/src/github/markdown.rs",
-    "let clip = (inner + outer > avail).then_some(self.snapped(Rect {\n            x,\n            y: top,\n            w,\n            h: height,\n        }));",
-    "let clip = (inner + outer > avail).then_some(Rect {\n            x,\n            y: top,\n            w,\n            h: height,\n        });"
+    "crates/sosie-core/src/paint/shapes.rs",
+    "kind == Contour::Filled)",
+    "kind == Contour::Filled && r.w < 0.0)"
    ]
   ]
  ]
