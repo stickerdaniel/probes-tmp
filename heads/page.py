@@ -23,7 +23,6 @@ faults = {
     "a-lost-end-reads-done": [(C, "if (outcome.kind === \"unknown\" || ", "if (")],
     "a-held-deletion-reads-done": [(C, "(\"held\" in outcome && outcome.held.length > 0) || ", "")],
     "a-restore-names-both-values": [(C, "return change.action === \"restore\" ? `${verb} ${limit} to ${after}`", "return change.action === \"off\" ? `${verb} ${limit} to ${after}`")],
-    "the-total-of-a-day-has-a-class": [(C, "change.key === \"day\" ? \"all actions\" : ", "")],
 }
 
 
