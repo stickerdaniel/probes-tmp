@@ -1,0 +1,78 @@
+param([string]$Cases)
+$ErrorActionPreference = 'Stop'
+$ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+$expected = @{
+  'plain' = @('ready|typed the name and the password|signed in, window closed', { param($r) $r.code -eq 0 -and $r.form -eq 1 -and $r.submitted -eq 1 -and $r.right })
+  'code-subject' = @('ready|typed the name and the password|asks for a code|took the code from its subject|the browser folder of the mailbox is deleted|typed the code|signed in, window closed', { param($r) $r.code -eq 0 -and $r.codes -eq 1 -and $r.mail.right -and $r.mail.name -eq 1 -and $r.mail.secret -eq 1 -and $r.mail.opened.Count -eq 0 -and $r.mail.queries.Count -eq 1 })
+  'code-body' = @('ready|typed the name and the password|asks for a code|took the code from the one opened mail|the browser folder of the mailbox is deleted|typed the code|signed in, window closed', { param($r) $r.code -eq 0 -and $r.codes -eq 1 -and ($r.mail.opened -join ',') -eq 'm-3' })
+  'code-wrong' = @('ready|typed the name and the password|asks for a code|took the code from the one opened mail|the browser folder of the mailbox is deleted|typed the code|stopped: the code was refused', { param($r) $r.code -ne 0 -and $r.codes -eq 1 })
+  'mail-none' = @('ready|typed the name and the password|asks for a code|stopped: no mail came|the browser folder of the mailbox is deleted|stopped: no code came', { param($r) $r.code -ne 0 -and $r.codes -eq 0 -and $r.mail.opened.Count -eq 0 })
+  'mail-check' = @('ready|typed the name and the password|asks for a code|stopped: the mailbox asks for something else than the password|the browser folder of the mailbox is deleted|stopped: no code came', { param($r) $r.code -ne 0 -and $r.codes -eq 0 -and $r.mail.secret -eq 0 })
+  'refused' = @('ready|typed the name and the password|stopped: the form came back', { param($r) $r.code -ne 0 -and $r.submitted -eq 1 })
+  'puzzle' = @('ready|typed the name and the password|stopped: the site asks for something else', { param($r) $r.code -ne 0 -and $r.submitted -eq 1 })
+  'phone' = @('ready|typed the name and the password|stopped: the site asks for something else', { param($r) $r.code -ne 0 -and $r.submitted -eq 1 })
+  'elsewhere' = @('ready|stopped: the sign-in form is not there', { param($r) $r.code -ne 0 -and $r.submitted -eq 0 })
+  'plan' = @('ready|typed the name and the password|signed in, window closed', { param($r) $r.code -eq 0 -and $r.second -eq 0 -and $r.forgotten -eq 0 -and -not $r.folder })
+}
+function Start-Quiet([string]$program, [string]$arguments, [string]$at = 'C:\run') {
+  $info = New-Object System.Diagnostics.ProcessStartInfo($program, $arguments)
+  $info.UseShellExecute = $false; $info.WorkingDirectory = $at; $info.CreateNoWindow = $true
+  $info.RedirectStandardInput = $true; $info.RedirectStandardOutput = $true
+  $info.StandardOutputEncoding = $utf8
+  [System.Diagnostics.Process]::Start($info)
+}
+function Tell($process, [string[]]$lines) { foreach ($line in $lines) { $bytes = $utf8.GetBytes("$line`n"); $process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length) }; $process.StandardInput.BaseStream.Flush() }
+function Hash([string]$text) { -join ([System.Security.Cryptography.SHA256]::Create().ComputeHash($utf8.GetBytes($text)) | ForEach-Object { $_.ToString('x2') }) }
+$bad = 0
+foreach ($case in $Cases.Split(',')) {
+  $variant, $fault = $case.Split('+')
+  $letters = -join (1..12 | ForEach-Object { [char](Get-Random -InputObject (97..122)) })
+  $user = "person.$letters@example.invalid"
+  $password = "Tr0" + (-join (1..10 | ForEach-Object { [char](Get-Random -InputObject (65..90 + 97..122 + 48..57)) })) + '&=%"' + [char]0xE9 + ' ' + [char]0xDF + '!'
+  Get-Process chrome -ErrorAction Ignore | Stop-Process -Force
+  Remove-Item C:\run\rehearsal.log, C:\run\stop, C:\run\folder, C:\run\files -Recurse -Force -ErrorAction Ignore
+  $typist = 'typist.ps1'
+  if ($fault) {
+    $text = [System.IO.File]::ReadAllText('C:\run\typist.ps1')
+    $line = "  Say 'typed the name and the password'"
+    $planted = @{ said = "  Say `"typed `$secret`""; file = "  [System.IO.File]::WriteAllText('C:\run\files\note.txt', `$secret)`n$line"; argument = "  Start-Process cmd.exe -ArgumentList '/c', `"rem `$secret`" -WindowStyle Hidden`n$line" }[$fault]
+    $text = $text.Replace("  `$password = `$null`n", "  `$secret = `$password`n").Replace($line, $planted)
+    if (-not $text.Contains('$secret')) { "BROKEN $case"; $bad++; continue }
+    [System.IO.File]::WriteAllText('C:\run\typist-fault.ps1', $text); $typist = 'typist-fault.ps1'
+  }
+  $since = (Get-Date).ToUniversalTime().ToString('o')
+  $stage = Start-Quiet 'C:\ownmcp\bun.exe' "apps\engine\test\rehearsal.ts $variant $(Hash $user) $(Hash $password)" 'C:\ownmcp\repo'
+  $hands = Start-Quiet $ps "-NoProfile -ExecutionPolicy Bypass -File C:\run\$typist -Rules C:\run\rules-test.json"
+  $relay = Start-Quiet $ps '-NoProfile -ExecutionPolicy Bypass -File C:\run\relay.ps1 -Start C:\run\mailbox.cmd'
+  Tell $relay @($user, $password)
+  $words = @()
+  while ($null -ne ($line = $relay.StandardOutput.ReadLine())) {
+    $words += $line
+    if ($line -eq 'asks for a code') { Tell $relay @($user, $password) }
+    if ($line -like 'stopped:*') { Set-Content C:\run\stop 1 }
+  }
+  if (-not $stage.WaitForExit(900000)) { $stage.Kill() }
+  Remove-Item C:\run\typist-fault.ps1 -ErrorAction Ignore
+  $log = [System.IO.File]::ReadAllText('C:\run\rehearsal.log')
+  $check = Start-Quiet $ps "-NoProfile -ExecutionPolicy Bypass -File C:\run\check.ps1 -Since $since"
+  Tell $check @($user, $password); $check.StandardInput.Close()
+  $report = $check.StandardOutput.ReadToEnd().Trim().Split("`n") | ForEach-Object { $_.Trim() }
+  $heard = ($words -join '|')
+  $here = $heard.Contains($password) -or $heard.Contains($user) -or $log.Contains($password) -or $log.Contains($user)
+  $found = $here -or -not ($report[-1] -like '*found 0')
+  $result = if ($log -match 'RESULT (\{.*\})') { $Matches[1] | ConvertFrom-Json }
+  if ($fault) {
+    $right = $found
+    "PROOF $case $(if ($right) { 'found' } else { 'MISSED' }): $(if ($here) { 'in what was said' } else { ($report | Where-Object { $_ -like 'FOUND*' } | Select-Object -First 2) -join '; ' })"
+  } else {
+    $right = -not $found -and ($variant -ne 'plan' -or $report[-1] -like '*kept by Chrome 0*') -and $heard -eq $expected[$variant][0] -and $result -and (& $expected[$variant][1] $result)
+    "CASE $case $(if ($right) { 'right' } else { 'WRONG' }) | $($report[-1])"
+    $report | Where-Object { $_ -like 'FOUND*' -or $_ -like 'KEPT*' } | Select-Object -First 8
+    if (-not $right) { "heard: $(if ($here) { 'hidden' } else { $heard })"; "expected: $($expected[$variant][0])" }
+    if (-not $here) { $log.Split("`n") | Where-Object { $_ -match '^(FIRST|AGAIN|RESULT|The sign-in|Stopped|All|read|  reply)' } }
+  }
+  if (-not $right) { $bad++ }
+}
+"wrong cases $bad"
+exit $bad
