@@ -17,6 +17,7 @@ faults = {
     "one-old-copy-is-enough": [(LAYER, OLD, OLD.replace("found.every", "found.some"))],
     "unread-copy-counts-as-old": [(LAYER, OLD, "(found.flatMap(Option.toArray).every((build) => Bun.semver.order(build, unsupported.through) <= 0) ?")],
     "build-is-never-read": [(CLIENTS, "build: /^grok (", "build: /^Grok (")],
+    "an-odd-version-is-compared": [(CLIENTS, r"(?:[-+][0-9A-Za-z.+-]+)?) /mu", r"\S*) /mu")],
     "evidence-without-a-refusal": [(CLIENTS, '    unsupported: { through: "2.0.25" },\n', "")],
     "refusal-up-to-an-older-build": [(CLIENTS, 'unsupported: { through: "2.0.25" }', 'unsupported: { through: "2.0.24" }')],
     "answer-without-the-version": [(REPORTS, "`${name} version ${result.build} cannot", "`${name} cannot")],
