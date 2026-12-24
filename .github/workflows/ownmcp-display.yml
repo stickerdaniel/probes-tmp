@@ -1,0 +1,97 @@
+name: ownmcp display rounds
+on:
+  push:
+    branches: [probe/ownmcp-display-rounds]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  faults:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04]
+        part: [display]
+    name: ${{ matrix.part }} ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - run: |
+          echo "HEAD_SHA=$(cat probe/display/head)" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = Windows ]; then { echo "TEMP=$RUNNER_TEMP"; echo "TMP=$RUNNER_TEMP"; echo "CC=clang"; } >> "$GITHUB_ENV"; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          path: repo
+      - name: Hold the Chrome build
+        if: runner.os == 'macOS'
+        working-directory: repo
+        run: bash .github/chrome-stable.sh hold
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: |
+          git log -1 --format='%H %s'
+          bun install --frozen-lockfile --ignore-scripts
+      - name: Build the SQLCipher addon and the ICU library
+        working-directory: repo
+        run: |
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: Prepare Chrome and a desktop
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -qq && sudo apt-get install -y -qq xvfb openbox x11-utils xdotool sway; fi
+          bash .github/chrome-stable.sh
+      - name: Typecheck, lint, the published interfaces and the generated files
+        if: matrix.part == 'static'
+        working-directory: repo
+        run: |
+          bun scripts/action-schema.ts
+          bun scripts/check-boundaries-api.ts --write-api-reports
+          git --no-pager diff
+          bun run typecheck
+          bun run lint
+          bun run check:boundaries
+          bun run check:api
+          git diff --exit-code
+      - name: The whole suites of the packages
+        if: matrix.part == 'suites'
+        working-directory: repo
+        run: bun test --timeout 60000 packages/core packages/contracts packages/actions packages/mirror packages/format packages/browser apps/engine
+      - name: The browser scripts as CI starts them
+        if: matrix.part == 'executor' || matrix.part == 'fixture' || matrix.part == 'browser'
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:${{ matrix.part }}"
+          else
+            bun run e2e:${{ matrix.part }}
+          fi
+      - name: The tests of the display, 15 times
+        if: matrix.part == 'display'
+        working-directory: repo
+        run: |
+          dpkg-query -W xvfb openbox
+          bun test --timeout 60000 --rerun-each 15 packages/browser/display.test.ts
+          ls -la /tmp/.X11-unix /tmp/.*lock || true
+      - name: Planted faults
+        if: endsWith(matrix.part, 'faults')
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun ../probe/display/faults.ts . "
+          else
+            bun ../probe/display/faults.ts . 
+          fi
