@@ -14,9 +14,7 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         head:
-          - { name: answer, sha: 57b0c31850655232d3f9e059e4fef0fb675a7379, base: 07b4d17945dd010f0813db97021d6c5e74799164, breaks: "", mac: "./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-delete.test.ts ./packages/contracts ./apps/engine/src/dispatch.test.ts" }
-          - { name: grok, sha: 75d93d1bcd0f44cca44b028bb115e7fa3d45849a, base: 2e01670e6c6a19ecd9e1925df64ee790a13e0e8a, breaks: "--break \"client connect\" --break \"activity device\"", mac: "./apps/engine/src/client-connect.test.ts ./packages/actions ./apps/engine/src/clients" }
-          - { name: support, sha: 190402fda92393a247e151d03e5deb5ab37c6d3b, base: 9e83c27318d478f747417f6b4545ff8a7eaa5400, breaks: "", mac: "./apps/engine/src/doctor.test.ts ./apps/engine/src/doctor-route.test.ts ./apps/engine/src/client-setup.test.ts" }
+          - { name: limits, sha: 084ad25cb0614ac4e0306209aa0ba64a3b0cac26, base: 7ac6828f973286451afe4200c8e480811324a77b, breaks: "", mac: "./packages/core ./apps/engine/src/saved-accounts.test.ts ./apps/engine/src/connect.test.ts" }
     name: static ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -73,9 +71,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         head:
-          - { name: answer, sha: 57b0c31850655232d3f9e059e4fef0fb675a7379, base: 07b4d17945dd010f0813db97021d6c5e74799164, breaks: "", mac: "./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-delete.test.ts ./packages/contracts ./apps/engine/src/dispatch.test.ts" }
-          - { name: grok, sha: 75d93d1bcd0f44cca44b028bb115e7fa3d45849a, base: 2e01670e6c6a19ecd9e1925df64ee790a13e0e8a, breaks: "--break \"client connect\" --break \"activity device\"", mac: "./apps/engine/src/client-connect.test.ts ./packages/actions ./apps/engine/src/clients" }
-          - { name: support, sha: 190402fda92393a247e151d03e5deb5ab37c6d3b, base: 9e83c27318d478f747417f6b4545ff8a7eaa5400, breaks: "", mac: "./apps/engine/src/doctor.test.ts ./apps/engine/src/doctor-route.test.ts ./apps/engine/src/client-setup.test.ts" }
+          - { name: limits, sha: 084ad25cb0614ac4e0306209aa0ba64a3b0cac26, base: 7ac6828f973286451afe4200c8e480811324a77b, breaks: "", mac: "./packages/core ./apps/engine/src/saved-accounts.test.ts ./apps/engine/src/connect.test.ts" }
     name: tests ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -123,9 +119,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         head:
-          - { name: answer, sha: 57b0c31850655232d3f9e059e4fef0fb675a7379, base: 07b4d17945dd010f0813db97021d6c5e74799164, breaks: "", mac: "./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-delete.test.ts ./packages/contracts ./apps/engine/src/dispatch.test.ts" }
-          - { name: grok, sha: 75d93d1bcd0f44cca44b028bb115e7fa3d45849a, base: 2e01670e6c6a19ecd9e1925df64ee790a13e0e8a, breaks: "--break \"client connect\" --break \"activity device\"", mac: "./apps/engine/src/client-connect.test.ts ./packages/actions ./apps/engine/src/clients" }
-          - { name: support, sha: 190402fda92393a247e151d03e5deb5ab37c6d3b, base: 9e83c27318d478f747417f6b4545ff8a7eaa5400, breaks: "", mac: "./apps/engine/src/doctor.test.ts ./apps/engine/src/doctor-route.test.ts ./apps/engine/src/client-setup.test.ts" }
+          - { name: limits, sha: 084ad25cb0614ac4e0306209aa0ba64a3b0cac26, base: 7ac6828f973286451afe4200c8e480811324a77b, breaks: "", mac: "./packages/core ./apps/engine/src/saved-accounts.test.ts ./apps/engine/src/connect.test.ts" }
     name: faults ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60

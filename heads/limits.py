@@ -1,0 +1,66 @@
+import os, re, subprocess, sys
+
+os.chdir(os.environ.get("REPO", os.getcwd()))
+dry = "--dry" in sys.argv
+J = "packages/core/journal.ts"
+S = "apps/engine/src/saved-accounts.ts"
+T = 'bun test --timeout 60000 ./packages/core/journal.test.ts ./apps/engine/src/saved-accounts.test.ts ./apps/engine/src/connect.test.ts -t "deleted ones|used limits and the wait"'
+TAKE = "if (deleted.length > 0) yield* Effect.mapError(journal.use((held) => held.takeOver(account, deleted)), storeLockedBy);"
+
+faults = {
+    "a-second-takeover-adds-again": [(J, "DO UPDATE SET spent = excluded.spent, taken = excluded.taken", "DO UPDATE SET spent = spent + excluded.spent, taken = taken + excluded.taken")],
+    "only-the-largest-count": [(J, "starts, SUM(spent), SUM(spent) FROM counter", "starts, MAX(spent), MAX(spent) FROM counter")],
+    "the-earliest-hold": [(J, "origin, MAX(until), until_origin FROM cooldown", "origin, MIN(until), until_origin FROM cooldown")],
+    "nothing-is-passed-on": [(J, "sql`DELETE FROM counter WHERE account IN", "sql`DELETE FROM counter WHERE 0 AND account IN")],
+    "no-hold": [(J, "AND until > ${now} GROUP BY origin", "AND 0 GROUP BY origin")],
+    "nothing-is-taken-over": [(S, TAKE, "")],
+    "another-site-counts": [(S, "(integration === site && (", "(integration !== \"\" && (")],
+    "a-disconnected-account-counts": [(S, 'held?._tag === "Erased") ? [account]', 'held?._tag === "Erased" || held?._tag === "Disconnected") ? [account]')],
+    "an-unfinished-deletion-does-not-count": [(S, 'held?._tag === "Deleting" || ', "")],
+    "cleared-before-the-registry-holds-it": [(S, TAKE, TAKE + "\n          yield* Effect.ignore(journal.use((held) => held.passedOn(deleted)));")],
+    "no-reason": [("apps/engine/src/settings.ts", '((balance.taken ?? 0) > 0 ? { spentReason: "deleted_account" as const } : {})', "{}")],
+}
+
+
+def sh(cmd):
+    return subprocess.run(cmd, shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+
+def read(path):
+    return open(path, encoding="utf-8", newline="").read()
+
+
+def write(path, text):
+    open(path, "w", encoding="utf-8", newline="").write(text)
+
+
+wrong = [(name, path, read(path).count(old)) for name, edits in faults.items() for path, old, _ in edits if read(path).count(old) != 1]
+if wrong:
+    print("These faults do not hit exactly one place:", wrong)
+    sys.exit(1)
+if dry:
+    print(f"{len(faults)} faults, each hits one place")
+    sys.exit(0)
+
+
+def red(output):
+    return sorted(set(re.findall(r"^\(fail\) (.*?)(?: \[[\d.]+m?s\])?$", output, re.M)))
+
+
+control = sh(T)
+print("control", control.returncode, red(control.stdout + control.stderr), flush=True)
+missed = [] if control.returncode == 0 else ["control"]
+for name, edits in faults.items():
+    before = {path: read(path) for path, _, _ in edits}
+    for path, old, new in edits:
+        write(path, read(path).replace(old, new))
+    run = sh(T)
+    for path, text in before.items():
+        write(path, text)
+    tests = red(run.stdout + run.stderr)
+    print(f"{name}: exit {run.returncode}, {len(tests)} red", *[f"\n    {test}" for test in tests], flush=True)
+    if run.returncode == 0 or not tests:
+        missed.append(name)
+        print((run.stdout + run.stderr)[-3000:], flush=True)
+print("missed:", missed)
+sys.exit(1 if missed else 0)
