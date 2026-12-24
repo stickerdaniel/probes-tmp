@@ -105,5 +105,10 @@ name = "sidebar"
 required-features = ["custom-protocol", "webview-probe"]
 
 [[test]]
+name = "registry"
+harness = false
+required-features = ["custom-protocol", "webview-probe"]
+
+[[test]]
 name = "gate"
 required-features = ["custom-protocol", "webview-probe"]

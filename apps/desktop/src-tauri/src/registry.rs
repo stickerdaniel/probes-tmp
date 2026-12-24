@@ -331,8 +331,14 @@ fn transport_failure(error: &TransportError) -> Failure {
 }
 
 #[cfg(test)]
+#[path = "../tests/registry/server.rs"]
+mod server;
+
+#[cfg(test)]
 mod tests {
-    use super::{Failure, Limits, MOST, Origin, Recipes, TARGET, digest, repository};
+    use super::server::{Reply, Served, fixtures, recipes_of};
+    use super::{Failure, Limits, MOST, Origin, Recipes, TARGET, repository};
+    use aws_lc_rs::digest::{SHA256, digest as hashed};
     use aws_lc_rs::signature::Ed25519KeyPair;
     use ownmcp_control::generated::RegistryState;
     use ownmcp_control::{Autostart, Registry};
@@ -340,12 +346,13 @@ mod tests {
     use ownmcp_trust::Store;
     use serde::de::DeserializeOwned;
     use serde_json::{Value, json};
-    use std::collections::HashMap;
-    use std::io::{BufRead, BufReader, Read, Write};
-    use std::net::{TcpListener, TcpStream};
+    use std::io::{BufRead, Read, Write};
+    use std::net::TcpListener;
+    use std::ops::Deref;
     use std::path::{Path, PathBuf};
-    use std::sync::{Arc, Barrier, Mutex, PoisonError};
-    use std::time::{Duration, Instant};
+    use std::process::{Command, Stdio};
+    use std::sync::{Arc, Barrier, OnceLock};
+    use std::time::{Duration, Instant, SystemTime};
     use std::{env, fs, thread};
     use tough::schema::{Role, Root, Snapshot, Targets, Timestamp};
     use tough::sign::Sign as _;
@@ -356,8 +363,9 @@ mod tests {
     const REGISTRY_ROOT: &str = "registry-root.json";
     const RELEASE_ROOT: &str = "root.json";
     const PLACE: &str = "OWNMCP_REGISTRY_PLACE";
-    #[cfg(unix)]
     const PORT: &str = "OWNMCP_REGISTRY_PORT";
+    #[cfg(unix)]
+    const ROOM: &str = "OWNMCP_REGISTRY_ROOM";
     const CLOSED_PORT: u16 = 1;
     const WITHIN: Duration = Duration::from_secs(30);
     const PATIENT: Limits = Limits {
@@ -367,50 +375,12 @@ mod tests {
         ..Limits::PRODUCT
     };
 
-    fn fixtures() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../release/tuf/fixtures")
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
     }
 
-    fn recipes_of(scenario: &str) -> Vec<u8> {
-        let mut files = fs::read_dir(fixtures().join(scenario).join("targets")).expect("the fixture has targets");
-        let file = files.next().expect("the fixture has one file").expect("the fixture is readable");
-        fs::read(file.path()).expect("the fixture is readable")
-    }
-
-    #[derive(Clone)]
-    enum Reply {
-        Body(Vec<u8>),
-        Status(u16),
-    }
-
-    #[derive(Default)]
-    struct Served {
-        replies: Mutex<HashMap<String, Reply>>,
-        asked: Mutex<Vec<String>>,
-        silence: Mutex<()>,
-    }
-
-    impl Served {
-        fn answer(&self, stream: TcpStream) -> std::io::Result<()> {
-            let mut lines = BufReader::new(&stream).lines();
-            let request = lines.next().transpose()?.unwrap_or_default();
-            while lines.next().transpose()?.is_some_and(|line| !line.is_empty()) {}
-            let name = request.split_whitespace().nth(1).and_then(|path| path.rsplit('/').next()).unwrap_or_default();
-            self.asked.lock().expect("the record").push(name.to_owned());
-            drop(self.silence.lock().unwrap_or_else(PoisonError::into_inner));
-            let reply = self.replies.lock().expect("the replies").get(name).cloned().unwrap_or(Reply::Status(404));
-            let (status, body) = match reply {
-                Reply::Body(body) => (200, body),
-                Reply::Status(status) => (status, Vec::new()),
-            };
-            let mut stream = &stream;
-            write!(
-                stream,
-                "HTTP/1.1 {status} Fixture\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
-                body.len()
-            )?;
-            stream.write_all(&body)
-        }
+    fn digest(bytes: &[u8]) -> String {
+        hex(hashed(&SHA256, bytes).as_ref())
     }
 
     struct Server {
@@ -418,47 +388,20 @@ mod tests {
         served: Arc<Served>,
     }
 
+    impl Deref for Server {
+        type Target = Served;
+
+        fn deref(&self) -> &Served {
+            &self.served
+        }
+    }
+
     impl Server {
         fn new(scenario: &str) -> Server {
             let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
             let port = listener.local_addr().expect("an address").port();
-            let served = Arc::new(Served::default());
-            let shared = Arc::clone(&served);
-            thread::spawn(move || {
-                for stream in listener.incoming().map_while(Result::ok) {
-                    let served = Arc::clone(&shared);
-                    thread::spawn(move || served.answer(stream));
-                }
-            });
-            let server = Server { port, served };
-            server.serve(scenario);
-            server
-        }
-
-        fn serve(&self, scenario: &str) {
-            self.served.replies.lock().expect("the replies").clear();
-            for folder in ["metadata", "targets"] {
-                for entry in fs::read_dir(fixtures().join(scenario).join(folder)).expect("the fixture exists") {
-                    let entry = entry.expect("the fixture is readable");
-                    if let Ok(body) = fs::read(entry.path()) {
-                        self.reply(&entry.file_name().to_string_lossy(), Reply::Body(body));
-                    }
-                }
-            }
-        }
-
-        fn reply(&self, name: &str, reply: Reply) {
-            self.served.replies.lock().expect("the replies").insert(name.to_owned(), reply);
-        }
-
-        fn asked(&self, name: &str) -> usize {
-            self.served
-                .asked
-                .lock()
-                .expect("the record")
-                .iter()
-                .filter(|asked| asked.ends_with(name))
-                .count()
+            let served = Served::start(listener, scenario);
+            Server { port, served }
         }
 
         fn origin(&self) -> Origin {
@@ -613,7 +556,7 @@ mod tests {
     #[test]
     fn a_silent_server_neither_delays_an_answer_nor_ends_the_engine() {
         let server = Server::new(FIRST);
-        let silence = server.served.silence.lock().expect("the server falls silent");
+        let silence = server.silence.lock().expect("the server falls silent");
         let (device, place) = (Device::new(), Device::new());
         let limits = Limits {
             attempt: WITHIN,
@@ -651,7 +594,7 @@ mod tests {
         let server = Server::new(FIRST);
         let device = Device::new();
         let recipes = device.starts(server.origin());
-        let silence = server.served.silence.lock().expect("the server waits");
+        let silence = server.silence.lock().expect("the server waits");
         let together = Barrier::new(10);
         thread::scope(|scope| {
             for _ in 0..10 {
@@ -799,7 +742,7 @@ mod tests {
             let server = Server::new(FIRST);
             let device = Device::new();
             let recipes = device.starts(Origin { limits, ..server.origin() });
-            let silence = server.served.silence.lock().expect("the server falls silent");
+            let silence = server.silence.lock().expect("the server falls silent");
             let started = Instant::now();
             assert_eq!(refreshed(&recipes).failure, Some(Failure::Offline));
             assert!(started.elapsed() < Duration::from_secs(10), "{limits:?}: {:?}", started.elapsed());
@@ -870,9 +813,10 @@ mod tests {
     fn limited() {
         let place = PathBuf::from(env::var_os(PLACE).expect("the parent test names the place"));
         let port = env::var(PORT).expect("the parent test names the port").parse().expect("a port");
+        let room = env::var(ROOM).expect("the parent test names the room").parse().expect("a number");
         let limit = libc::rlimit {
-            rlim_cur: 1024,
-            rlim_max: 1024,
+            rlim_cur: room,
+            rlim_max: room,
         };
         unsafe {
             libc::signal(libc::SIGXFSZ, libc::SIG_IGN);
@@ -883,18 +827,33 @@ mod tests {
     }
 
     #[cfg(unix)]
+    fn fails_with_room_for(bytes: &str, device: &Device, server: &Server) {
+        let status = Command::new(env::current_exe().expect("the test binary"))
+            .args(["--exact", "registry::tests::limited", "--ignored", "--test-threads=1"])
+            .envs([
+                (PLACE, device.0.path().as_os_str()),
+                (PORT, server.port.to_string().as_ref()),
+                (ROOM, bytes.as_ref()),
+            ])
+            .stdout(Stdio::null())
+            .status()
+            .expect("the child runs");
+        assert!(status.success(), "a run with room for {bytes} bytes is no storage failure");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_empty_device_on_a_full_disk_is_a_storage_failure() {
+        fails_with_room_for("0", &Device::new(), &Server::new(FIRST));
+    }
+
+    #[cfg(unix)]
     #[test]
     fn a_disk_without_room_is_a_storage_failure_and_keeps_the_whole_trust_state() {
         let server = Server::new(FIRST);
         let (device, _) = Device::at(&server);
         let before = device.state_of_trust();
-        let status = std::process::Command::new(env::current_exe().expect("the test binary"))
-            .args(["--exact", "registry::tests::limited", "--ignored", "--test-threads=1"])
-            .envs([(PLACE, device.0.path().as_os_str()), (PORT, server.port.to_string().as_ref())])
-            .stdout(std::process::Stdio::null())
-            .status()
-            .expect("the child runs");
-        assert!(status.success());
+        fails_with_room_for("1024", &device, &server);
         assert_eq!(device.state_of_trust(), before);
         assert!(!device.trust().join("trust.json.damaged").exists());
     }
@@ -904,13 +863,11 @@ mod tests {
         body.as_object_mut().expect("an object").extend(fields.as_object().expect("an object").clone());
         let role: T = serde_json::from_value(body.clone()).expect("a role");
         let signature = key.sign(&role.canonical_form().expect("the canonical text"));
-        let signature: String = signature.as_ref().iter().map(|byte| format!("{byte:02x}")).collect();
-        serde_json::to_vec(&json!({ "signed": body, "signatures": [{ "keyid": key_id(key), "sig": signature }] })).expect("JSON")
+        serde_json::to_vec(&json!({ "signed": body, "signatures": [{ "keyid": key_id(key), "sig": hex(signature.as_ref()) }] })).expect("JSON")
     }
 
     fn key_id(key: &Ed25519KeyPair) -> String {
-        let id = key.tuf_key().key_id().expect("a key id");
-        id.iter().map(|byte| format!("{byte:02x}")).collect()
+        hex(&key.tuf_key().key_id().expect("a key id"))
     }
 
     fn root_1500(key: &Ed25519KeyPair) -> Vec<u8> {
@@ -920,19 +877,18 @@ mod tests {
         signed::<Root>(key, "root", 1500, &fields)
     }
 
-    fn serve_signed(server: &Server, key: &Ed25519KeyPair, recipes: &[u8]) {
+    fn serve_signed(server: &Server, key: &Ed25519KeyPair, version: u64, recipes: &[u8]) {
         let hash = digest(recipes);
-        let file = format!("{hash}.{TARGET}");
         let listed = json!({ "targets": { TARGET: { "length": recipes.len(), "hashes": { "sha256": hash } } } });
-        let snapshot = json!({ "meta": { "targets.json": { "version": 1 } } });
-        let timestamp = json!({ "meta": { "snapshot.json": { "version": 1 } } });
+        let snapshot = json!({ "meta": { "targets.json": { "version": version } } });
+        let timestamp = json!({ "meta": { "snapshot.json": { "version": version } } });
         for (name, body) in [
-            ("1.targets.json", signed::<Targets>(key, "targets", 1, &listed)),
-            ("1.snapshot.json", signed::<Snapshot>(key, "snapshot", 1, &snapshot)),
-            ("timestamp.json", signed::<Timestamp>(key, "timestamp", 1, &timestamp)),
-            (file.as_str(), recipes.to_vec()),
+            (format!("{version}.targets.json"), signed::<Targets>(key, "targets", version, &listed)),
+            (format!("{version}.snapshot.json"), signed::<Snapshot>(key, "snapshot", version, &snapshot)),
+            ("timestamp.json".into(), signed::<Timestamp>(key, "timestamp", version, &timestamp)),
+            (format!("{hash}.{TARGET}"), recipes.to_vec()),
         ] {
-            server.reply(name, Reply::Body(body));
+            server.reply(&name, Reply::Body(body));
         }
     }
 
@@ -944,7 +900,7 @@ mod tests {
         fs::create_dir_all(device.trust()).expect("the folder of line 1");
         fs::write(device.trust().join("trust.json"), json!({ "root": root }).to_string()).expect("the state of line 1");
         let (old, new) = (Server::new(FIRST), Server::new(FIRST));
-        serve_signed(&old, &key, b"recipes of line 1");
+        serve_signed(&old, &key, 1, b"recipes of line 1");
         let line_1 = device.starts(old.origin());
         let line_2 = device.starts(Origin { line: 2, ..new.origin() });
         for _ in 0..2 {
@@ -953,6 +909,185 @@ mod tests {
             assert_eq!((two.line, contents(&two)), (2, recipes_of(FIRST)));
         }
         assert_eq!(Store::new(device.trust()).root_version().expect("the state of line 1"), Some(1500));
+    }
+
+    fn serve_deep_timestamp(server: &Server, key: &Ed25519KeyPair, version: u64, depth: u32) {
+        let note = (0..depth).fold(json!(1), |inner, _| Value::Array(vec![inner]));
+        let fields = json!({ "meta": { "snapshot.json": { "version": 2 } }, "note": note });
+        server.reply("timestamp.json", Reply::Body(signed::<Timestamp>(key, "timestamp", version, &fields)));
+    }
+
+    fn at_release_2(server: &Server, key: &Ed25519KeyPair) -> Device {
+        let device = Device::new();
+        fs::write(device.0.path().join(SHIPPED), root_1500(key)).expect("the root of the test");
+        serve_signed(server, key, 2, b"release 2");
+        passed(&device.starts(origin_of(device.0.path(), server.port)));
+        device
+    }
+
+    fn first_refused_depth() -> u32 {
+        static FOUND: OnceLock<u32> = OnceLock::new();
+        *FOUND.get_or_init(|| {
+            let (server, key) = (Server::new(FIRST), Ed25519KeyPair::generate().expect("a key"));
+            let device = at_release_2(&server, &key);
+            let (mut passes, mut refused) = (0, 1024);
+            for version in 3.. {
+                if refused - passes == 1 {
+                    break;
+                }
+                let depth = u32::midpoint(passes, refused);
+                serve_deep_timestamp(&server, &key, version, depth);
+                match refreshed(&device.starts(origin_of(device.0.path(), server.port))).failure {
+                    None => passes = depth,
+                    Some(_) => refused = depth,
+                }
+            }
+            refused
+        })
+    }
+
+    #[test]
+    fn a_deep_timestamp_opens_no_way_back_to_an_older_release() {
+        let refused = first_refused_depth();
+        let (server, key) = (Server::new(FIRST), Ed25519KeyPair::generate().expect("a key"));
+        let device = at_release_2(&server, &key);
+        for (depth, failure) in [(refused, Some(Failure::Refused)), (refused + 1, Some(Failure::Refused)), (refused - 1, None)] {
+            let next = || refreshed(&device.starts(origin_of(device.0.path(), server.port)));
+            serve_signed(&server, &key, 2, b"release 2");
+            serve_deep_timestamp(&server, &key, 3, depth);
+            let deep = next();
+            serve_signed(&server, &key, 1, b"release 1");
+            let replay = next();
+            assert_eq!((deep.failure, replay.failure), (failure, Some(Failure::Refused)), "{depth} levels");
+            assert_eq!(contents(&replay), b"release 2");
+            assert!(!device.trust().join("trust.json.damaged").exists());
+        }
+    }
+
+    #[test]
+    fn the_deepest_timestamp_that_passes_is_read_again_by_the_next_start() {
+        let depth = first_refused_depth() - 1;
+        let (server, key) = (Server::new(FIRST), Ed25519KeyPair::generate().expect("a key"));
+        let device = at_release_2(&server, &key);
+        serve_deep_timestamp(&server, &key, 3, depth);
+        for _ in 0..2 {
+            assert_eq!(contents(&passed(&device.starts(origin_of(device.0.path(), server.port)))), b"release 2");
+            assert_eq!(Store::new(device.trust()).root_version().expect("the state is readable"), Some(1500));
+            assert!(!device.trust().join("trust.json.damaged").exists());
+        }
+    }
+
+    const SHIPPED: &str = "shipped-root.json";
+    const MOST_KILLS: u32 = 60;
+
+    fn origin_of(device: &Path, port: u16) -> Origin {
+        Origin {
+            root: fs::read(device.join(SHIPPED)).expect("the root of the test"),
+            ..origin(port, REGISTRY_ROOT)
+        }
+    }
+
+    #[test]
+    #[ignore = "the kill test runs this as its child process"]
+    fn killed() {
+        let device = PathBuf::from(env::var_os(PLACE).expect("the parent test names the place"));
+        let port = env::var(PORT).expect("the parent test names the port").parse().expect("a port");
+        refreshed(&Recipes::new(&device, origin_of(&device, port)));
+    }
+
+    fn kill_a_run(device: &Path, port: u16, pause: Duration, reached: impl Fn() -> bool) {
+        let mut child = Command::new(env::current_exe().expect("the test binary"))
+            .args(["--exact", "registry::tests::killed", "--ignored", "--test-threads=1"])
+            .envs([(PLACE, device.as_os_str()), (PORT, port.to_string().as_ref())])
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("the child runs");
+        let started = Instant::now();
+        while !reached() {
+            assert!(started.elapsed() < WITHIN, "the child writes no file");
+            thread::yield_now();
+        }
+        thread::sleep(pause);
+        child.kill().expect("the child is killed");
+        child.wait().expect("the child ends");
+    }
+
+    fn random_pause() -> Duration {
+        let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).expect("a time");
+        Duration::from_micros(u64::from(now.subsec_nanos()) / 100 % 30_000)
+    }
+
+    fn is_part(length: u64, whole: usize) -> bool {
+        !cfg!(target_os = "linux") || (length > 0 && length < whole as u64)
+    }
+
+    fn copy(from: &Path, to: &Path) {
+        fs::create_dir_all(to).expect("a folder");
+        for entry in fs::read_dir(from).expect("the folder exists") {
+            let entry = entry.expect("an entry");
+            let place = to.join(entry.file_name());
+            if entry.path().is_dir() {
+                copy(&entry.path(), &place);
+            } else {
+                fs::copy(entry.path(), place).expect("a copied file");
+            }
+        }
+    }
+
+    #[test]
+    fn a_killed_app_keeps_a_whole_file_and_its_next_run_loads_the_news() {
+        let key = Ed25519KeyPair::generate().expect("a key");
+        let (first, news) = (b"the first recipes".to_vec(), vec![b'n'; usize::try_from(MOST).expect("a length")]);
+        let test_binary = env::current_exe().expect("the test binary");
+        let on_disk = test_binary.parent().expect("the folder of the test binary");
+        let device = Device(tempfile::tempdir_in(on_disk).expect("a temporary directory"));
+        let (place, registry, saved) = (device.0.path(), device.0.path().join("registry"), device.0.path().join("saved"));
+        let file = device.line().join(format!("{}.json", digest(&news)));
+        let temporary = file.with_extension("json.tmp");
+        fs::write(place.join(SHIPPED), root_1500(&key)).expect("the root of the test");
+        let server = Server::new(FIRST);
+        let starts = || device.starts(origin_of(place, server.port));
+        serve_signed(&server, &key, 1, &first);
+        let good = passed(&starts());
+        copy(&registry, &saved);
+        serve_signed(&server, &key, 2, &news);
+
+        let begun = || temporary.exists() || file.exists();
+        let (mut kills, mut parts, mut unnamed) = (0, 0, 0);
+        while parts < 3 || unnamed < 1 {
+            assert!(
+                kills < MOST_KILLS,
+                "{kills} kills left a part of the file {parts} times and a file that state.json does not name {unnamed} times"
+            );
+            fs::remove_dir_all(&registry).expect("the folder of the last round");
+            copy(&saved, &registry);
+            match kills % 4 {
+                0 | 2 if unnamed < 1 => kill_a_run(place, server.port, Duration::ZERO, || file.exists()),
+                3 => kill_a_run(place, server.port, random_pause(), begun),
+                _ => kill_a_run(place, server.port, Duration::ZERO, begun),
+            }
+            kills += 1;
+            parts += u32::from(fs::metadata(&temporary).is_ok_and(|part| is_part(part.len(), news.len())));
+
+            let app = starts();
+            let shown = app.state();
+            let kept = last_good(&shown) == last_good(&good);
+            unnamed += u32::from(kept && file.exists());
+            assert!(!file.exists() || fs::read(&file).expect("the news") == news, "a part has the name of the file");
+            assert!(contents(&shown) == if kept { first.as_slice() } else { news.as_slice() });
+            assert!(contents(&passed(&app)) == news);
+            assert!(device.files().iter().all(|name| !name.ends_with(".tmp")), "{:?}", device.files());
+        }
+        println!("{kills} kills, {parts} with a part of the file, {unnamed} between the file and state.json");
+    }
+
+    #[test]
+    fn a_part_of_a_file_that_the_registry_no_longer_names_goes_with_the_next_run() {
+        let server = Server::new(FIRST);
+        let (device, _) = Device::at(&server);
+        fs::write(device.line().join(format!("{}.tmp", name_of(NEWS))), b"{").expect("a killed run left a part");
+        passed(&device.starts(server.origin()));
+        assert_eq!(device.files(), [name_of(FIRST)]);
     }
 
     #[test]
