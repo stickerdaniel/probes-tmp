@@ -21,7 +21,7 @@ const until = async <A>(what: string, ms: number, find: () => Promise<A | undefi
   const deadline = Date.now() + ms;
   for (;;) {
     const found = await Promise.resolve(find()).catch(() => undefined);
-    if (found !== undefined && found !== false) return found;
+    if (found !== undefined && found !== null && found !== false) return found;
     if (Date.now() > deadline) {
       await diagnosed(what);
       throw new Error(`${what} did not happen within ${ms} ms.`);
@@ -96,7 +96,7 @@ const ask = await until("The page of the app", 60_000, async () => {
   const waiting = new Map<number, (value: unknown) => void>();
   socket.onmessage = ({ data }) => {
     const answer = JSON.parse(String(data));
-    waiting.get(answer.id)?.(answer.result?.result?.value ?? answer);
+    waiting.get(answer.id)?.(answer.error === undefined && answer.result?.exceptionDetails === undefined ? (answer.result?.result?.value ?? null) : answer);
   };
   let id = 0;
   return (asked: { readonly expression: string } | { readonly method: string; readonly params: object }) =>
@@ -346,7 +346,14 @@ const cancelled = async () => {
   chrome = 0;
 };
 
-if (scenario === "open") {
+if (scenario === "calls") {
+  for (const calls of [2, 3])
+    for (let round = 1; round <= rounds; round += 1) {
+      const answers: ReadonlyArray<string> = await evaluate(`front.burst(${calls})`);
+      say({ calls, round, opened: answers.filter((answer) => answer === "open").length, others: answers.filter((answer) => answer !== "open") });
+      await Bun.sleep(30);
+    }
+} else if (scenario === "open") {
   const ways: ReadonlyArray<readonly [Input, Case["way"]]> = [["mouse", "pointer"], ["Enter", "Tab"], ["Enter held 1 s with key repeat", "Tab"]];
   for (let round = 1; round <= rounds; round += 1)
     for (const [input, way] of ways) {
@@ -389,6 +396,10 @@ const table = names.map((name) => {
   const count = (holds: (row: Record<string, any>) => boolean) => `${held.filter(holds).length} of ${held.length}`;
   return `| ${label} | ${name} | ${count((row) => row.clicks === 1)} | ${count((row) => row.inFront)} | ${count((row) => row.starts === 1)} | ${count((row) => row.windows?.length === 1)} | ${count((row) => row.third.everInFront)} |`;
 });
+for (const calls of [2, 3]) {
+  const held = rows.filter((row) => row.calls === calls);
+  if (held.length > 0) table.push(`| ${label} | ${calls} calls at once, all open | ${held.filter(({ opened }) => opened === calls).length} of ${held.length} | | | | |`);
+}
 const text = ["| Scenario | Case | One click at the button | Sign-in window in front | One start sent | One new window | Third process in front |", "| --- | --- | --- | --- | --- | --- | --- |", ...table].join("\n");
 console.log(text);
 fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY ?? path.join(out, "summary.md"), `${text}\n`);

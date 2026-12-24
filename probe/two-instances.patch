@@ -1,0 +1,43 @@
+--- a/apps/engine/src/windows/pipe.ts
++++ b/apps/engine/src/windows/pipe.ts
+@@ -252,13 +252,13 @@
+     return yield* new EndpointUnavailable({ endpoint: endpoint.path, reason: reasonOf("CreateNamedPipeW", error) });
+   }
+   let stopped = false;
+-  let waiting: bigint | undefined = first;
+-  const serve = async () => {
++  const waiting = new Set<bigint>();
++  const serve = async (first: bigint) => {
+     for (let handle = first; !stopped; ) {
+-      waiting = handle;
++      waiting.add(handle);
+       const connected = await overlapped(handle, (block) => api.ConnectNamedPipe(handle, block));
+       if (stopped) return;
+-      waiting = undefined;
++      waiting.delete(handle);
+       const next = create(false);
+       if (connected.ok || connected.error === errors.pipeConnected) accept(pipeDuplex(handle));
+       else api.CloseHandle(handle);
+@@ -269,15 +269,17 @@
+       handle = next;
+     }
+   };
+-  void serve();
++  void serve(first);
++  const second = create(false);
++  if (second !== invalidHandle) void serve(second);
+   const listener: Listener = {
+     close: () => {
+       stopped = true;
+-      if (waiting !== undefined) {
+-        api.CancelIoEx(waiting, null);
+-        api.CloseHandle(waiting);
+-        waiting = undefined;
++      for (const handle of waiting) {
++        api.CancelIoEx(handle, null);
++        api.CloseHandle(handle);
+       }
++      waiting.clear();
+       security.free();
+     },
+   };

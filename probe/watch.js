@@ -53,7 +53,14 @@
     const { x, y, width, height } = element.getBoundingClientRect();
     return width === 0 ? null : { x: x + width / 2, y: y + height / 2, ratio: devicePixelRatio };
   };
+  const internals = () => window.__TAURI_INTERNALS__;
+  const burst = async (calls) => {
+    const opened = await Promise.allSettled(Array.from({ length: calls }, () => internals().invoke("rpc_open", { incoming: `__CHANNEL__:${internals().transformCallback(() => undefined)}` })));
+    for (const call of opened) if (call.status === "fulfilled") await internals().invoke("rpc_close", { id: call.value });
+    return opened.map((call) => (call.status === "fulfilled" ? "open" : String(call.reason)));
+  };
   window.front = {
+    burst,
     events,
     requests,
     ipc,
