@@ -13,12 +13,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "stores-faults-1", "os": "ubuntu-latest", "sha": "b66c79df5d29da3231448f76ddcb1a9e084afd2f", "native": true}
-          - {"name": "stores-faults-2", "os": "ubuntu-latest", "sha": "b66c79df5d29da3231448f76ddcb1a9e084afd2f", "native": true}
-          - {"name": "stores-faults-3", "os": "ubuntu-latest", "sha": "b66c79df5d29da3231448f76ddcb1a9e084afd2f", "native": true}
-          - {"name": "delete-probe", "os": "ubuntu-latest", "sha": "1f367817b7bc60caadb0bca4fbec31f633c54739", "native": true}
-          - {"name": "top-static", "os": "ubuntu-latest", "sha": "c58febac6a17e29e646e08095dc50f1ead325d59", "native": false}
-          - {"name": "top-setup-mac", "os": "macos-latest", "sha": "c58febac6a17e29e646e08095dc50f1ead325d59", "native": true}
+          - {"name": "top-suite-1", "os": "ubuntu-latest", "sha": "c58febac6a17e29e646e08095dc50f1ead325d59", "native": true}
+          - {"name": "top-suite-2", "os": "ubuntu-latest", "sha": "c58febac6a17e29e646e08095dc50f1ead325d59", "native": true}
+          - {"name": "top-suite-3", "os": "ubuntu-latest", "sha": "c58febac6a17e29e646e08095dc50f1ead325d59", "native": true}
+          - {"name": "top-faults-setup", "os": "ubuntu-latest", "sha": "c58febac6a17e29e646e08095dc50f1ead325d59", "native": true}
+          - {"name": "top-faults-rest", "os": "ubuntu-latest", "sha": "c58febac6a17e29e646e08095dc50f1ead325d59", "native": true}
+          - {"name": "top-windows", "os": "windows-latest", "sha": "c58febac6a17e29e646e08095dc50f1ead325d59", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
