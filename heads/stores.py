@@ -32,7 +32,7 @@ faults = {
     "a-later-lock-keeps-the-loss": ([(P, "refused !== undefined && waits(held) ?", "refused !== undefined && held.state !== \"key_missing\" && waits(held) ?")], engine, "once the key service is locked again"),
     "a-disk-error-is-damage": ([(S, "cause.code === corrupt ||", "cause.code === corrupt || cause.code === 10 ||")], engine, "a disk error while a store opens"),
     "a-damaged-page-is-another-version": ([(S, 'refused(isDamage(cause) ? "Damaged" : reason,', "refused(reason,")], store, "counts as damaged"),
-    "an-empty-file-is-another-version": ([(S, ' && (yield* attempt("open", () => isEmpty(options.path)))', " && isDamage(undefined)")], store, "counts as damaged"),
+    "an-empty-file-is-another-version": ([(S, " && isEmpty(options.path))", " && isDamage(undefined))")], store, "counts as damaged"),
     "damage-looks-unknown": ([(K, '  if (isUnreadable(error)) return "unreadable";\n', "")], engine, "tells journal with"),
     "the-old-file-is-deleted": ([(S, "    renameSync(from.store, to.store);\n", "    removed([from.store]);\n")], engine, "puts the old file aside"),
     "the-new-store-comes-first": ([(P, RENEWAL, '      yield* start(createdBy("renew"));\n      if (state !== "missing") yield* Effect.catch(setAside(file), refusal);\n')], engine, "puts the old file aside"),
@@ -80,6 +80,7 @@ wrong = [(name, path, read(path).count(old)) for name, (edits, _, _) in faults.i
 if wrong:
     print("These faults do not hit exactly one place:", wrong)
     sys.exit(1)
+share, shares = (int(part) for part in os.environ.get("SHARE", "1/1").split("/"))
 if dry:
     print(f"{len(faults)} faults, each hits one place")
     sys.exit(0)
@@ -89,12 +90,13 @@ def red(output):
     return sorted(set(re.findall(r"^\(fail\) (.*?)(?: \[[\d.]+m?s\])?$", output, re.M)))
 
 
-control = sh("|".join(sorted({only for _, _, only in faults.values()})), [engine, credential, store, registry])
+mine = list(faults.values())[share - 1 :: shares]
+control = sh("|".join(sorted({only for _, _, only in mine})), sorted({file for _, file, _ in mine}))
 print("control", control.returncode, red(control.stdout + control.stderr), flush=True)
 missed = [] if control.returncode == 0 else ["control"]
 if missed:
     print((control.stdout + control.stderr)[-6000:], flush=True)
-for name, (edits, file, only) in faults.items():
+for name, (edits, file, only) in list(faults.items())[share - 1 :: shares]:
     before = {path: read(path) for path, _, _ in edits}
     for path, old, new in edits:
         write(path, read(path).replace(old, new))
