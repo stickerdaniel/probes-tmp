@@ -1,7 +1,5 @@
 set +e
-bun test --timeout 120000 ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-turns.test.ts ./apps/engine/src/account-pause.test.ts ./apps/engine/src/saved-accounts.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/grant-actions.test.ts ./apps/engine/src/dispatch.test.ts ./apps/engine/src/shutdown.test.ts ./apps/engine/test/lease.test.ts ./apps/engine/test/authority.test.ts ./packages/core ./packages/contracts; c=$?
-bun run e2e:fixture; d=$?
-echo "== the new test without the neighbour, red is right"
-git fetch -q --depth 1 origin e68c7b60f5441d4dc1474119a37b9c61af49f161 && git checkout -q FETCH_HEAD && bun test --timeout 120000 ./apps/engine/src/account-disconnect.test.ts; e=$?
-echo "tests $c chrome $d alone $e"
-exit $((c + d))
+bun test --timeout 120000 ./packages/core ./packages/actions ./packages/contracts ./packages/front ./apps/engine/src; c=$?
+python3 -I ../probe/a15/faults.py; f=$?
+echo "tests $c faults $f"
+exit $((c + f))
