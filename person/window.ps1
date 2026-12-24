@@ -128,12 +128,12 @@ function Write-Into($seen, $field, [string]$text) {
   $id = $field.GetRuntimeId() -join '.'
   [Keys]::WithControl(65)
   foreach ($letter in $text.ToCharArray()) {
-    if ([Keys]::GetForegroundWindow() -ne $handle) { End-Here 'another window came to the front' }
+    if ([Keys]::GetForegroundWindow() -ne $handle) { End-Here "another window came to the front, $(In-Front)" }
     for ($look = 0; (Focused-Id) -ne $id; $look++) {
       if ($look -ge 10) { End-Here 'the field lost the focus' }
       Start-Sleep -Milliseconds 100
     }
-    if ([Keys]::GetForegroundWindow() -ne $handle) { End-Here 'another window came to the front' }
+    if ([Keys]::GetForegroundWindow() -ne $handle) { End-Here "another window came to the front, $(In-Front)" }
     [Keys]::Letter($letter)
     Start-Sleep -Milliseconds (Get-Random -Minimum 40 -Maximum 110)
   }

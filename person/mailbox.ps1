@@ -101,8 +101,9 @@ try {
   $why = $_.Exception; while ($why.InnerException -and $why -isnot [Ended]) { $why = $why.InnerException }
   if ($why -is [Ended]) { Say "stopped: $($why.Message)" } else { Say "stopped: an error of the kind $($why.GetType().Name) at the step $step of the mailbox" }
 } finally {
+  $ErrorActionPreference = 'Continue'
   $password = $null; $code = $null; $text = $null
-  if ($chrome) { taskkill /T /F /PID $chrome.Id 2>&1 | Out-Null }
+  if ($chrome) { cmd.exe /c "taskkill /T /F /PID $($chrome.Id) >nul 2>&1" }
   for ($i = 0; $i -lt 20 -and (Test-Path $folder); $i++) { Remove-Item $folder -Recurse -Force -ErrorAction Ignore; Start-Sleep -Milliseconds 500 }
   if (Test-Path $folder) { Say 'the browser folder of the mailbox is still there' } else { Say 'the browser folder of the mailbox is deleted' }
   try { $pipe.WaitForPipeDrain() } catch { }

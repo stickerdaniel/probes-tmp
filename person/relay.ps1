@@ -15,7 +15,7 @@ while ($null -ne ($line = $typist.reader.ReadLine())) {
   if ($line -eq 'typed the name and the password') { $since = Get-Date }
   Say $line
   if ($line -eq 'asks for a code') {
-    Start-Process cmd.exe -ArgumentList '/c', $Start -WindowStyle Hidden
+    Start-Process conhost.exe -ArgumentList '--headless', 'cmd.exe', '/c', $Start -WindowStyle Hidden
     $mailbox = Reach 'ownmcp-mailbox'
     $mailbox.writer.WriteLine($in.ReadLine()); $mailbox.writer.WriteLine($in.ReadLine()); $mailbox.writer.WriteLine($since.ToString('o'))
     $code = 'none'

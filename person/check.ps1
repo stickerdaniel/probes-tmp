@@ -13,7 +13,7 @@ $found = 0; $kept = 0; $files = 0
 function Test-Text([string]$text, [string]$where) {
   foreach ($form in $forms) {
     if ($text.IndexOf($form.text, [StringComparison]::Ordinal) -lt 0) { continue }
-    if ($form.needle -eq 1 -and $where -match '\\folder\\browser\\[0-9a-f]+\\profile\\Default\\(Login Data|Web Data)(-journal|-wal)?$') { $script:kept++; "KEPT BY CHROME the name in $($Matches[1])"; continue }
+    if ($form.needle -eq 1 -and $where -match '\\folder\\browser\\[0-9a-f]+\\profile\\Default\\(Login Data|Web Data|Sessions\\(?:Session|Tabs)_\d+)(-journal|-wal)?$') { $script:kept++; "KEPT BY CHROME the name in $($Matches[1])"; continue }
     $script:found++; "FOUND value $($form.needle) as $($form.way) in $where"
   }
 }
