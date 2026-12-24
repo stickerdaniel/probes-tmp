@@ -14,7 +14,7 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         head:
-          - { name: writes, sha: 0e3f16730ab439d831d5aa6e84030e3650d2bd09, base: draft/open-calls, breaks: "", mac: "./apps/engine/src/device-activity.test.ts", just: "./packages/core/journal.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/src/grant-actions.test.ts" }
+          - { name: writes, sha: 0e3f16730ab439d831d5aa6e84030e3650d2bd09, base: 9600b52f69770f650c333647fef4ec7abeaf03f5, breaks: "", mac: "./apps/engine/src/device-activity.test.ts", just: "./packages/core/journal.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/src/grant-actions.test.ts" }
     name: static ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -72,7 +72,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         part: [1, 2, 3]
         head:
-          - { name: writes, sha: 0e3f16730ab439d831d5aa6e84030e3650d2bd09, base: draft/open-calls, breaks: "", mac: "./apps/engine/src/device-activity.test.ts", just: "./packages/core/journal.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/src/grant-actions.test.ts" }
+          - { name: writes, sha: 0e3f16730ab439d831d5aa6e84030e3650d2bd09, base: 9600b52f69770f650c333647fef4ec7abeaf03f5, breaks: "", mac: "./apps/engine/src/device-activity.test.ts", just: "./packages/core/journal.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/src/grant-actions.test.ts" }
         exclude:
           - { os: macos-latest, part: 2 }
           - { os: macos-latest, part: 3 }
@@ -130,7 +130,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         head:
-          - { name: writes, sha: 0e3f16730ab439d831d5aa6e84030e3650d2bd09, base: draft/open-calls, breaks: "", mac: "./apps/engine/src/device-activity.test.ts", just: "./packages/core/journal.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/src/grant-actions.test.ts" }
+          - { name: writes, sha: 0e3f16730ab439d831d5aa6e84030e3650d2bd09, base: 9600b52f69770f650c333647fef4ec7abeaf03f5, breaks: "", mac: "./apps/engine/src/device-activity.test.ts", just: "./packages/core/journal.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/src/grant-actions.test.ts" }
     name: faults ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
