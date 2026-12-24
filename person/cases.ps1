@@ -66,9 +66,9 @@ foreach ($case in $Cases.Split(',')) {
     $right = $found
     "PROOF $case $(if ($right) { 'found' } else { 'MISSED' }): $(if ($here) { 'in what was said' } else { ($report | Where-Object { $_ -like 'FOUND*' } | Select-Object -First 2) -join '; ' })"
   } else {
-    $right = -not $found -and $heard -eq $expected[$variant][0] -and $result -and (& $expected[$variant][1] $result)
+    $right = -not $found -and ($variant -ne 'plan' -or $report[-1] -like '*kept by Chrome 0*') -and $heard -eq $expected[$variant][0] -and $result -and (& $expected[$variant][1] $result)
     "CASE $case $(if ($right) { 'right' } else { 'WRONG' }) | $($report[-1])"
-    if ($found) { $report | Where-Object { $_ -like 'FOUND*' } | Select-Object -First 8 }
+    $report | Where-Object { $_ -like 'FOUND*' -or $_ -like 'KEPT*' } | Select-Object -First 8
     if (-not $right) { "heard: $(if ($here) { 'hidden' } else { $heard })"; "expected: $($expected[$variant][0])" }
     if (-not $here) { $log.Split("`n") | Where-Object { $_ -match '^(FIRST|AGAIN|RESULT|The sign-in|Stopped|All|read|  reply)' } }
   }

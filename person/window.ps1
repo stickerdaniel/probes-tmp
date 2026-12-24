@@ -8,6 +8,10 @@ public static class Keys {
   [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, Input[] inputs, int size);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint x, uint y, uint data, IntPtr extra);
+  public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(120); mouse_event(2, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
   static void Send(ushort vk, ushort scan, uint flags) { var one = new Input { type = 1, key = new Key { vk = vk, scan = scan, flags = flags } }; SendInput(1, new[] { one }, 40); }
   public static void Letter(char letter) { Send(0, letter, 4); Send(0, letter, 6); }
@@ -18,6 +22,7 @@ public static class Keys {
 class Ended : System.Exception { Ended([string]$why) : base($why) {} }
 function End-Here([string]$why) { throw [Ended]::new($why) }
 
+[void][Keys]::SetProcessDPIAware()
 $root = [System.Windows.Automation.AutomationElement]::RootElement
 $any = [System.Windows.Automation.Condition]::TrueCondition
 function Kind($type) { New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $type) }
@@ -99,17 +104,30 @@ function Settled([string[]]$leaving, [int]$seconds) {
   End-Here 'no page settled in time'
 }
 
+function Focused-Id { try { [System.Windows.Automation.AutomationElement]::FocusedElement.GetRuntimeId() -join '.' } catch { '' } }
+
 function Write-Into($seen, $field, [string]$text) {
   $handle = [IntPtr]$seen.window.Current.NativeWindowHandle
-  [Keys]::Press(18)
-  [void][Keys]::SetForegroundWindow($handle)
+  for ($try = 0; $try -lt 5 -and [Keys]::GetForegroundWindow() -ne $handle; $try++) {
+    [Keys]::Press(18)
+    [void][Keys]::SetForegroundWindow($handle)
+    Start-Sleep -Milliseconds 400
+  }
+  $box = $field.Current.BoundingRectangle
+  [Keys]::Click([int]($box.Left + $box.Width / 3), [int]($box.Top + $box.Height / 2))
+  Start-Sleep -Milliseconds 400
+  if ([Keys]::GetForegroundWindow() -ne $handle) { End-Here 'the window does not come to the front' }
   $field.SetFocus()
   Start-Sleep -Milliseconds 300
   $id = $field.GetRuntimeId() -join '.'
   [Keys]::WithControl(65)
   foreach ($letter in $text.ToCharArray()) {
     if ([Keys]::GetForegroundWindow() -ne $handle) { End-Here 'another window came to the front' }
-    if (([System.Windows.Automation.AutomationElement]::FocusedElement.GetRuntimeId() -join '.') -ne $id) { End-Here 'the field lost the focus' }
+    for ($look = 0; (Focused-Id) -ne $id; $look++) {
+      if ($look -ge 10) { End-Here 'the field lost the focus' }
+      Start-Sleep -Milliseconds 100
+    }
+    if ([Keys]::GetForegroundWindow() -ne $handle) { End-Here 'another window came to the front' }
     [Keys]::Letter($letter)
     Start-Sleep -Milliseconds (Get-Random -Minimum 40 -Maximum 110)
   }
