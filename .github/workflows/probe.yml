@@ -1,0 +1,30 @@
+name: ownmcp disconnect answers
+on:
+  push:
+    branches: [probe/ownmcp-undo-texts]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  capture:
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{side: before, sha: 573d356abbe2ce892c3efa5fd382333b79ad3e3d}, {side: after, sha: 088f23db752d44089d39070d6cffef0fc84d4e8c}]
+    name: capture ${{ matrix.side }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false, path: probe}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {repository: ownmcp/ownmcp, ref: "${{ matrix.sha }}", persist-credentials: false, path: repo}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: {bun-version: 1.4.5}
+      - working-directory: repo
+        run: bun scripts/rust-toolchain.ts && bun install --frozen-lockfile --ignore-scripts && bun packages/sqlcipher/build.ts build && bun packages/icu/build.ts fetch && bun packages/icu/build.ts build
+      - run: |
+          bash probe/files/undo.sh repo > out.txt; echo "exit $?"
+          echo "=====BEGIN"; cat out.txt; echo "=====END"
