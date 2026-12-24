@@ -2,13 +2,19 @@ import os, re, subprocess, sys
 
 os.chdir(os.environ.get("REPO", os.getcwd()))
 dry = "--dry" in sys.argv
-GRANT = "packages/core/grant.ts"
-T = "bun test --timeout 60000 ./packages/core/grant.test.ts"
+DISPATCH = "apps/engine/src/dispatch.ts"
+ERRORS = "packages/contracts/errors.ts"
+T = "bun test --timeout 60000 ./apps/engine/src/account-disconnect.test.ts ./packages/contracts/errors.test.ts"
 
 faults = {
-    "owner-finds-the-first-of-the-name": [(GRANT, "const tool = toolFor(current.tools, current.accounts, call);", "const tool = current.tools.find(({ name }) => name === call.tool);")],
-    "profile-finds-the-first-of-the-name": [(GRANT, "const tool = toolFor(listed(grant, resources, tools), resources, call);", "const tool = listed(grant, resources, tools).find(({ name }) => name === call.tool);")],
-    "account-of-neither-is-unlisted": [(GRANT, "resource.integration === integration)) ?? named[0];", "resource.integration === integration));")],
+    "any-absent-account-counts": [(DISPATCH, 'known.state === "disconnected" ? [known.account] : []', "[known.account]")],
+    "told-without-access": [(DISPATCH, "usable.includes(each) && (account", "(account")],
+    "names-the-others-too": [(DISPATCH, "usable.includes(each) && (account === undefined || each === account)", "usable.includes(each)")],
+    "a-named-call-stays-denied": [(DISPATCH, ").pipe(explained(tool, chosen, afterSend));", ");")],
+    "an-unnamed-call-stays-denied": [(DISPATCH, ".pipe(explained(tool, undefined, afterSend))", "")],
+    "looks-only-at-connected-accounts": [(DISPATCH, "explained(tool, chosen, afterSend)", "explained(tool, chosen, fenced)")],
+    "first-attempt-is-ignored": [(DISPATCH, "return yield* selected(choices, attempted);", "return yield* selected(choices, []);")],
+    "several-read-as-one": [(ERRORS, "accounts.length === 1 ?", "accounts.length > 0 ?")],
 }
 
 

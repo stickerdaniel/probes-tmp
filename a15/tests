@@ -1,5 +1,5 @@
 set +e
-bun test --timeout 120000 ./packages/core ./packages/actions ./packages/contracts ./packages/front ./apps/engine/src; c=$?
+bun test --timeout 120000 ./packages/core ./packages/actions ./packages/contracts ./packages/front ./apps/engine; c=$?
 python3 -I ../probe/a15/faults.py; f=$?
 echo "tests $c faults $f"
 exit $((c + f))
