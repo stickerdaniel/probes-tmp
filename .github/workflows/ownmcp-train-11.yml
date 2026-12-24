@@ -1,0 +1,209 @@
+# BRANCH and HEAD are to be set. Runs each step of `check ubuntu-latest` in ci.yml, the three Chrome suites, the desktop interface and the shell. A red step hides no later one in static and entry.
+name: ownmcp train joined
+on:
+  push:
+    branches: [probe/ownmcp-train-11]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  HEAD_SHA: 1ca4288f35b426970b5a87338a9fc21a408fe061
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+jobs:
+  joined:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { group: engine, run: 'bun run test apps/engine' }
+          - { group: rest, run: 'bun run test packages/ scripts/ api/ release/ fixtures/site/' }
+    name: ${{ matrix.group }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: |
+          git log -1 --format='%H %T'
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb openbox x11-utils xdotool sway
+          bun scripts/rust-toolchain.ts
+          bun install --frozen-lockfile --ignore-scripts
+      - name: Build the SQLCipher addon and the ICU library
+        run: |
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: Build the interface
+        run: bun run --cwd apps/desktop build
+      - name: Run
+        run: ${{ matrix.run }}
+  chrome:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { group: browser, chrome: 'bun run e2e:browser' }
+          - { group: executor, chrome: 'bun run e2e:executor' }
+          - { group: fixture, chrome: 'bun run e2e:fixture' }
+    name: chrome ${{ matrix.group }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: |
+          git log -1 --format='%H %T'
+          bun scripts/rust-toolchain.ts
+          bun install --frozen-lockfile --ignore-scripts
+      - name: Build the SQLCipher addon and the ICU library
+        run: |
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: Build the interface
+        run: bun run --cwd apps/desktop build
+      - name: Prepare Chrome and a desktop
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb openbox x11-utils xdotool sway
+          bash .github/chrome-stable.sh
+      - name: Chrome tests
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; ${{ matrix.chrome }}"
+  interface:
+    name: desktop interface
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile --ignore-scripts && bun run --cwd apps/desktop build
+      - name: Unit tests
+        run: bun run test apps/desktop
+      - name: Browser suite in WebKit and Chromium
+        if: always()
+        working-directory: apps/desktop
+        run: |
+          bun ../../scripts/apt-sources.ts && bun ../../scripts/apt-get.ts update
+          bunx playwright install --with-deps webkit chromium
+          bun run e2e --workers=4
+  shell:
+    name: desktop shell
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - name: Install the system libraries and the toolchain
+        id: debs
+        run: |
+          bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh describe platform >> "$GITHUB_OUTPUT"
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts && bun run --cwd apps/desktop build
+      - name: Rust tests of the shell
+        working-directory: apps/desktop
+        run: cargo test --locked --workspace
+  static:
+    name: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - name: Keep temporary files on the workspace volume
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: |
+          git log -1 --format='%H %T'
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb openbox x11-utils xdotool sway
+          bun scripts/rust-toolchain.ts
+          bun install --frozen-lockfile --ignore-scripts
+      - name: Build the SQLCipher addon and the ICU library
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - { if: "!cancelled()", run: 'bun run typecheck' }
+      - { if: "!cancelled()", run: 'bun run lint' }
+      - { if: "!cancelled()", run: 'bun run check:boundaries' }
+      - { if: "!cancelled()", run: 'bun run check:api' }
+      - { if: "!cancelled()", run: 'bun run check:desktop' }
+      - { if: "!cancelled()", run: 'bun scripts/action-schema.ts && git diff --exit-code -- api' }
+      - { if: "!cancelled()", run: 'bun scripts/action-schema.ts --compare' }
+  entry:
+    name: entry
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - name: Keep temporary files on the workspace volume
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: |
+          git log -1 --format='%H %T'
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb openbox x11-utils xdotool sway
+          bun scripts/rust-toolchain.ts
+          bun install --frozen-lockfile --ignore-scripts
+      - name: Build the SQLCipher addon and the ICU library
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - { if: "!cancelled()", run: 'bun run e2e:skeleton' }
+      - { if: "!cancelled()", run: 'bun run e2e:front' }
+      - { if: "!cancelled()", run: 'bun run e2e:local-boundary' }
+      - { if: "!cancelled()", run: 'bun run e2e:development' }
+      - { if: "!cancelled()", run: 'bun run e2e:command' }
+      - { if: "!cancelled()", run: 'bun run e2e:connect-client' }
+      - { if: "!cancelled()", run: 'bun run e2e:agent-setup' }
+      - name: Check the format and the lints of the command entry
+        if: "!cancelled()"
+        working-directory: apps/engine/launcher
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets
+      - { if: "!cancelled()", run: 'bash .github/gnome-keyring.sh', timeout-minutes: 15 }
+      - { if: "!cancelled()", run: '(cd apps/desktop && bunx playwright install chromium --only-shell) && bun run e2e:interface --workers=4' }
