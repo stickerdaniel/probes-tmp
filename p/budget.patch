@@ -20,7 +20,7 @@ index a52c65e..1b5ac7d 100644
  apply_contrast and the correcting LUT of src/core/SkMaskGamma.cpp. They
  were generated in f32 with contrast 0.2, power gamma 1.2 and source
 diff --git a/SPEC.md b/SPEC.md
-index a685095..ca9201c 100644
+index a685095..61f379f 100644
 --- a/SPEC.md
 +++ b/SPEC.md
 @@ -74,9 +74,11 @@ This file states what the core guarantees, how each guarantee is checked, and th
@@ -67,6 +67,15 @@ index a685095..ca9201c 100644
  | Wrapped inline code keeps the 6 px radius at the two ends of the span. The corners at line breaks are square (`box-decoration-break: slice`). | captured | `tests/fixtures/github/wrapped-code.json` records the fragment edges relative to the table or blockquote on github.com at 390 and 800 px in both themes. `wrapped_inline_code_rounds_only_its_first_and_last_ends` compares the four edges within 0.5 px and the radii exactly in document order. |
  | Commit links: `a.commit-link` and its `tt` take weight 400 and the link color, also inside `strong` and headings; the `tt` keeps the inline code box, and the link's underline runs under it | source, captured | `.commit-link { font-weight: normal }` on github.com; computed styles on github.com on 2026-12-10 in `tests/fixtures/github/commit-links.json`, which `commit_links_draw_like_github` checks |
  | Closing keywords: in a pull request description, GitHub puts the word before a closing issue link into `span.issue-keyword`, with a label and the classes `tooltipped` and `tooltipped-se` or without them. `POST /markdown` returns plain text for the same word. The word has a dotted bottom border in `borderColor-default`, 1 CSS px thick, or 2 at font scale 2, because Blink rounds a border width above 1 px down. The box of the word is its ascent and descent plus the border, snapped to whole CSS px on the page, and the border is its last CSS px. A dot sits at each end of the box. The dots between them are as wide and as far apart as the border is thick, so at 1 px and an even width the second dot touches the first. The border changes neither the line height nor the width of the word | source, captured | `.issue-keyword` on github.com on 2026-12-23; Blink `core/paint/box_border_painter.cc:399` to 470; the `p01-closing-keywords` page captures, whose border pixels `closing_keywords_take_every_border_pixel_of_their_captures` compares one by one; `tests/fixtures/github/issue-keyword.json`, the dots at four font scales, which `closing_keyword_dots_match_chromium_at_other_font_scales` checks |
+@@ -167,7 +171,7 @@ Images: an encoded avatar may hold at most 5 MiB, at most 8,192 px per side and
+ - Edited marker: `Comment::edited` draws GitHub's edit history button after the time label on a pull request page: a bullet, " edited " and the 16 px `triangle-down` octicon at `vertical-align: middle`, 14 px on 21 px lines in `fgColor-muted` (`#59636e` light, `#9198a1` dark), without underline. It is one flex item 4 px after the time label, and it starts the next row at the header's left edge when it does not fit. With Noto Sans it is 70.234 px wide. An issue page draws "Last edited by" and the editor's login instead, as the next item describes. `tests/fixtures/github/edited.json` holds the marker's rects, colors and caret read from github.com at 390 and 800 px in light and dark on 2026-12-11, also with a long login and with labels.
+ - Last edited marker: on an issue page, `Comment::editor` draws GitHub's edit history button left of the badges: "Last edited by " in 12 px weight 500 and the editor's login in weight 600 on a 19.5 px line in `fgColor-muted`, then 4 px apart the 16 px `triangle-down` octicon, in a 28 px button with 9 px before the text and 5 px after the caret. The button belongs to the right block, so it narrows the author column below 768 px, and from 768 px the avatar and the column shrink by its width. Below 544 px the author column keeps half the width, the button runs left, and GitHub's `EditsContainer` clips its text and the caret's triangle to the space from 8 px after the author column to the badges; sosie draws no button when that space is empty. An edited comment without an editor draws no marker and adds `header-special-unsupported` with the element `edit-history`. `tests/fixtures/github/last-edited.json` holds 72 headers measured logged out on github.com in the reference Chromium, with equal layout in light and dark: a 4- and a 34-character author with a 7- and a 34-character editor, each with no badge, `Member`, and `Member` and `Author`, at 330, 390, 544, 568, 600 and 800 px. `an_issue_comment_draws_last_edited_by_where_github_draws_it` compares the button, the header, the avatar, the author, the menu and the badges within 0.5 px, the visible part of the caret within 1 px and the text color. `a_narrow_issue_header_paints_nothing_of_the_marker_left_of_its_container` rasterizes each header below 544 px with and without the marker and compares the pixels left of the `EditsContainer`. `an_author_column_clips_the_login_past_its_width` rasterizes each header from 544 px whose login is wider than its column and finds no ink of it past the column.
+ - Bot authors: on a pull request page, in a review summary and in a review thread, a bot's login drops its `[bot]` suffix and the `Bot` label follows it inline after a space, 1 px below the top of the 21 px line; the other badges stay on the right. The login wraps anywhere, as the class `css-overflow-wrap-anywhere` sets, in the width left of the badges and the menu, and the time label then takes the next row. A review thread draws a bot's avatar as a square with a 6 px radius, as GitHub's `avatar` class without `circle` does. An issue page drops the suffix too and draws the `Bot` label 4 px after the login, centered on the login's lines; the login then wraps anywhere in the author column, and the avatar stays a circle. `tests/fixtures/github/author-header.json` holds 116 headers measured logged out on github.com in the reference Chromium at 390 and 800 px, and issue comments also at 600 px, equal in light and dark: thread comments, pull request comments and issue comments of a bot and of a 34-character login with each set of `Contributor`, `Member`, `Owner` and `Author`, and the review summary line of both. The bot's issue comments carry " – with GitHub Actions". `author_headers_sit_where_github_draws_them` compares the login lines, the `Bot` label, the time label, the app name, the badges and the avatar within 0.5 px, and `header_labels_never_cover_the_author_or_the_time_at_any_width` renders these headers at every third width from 200 to 1,000 px, an issue comment from 544 px, and allows a 1 px touch, as between a login line and the time below it on GitHub. Below 544 px GitHub's issue page lets wide badges run left over the author column, and sosie draws them the same way. `an_issue_time_label_is_12_px_below_a_768_px_page_and_14_px_from_it` checks the time label's font size from 390 to 800 px.
+-- A comment on an issue page without avatar bytes draws a placeholder in the avatar's shape and adds `avatar-missing`. The avatar decodes under the image limits, scales bilinearly and is clipped as GitHub's `border-radius: 50%` clips it: a circle at 24 px, and an ellipse with half the width and half the height as radii when the header shrinks the avatar. Its 1 px ring is the `box-shadow` spread of those radii: a radius r of at least 1 px grows to r + 1, a smaller one to r + 1 + (r - 1)³, as CSS spreads a shadow, so a 0 px wide avatar keeps a square-cornered ring 2 px wide. `tests/fixtures/github/avatar-ellipse.json` holds 36 avatars with a solid red image, measured logged out on github.com in the reference Chromium at 544, 563, 564, 565, 568, 768 and 800 px: 35 shrunk to between 0 and 23.98 px, and one 24 px circle. Each case has the red coverage of each device row and the ink the ring adds. `a_shrunken_issue_avatar_clips_to_an_ellipse_like_github` compares each row within 1 device px, and `an_issue_avatar_ring_spreads_its_radii_like_a_css_box_shadow` compares the ring's ink within 3 % for the 10 avatars narrower than 1 px. At 563 px a 0.92 px avatar's ring differs from r + 1 by only 0.02 of ink, so `a_ring_around_an_avatar_narrower_than_its_spread_takes_the_css_shadow_radius` checks its corner instead: 1.3042 px across and 13 px down, as the CSS rule gives for r = 0.4609 px. Around a wider avatar sosie's ring adds up to 9 % more ink than Chromium's, the 24 px circle included.
++- A comment on an issue page without avatar bytes draws a placeholder in the avatar's shape and adds `avatar-missing`. The avatar decodes under the image limits, scales bilinearly and is clipped as GitHub's `border-radius: 50%` clips it: a circle at 24 px, and an ellipse with half the width and half the height as radii when the header shrinks the avatar. Its 1 px ring is the `box-shadow` spread of those radii: a radius r of at least 1 px grows to r + 1, a smaller one to r + 1 + (r - 1)³, as CSS spreads a shadow, so a 0 px wide avatar keeps a square-cornered ring 2 px wide. `tests/fixtures/github/avatar-ellipse.json` holds 36 avatars with a solid red image, measured logged out on github.com in the reference Chromium at 544, 563, 564, 565, 568, 768 and 800 px: 35 shrunk to between 0 and 23.98 px, and one 24 px circle. Each case has the red coverage of each device row and the ink the ring adds. `a_shrunken_issue_avatar_clips_to_an_ellipse_like_github` compares each row within 1 device px, and `an_issue_avatar_ring_spreads_its_radii_like_a_css_box_shadow` compares the ring's ink within 3 %. At 563 px a 0.92 px avatar's ring differs from r + 1 by only 0.02 of ink, so `a_ring_around_an_avatar_narrower_than_its_spread_takes_the_css_shadow_radius` checks its corner instead: 1.3042 px across and 13 px down, as the CSS rule gives for r = 0.4609 px. In light the shadow is a full oval under the image, because the avatar's background is opaque on GitHub. In dark it is a ring, as Blink clips a shadow out of a box with a translucent background.
+ - Reactions: `Comment::reactions` holds the count of each of GitHub's eight reactions. A pull request page draws them as a row 16 px below the body, at the body's left edge, and the box grows by the 26 px row and 16 px below it. Each reaction with a count above 0 draws a 26 px pill in the order 👍 👎 😄 🎉 😕 ❤️ 🚀 👀, 4 px apart, with a 1 px `borderColor-default` border, the 12 px emoji image at (7, 6) and the full count, such as 1237, in 12 px `fgColor-muted` text at x 27; the pill is 36 px plus the count's width. The images are GitHub's own fallback PNGs for these emoji, kept as near-lossless WebP in `assets/github/reactions`. When the pills would take more than 40 px of height in the row's width, the box width minus 18, sosie follows the script on GitHub's page: it keeps the pills that fit, in order, into 70 % of that width minus the 80 px of an "All reactions" link in 14 px `fgColor-accent` weight 500, and draws the link 4 px after the last pill kept. An issue page draws a Primer bar 12 px below the body instead: 28 px pills filled #eff2f5 in light and #212830 in dark, with the emoji as 12 px text, a 4 px gap in both directions and wrapping, and the box grows by the bar's height. Neither page draws the add-reaction button, which GitHub shows only to signed-in viewers. `tests/fixtures/github/reactions.json` holds 34 rows of comments, review bodies, threads and issue comments measured on github.com at 390 and 800 px, and `reaction_rows_sit_where_github_draws_them` compares each pill and link within 0.5 px.
+ - Linked comment: `options.linked` draws the comment as GitHub draws the target of a link. The box gets a 1 px ring outside its border, `box-shadow: 0 0 0 1px` in `fgColor-accent` (`#0969da` light, `#4493f8` dark) with radius 7, and the surface grows by 1 px on each side to hold it. On a pull request page the border also takes `borderColor-accent-emphasis` (`#0969da` light, `#1f6feb` dark), as the rule `:target .timeline-comment` sets; an issue page keeps the default border. `tests/fixtures/github/outline.json` holds the ring and border colors and edge pixels read from github.com at 390 and 800 px in light and dark on 2026-12-10.
+ - `Origin::MarkdownEndpoint` marks HTML from `POST /markdown`. sosie draws the same spacing as in the posted comment. GitHub adds the copy-content attribute to `div.highlight`. Outside highlights, the raw `pre` blocks in [the Dioxus table](https://github.com/DioxusLabs/dioxus/pull/6171) stay bare. In [github/markup issue 1017](https://github.com/github/markup/issues/1017), the first table has a `pre` with both `code` and `p` children and no wrapper. In the second table, `code` is the only element child of `pre`, so the clipboard wrapper keeps the 16 px margin.
 @@ -185,7 +189,7 @@ Images: an encoded avatar may hold at most 5 MiB, at most 8,192 px per side and
  - Diff rows: two 50 px number columns, then the marker at x 8, 1 px below the code line as GitHub's `top: 1px`, and the code at 12 px mono with a 4-space tab, 22 px from the column edge. A row is 20 px tall, a hunk header 28 px. Line numbers on addition and deletion rows use the default foreground, on context rows the muted one. GitHub gives a file the `soft-wrap` table when a Linguist language with `wrap: true` claims its path, by path alone: a language that lists the exact file name decides, else the longest extension, case-insensitive, that any language lists, and that extension wraps when any of its languages wraps. `CMakeLists.txt` stays on one line, because the CMake language claims it, while `LICENSE`, `.mdx`, `.rst`, `.adoc`, `.tex`, `.org` and `.1` wrap, and so does an Apex `.cls` file, because TeX also claims `.cls`. `tests/fixtures/github/soft-wrap.json` holds 74 threads on 45 file kinds of public pull requests, read logged out by `tools/canary/record-soft-wrap.mjs`, and a test renders each path and compares the wrap. `tools/extract-soft-wrap.mjs` writes the 40 file names and 95 extensions that decide from `linguist-languages` 9.5.0 to `crates/sosie-core/src/github/soft_wrap.rs`; Linguist's `main` gives the same tables. Rows of such a file wrap with `white-space: pre-wrap` from the rule `.soft-wrap .blob-code-inner` and `overflow-wrap: anywhere` from the rule `.blob-code-inner`, both in the captured `global-0205e15f8e92a107.css` (SHA-256 `c7c140cc6157f4ec7d9c5146d5e9e9736abb3dcd8b8ac15eaef2ee7bf07cabe1` in all four capture variants), with 4-space tabs, and continuation lines carry no number. Every other row has `white-space: pre`, stays on one line and is clipped at the inner edge of the thread's border, as the captures show: in `r2-long-range` and `r4-short` at 390 px, Chromium draws text into the last CSS pixel inside the 1 px border. Each clipped row counts in `clippedLines`. GitHub's page draws no "No newline at end of file" row, so sosie draws none.
  - Word marks: a marked word keeps the base foreground on a 3 px rounded fill. Marks that touch within 1/64 px merge into one box, as GitHub rounds only the ends of a run of `x` spans. The box is square where a line break or the edge of a clipped row cuts the run. It covers the spaces that hang at a line break, up to the edge of the row. `marks::word_marks` derives the marks of a changed row pair: it trims the common prefix and suffix on single-character tokens, then diffs the middle with runs of `-+*/=<>!&|%^~` as one token, by patience diff without spaces as anchors and without a longest-common-subsequence fallback. On the canary it reproduces 18 of 18 diff rows and 32 of 34 suggestion pairs; the two others are the fallback fixtures. `sosie-resolve` adds `suggestion-word-marks-approximate` when the marks of a suggested pair cover more than 40 % and less than all of its deleted row: the two misses mark 46 and 68 %, the parity pairs at most 37.5 %.
@@ -219,255 +228,6 @@ index a685095..ca9201c 100644
  
  All 24 gate runs of pull request 18 pass every geometry gate, and the classes and marks match on 48 of 48 rows.
  
-diff --git a/assets/fonts.lock.json b/assets/fonts.lock.json
-index e82b12b..f43a12e 100644
---- a/assets/fonts.lock.json
-+++ b/assets/fonts.lock.json
-@@ -33,7 +33,7 @@
-     { "file": "NotoSansGeorgian-Regular.ttf", "postscript": "NotoSansGeorgian-Regular", "pack": "georgian", "package": "fonts-noto-core", "licence": "OFL-1.1", "bytes": 53072, "sha256": "ba75f2154fef9beac8439f94c631dc37ef9c708d32f9254bb019afdfa9aa3138" },
-     { "file": "NotoSansArmenian-Regular.ttf", "postscript": "NotoSansArmenian-Regular", "pack": "armenian", "package": "fonts-noto-core", "licence": "OFL-1.1", "bytes": 30892, "sha256": "9636c32c121f4fc1fc6963dfad60ea32c41889507118a46f83a818eacf40348e" },
-     { "file": "NotoSansSymbols2-Subset.ttf", "postscript": "NotoSansSymbols2-Regular", "pack": "core", "package": "fonts-noto-core", "licence": "OFL-1.1", "bytes": 2272, "sha256": "c1ecf106046207ade33ba39ea16fd14158495b6cf6e953e4c876e85a3756c290", "subset": { "of": "NotoSansSymbols2-Regular.ttf", "sha256": "876598db5f1e3bef2bc77c4d94c5b0d5d2c1620be4878a06f18fb5434e331688", "command": "python3 -m fontTools.subset NotoSansSymbols2-Regular.ttf --unicodes=U+2B21,U+2B22 --name-IDs=*", "tool": "python3-fonttools 4.46.0-1build2" } },
--    { "file": "NotoSansCJKjp-Subset.otf", "postscript": "NotoSansCJKjp-Regular", "pack": "core", "package": "fonts-noto-cjk", "licence": "OFL-1.1", "bytes": 9308, "sha256": "96e366886c3e375be4c37758391b2d72b1280805b4c1b1f61ff212240ca3edf4", "subset": { "of": "NotoSansCJK-Regular.ttc", "sha256": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a", "command": "python3 -m fontTools.subset NotoSansCJK-Regular.ttc --font-number=0 --unicodes=U+2190-2195,U+21D4,U+2202,U+2206,U+220F,U+2211-2212,U+2215,U+221A,U+221E-221F,U+2229,U+222B,U+2248,U+2261-2262,U+2264-2265,U+2500,U+2502,U+250C,U+2510,U+2514,U+2518,U+251C,U+2524,U+252C,U+2534,U+253C,U+2550-256C,U+2580,U+2584,U+2588,U+258C,U+2590-2593,U+25A0-25A1,U+25AA-25AB,U+25B2,U+25BC,U+25CA-25CB,U+25CF-25D3,U+25E6,U+2640,U+2642,U+2660,U+2663,U+2665-2666,U+2669-266C,U+266F --name-IDs=*", "tool": "python3-fonttools 4.46.0-1build2" } }
-+    { "file": "NotoSansCJKjp-Subset.otf", "postscript": "NotoSansCJKjp-Regular", "pack": "core", "package": "fonts-noto-cjk", "licence": "OFL-1.1", "bytes": 17196, "sha256": "d8f88d1d80fa0609523e16b469aa16820a71199f40cf95e3d03b6bd754d12fc9", "subset": { "of": "NotoSansCJK-Regular.ttc", "sha256": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a", "command": "python3 -m fontTools.subset NotoSansCJK-Regular.ttc --font-number=0 --unicodes=U+2190-2195,U+21D0,U+21D2,U+21D4,U+21E7-21E9,U+2200,U+2202-2203,U+2205-2209,U+220F,U+2211-2213,U+2215,U+221A,U+221D-2220,U+2225,U+2227-222C,U+2234-2235,U+2243,U+2245,U+2248,U+2261-2262,U+2264-2267,U+226A-226B,U+2282-2283,U+2286-2287,U+2295,U+2297,U+22A5,U+22EF,U+2318,U+23BF,U+23CE,U+2423,U+2460-2469,U+2500-2503,U+250C,U+250F-2510,U+2513-2514,U+2517-2518,U+251B-251C,U+2523-2524,U+252B-252C,U+2533-2534,U+253B-253C,U+254B-254C,U+254E,U+2550-2570,U+2580-2593,U+25A0-25A1,U+25AA-25AB,U+25B2-25B3,U+25B7,U+25BC-25BD,U+25C1,U+25C6-25C7,U+25CA-25CB,U+25CE-25D3,U+25E6,U+25EF,U+2605-2606,U+2640,U+2642,U+2660,U+2663,U+2665-2666,U+2669-266C,U+266F,U+2713,U+271A,U+2756,U+2776-277A,U+29BF --name-IDs=*", "tool": "python3-fonttools 4.46.0-1build2" } }
-   ],
-   "reference": {
-     "use": "installed in the reference image only, never shipped; tools/oracle/ref/verify.sh requires exactly these files",
-diff --git a/assets/fonts/NotoSansCJKjp-Subset.otf b/assets/fonts/NotoSansCJKjp-Subset.otf
-index 5e9a090e735d806161a11115d885942245210526..4bd27baa1420877570b7123c584bd482b9e91082 100644
-GIT binary patch
-delta 11849
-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
-
-delta 3851
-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
-Cco$ay
-
 diff --git a/changelog.d/460.fix.md b/changelog.d/460.fix.md
 new file mode 100644
 index 0000000..e890758
@@ -497,7 +257,7 @@ index 0000000..5cbf4cd
 @@ -0,0 +1 @@
 +Round corners, circles and icons have the same edge pixels as on GitHub.
 diff --git a/crates/sosie-core/src/display.rs b/crates/sosie-core/src/display.rs
-index 3a41c33..3d5ec58 100644
+index 3a41c33..a5e43ad 100644
 --- a/crates/sosie-core/src/display.rs
 +++ b/crates/sosie-core/src/display.rs
 @@ -1,6 +1,6 @@
@@ -508,7 +268,19 @@ index 3a41c33..3d5ec58 100644
  use std::sync::Arc;
  
  #[derive(Clone, Copy, Debug, PartialEq, Default)]
-@@ -163,6 +163,16 @@ pub enum Item {
+@@ -115,6 +115,11 @@ pub enum Item {
+         width: f32,
+         color: Rgba,
+     },
++    Ring {
++        outer: Shape,
++        inner: Shape,
++        color: Rgba,
++    },
+     OpenLeftBorder {
+         rect: Rect,
+         right_radius: f32,
+@@ -163,6 +168,16 @@ pub enum Item {
  }
  
  impl Rect {
@@ -525,10 +297,34 @@ index 3a41c33..3d5ec58 100644
      pub(crate) fn moved(self, dx: f32, dy: f32) -> Rect {
          Rect {
              x: self.x + dx,
-@@ -173,6 +183,22 @@ impl Rect {
+@@ -173,6 +188,46 @@ impl Rect {
  }
  
  impl Shape {
++    pub fn shadow(self, spread: f32, color: Rgba, background: Rgba) -> Item {
++        let Rect { x, y, w, h } = self.rect;
++        let outer = Shape {
++            rect: Rect {
++                x: x - spread,
++                y: y - spread,
++                w: w + 2.0 * spread,
++                h: h + 2.0 * spread,
++            },
++            radii: self.radii.spread(spread),
++        };
++        match background.a {
++            255 => Item::Fill {
++                shape: outer,
++                color,
++            },
++            _ => Item::Ring {
++                outer,
++                inner: self,
++                color,
++            },
++        }
++    }
++
 +    pub fn under_border(self, width: f32, edge: Rgba) -> Shape {
 +        if edge.a < 255 || self.radii == Radii::default() {
 +            return self;
@@ -548,7 +344,7 @@ index 3a41c33..3d5ec58 100644
      fn moved(self, dx: f32, dy: f32) -> Shape {
          Shape {
              rect: self.rect.moved(dx, dy),
-@@ -182,6 +208,37 @@ impl Shape {
+@@ -182,6 +237,37 @@ impl Shape {
  }
  
  impl Item {
@@ -586,271 +382,17 @@ index 3a41c33..3d5ec58 100644
      pub fn translate(&mut self, dx: f32, dy: f32) {
          match self {
              Item::Fill { shape, .. } | Item::Border { shape, .. } => *shape = shape.moved(dx, dy),
-diff --git a/crates/sosie-core/src/fonts.rs b/crates/sosie-core/src/fonts.rs
-index ef371dd..aea7670 100644
---- a/crates/sosie-core/src/fonts.rs
-+++ b/crates/sosie-core/src/fonts.rs
-@@ -9,6 +9,7 @@ use std::fmt;
- use std::sync::atomic::{AtomicU32, Ordering};
- use std::sync::Arc;
- 
-+mod cjk_only;
- mod emoji_cjk;
- mod emoji_only;
- mod script_cover;
-@@ -161,11 +162,7 @@ impl Pack {
-                     None => {}
-                 }
-                 let pack = match scripts.get(c) {
--                    Script::Han
--                    | Script::Hiragana
--                    | Script::Katakana
--                    | Script::Hangul
--                    | Script::Bopomofo => Some(Pack::Cjk),
-+                    script if CJK_SCRIPTS.contains(&script) => Some(Pack::Cjk),
-                     Script::Arabic => Some(Pack::Arabic),
-                     Script::Hebrew => Some(Pack::Hebrew),
-                     _ if in_ranges(&emoji_cjk::EMOJI_AND_CJK, c) => {
-@@ -178,11 +175,7 @@ impl Pack {
-                     {
-                         Some(Pack::Emoji)
-                     }
--                    _ if ('\u{3000}'..='\u{303f}').contains(&c)
--                        || ('\u{ff00}'..='\u{ffef}').contains(&c) =>
--                    {
--                        Some(Pack::Cjk)
--                    }
-+                    _ if offset == 0 && in_ranges(&cjk_only::CJK_ONLY, c) => Some(Pack::Cjk),
-                     _ => None,
-                 };
-                 if let Some(pack) = pack {
-@@ -198,6 +191,14 @@ impl Pack {
-     }
- }
- 
-+const CJK_SCRIPTS: [icu_properties::props::Script; 5] = [
-+    icu_properties::props::Script::Han,
-+    icu_properties::props::Script::Hiragana,
-+    icu_properties::props::Script::Katakana,
-+    icu_properties::props::Script::Hangul,
-+    icu_properties::props::Script::Bopomofo,
-+];
-+
- fn is_acute_minus(cluster: &str) -> bool {
-     matches!(cluster, "−\u{301}" | "−\u{341}")
- }
-@@ -489,7 +490,7 @@ pub(crate) static SPECS: [Spec; 22] = [
-     ),
-     core_face!(
-         "NotoSansCJKjp-Subset.otf",
--        "96e366886c3e375be4c37758391b2d72b1280805b4c1b1f61ff212240ca3edf4",
-+        "d8f88d1d80fa0609523e16b469aa16820a71199f40cf95e3d03b6bd754d12fc9",
-         Family::NotoSansCjkCore,
-         400,
-         false
-@@ -1144,7 +1145,13 @@ mod tests {
-         fonts
-     }
- 
--    fn covered_only_by(fonts: &Fonts, families: &[Family]) -> Vec<RangeInclusive<char>> {
-+    fn covered_only_by(
-+        fonts: &Fonts,
-+        families: &[Family],
-+        besides: Option<Family>,
-+    ) -> Vec<RangeInclusive<char>> {
-+        use icu_properties::props::Script;
-+        let scripts = icu_properties::CodePointMapData::<Script>::new();
-         let ids: Vec<FaceId> = families
-             .iter()
-             .map(|&f| {
-@@ -1157,7 +1164,7 @@ mod tests {
-             .faces
-             .iter()
-             .flatten()
--            .filter(|f| !ids.contains(&f.id))
-+            .filter(|f| !ids.contains(&f.id) && Some(f.family()) != besides)
-             .collect();
-         let mut ranges: Vec<RangeInclusive<char>> = Vec::new();
-         for c in fonts
-@@ -1169,6 +1176,7 @@ mod tests {
-             .filter_map(|(c, _)| char::from_u32(c))
-             .filter(|&c| ids.iter().all(|&id| fonts.expect(id).covers(c)))
-             .filter(|&c| others.iter().all(|f| !f.covers(c)))
-+            .filter(|&c| !CJK_SCRIPTS.contains(&scripts.get(c)))
-         {
-             match ranges.last_mut() {
-                 Some(r) if *r.end() as u32 + 1 == c as u32 => *r = *r.start()..=c,
-@@ -1206,8 +1214,12 @@ mod tests {
-     }
- 
-     #[test]
--    fn emoji_only_lists_the_code_points_that_only_noto_color_emoji_covers() {
--        let ranges = covered_only_by(&pinned_fonts(), &[Family::NotoColorEmoji]);
-+    fn emoji_only_lists_the_code_points_that_only_noto_color_emoji_covers_in_body_text() {
-+        let ranges = covered_only_by(
-+            &pinned_fonts(),
-+            &[Family::NotoColorEmoji],
-+            Some(Family::LiberationMono),
-+        );
-         matches_table(
-             &emoji_only::EMOJI_ONLY,
-             &ranges,
-@@ -1216,11 +1228,23 @@ mod tests {
-         );
-     }
- 
-+    #[test]
-+    fn cjk_only_lists_the_symbols_that_only_noto_sans_cjk_covers() {
-+        let ranges = covered_only_by(&pinned_fonts(), &[Family::NotoSansCjk], None);
-+        matches_table(
-+            &cjk_only::CJK_ONLY,
-+            &ranges,
-+            "CJK_ONLY",
-+            "src/fonts/cjk_only.rs",
-+        );
-+    }
-+
-     #[test]
-     fn emoji_and_cjk_lists_the_code_points_that_only_the_emoji_and_cjk_fonts_cover() {
-         let ranges = covered_only_by(
-             &pinned_fonts(),
-             &[Family::NotoColorEmoji, Family::NotoSansCjk],
-+            None,
-         );
-         matches_table(
-             &emoji_cjk::EMOJI_AND_CJK,
-diff --git a/crates/sosie-core/src/fonts/cjk_only.rs b/crates/sosie-core/src/fonts/cjk_only.rs
-new file mode 100644
-index 0000000..49c99c2
---- /dev/null
-+++ b/crates/sosie-core/src/fonts/cjk_only.rs
-@@ -0,0 +1,113 @@
-+use std::ops::RangeInclusive;
-+
-+pub(super) const CJK_ONLY: [RangeInclusive<char>; 109] = [
-+    '\u{20dd}'..='\u{20de}',
-+    '\u{2160}'..='\u{216b}',
-+    '\u{2170}'..='\u{217b}',
-+    '\u{21b8}'..='\u{21b9}',
-+    '\u{21c4}'..='\u{21c6}',
-+    '\u{21cb}'..='\u{21cc}',
-+    '\u{21e6}'..='\u{21e6}',
-+    '\u{21f5}'..='\u{21f5}',
-+    '\u{220a}'..='\u{220b}',
-+    '\u{2223}'..='\u{2223}',
-+    '\u{2226}'..='\u{2226}',
-+    '\u{222d}'..='\u{222e}',
-+    '\u{2236}'..='\u{2237}',
-+    '\u{223d}'..='\u{223d}',
-+    '\u{224c}'..='\u{224c}',
-+    '\u{226e}'..='\u{226f}',
-+    '\u{2272}'..='\u{2273}',
-+    '\u{2276}'..='\u{2277}',
-+    '\u{2284}'..='\u{2285}',
-+    '\u{228a}'..='\u{228b}',
-+    '\u{2296}'..='\u{2296}',
-+    '\u{2298}'..='\u{2299}',
-+    '\u{22a0}'..='\u{22a0}',
-+    '\u{22bf}'..='\u{22bf}',
-+    '\u{22da}'..='\u{22db}',
-+    '\u{2305}'..='\u{2307}',
-+    '\u{2312}'..='\u{2312}',
-+    '\u{2329}'..='\u{232a}',
-+    '\u{23b0}'..='\u{23b1}',
-+    '\u{23be}'..='\u{23be}',
-+    '\u{23c0}'..='\u{23cc}',
-+    '\u{23da}'..='\u{23db}',
-+    '\u{246a}'..='\u{24c1}',
-+    '\u{24c3}'..='\u{24ff}',
-+    '\u{2504}'..='\u{250b}',
-+    '\u{250d}'..='\u{250e}',
-+    '\u{2511}'..='\u{2512}',
-+    '\u{2515}'..='\u{2516}',
-+    '\u{2519}'..='\u{251a}',
-+    '\u{251d}'..='\u{2522}',
-+    '\u{2525}'..='\u{252a}',
-+    '\u{252d}'..='\u{2532}',
-+    '\u{2535}'..='\u{253a}',
-+    '\u{253d}'..='\u{254a}',
-+    '\u{254d}'..='\u{254d}',
-+    '\u{254f}'..='\u{254f}',
-+    '\u{2571}'..='\u{257f}',
-+    '\u{2594}'..='\u{259f}',
-+    '\u{25a2}'..='\u{25a9}',
-+    '\u{25b1}'..='\u{25b1}',
-+    '\u{25c9}'..='\u{25c9}',
-+    '\u{25e2}'..='\u{25e5}',
-+    '\u{2609}'..='\u{2609}',
-+    '\u{260f}'..='\u{260f}',
-+    '\u{2616}'..='\u{2617}',
-+    '\u{261c}'..='\u{261c}',
-+    '\u{261e}'..='\u{261f}',
-+    '\u{2641}'..='\u{2641}',
-+    '\u{2661}'..='\u{2662}',
-+    '\u{2664}'..='\u{2664}',
-+    '\u{2667}'..='\u{2667}',
-+    '\u{266d}'..='\u{266e}',
-+    '\u{2672}'..='\u{267a}',
-+    '\u{267c}'..='\u{267d}',
-+    '\u{273d}'..='\u{273d}',
-+    '\u{273f}'..='\u{2740}',
-+    '\u{277b}'..='\u{2793}',
-+    '\u{29fa}'..='\u{29fb}',
-+    '\u{2b1a}'..='\u{2b1a}',
-+    '\u{2b95}'..='\u{2b95}',
-+    '\u{2ff0}'..='\u{2ffb}',
-+    '\u{3000}'..='\u{3004}',
-+    '\u{3006}'..='\u{3006}',
-+    '\u{3008}'..='\u{3020}',
-+    '\u{302a}'..='\u{302d}',
-+    '\u{3031}'..='\u{3037}',
-+    '\u{303c}'..='\u{303c}',
-+    '\u{303e}'..='\u{303f}',
-+    '\u{3099}'..='\u{309c}',
-+    '\u{30a0}'..='\u{30a0}',
-+    '\u{30fb}'..='\u{30fc}',
-+    '\u{3190}'..='\u{319f}',
-+    '\u{31c0}'..='\u{31e3}',
-+    '\u{3220}'..='\u{325f}',
-+    '\u{327f}'..='\u{3296}',
-+    '\u{3298}'..='\u{3298}',
-+    '\u{329a}'..='\u{32cf}',
-+    '\u{32ff}'..='\u{32ff}',
-+    '\u{3358}'..='\u{33ff}',
-+    '\u{fe10}'..='\u{fe19}',
-+    '\u{fe30}'..='\u{fe52}',
-+    '\u{fe54}'..='\u{fe66}',
-+    '\u{fe68}'..='\u{fe6b}',
-+    '\u{ff01}'..='\u{ff65}',
-+    '\u{ff70}'..='\u{ff70}',
-+    '\u{ff9e}'..='\u{ff9f}',
-+    '\u{ffe0}'..='\u{ffe6}',
-+    '\u{ffe8}'..='\u{ffee}',
-+    '\u{1f100}'..='\u{1f10c}',
-+    '\u{1f110}'..='\u{1f16c}',
-+    '\u{1f172}'..='\u{1f17d}',
-+    '\u{1f180}'..='\u{1f18d}',
-+    '\u{1f18f}'..='\u{1f190}',
-+    '\u{1f19b}'..='\u{1f1ac}',
-+    '\u{1f210}'..='\u{1f219}',
-+    '\u{1f21b}'..='\u{1f22e}',
-+    '\u{1f230}'..='\u{1f231}',
-+    '\u{1f23b}'..='\u{1f23b}',
-+    '\u{1f240}'..='\u{1f248}',
-+];
-diff --git a/crates/sosie-core/src/fonts/emoji_only.rs b/crates/sosie-core/src/fonts/emoji_only.rs
-index 70546db..c1da648 100644
---- a/crates/sosie-core/src/fonts/emoji_only.rs
-+++ b/crates/sosie-core/src/fonts/emoji_only.rs
-@@ -18,7 +18,7 @@ pub(super) const EMOJI_ONLY: [RangeInclusive<char>; 117] = [
-     '\u{2626}'..='\u{2626}',
-     '\u{262a}'..='\u{262a}',
-     '\u{262e}'..='\u{262e}',
--    '\u{2638}'..='\u{2639}',
-+    '\u{2638}'..='\u{263a}',
-     '\u{2648}'..='\u{2653}',
-     '\u{265f}'..='\u{265f}',
-     '\u{267e}'..='\u{267f}',
+@@ -189,6 +275,10 @@ impl Item {
+                 *shape = shape.moved(dx, dy);
+                 *clip = clip.moved(dx, dy);
+             }
++            Item::Ring { outer, inner, .. } => {
++                *outer = outer.moved(dx, dy);
++                *inner = inner.moved(dx, dy);
++            }
+             Item::OpenLeftBorder { rect, clip, .. } => {
+                 *rect = rect.moved(dx, dy);
+                 *clip = clip.moved(dx, dy);
 diff --git a/crates/sosie-core/src/github/checkbox.rs b/crates/sosie-core/src/github/checkbox.rs
 index ea30dfd..607cd4e 100644
 --- a/crates/sosie-core/src/github/checkbox.rs
@@ -918,10 +460,39 @@ index ea30dfd..607cd4e 100644
          },
      ]
 diff --git a/crates/sosie-core/src/github/comment.rs b/crates/sosie-core/src/github/comment.rs
-index 84c8cb2..483cc65 100644
+index 84c8cb2..eca49dd 100644
 --- a/crates/sosie-core/src/github/comment.rs
 +++ b/crates/sosie-core/src/github/comment.rs
-@@ -368,6 +368,7 @@ impl Painter<'_> {
+@@ -125,6 +125,7 @@ pub(crate) struct Chrome {
+     pub(crate) muted: Rgba,
+     pub(crate) label_border_issue: Rgba,
+     pub(crate) avatar_ring: Rgba,
++    pub(crate) avatar_background: Rgba,
+     pub(crate) placeholder: Rgba,
+     pub(crate) accent: Rgba,
+     pub(crate) accent_border: Rgba,
+@@ -149,6 +150,7 @@ pub(crate) const LIGHT: Chrome = Chrome {
+         b: 40,
+         a: 38,
+     },
++    avatar_background: Rgba::hex(0xffffff),
+     placeholder: Rgba::hex(0xeff2f5),
+     accent: Rgba::hex(0x0969da),
+     accent_border: Rgba::hex(0x0969da),
+@@ -173,6 +175,12 @@ pub(crate) const DARK: Chrome = Chrome {
+         b: 255,
+         a: 38,
+     },
++    avatar_background: Rgba {
++        r: 255,
++        g: 255,
++        b: 255,
++        a: 26,
++    },
+     placeholder: Rgba::hex(0x262c36),
+     accent: Rgba::hex(0x4493f8),
+     accent_border: Rgba::hex(0x1f6feb),
+@@ -368,6 +376,7 @@ impl Painter<'_> {
                      x,
                      (x0, x1),
                      (u.gap(size, 1.0) + baseline - origin, size / 10.0),
@@ -929,7 +500,41 @@ index 84c8cb2..483cc65 100644
                  ) {
                      self.items.push(Item::Fill {
                          shape: Shape {
-@@ -597,7 +598,7 @@ impl LastEdited {
+@@ -386,6 +395,33 @@ impl Painter<'_> {
+         }
+     }
+ 
++    pub(crate) fn avatar(
++        &mut self,
++        rect: Rect,
++        radii: Radii,
++        bitmap: Option<Arc<Bitmap>>,
++        chrome: &Chrome,
++    ) {
++        let oval = Shape {
++            rect: self.rect(rect),
++            radii,
++        };
++        self.items
++            .push(oval.shadow(1.0, chrome.avatar_ring, chrome.avatar_background));
++        self.items.push(match bitmap {
++            Some(bitmap) => Item::Image {
++                rect: oval.rect,
++                clip: oval,
++                bitmap,
++            },
++            None => Item::Fill {
++                shape: oval,
++                color: chrome.placeholder,
++            },
++        });
++        self.part(Role::Avatar, rect, "");
++    }
++
+     pub(crate) fn part(&mut self, role: Role, rect: Rect, text: &str) {
+         self.parts.push(Part {
+             role,
+@@ -597,7 +633,7 @@ impl LastEdited {
          let caret = x + EDIT_LEFT + self.text.width + EDIT_CARET_GAP;
          let cx = (caret * p.dpr).round() / p.dpr;
          let cy = p.snap(top + (ISSUE_CONTROL - CARET) / 2.0 + p.origin);
@@ -938,7 +543,7 @@ index 84c8cb2..483cc65 100644
              .iter()
              .map(|polygon| half_plane(&half_plane(polygon, clip.0, 1.0), clip.1, -1.0))
              .filter(|polygon| polygon.len() >= 3)
-@@ -682,7 +683,7 @@ impl Edited {
+@@ -682,7 +718,7 @@ impl Edited {
          let cx = ((x + caret.x) * p.dpr).round() / p.dpr;
          let cy = p.snap(top + caret.y + p.origin);
          p.items.push(Item::Polygons {
@@ -947,6 +552,46 @@ index 84c8cb2..483cc65 100644
              color: chrome.muted,
          });
          p.part(
+@@ -1101,37 +1137,8 @@ fn issue_header(
+         w: avatar_w,
+         h: ISSUE_AVATAR,
+     };
+-    let snapped = p.rect(avatar_rect);
+-    let (rx, ry) = (avatar_w / 2.0, ISSUE_AVATAR / 2.0);
+-    let oval = Shape {
+-        rect: snapped,
+-        radii: Radii::ellipse(rx, ry),
+-    };
+-    match avatar {
+-        Some(bitmap) => p.items.push(Item::Image {
+-            rect: snapped,
+-            clip: oval,
+-            bitmap,
+-        }),
+-        None => p.items.push(Item::Fill {
+-            shape: oval,
+-            color: chrome.placeholder,
+-        }),
+-    }
+-    p.items.push(Item::Border {
+-        shape: Shape {
+-            rect: Rect {
+-                x: snapped.x - 1.0,
+-                y: snapped.y - 1.0,
+-                w: snapped.w + 2.0,
+-                h: snapped.h + 2.0,
+-            },
+-            radii: Radii::ellipse(rx, ry).spread(1.0),
+-        },
+-        width: 1.0,
+-        color: chrome.avatar_ring,
+-    });
+-    p.part(Role::Avatar, avatar_rect, "");
++    let radii = Radii::ellipse(avatar_w / 2.0, ISSUE_AVATAR / 2.0);
++    p.avatar(avatar_rect, radii, avatar, chrome);
+ 
+     let (nx, ny) = at(lx, name_top);
+     let clipped = author_w > name_w;
 diff --git a/crates/sosie-core/src/github/markdown.rs b/crates/sosie-core/src/github/markdown.rs
 index 6c6a734..dae5b6b 100644
 --- a/crates/sosie-core/src/github/markdown.rs
@@ -1598,7 +1243,7 @@ index 652474a..c36cfdf 100644
          p.paint_text(&emoji, at + BAR_PADDING, top + 5.0, None);
          p.paint_text(
 diff --git a/crates/sosie-core/src/github/review.rs b/crates/sosie-core/src/github/review.rs
-index 726af63..e9dc821 100644
+index 726af63..4cdd10a 100644
 --- a/crates/sosie-core/src/github/review.rs
 +++ b/crates/sosie-core/src/github/review.rs
 @@ -4,8 +4,8 @@ use super::comment::{
@@ -1664,7 +1309,52 @@ index 726af63..e9dc821 100644
      p.items.push(Item::Polygons { polygons, color });
  }
  
-@@ -654,10 +647,10 @@ impl Ctx<'_> {
+@@ -318,42 +311,13 @@ fn avatar_image(
+     x: f32,
+     y: f32,
+ ) {
+-    let r = Rect {
++    let rect = Rect {
+         x,
+         y,
+         w: AVATAR,
+         h: AVATAR,
+     };
+-    let snapped = p.rect(r);
+-    let circle = Shape {
+-        rect: snapped,
+-        radii: Radii::all(radius),
+-    };
+-    match bitmap {
+-        Some(bitmap) => p.items.push(Item::Image {
+-            rect: snapped,
+-            clip: circle,
+-            bitmap: bitmap.clone(),
+-        }),
+-        None => p.items.push(Item::Fill {
+-            shape: circle,
+-            color: chrome.placeholder,
+-        }),
+-    }
+-    p.items.push(Item::Border {
+-        shape: Shape {
+-            rect: Rect {
+-                x: snapped.x - 1.0,
+-                y: snapped.y - 1.0,
+-                w: snapped.w + 2.0,
+-                h: snapped.h + 2.0,
+-            },
+-            radii: Radii::all(radius + 1.0),
+-        },
+-        width: 1.0,
+-        color: chrome.avatar_ring,
+-    });
+-    p.part(Role::Avatar, r, "");
++    p.avatar(rect, Radii::all(radius), bitmap.cloned(), chrome);
+ }
+ 
+ fn soft_wraps(path: &str) -> bool {
+@@ -654,10 +618,10 @@ impl Ctx<'_> {
          p.paint_text(text, x, top, None);
          merge_marks(&mut p.items, start);
          let row = p.items.split_off(start);
@@ -1678,7 +1368,7 @@ index 726af63..e9dc821 100644
          p.items.extend(row);
          p.items.push(Item::ClipText { rect: None });
          p.paint_underlines(text, x, top, CODE_SIZE, underlines, clip_right);
-@@ -1416,7 +1409,19 @@ pub fn render_review(
+@@ -1416,7 +1380,19 @@ pub fn render_review(
          w: BADGE,
          h: BADGE,
      };
@@ -2011,7 +1701,7 @@ index a27a3da..b82603d 100644
      let (width, height) = ((w / 2).max(1), (h / 2).max(1));
      let mut out = Vec::with_capacity(width as usize * height as usize * 4);
 diff --git a/crates/sosie-core/src/paint/mod.rs b/crates/sosie-core/src/paint/mod.rs
-index 521e11d..f27ce61 100644
+index 521e11d..126e129 100644
 --- a/crates/sosie-core/src/paint/mod.rs
 +++ b/crates/sosie-core/src/paint/mod.rs
 @@ -7,6 +7,7 @@ mod encode;
@@ -2043,7 +1733,24 @@ index 521e11d..f27ce61 100644
      (v * 64.0).floor() / 64.0
  }
  
-@@ -417,32 +419,26 @@ impl Renderer<'_> {
+@@ -335,6 +337,16 @@ impl Renderer<'_> {
+                 width,
+                 color,
+             } => self.border(shape, *width, *color),
++            Item::Ring {
++                outer,
++                inner,
++                color,
++            } => {
++                let [outer, inner] = [outer, inner].map(|s| scale_shape(s, self.dpr));
++                if let Some(ring) = shapes::ring(&outer, &inner) {
++                    self.fill(&ring, *color, FillRule::EvenOdd);
++                }
++            }
+             Item::OpenLeftBorder {
+                 rect,
+                 right_radius,
+@@ -417,32 +429,26 @@ impl Renderer<'_> {
          else {
              return;
          };
@@ -2092,7 +1799,7 @@ index 521e11d..f27ce61 100644
                  }
              }
          }
-@@ -465,15 +461,7 @@ impl Renderer<'_> {
+@@ -465,16 +471,8 @@ impl Renderer<'_> {
              },
              radii: fitted.map(|v| (v - bw).max(0.0)),
          };
@@ -2105,11 +1812,13 @@ index 521e11d..f27ce61 100644
 -            pb.push_path(&i);
 -        }
 -        if let Some(ring) = pb.finish() {
-+        if let Some(ring) = shapes::ring(&outer, &inner) {
-             self.fill(&ring, color, FillRule::EvenOdd);
+-            self.fill(&ring, color, FillRule::EvenOdd);
++        if let Some(border) = shapes::border(&outer, &inner) {
++            self.fill(&border, color, FillRule::EvenOdd);
          }
      }
-@@ -490,16 +478,26 @@ impl Renderer<'_> {
+ 
+@@ -490,16 +488,26 @@ impl Renderer<'_> {
              return;
          }
          let d = self.dpr;
@@ -2130,7 +1839,7 @@ index 521e11d..f27ce61 100644
 +        };
          let (Some(ring), Some(c)) = (
 -            shapes::open_left_ring(outer, fitted.tr, fitted.br, width * d),
-+            shapes::ring(&Shape { rect, radii }, &inner),
++            shapes::border(&Shape { rect, radii }, &inner),
              shapes::path(&scale_shape(clip, d)),
          ) else {
              return;
@@ -2140,7 +1849,7 @@ index 521e11d..f27ce61 100644
      }
  
      fn hatch(&mut self, shape: &Shape, clip: &Shape, color: Rgba, stripe: f32, period: f32) {
-@@ -671,11 +669,10 @@ impl Renderer<'_> {
+@@ -671,11 +679,10 @@ impl Renderer<'_> {
                      continue;
                  }
                  let i = ((py * pw + px) * 4) as usize;
@@ -2240,7 +1949,7 @@ index 0000000..9ed3eb0
 +    std::array::from_fn(|k| (four.iter().map(|(t, w)| t[k] * w).sum::<u32>() >> 8) as u8)
 +}
 diff --git a/crates/sosie-core/src/paint/shapes.rs b/crates/sosie-core/src/paint/shapes.rs
-index f530f17..86966c8 100644
+index f530f17..6976cd8 100644
 --- a/crates/sosie-core/src/paint/shapes.rs
 +++ b/crates/sosie-core/src/paint/shapes.rs
 @@ -1,9 +1,13 @@
@@ -2258,7 +1967,7 @@ index f530f17..86966c8 100644
  
  pub(crate) fn scale_radii(w: f32, h: f32, r: Radii) -> Radii {
      let r = r.map(|v| v.max(0.0));
-@@ -19,50 +23,41 @@ pub(crate) fn scale_radii(w: f32, h: f32, r: Radii) -> Radii {
+@@ -19,50 +23,49 @@ pub(crate) fn scale_radii(w: f32, h: f32, r: Radii) -> Radii {
      r.map(|v| v * f)
  }
  
@@ -2301,6 +2010,10 @@ index f530f17..86966c8 100644
 -    let inset = |c: Corner| c.map(|v| (v - width).max(0.0));
 -    let (itr, ibr) = (inset(tr), inset(br));
 +pub(crate) fn ring(outer: &Shape, inner: &Shape) -> Option<Path> {
++    hollow(outer, inner, Contour::Ring)
++}
++
++pub(crate) fn border(outer: &Shape, inner: &Shape) -> Option<Path> {
 +    let width = inner.rect.x - outer.rect.x;
 +    let Radii { tl, tr, br, bl } = outer.radii;
 +    let stroked = [tl, tr, br, bl]
@@ -2311,6 +2024,10 @@ index f530f17..86966c8 100644
 +    } else {
 +        Contour::Ring
 +    };
++    hollow(outer, inner, kind)
++}
++
++fn hollow(outer: &Shape, inner: &Shape, kind: Contour) -> Option<Path> {
      let mut p = PathBuilder::new();
 -    p.move_to(l, t);
 -    top_right(&mut p, rr, t, tr);
@@ -2335,7 +2052,7 @@ index f530f17..86966c8 100644
      p.finish()
  }
  
-@@ -78,19 +73,59 @@ fn square(c: Corner) -> Corner {
+@@ -78,19 +81,59 @@ fn square(c: Corner) -> Corner {
      }
  }
  
@@ -2406,7 +2123,7 @@ index f530f17..86966c8 100644
      }
  }
  
-@@ -103,6 +138,26 @@ pub(crate) fn scale_rect(r: Rect, dpr: f32) -> Rect {
+@@ -103,6 +146,26 @@ pub(crate) fn scale_rect(r: Rect, dpr: f32) -> Rect {
      }
  }
  
@@ -2433,7 +2150,7 @@ index f530f17..86966c8 100644
  pub(crate) fn polygons(polygons: &[Vec<[f32; 2]>], dpr: f32) -> Option<Path> {
      let mut p = PathBuilder::new();
      for points in polygons.iter().filter(|points| points.len() >= 3) {
-@@ -114,14 +169,14 @@ pub(crate) fn polygons(polygons: &[Vec<[f32; 2]>], dpr: f32) -> Option<Path> {
+@@ -114,14 +177,14 @@ pub(crate) fn polygons(polygons: &[Vec<[f32; 2]>], dpr: f32) -> Option<Path> {
          }
          p.close();
      }
@@ -2450,7 +2167,7 @@ index f530f17..86966c8 100644
      let radii = Radii {
          tl: square(radii.tl),
          tr: square(radii.tr),
-@@ -132,21 +187,27 @@ fn round_rect(r: Rect, radii: Radii) -> Option<Path> {
+@@ -132,21 +195,27 @@ fn round_rect(r: Rect, radii: Radii) -> Option<Path> {
          return rect_path(r);
      }
      let (l, t, rr, b) = (r.x, r.y, r.x + r.w, r.y + r.h);
@@ -2678,6 +2395,42 @@ index c0152b9..21d21bf 100644
              }
          }
          let strut_style = resolve(fonts, &para.strut);
+diff --git a/crates/sosie-core/tests/avatar_ellipse.rs b/crates/sosie-core/tests/avatar_ellipse.rs
+index 9d70a24..c4d1ab7 100644
+--- a/crates/sosie-core/tests/avatar_ellipse.rs
++++ b/crates/sosie-core/tests/avatar_ellipse.rs
+@@ -95,16 +95,17 @@ fn render(fonts: &Fonts, case: &Case, png: &[u8], created_at: Instant, now: Inst
+         .unwrap()
+         .rect;
+     let around = |r: Rect| (r.x - (a.x - 1.0)).abs() < 1.0 && (r.y - (a.y - 1.0)).abs() < 1.0;
+-    let ring_corner = out.list.items.iter().find_map(|item| match item {
+-        Item::Border { shape, .. } if around(shape.rect) => Some(shape.radii.tl),
++    let ring = |item: &Item| match item {
++        Item::Fill { shape, .. } if around(shape.rect) => Some(shape.radii.tl),
+         _ => None,
+-    });
++    };
++    let ring_corner = out.list.items.iter().find_map(ring);
+     let plain = DisplayList {
+         items: out
+             .list
+             .items
+             .iter()
+-            .filter(|item| !matches!(item, Item::Border { shape, .. } if around(shape.rect)))
++            .filter(|item| ring(item).is_none())
+             .cloned()
+             .collect(),
+         ..out.list.clone()
+@@ -178,8 +179,7 @@ fn a_shrunken_issue_avatar_clips_to_an_ellipse_like_github() {
+ #[test]
+ fn an_issue_avatar_ring_spreads_its_radii_like_a_css_box_shadow() {
+     each_case(|case, got| {
+-        let spread = case.avatar.w < SPREAD;
+-        (spread && (got.ring - case.ring).abs() > RING_TOLERANCE * case.ring).then(|| {
++        ((got.ring - case.ring).abs() > RING_TOLERANCE * case.ring).then(|| {
+             format!(
+                 "{}: ring ink {:.2}, github {:.2}",
+                 case.name(),
 diff --git a/crates/sosie-core/tests/comment.rs b/crates/sosie-core/tests/comment.rs
 index 6d55143..f2dab0f 100644
 --- a/crates/sosie-core/tests/comment.rs
@@ -4275,371 +4028,6 @@ index 712cfd0..23e8424 100644
      );
  }
  
-diff --git a/crates/sosie-core/tests/symbol-faces.json b/crates/sosie-core/tests/symbol-faces.json
-index a992e9e..8f5a170 100644
---- a/crates/sosie-core/tests/symbol-faces.json
-+++ b/crates/sosie-core/tests/symbol-faces.json
-@@ -116,6 +116,7 @@
-     {"text":"⌂","stack":"sans","style":"400","faces":["LiberationMono"],"width":8.40625},
-     {"text":"▬","stack":"sans","style":"400","faces":["LiberationMono"],"width":8.40625},
-     {"text":"↨","stack":"sans","style":"400","faces":["LiberationMono"],"width":8.40625},
-+    {"text":"☺","stack":"sans","style":"400","faces":["NotoColorEmoji"],"width":17.46875},
-     {"text":"☻","stack":"sans","style":"400","faces":["LiberationMono"],"width":8.40625},
-     {"text":"☼","stack":"sans","style":"400","faces":["LiberationMono"],"width":8.40625},
-     {"text":"‽","stack":"sans","style":"400","faces":["NotoSans-Regular"],"width":6.21875},
-@@ -130,6 +131,27 @@
-     {"text":"⬡","stack":"sans","style":"400","faces":["NotoSansSymbols2-Regular"],"width":11.578125},
-     {"text":"✔","stack":"sans","style":"400","faces":["NotoColorEmoji"],"width":17.46875},
-     {"text":"😀","stack":"sans","style":"400","faces":["NotoColorEmoji"],"width":17.46875},
-+    {"text":"✓★☆⇒⇐⇧⇨⇩∀∃∅∇∈∉∓∝∠∥∧∨∪∬∴∵","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":331.5625},
-+    {"text":"≃≅≦≧≪≫⊂⊃⊆⊇⊕⊗⊥⋯⌘⎿⏎␣①②③④⑤⑥","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑦⑧⑨⑩△▷▽◁◆◇◎◯❶❷❸❹❺❖✚⦿━┃┏┓","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┗┛┣┫┳┻╋╭╮╯╰╌╎▁▂▃▅▆▇▉▊▋▍▎","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▏ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫⅰⅱⅲⅳⅴⅵⅶⅷⅸⅹⅺ","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⅻ↸↹⇄⇅⇆⇋⇌⇦⇵∊∋∣∦∭∮∶∷∽≌≮≯≲≳","stack":"sans","style":"400","faces":["NotoSans-Regular","NotoSansCJKjp-Regular"],"width":324.015625},
-+    {"text":"≶≷⊄⊅⊊⊋⊖⊘⊙⊠⊿⋚⋛⌅⌆⌇⌒〈〉⎰⎱⎾⏀⏁","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⏂⏃⏄⏅⏆⏇⏈⏉⏊⏋⏌⏚⏛⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳⑴","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑵⑶⑷⑸⑹⑺⑻⑼⑽⑾⑿⒀⒁⒂⒃⒄⒅⒆⒇⒈⒉⒊⒋⒌","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒍⒎⒏⒐⒑⒒⒓⒔⒕⒖⒗⒘⒙⒚⒛⒜⒝⒞⒟⒠⒡⒢⒣⒤","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒥⒦⒧⒨⒩⒪⒫⒬⒭⒮⒯⒰⒱⒲⒳⒴⒵ⒶⒷⒸⒹⒺⒻⒼ","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⒽⒾⒿⓀⓁⓃⓄⓅⓆⓇⓈⓉⓊⓋⓌⓍⓎⓏⓐⓑⓒⓓⓔⓕ","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⓖⓗⓘⓙⓚⓛⓜⓝⓞⓟⓠⓡⓢⓣⓤⓥⓦⓧⓨⓩ⓪⓫⓬⓭","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⓮⓯⓰⓱⓲⓳⓴⓵⓶⓷⓸⓹⓺⓻⓼⓽⓾⓿┄┅┆┇┈┉","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┊┋┍┎┑┒┕┖┙┚┝┞┟┠┡┢┥┦┧┨┩┪┭┮","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┯┰┱┲┵┶┷┸┹┺┽┾┿╀╁╂╃╄╅╆╇╈╉╊","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"╍╏╱╲╳╴╵╶╷╸╹╺╻╼╽╾╿▔▕▖▗▘▙▚","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▛▜▝▞▟▢▣▤▥▦▧▨▩▱◉◢◣◤◥☉☏☖☗☜","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"☞☟♁♡♢♤♧♭♮♲♳♴♵♶♷♸♹♺♼♽✽✿❀❻","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"❼❽❾❿➀➁➂➃➄➅➆➇➈➉➊➋➌➍➎➏➐➑➒➓","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⧺⧻⬚⮕","stack":"sans","style":"400","faces":["NotoSansCJKjp-Regular"],"width":56},
-     {"text":"←","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":14},
-     {"text":"↑","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":14},
-     {"text":"→","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":14},
-@@ -245,6 +267,7 @@
-     {"text":"⌂","stack":"sans","style":"600","faces":["LiberationMono"],"width":8.40625},
-     {"text":"▬","stack":"sans","style":"600","faces":["LiberationMono"],"width":8.40625},
-     {"text":"↨","stack":"sans","style":"600","faces":["LiberationMono"],"width":8.40625},
-+    {"text":"☺","stack":"sans","style":"600","faces":["NotoColorEmoji"],"width":17.46875},
-     {"text":"☻","stack":"sans","style":"600","faces":["LiberationMono"],"width":8.40625},
-     {"text":"☼","stack":"sans","style":"600","faces":["LiberationMono"],"width":8.40625},
-     {"text":"‽","stack":"sans","style":"600","faces":["NotoSans-Bold"],"width":6.6875},
-@@ -259,6 +282,27 @@
-     {"text":"⬡","stack":"sans","style":"600","faces":["NotoSansSymbols2-Regular"],"width":11.578125},
-     {"text":"✔","stack":"sans","style":"600","faces":["NotoColorEmoji"],"width":17.46875},
-     {"text":"😀","stack":"sans","style":"600","faces":["NotoColorEmoji"],"width":17.46875},
-+    {"text":"✓★☆⇒⇐⇧⇨⇩∀∃∅∇∈∉∓∝∠∥∧∨∪∬∴∵","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":331.5625},
-+    {"text":"≃≅≦≧≪≫⊂⊃⊆⊇⊕⊗⊥⋯⌘⎿⏎␣①②③④⑤⑥","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑦⑧⑨⑩△▷▽◁◆◇◎◯❶❷❸❹❺❖✚⦿━┃┏┓","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┗┛┣┫┳┻╋╭╮╯╰╌╎▁▂▃▅▆▇▉▊▋▍▎","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▏ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫⅰⅱⅲⅳⅴⅵⅶⅷⅸⅹⅺ","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⅻ↸↹⇄⇅⇆⇋⇌⇦⇵∊∋∣∦∭∮∶∷∽≌≮≯≲≳","stack":"sans","style":"600","faces":["NotoSans-Bold","NotoSansCJKjp-Regular"],"width":324.015625},
-+    {"text":"≶≷⊄⊅⊊⊋⊖⊘⊙⊠⊿⋚⋛⌅⌆⌇⌒〈〉⎰⎱⎾⏀⏁","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⏂⏃⏄⏅⏆⏇⏈⏉⏊⏋⏌⏚⏛⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳⑴","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑵⑶⑷⑸⑹⑺⑻⑼⑽⑾⑿⒀⒁⒂⒃⒄⒅⒆⒇⒈⒉⒊⒋⒌","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒍⒎⒏⒐⒑⒒⒓⒔⒕⒖⒗⒘⒙⒚⒛⒜⒝⒞⒟⒠⒡⒢⒣⒤","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒥⒦⒧⒨⒩⒪⒫⒬⒭⒮⒯⒰⒱⒲⒳⒴⒵ⒶⒷⒸⒹⒺⒻⒼ","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⒽⒾⒿⓀⓁⓃⓄⓅⓆⓇⓈⓉⓊⓋⓌⓍⓎⓏⓐⓑⓒⓓⓔⓕ","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⓖⓗⓘⓙⓚⓛⓜⓝⓞⓟⓠⓡⓢⓣⓤⓥⓦⓧⓨⓩ⓪⓫⓬⓭","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⓮⓯⓰⓱⓲⓳⓴⓵⓶⓷⓸⓹⓺⓻⓼⓽⓾⓿┄┅┆┇┈┉","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┊┋┍┎┑┒┕┖┙┚┝┞┟┠┡┢┥┦┧┨┩┪┭┮","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┯┰┱┲┵┶┷┸┹┺┽┾┿╀╁╂╃╄╅╆╇╈╉╊","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"╍╏╱╲╳╴╵╶╷╸╹╺╻╼╽╾╿▔▕▖▗▘▙▚","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▛▜▝▞▟▢▣▤▥▦▧▨▩▱◉◢◣◤◥☉☏☖☗☜","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"☞☟♁♡♢♤♧♭♮♲♳♴♵♶♷♸♹♺♼♽✽✿❀❻","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"❼❽❾❿➀➁➂➃➄➅➆➇➈➉➊➋➌➍➎➏➐➑➒➓","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⧺⧻⬚⮕","stack":"sans","style":"600","faces":["NotoSansCJKjp-Regular"],"width":56},
-     {"text":"←","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":14},
-     {"text":"↑","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":14},
-     {"text":"→","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":14},
-@@ -374,6 +418,7 @@
-     {"text":"⌂","stack":"sans","style":"700","faces":["LiberationMono"],"width":8.40625},
-     {"text":"▬","stack":"sans","style":"700","faces":["LiberationMono"],"width":8.40625},
-     {"text":"↨","stack":"sans","style":"700","faces":["LiberationMono"],"width":8.40625},
-+    {"text":"☺","stack":"sans","style":"700","faces":["NotoColorEmoji"],"width":17.46875},
-     {"text":"☻","stack":"sans","style":"700","faces":["LiberationMono"],"width":8.40625},
-     {"text":"☼","stack":"sans","style":"700","faces":["LiberationMono"],"width":8.40625},
-     {"text":"‽","stack":"sans","style":"700","faces":["NotoSans-Bold"],"width":6.6875},
-@@ -388,6 +433,27 @@
-     {"text":"⬡","stack":"sans","style":"700","faces":["NotoSansSymbols2-Regular"],"width":11.578125},
-     {"text":"✔","stack":"sans","style":"700","faces":["NotoColorEmoji"],"width":17.46875},
-     {"text":"😀","stack":"sans","style":"700","faces":["NotoColorEmoji"],"width":17.46875},
-+    {"text":"✓★☆⇒⇐⇧⇨⇩∀∃∅∇∈∉∓∝∠∥∧∨∪∬∴∵","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":331.5625},
-+    {"text":"≃≅≦≧≪≫⊂⊃⊆⊇⊕⊗⊥⋯⌘⎿⏎␣①②③④⑤⑥","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑦⑧⑨⑩△▷▽◁◆◇◎◯❶❷❸❹❺❖✚⦿━┃┏┓","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┗┛┣┫┳┻╋╭╮╯╰╌╎▁▂▃▅▆▇▉▊▋▍▎","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▏ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫⅰⅱⅲⅳⅴⅵⅶⅷⅸⅹⅺ","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⅻ↸↹⇄⇅⇆⇋⇌⇦⇵∊∋∣∦∭∮∶∷∽≌≮≯≲≳","stack":"sans","style":"700","faces":["NotoSans-Bold","NotoSansCJKjp-Regular"],"width":324.015625},
-+    {"text":"≶≷⊄⊅⊊⊋⊖⊘⊙⊠⊿⋚⋛⌅⌆⌇⌒〈〉⎰⎱⎾⏀⏁","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⏂⏃⏄⏅⏆⏇⏈⏉⏊⏋⏌⏚⏛⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳⑴","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑵⑶⑷⑸⑹⑺⑻⑼⑽⑾⑿⒀⒁⒂⒃⒄⒅⒆⒇⒈⒉⒊⒋⒌","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒍⒎⒏⒐⒑⒒⒓⒔⒕⒖⒗⒘⒙⒚⒛⒜⒝⒞⒟⒠⒡⒢⒣⒤","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒥⒦⒧⒨⒩⒪⒫⒬⒭⒮⒯⒰⒱⒲⒳⒴⒵ⒶⒷⒸⒹⒺⒻⒼ","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⒽⒾⒿⓀⓁⓃⓄⓅⓆⓇⓈⓉⓊⓋⓌⓍⓎⓏⓐⓑⓒⓓⓔⓕ","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⓖⓗⓘⓙⓚⓛⓜⓝⓞⓟⓠⓡⓢⓣⓤⓥⓦⓧⓨⓩ⓪⓫⓬⓭","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⓮⓯⓰⓱⓲⓳⓴⓵⓶⓷⓸⓹⓺⓻⓼⓽⓾⓿┄┅┆┇┈┉","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┊┋┍┎┑┒┕┖┙┚┝┞┟┠┡┢┥┦┧┨┩┪┭┮","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┯┰┱┲┵┶┷┸┹┺┽┾┿╀╁╂╃╄╅╆╇╈╉╊","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"╍╏╱╲╳╴╵╶╷╸╹╺╻╼╽╾╿▔▕▖▗▘▙▚","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▛▜▝▞▟▢▣▤▥▦▧▨▩▱◉◢◣◤◥☉☏☖☗☜","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"☞☟♁♡♢♤♧♭♮♲♳♴♵♶♷♸♹♺♼♽✽✿❀❻","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"❼❽❾❿➀➁➂➃➄➅➆➇➈➉➊➋➌➍➎➏➐➑➒➓","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⧺⧻⬚⮕","stack":"sans","style":"700","faces":["NotoSansCJKjp-Regular"],"width":56},
-     {"text":"←","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":14},
-     {"text":"↑","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":14},
-     {"text":"→","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":14},
-@@ -503,6 +569,7 @@
-     {"text":"⌂","stack":"sans","style":"italic 400","faces":["LiberationMono"],"width":8.40625},
-     {"text":"▬","stack":"sans","style":"italic 400","faces":["LiberationMono"],"width":8.40625},
-     {"text":"↨","stack":"sans","style":"italic 400","faces":["LiberationMono"],"width":8.40625},
-+    {"text":"☺","stack":"sans","style":"italic 400","faces":["NotoColorEmoji"],"width":17.46875},
-     {"text":"☻","stack":"sans","style":"italic 400","faces":["LiberationMono"],"width":8.40625},
-     {"text":"☼","stack":"sans","style":"italic 400","faces":["LiberationMono"],"width":8.40625},
-     {"text":"‽","stack":"sans","style":"italic 400","faces":["NotoSans-Italic"],"width":6.046875},
-@@ -517,6 +584,27 @@
-     {"text":"⬡","stack":"sans","style":"italic 400","faces":["NotoSansSymbols2-Regular"],"width":11.578125},
-     {"text":"✔","stack":"sans","style":"italic 400","faces":["NotoColorEmoji"],"width":17.46875},
-     {"text":"😀","stack":"sans","style":"italic 400","faces":["NotoColorEmoji"],"width":17.46875},
-+    {"text":"✓★☆⇒⇐⇧⇨⇩∀∃∅∇∈∉∓∝∠∥∧∨∪∬∴∵","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":331.5625},
-+    {"text":"≃≅≦≧≪≫⊂⊃⊆⊇⊕⊗⊥⋯⌘⎿⏎␣①②③④⑤⑥","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑦⑧⑨⑩△▷▽◁◆◇◎◯❶❷❸❹❺❖✚⦿━┃┏┓","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┗┛┣┫┳┻╋╭╮╯╰╌╎▁▂▃▅▆▇▉▊▋▍▎","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▏ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫⅰⅱⅲⅳⅴⅵⅶⅷⅸⅹⅺ","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⅻ↸↹⇄⇅⇆⇋⇌⇦⇵∊∋∣∦∭∮∶∷∽≌≮≯≲≳","stack":"sans","style":"italic 400","faces":["NotoSans-Italic","NotoSansCJKjp-Regular"],"width":324.015625},
-+    {"text":"≶≷⊄⊅⊊⊋⊖⊘⊙⊠⊿⋚⋛⌅⌆⌇⌒〈〉⎰⎱⎾⏀⏁","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⏂⏃⏄⏅⏆⏇⏈⏉⏊⏋⏌⏚⏛⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳⑴","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑵⑶⑷⑸⑹⑺⑻⑼⑽⑾⑿⒀⒁⒂⒃⒄⒅⒆⒇⒈⒉⒊⒋⒌","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒍⒎⒏⒐⒑⒒⒓⒔⒕⒖⒗⒘⒙⒚⒛⒜⒝⒞⒟⒠⒡⒢⒣⒤","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒥⒦⒧⒨⒩⒪⒫⒬⒭⒮⒯⒰⒱⒲⒳⒴⒵ⒶⒷⒸⒹⒺⒻⒼ","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⒽⒾⒿⓀⓁⓃⓄⓅⓆⓇⓈⓉⓊⓋⓌⓍⓎⓏⓐⓑⓒⓓⓔⓕ","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⓖⓗⓘⓙⓚⓛⓜⓝⓞⓟⓠⓡⓢⓣⓤⓥⓦⓧⓨⓩ⓪⓫⓬⓭","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⓮⓯⓰⓱⓲⓳⓴⓵⓶⓷⓸⓹⓺⓻⓼⓽⓾⓿┄┅┆┇┈┉","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┊┋┍┎┑┒┕┖┙┚┝┞┟┠┡┢┥┦┧┨┩┪┭┮","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┯┰┱┲┵┶┷┸┹┺┽┾┿╀╁╂╃╄╅╆╇╈╉╊","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"╍╏╱╲╳╴╵╶╷╸╹╺╻╼╽╾╿▔▕▖▗▘▙▚","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▛▜▝▞▟▢▣▤▥▦▧▨▩▱◉◢◣◤◥☉☏☖☗☜","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"☞☟♁♡♢♤♧♭♮♲♳♴♵♶♷♸♹♺♼♽✽✿❀❻","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"❼❽❾❿➀➁➂➃➄➅➆➇➈➉➊➋➌➍➎➏➐➑➒➓","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⧺⧻⬚⮕","stack":"sans","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":56},
-     {"text":"←","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":14},
-     {"text":"↑","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":14},
-     {"text":"→","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":14},
-@@ -632,6 +720,7 @@
-     {"text":"⌂","stack":"sans","style":"italic 700","faces":["LiberationMono"],"width":8.40625},
-     {"text":"▬","stack":"sans","style":"italic 700","faces":["LiberationMono"],"width":8.40625},
-     {"text":"↨","stack":"sans","style":"italic 700","faces":["LiberationMono"],"width":8.40625},
-+    {"text":"☺","stack":"sans","style":"italic 700","faces":["NotoColorEmoji"],"width":17.46875},
-     {"text":"☻","stack":"sans","style":"italic 700","faces":["LiberationMono"],"width":8.40625},
-     {"text":"☼","stack":"sans","style":"italic 700","faces":["LiberationMono"],"width":8.40625},
-     {"text":"‽","stack":"sans","style":"italic 700","faces":["NotoSans-BoldItalic"],"width":6.453125},
-@@ -646,6 +735,27 @@
-     {"text":"⬡","stack":"sans","style":"italic 700","faces":["NotoSansSymbols2-Regular"],"width":11.578125},
-     {"text":"✔","stack":"sans","style":"italic 700","faces":["NotoColorEmoji"],"width":17.46875},
-     {"text":"😀","stack":"sans","style":"italic 700","faces":["NotoColorEmoji"],"width":17.46875},
-+    {"text":"✓★☆⇒⇐⇧⇨⇩∀∃∅∇∈∉∓∝∠∥∧∨∪∬∴∵","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":331.5625},
-+    {"text":"≃≅≦≧≪≫⊂⊃⊆⊇⊕⊗⊥⋯⌘⎿⏎␣①②③④⑤⑥","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑦⑧⑨⑩△▷▽◁◆◇◎◯❶❷❸❹❺❖✚⦿━┃┏┓","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┗┛┣┫┳┻╋╭╮╯╰╌╎▁▂▃▅▆▇▉▊▋▍▎","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▏ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫⅰⅱⅲⅳⅴⅵⅶⅷⅸⅹⅺ","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⅻ↸↹⇄⇅⇆⇋⇌⇦⇵∊∋∣∦∭∮∶∷∽≌≮≯≲≳","stack":"sans","style":"italic 700","faces":["NotoSans-BoldItalic","NotoSansCJKjp-Regular"],"width":324.015625},
-+    {"text":"≶≷⊄⊅⊊⊋⊖⊘⊙⊠⊿⋚⋛⌅⌆⌇⌒〈〉⎰⎱⎾⏀⏁","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⏂⏃⏄⏅⏆⏇⏈⏉⏊⏋⏌⏚⏛⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳⑴","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑵⑶⑷⑸⑹⑺⑻⑼⑽⑾⑿⒀⒁⒂⒃⒄⒅⒆⒇⒈⒉⒊⒋⒌","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒍⒎⒏⒐⒑⒒⒓⒔⒕⒖⒗⒘⒙⒚⒛⒜⒝⒞⒟⒠⒡⒢⒣⒤","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒥⒦⒧⒨⒩⒪⒫⒬⒭⒮⒯⒰⒱⒲⒳⒴⒵ⒶⒷⒸⒹⒺⒻⒼ","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⒽⒾⒿⓀⓁⓃⓄⓅⓆⓇⓈⓉⓊⓋⓌⓍⓎⓏⓐⓑⓒⓓⓔⓕ","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⓖⓗⓘⓙⓚⓛⓜⓝⓞⓟⓠⓡⓢⓣⓤⓥⓦⓧⓨⓩ⓪⓫⓬⓭","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⓮⓯⓰⓱⓲⓳⓴⓵⓶⓷⓸⓹⓺⓻⓼⓽⓾⓿┄┅┆┇┈┉","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┊┋┍┎┑┒┕┖┙┚┝┞┟┠┡┢┥┦┧┨┩┪┭┮","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┯┰┱┲┵┶┷┸┹┺┽┾┿╀╁╂╃╄╅╆╇╈╉╊","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"╍╏╱╲╳╴╵╶╷╸╹╺╻╼╽╾╿▔▕▖▗▘▙▚","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▛▜▝▞▟▢▣▤▥▦▧▨▩▱◉◢◣◤◥☉☏☖☗☜","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"☞☟♁♡♢♤♧♭♮♲♳♴♵♶♷♸♹♺♼♽✽✿❀❻","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"❼❽❾❿➀➁➂➃➄➅➆➇➈➉➊➋➌➍➎➏➐➑➒➓","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⧺⧻⬚⮕","stack":"sans","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":56},
-     {"text":"←","stack":"mono","style":"400","faces":["LiberationMono"],"width":8.40625},
-     {"text":"↑","stack":"mono","style":"400","faces":["LiberationMono"],"width":8.40625},
-     {"text":"→","stack":"mono","style":"400","faces":["LiberationMono"],"width":8.40625},
-@@ -761,6 +871,7 @@
-     {"text":"⌂","stack":"mono","style":"400","faces":["LiberationMono"],"width":8.40625},
-     {"text":"▬","stack":"mono","style":"400","faces":["LiberationMono"],"width":8.40625},
-     {"text":"↨","stack":"mono","style":"400","faces":["LiberationMono"],"width":8.40625},
-+    {"text":"☺","stack":"mono","style":"400","faces":["LiberationMono"],"width":8.40625},
-     {"text":"☻","stack":"mono","style":"400","faces":["LiberationMono"],"width":8.40625},
-     {"text":"☼","stack":"mono","style":"400","faces":["LiberationMono"],"width":8.40625},
-     {"text":"‽","stack":"mono","style":"400","faces":["NotoSans-Regular"],"width":6.21875},
-@@ -775,6 +886,27 @@
-     {"text":"⬡","stack":"mono","style":"400","faces":["NotoSansSymbols2-Regular"],"width":11.578125},
-     {"text":"✔","stack":"mono","style":"400","faces":["NotoColorEmoji"],"width":17.46875},
-     {"text":"😀","stack":"mono","style":"400","faces":["NotoColorEmoji"],"width":17.46875},
-+    {"text":"✓★☆⇒⇐⇧⇨⇩∀∃∅∇∈∉∓∝∠∥∧∨∪∬∴∵","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":331.5625},
-+    {"text":"≃≅≦≧≪≫⊂⊃⊆⊇⊕⊗⊥⋯⌘⎿⏎␣①②③④⑤⑥","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑦⑧⑨⑩△▷▽◁◆◇◎◯❶❷❸❹❺❖✚⦿━┃┏┓","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┗┛┣┫┳┻╋╭╮╯╰╌╎▁▂▃▅▆▇▉▊▋▍▎","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▏ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫⅰⅱⅲⅳⅴⅵⅶⅷⅸⅹⅺ","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⅻ↸↹⇄⇅⇆⇋⇌⇦⇵∊∋∣∦∭∮∶∷∽≌≮≯≲≳","stack":"mono","style":"400","faces":["LiberationMono","NotoSansCJKjp-Regular"],"width":324.8125},
-+    {"text":"≶≷⊄⊅⊊⊋⊖⊘⊙⊠⊿⋚⋛⌅⌆⌇⌒〈〉⎰⎱⎾⏀⏁","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⏂⏃⏄⏅⏆⏇⏈⏉⏊⏋⏌⏚⏛⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳⑴","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑵⑶⑷⑸⑹⑺⑻⑼⑽⑾⑿⒀⒁⒂⒃⒄⒅⒆⒇⒈⒉⒊⒋⒌","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒍⒎⒏⒐⒑⒒⒓⒔⒕⒖⒗⒘⒙⒚⒛⒜⒝⒞⒟⒠⒡⒢⒣⒤","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒥⒦⒧⒨⒩⒪⒫⒬⒭⒮⒯⒰⒱⒲⒳⒴⒵ⒶⒷⒸⒹⒺⒻⒼ","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⒽⒾⒿⓀⓁⓃⓄⓅⓆⓇⓈⓉⓊⓋⓌⓍⓎⓏⓐⓑⓒⓓⓔⓕ","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⓖⓗⓘⓙⓚⓛⓜⓝⓞⓟⓠⓡⓢⓣⓤⓥⓦⓧⓨⓩ⓪⓫⓬⓭","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⓮⓯⓰⓱⓲⓳⓴⓵⓶⓷⓸⓹⓺⓻⓼⓽⓾⓿┄┅┆┇┈┉","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┊┋┍┎┑┒┕┖┙┚┝┞┟┠┡┢┥┦┧┨┩┪┭┮","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┯┰┱┲┵┶┷┸┹┺┽┾┿╀╁╂╃╄╅╆╇╈╉╊","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"╍╏╱╲╳╴╵╶╷╸╹╺╻╼╽╾╿▔▕▖▗▘▙▚","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▛▜▝▞▟▢▣▤▥▦▧▨▩▱◉◢◣◤◥☉☏☖☗☜","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"☞☟♁♡♢♤♧♭♮♲♳♴♵♶♷♸♹♺♼♽✽✿❀❻","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"❼❽❾❿➀➁➂➃➄➅➆➇➈➉➊➋➌➍➎➏➐➑➒➓","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⧺⧻⬚⮕","stack":"mono","style":"400","faces":["NotoSansCJKjp-Regular"],"width":56},
-     {"text":"←","stack":"mono","style":"600","faces":["LiberationMono-Bold"],"width":8.40625},
-     {"text":"↑","stack":"mono","style":"600","faces":["LiberationMono-Bold"],"width":8.40625},
-     {"text":"→","stack":"mono","style":"600","faces":["LiberationMono-Bold"],"width":8.40625},
-@@ -890,6 +1022,7 @@
-     {"text":"⌂","stack":"mono","style":"600","faces":["LiberationMono-Bold"],"width":8.40625},
-     {"text":"▬","stack":"mono","style":"600","faces":["LiberationMono-Bold"],"width":8.40625},
-     {"text":"↨","stack":"mono","style":"600","faces":["LiberationMono-Bold"],"width":8.40625},
-+    {"text":"☺","stack":"mono","style":"600","faces":["LiberationMono-Bold"],"width":8.40625},
-     {"text":"☻","stack":"mono","style":"600","faces":["LiberationMono-Bold"],"width":8.40625},
-     {"text":"☼","stack":"mono","style":"600","faces":["LiberationMono-Bold"],"width":8.40625},
-     {"text":"‽","stack":"mono","style":"600","faces":["NotoSans-Regular"],"width":6.21875},
-@@ -904,6 +1037,27 @@
-     {"text":"⬡","stack":"mono","style":"600","faces":["NotoSansSymbols2-Regular"],"width":11.578125},
-     {"text":"✔","stack":"mono","style":"600","faces":["NotoColorEmoji"],"width":17.46875},
-     {"text":"😀","stack":"mono","style":"600","faces":["NotoColorEmoji"],"width":17.46875},
-+    {"text":"✓★☆⇒⇐⇧⇨⇩∀∃∅∇∈∉∓∝∠∥∧∨∪∬∴∵","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":331.5625},
-+    {"text":"≃≅≦≧≪≫⊂⊃⊆⊇⊕⊗⊥⋯⌘⎿⏎␣①②③④⑤⑥","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑦⑧⑨⑩△▷▽◁◆◇◎◯❶❷❸❹❺❖✚⦿━┃┏┓","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┗┛┣┫┳┻╋╭╮╯╰╌╎▁▂▃▅▆▇▉▊▋▍▎","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▏ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫⅰⅱⅲⅳⅴⅵⅶⅷⅸⅹⅺ","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⅻ↸↹⇄⇅⇆⇋⇌⇦⇵∊∋∣∦∭∮∶∷∽≌≮≯≲≳","stack":"mono","style":"600","faces":["LiberationMono-Bold","NotoSansCJKjp-Regular"],"width":324.8125},
-+    {"text":"≶≷⊄⊅⊊⊋⊖⊘⊙⊠⊿⋚⋛⌅⌆⌇⌒〈〉⎰⎱⎾⏀⏁","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⏂⏃⏄⏅⏆⏇⏈⏉⏊⏋⏌⏚⏛⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳⑴","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑵⑶⑷⑸⑹⑺⑻⑼⑽⑾⑿⒀⒁⒂⒃⒄⒅⒆⒇⒈⒉⒊⒋⒌","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒍⒎⒏⒐⒑⒒⒓⒔⒕⒖⒗⒘⒙⒚⒛⒜⒝⒞⒟⒠⒡⒢⒣⒤","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒥⒦⒧⒨⒩⒪⒫⒬⒭⒮⒯⒰⒱⒲⒳⒴⒵ⒶⒷⒸⒹⒺⒻⒼ","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⒽⒾⒿⓀⓁⓃⓄⓅⓆⓇⓈⓉⓊⓋⓌⓍⓎⓏⓐⓑⓒⓓⓔⓕ","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⓖⓗⓘⓙⓚⓛⓜⓝⓞⓟⓠⓡⓢⓣⓤⓥⓦⓧⓨⓩ⓪⓫⓬⓭","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⓮⓯⓰⓱⓲⓳⓴⓵⓶⓷⓸⓹⓺⓻⓼⓽⓾⓿┄┅┆┇┈┉","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┊┋┍┎┑┒┕┖┙┚┝┞┟┠┡┢┥┦┧┨┩┪┭┮","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┯┰┱┲┵┶┷┸┹┺┽┾┿╀╁╂╃╄╅╆╇╈╉╊","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"╍╏╱╲╳╴╵╶╷╸╹╺╻╼╽╾╿▔▕▖▗▘▙▚","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▛▜▝▞▟▢▣▤▥▦▧▨▩▱◉◢◣◤◥☉☏☖☗☜","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"☞☟♁♡♢♤♧♭♮♲♳♴♵♶♷♸♹♺♼♽✽✿❀❻","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"❼❽❾❿➀➁➂➃➄➅➆➇➈➉➊➋➌➍➎➏➐➑➒➓","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⧺⧻⬚⮕","stack":"mono","style":"600","faces":["NotoSansCJKjp-Regular"],"width":56},
-     {"text":"←","stack":"mono","style":"700","faces":["LiberationMono-Bold"],"width":8.40625},
-     {"text":"↑","stack":"mono","style":"700","faces":["LiberationMono-Bold"],"width":8.40625},
-     {"text":"→","stack":"mono","style":"700","faces":["LiberationMono-Bold"],"width":8.40625},
-@@ -1019,6 +1173,7 @@
-     {"text":"⌂","stack":"mono","style":"700","faces":["LiberationMono-Bold"],"width":8.40625},
-     {"text":"▬","stack":"mono","style":"700","faces":["LiberationMono-Bold"],"width":8.40625},
-     {"text":"↨","stack":"mono","style":"700","faces":["LiberationMono-Bold"],"width":8.40625},
-+    {"text":"☺","stack":"mono","style":"700","faces":["LiberationMono-Bold"],"width":8.40625},
-     {"text":"☻","stack":"mono","style":"700","faces":["LiberationMono-Bold"],"width":8.40625},
-     {"text":"☼","stack":"mono","style":"700","faces":["LiberationMono-Bold"],"width":8.40625},
-     {"text":"‽","stack":"mono","style":"700","faces":["NotoSans-Regular"],"width":6.21875},
-@@ -1033,6 +1188,27 @@
-     {"text":"⬡","stack":"mono","style":"700","faces":["NotoSansSymbols2-Regular"],"width":11.578125},
-     {"text":"✔","stack":"mono","style":"700","faces":["NotoColorEmoji"],"width":17.46875},
-     {"text":"😀","stack":"mono","style":"700","faces":["NotoColorEmoji"],"width":17.46875},
-+    {"text":"✓★☆⇒⇐⇧⇨⇩∀∃∅∇∈∉∓∝∠∥∧∨∪∬∴∵","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":331.5625},
-+    {"text":"≃≅≦≧≪≫⊂⊃⊆⊇⊕⊗⊥⋯⌘⎿⏎␣①②③④⑤⑥","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑦⑧⑨⑩△▷▽◁◆◇◎◯❶❷❸❹❺❖✚⦿━┃┏┓","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┗┛┣┫┳┻╋╭╮╯╰╌╎▁▂▃▅▆▇▉▊▋▍▎","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▏ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫⅰⅱⅲⅳⅴⅵⅶⅷⅸⅹⅺ","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⅻ↸↹⇄⇅⇆⇋⇌⇦⇵∊∋∣∦∭∮∶∷∽≌≮≯≲≳","stack":"mono","style":"700","faces":["LiberationMono-Bold","NotoSansCJKjp-Regular"],"width":324.8125},
-+    {"text":"≶≷⊄⊅⊊⊋⊖⊘⊙⊠⊿⋚⋛⌅⌆⌇⌒〈〉⎰⎱⎾⏀⏁","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⏂⏃⏄⏅⏆⏇⏈⏉⏊⏋⏌⏚⏛⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳⑴","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑵⑶⑷⑸⑹⑺⑻⑼⑽⑾⑿⒀⒁⒂⒃⒄⒅⒆⒇⒈⒉⒊⒋⒌","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒍⒎⒏⒐⒑⒒⒓⒔⒕⒖⒗⒘⒙⒚⒛⒜⒝⒞⒟⒠⒡⒢⒣⒤","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒥⒦⒧⒨⒩⒪⒫⒬⒭⒮⒯⒰⒱⒲⒳⒴⒵ⒶⒷⒸⒹⒺⒻⒼ","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⒽⒾⒿⓀⓁⓃⓄⓅⓆⓇⓈⓉⓊⓋⓌⓍⓎⓏⓐⓑⓒⓓⓔⓕ","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⓖⓗⓘⓙⓚⓛⓜⓝⓞⓟⓠⓡⓢⓣⓤⓥⓦⓧⓨⓩ⓪⓫⓬⓭","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⓮⓯⓰⓱⓲⓳⓴⓵⓶⓷⓸⓹⓺⓻⓼⓽⓾⓿┄┅┆┇┈┉","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┊┋┍┎┑┒┕┖┙┚┝┞┟┠┡┢┥┦┧┨┩┪┭┮","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┯┰┱┲┵┶┷┸┹┺┽┾┿╀╁╂╃╄╅╆╇╈╉╊","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"╍╏╱╲╳╴╵╶╷╸╹╺╻╼╽╾╿▔▕▖▗▘▙▚","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▛▜▝▞▟▢▣▤▥▦▧▨▩▱◉◢◣◤◥☉☏☖☗☜","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"☞☟♁♡♢♤♧♭♮♲♳♴♵♶♷♸♹♺♼♽✽✿❀❻","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"❼❽❾❿➀➁➂➃➄➅➆➇➈➉➊➋➌➍➎➏➐➑➒➓","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⧺⧻⬚⮕","stack":"mono","style":"700","faces":["NotoSansCJKjp-Regular"],"width":56},
-     {"text":"←","stack":"mono","style":"italic 400","faces":["LiberationMono-Italic"],"width":8.40625},
-     {"text":"↑","stack":"mono","style":"italic 400","faces":["LiberationMono-Italic"],"width":8.40625},
-     {"text":"→","stack":"mono","style":"italic 400","faces":["LiberationMono-Italic"],"width":8.40625},
-@@ -1148,6 +1324,7 @@
-     {"text":"⌂","stack":"mono","style":"italic 400","faces":["LiberationMono-Italic"],"width":8.40625},
-     {"text":"▬","stack":"mono","style":"italic 400","faces":["LiberationMono-Italic"],"width":8.40625},
-     {"text":"↨","stack":"mono","style":"italic 400","faces":["LiberationMono-Italic"],"width":8.40625},
-+    {"text":"☺","stack":"mono","style":"italic 400","faces":["LiberationMono-Italic"],"width":8.40625},
-     {"text":"☻","stack":"mono","style":"italic 400","faces":["LiberationMono-Italic"],"width":8.40625},
-     {"text":"☼","stack":"mono","style":"italic 400","faces":["LiberationMono-Italic"],"width":8.40625},
-     {"text":"‽","stack":"mono","style":"italic 400","faces":["NotoSans-Regular"],"width":6.21875},
-@@ -1162,6 +1339,27 @@
-     {"text":"⬡","stack":"mono","style":"italic 400","faces":["NotoSansSymbols2-Regular"],"width":11.578125},
-     {"text":"✔","stack":"mono","style":"italic 400","faces":["NotoColorEmoji"],"width":17.46875},
-     {"text":"😀","stack":"mono","style":"italic 400","faces":["NotoColorEmoji"],"width":17.46875},
-+    {"text":"✓★☆⇒⇐⇧⇨⇩∀∃∅∇∈∉∓∝∠∥∧∨∪∬∴∵","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":331.5625},
-+    {"text":"≃≅≦≧≪≫⊂⊃⊆⊇⊕⊗⊥⋯⌘⎿⏎␣①②③④⑤⑥","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑦⑧⑨⑩△▷▽◁◆◇◎◯❶❷❸❹❺❖✚⦿━┃┏┓","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┗┛┣┫┳┻╋╭╮╯╰╌╎▁▂▃▅▆▇▉▊▋▍▎","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▏ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫⅰⅱⅲⅳⅴⅵⅶⅷⅸⅹⅺ","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⅻ↸↹⇄⇅⇆⇋⇌⇦⇵∊∋∣∦∭∮∶∷∽≌≮≯≲≳","stack":"mono","style":"italic 400","faces":["LiberationMono-Italic","NotoSansCJKjp-Regular"],"width":324.8125},
-+    {"text":"≶≷⊄⊅⊊⊋⊖⊘⊙⊠⊿⋚⋛⌅⌆⌇⌒〈〉⎰⎱⎾⏀⏁","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⏂⏃⏄⏅⏆⏇⏈⏉⏊⏋⏌⏚⏛⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳⑴","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑵⑶⑷⑸⑹⑺⑻⑼⑽⑾⑿⒀⒁⒂⒃⒄⒅⒆⒇⒈⒉⒊⒋⒌","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒍⒎⒏⒐⒑⒒⒓⒔⒕⒖⒗⒘⒙⒚⒛⒜⒝⒞⒟⒠⒡⒢⒣⒤","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒥⒦⒧⒨⒩⒪⒫⒬⒭⒮⒯⒰⒱⒲⒳⒴⒵ⒶⒷⒸⒹⒺⒻⒼ","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⒽⒾⒿⓀⓁⓃⓄⓅⓆⓇⓈⓉⓊⓋⓌⓍⓎⓏⓐⓑⓒⓓⓔⓕ","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⓖⓗⓘⓙⓚⓛⓜⓝⓞⓟⓠⓡⓢⓣⓤⓥⓦⓧⓨⓩ⓪⓫⓬⓭","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⓮⓯⓰⓱⓲⓳⓴⓵⓶⓷⓸⓹⓺⓻⓼⓽⓾⓿┄┅┆┇┈┉","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┊┋┍┎┑┒┕┖┙┚┝┞┟┠┡┢┥┦┧┨┩┪┭┮","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┯┰┱┲┵┶┷┸┹┺┽┾┿╀╁╂╃╄╅╆╇╈╉╊","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"╍╏╱╲╳╴╵╶╷╸╹╺╻╼╽╾╿▔▕▖▗▘▙▚","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▛▜▝▞▟▢▣▤▥▦▧▨▩▱◉◢◣◤◥☉☏☖☗☜","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"☞☟♁♡♢♤♧♭♮♲♳♴♵♶♷♸♹♺♼♽✽✿❀❻","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"❼❽❾❿➀➁➂➃➄➅➆➇➈➉➊➋➌➍➎➏➐➑➒➓","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⧺⧻⬚⮕","stack":"mono","style":"italic 400","faces":["NotoSansCJKjp-Regular"],"width":56},
-     {"text":"←","stack":"mono","style":"italic 700","faces":["LiberationMono-BoldItalic"],"width":8.40625},
-     {"text":"↑","stack":"mono","style":"italic 700","faces":["LiberationMono-BoldItalic"],"width":8.40625},
-     {"text":"→","stack":"mono","style":"italic 700","faces":["LiberationMono-BoldItalic"],"width":8.40625},
-@@ -1277,6 +1475,7 @@
-     {"text":"⌂","stack":"mono","style":"italic 700","faces":["LiberationMono-BoldItalic"],"width":8.40625},
-     {"text":"▬","stack":"mono","style":"italic 700","faces":["LiberationMono-BoldItalic"],"width":8.40625},
-     {"text":"↨","stack":"mono","style":"italic 700","faces":["LiberationMono-BoldItalic"],"width":8.40625},
-+    {"text":"☺","stack":"mono","style":"italic 700","faces":["LiberationMono-BoldItalic"],"width":8.40625},
-     {"text":"☻","stack":"mono","style":"italic 700","faces":["LiberationMono-BoldItalic"],"width":8.40625},
-     {"text":"☼","stack":"mono","style":"italic 700","faces":["LiberationMono-BoldItalic"],"width":8.40625},
-     {"text":"‽","stack":"mono","style":"italic 700","faces":["NotoSans-Regular"],"width":6.21875},
-@@ -1290,6 +1489,27 @@
-     {"text":"ก","stack":"mono","style":"italic 700","faces":["NotoSansThai-Regular"],"width":8.40625},
-     {"text":"⬡","stack":"mono","style":"italic 700","faces":["NotoSansSymbols2-Regular"],"width":11.578125},
-     {"text":"✔","stack":"mono","style":"italic 700","faces":["NotoColorEmoji"],"width":17.46875},
--    {"text":"😀","stack":"mono","style":"italic 700","faces":["NotoColorEmoji"],"width":17.46875}
-+    {"text":"😀","stack":"mono","style":"italic 700","faces":["NotoColorEmoji"],"width":17.46875},
-+    {"text":"✓★☆⇒⇐⇧⇨⇩∀∃∅∇∈∉∓∝∠∥∧∨∪∬∴∵","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":331.5625},
-+    {"text":"≃≅≦≧≪≫⊂⊃⊆⊇⊕⊗⊥⋯⌘⎿⏎␣①②③④⑤⑥","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑦⑧⑨⑩△▷▽◁◆◇◎◯❶❷❸❹❺❖✚⦿━┃┏┓","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┗┛┣┫┳┻╋╭╮╯╰╌╎▁▂▃▅▆▇▉▊▋▍▎","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▏ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫⅰⅱⅲⅳⅴⅵⅶⅷⅸⅹⅺ","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⅻ↸↹⇄⇅⇆⇋⇌⇦⇵∊∋∣∦∭∮∶∷∽≌≮≯≲≳","stack":"mono","style":"italic 700","faces":["LiberationMono-BoldItalic","NotoSansCJKjp-Regular"],"width":324.8125},
-+    {"text":"≶≷⊄⊅⊊⊋⊖⊘⊙⊠⊿⋚⋛⌅⌆⌇⌒〈〉⎰⎱⎾⏀⏁","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⏂⏃⏄⏅⏆⏇⏈⏉⏊⏋⏌⏚⏛⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳⑴","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⑵⑶⑷⑸⑹⑺⑻⑼⑽⑾⑿⒀⒁⒂⒃⒄⒅⒆⒇⒈⒉⒊⒋⒌","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒍⒎⒏⒐⒑⒒⒓⒔⒕⒖⒗⒘⒙⒚⒛⒜⒝⒞⒟⒠⒡⒢⒣⒤","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⒥⒦⒧⒨⒩⒪⒫⒬⒭⒮⒯⒰⒱⒲⒳⒴⒵ⒶⒷⒸⒹⒺⒻⒼ","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⒽⒾⒿⓀⓁⓃⓄⓅⓆⓇⓈⓉⓊⓋⓌⓍⓎⓏⓐⓑⓒⓓⓔⓕ","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"ⓖⓗⓘⓙⓚⓛⓜⓝⓞⓟⓠⓡⓢⓣⓤⓥⓦⓧⓨⓩ⓪⓫⓬⓭","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⓮⓯⓰⓱⓲⓳⓴⓵⓶⓷⓸⓹⓺⓻⓼⓽⓾⓿┄┅┆┇┈┉","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┊┋┍┎┑┒┕┖┙┚┝┞┟┠┡┢┥┦┧┨┩┪┭┮","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"┯┰┱┲┵┶┷┸┹┺┽┾┿╀╁╂╃╄╅╆╇╈╉╊","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"╍╏╱╲╳╴╵╶╷╸╹╺╻╼╽╾╿▔▕▖▗▘▙▚","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"▛▜▝▞▟▢▣▤▥▦▧▨▩▱◉◢◣◤◥☉☏☖☗☜","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"☞☟♁♡♢♤♧♭♮♲♳♴♵♶♷♸♹♺♼♽✽✿❀❻","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"❼❽❾❿➀➁➂➃➄➅➆➇➈➉➊➋➌➍➎➏➐➑➒➓","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":336},
-+    {"text":"⧺⧻⬚⮕","stack":"mono","style":"italic 700","faces":["NotoSansCJKjp-Regular"],"width":56}
-   ]
- }
 diff --git a/crates/sosie-web/tests/traces/renders.lock.json b/crates/sosie-web/tests/traces/renders.lock.json
 index e8f670f..8c97f5f 100644
 --- a/crates/sosie-web/tests/traces/renders.lock.json
@@ -96203,20 +95591,3 @@ index 7cdc02d..1ad9ae0 100644
  pub(crate) const TASK_CHECK_MASK: f32 = ${num(percent(taskCheck.maskSize))};
  pub(crate) const TASK_TEXT_GAP: f32 = ${num(px(taskItems.columnGap))};
  pub(crate) const TASK_TEXT_PADDING: f32 = ${num(px(taskText.paddingTop))};
-diff --git a/tools/oracle/symbol-faces.mjs b/tools/oracle/symbol-faces.mjs
-index 3c68306..4ce4e75 100644
---- a/tools/oracle/symbol-faces.mjs
-+++ b/tools/oracle/symbol-faces.mjs
-@@ -9,7 +9,11 @@ const STYLES = ["400", "600", "700", "italic 400", "italic 700"];
- const SYMBOLS =
-   "←↑→↓↔↕⇔∂∆∏∑−∕√∞∟∩∫≈≠≡≢≤≥─│┌┐└┘├┤┬┴┼═║╒╓╔╕╖╗╘╙╚╛╜╝╞╟╠╡╢╣╤╥╦╧╨╩╪╫╬▀▄█▌▐░▒▓■□▪▫▲▼◊○●◐◑◒◓◦♀♂♠♣♥♦♩♪♫♬♯";
- const MIXED = ["a→b", "漢→字", "（→）", "x ≥ y ≠ z", "├── src", "● ○ ■", "♥\u{fe0f}", "♥\u{fe0e}", "↔\u{fe0f}", "−→−", "বাংলা → x", "مرحبا → x"];
--const TEXTS = [...SYMBOLS, ...MIXED, ..."►◄∙⌂▬↨☻☼‽₿漢あ한אبঅก⬡✔😀"];
-+const COMMON =
-+  "✓★☆⇒⇐⇧⇨⇩∀∃∅∇∈∉∓∝∠∥∧∨∪∬∴∵≃≅≦≧≪≫⊂⊃⊆⊇⊕⊗⊥⋯⌘⎿⏎␣①②③④⑤⑥⑦⑧⑨⑩△▷▽◁◆◇◎◯❶❷❸❹❺❖✚⦿━┃┏┓┗┛┣┫┳┻╋╭╮╯╰╌╎▁▂▃▅▆▇▉▊▋▍▎▏";
-+const RARE =
-+  "ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫⅰⅱⅲⅳⅴⅵⅶⅷⅸⅹⅺⅻ↸↹⇄⇅⇆⇋⇌⇦⇵∊∋∣∦∭∮∶∷∽≌≮≯≲≳≶≷⊄⊅⊊⊋⊖⊘⊙⊠⊿⋚⋛⌅⌆⌇⌒〈〉⎰⎱⎾⏀⏁⏂⏃⏄⏅⏆⏇⏈⏉⏊⏋⏌⏚⏛⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳⑴⑵⑶⑷⑸⑹⑺⑻⑼⑽⑾⑿⒀⒁⒂⒃⒄⒅⒆⒇⒈⒉⒊⒋⒌⒍⒎⒏⒐⒑⒒⒓⒔⒕⒖⒗⒘⒙⒚⒛⒜⒝⒞⒟⒠⒡⒢⒣⒤⒥⒦⒧⒨⒩⒪⒫⒬⒭⒮⒯⒰⒱⒲⒳⒴⒵ⒶⒷⒸⒹⒺⒻⒼⒽⒾⒿⓀⓁⓃⓄⓅⓆⓇⓈⓉⓊⓋⓌⓍⓎⓏⓐⓑⓒⓓⓔⓕⓖⓗⓘⓙⓚⓛⓜⓝⓞⓟⓠⓡⓢⓣⓤⓥⓦⓧⓨⓩ⓪⓫⓬⓭⓮⓯⓰⓱⓲⓳⓴⓵⓶⓷⓸⓹⓺⓻⓼⓽⓾⓿┄┅┆┇┈┉┊┋┍┎┑┒┕┖┙┚┝┞┟┠┡┢┥┦┧┨┩┪┭┮┯┰┱┲┵┶┷┸┹┺┽┾┿╀╁╂╃╄╅╆╇╈╉╊╍╏╱╲╳╴╵╶╷╸╹╺╻╼╽╾╿▔▕▖▗▘▙▚▛▜▝▞▟▢▣▤▥▦▧▨▩▱◉◢◣◤◥☉☏☖☗☜☞☟♁♡♢♤♧♭♮♲♳♴♵♶♷♸♹♺♼♽✽✿❀❻❼❽❾❿➀➁➂➃➄➅➆➇➈➉➊➋➌➍➎➏➐➑➒➓⧺⧻⬚⮕";
-+const TEXTS = [...SYMBOLS, ...MIXED, ..."►◄∙⌂▬↨☺☻☼‽₿漢あ한אبঅก⬡✔😀", ...(COMMON + RARE).match(/.{1,24}/gu)];
- 
- const [output] = process.argv.slice(2);
- if (!output) {
