@@ -14,11 +14,11 @@ defaults:
 env:
   PACKAGES: "51672083697"
 jobs:
-  linux:
+  windows:
     concurrency:
       group: slot-linux-11
       queue: max
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -32,23 +32,64 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: mkdir -p out bundle && gh run download "$PACKAGES" -R ownmcp/ownmcp -n "positive-$RUNNER_OS" -D bundle && find bundle -type f | tee out/package.txt
-      - name: The tools of a desktop and Claude Code
+      - name: Claude Code
+        shell: powershell
         run: |
-          sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends gnome-keyring libsecret-1-0 dbus xvfb xauth openbox > /dev/null
-          curl -fsSL https://claude.ai/install.sh | bash > out-claude.txt 2>&1; ls -l ~/.local/bin
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex" | Out-Null
+          Get-ChildItem "$env:USERPROFILE\.local\bin"
       - name: Codex
         run: npm install --global @openai/codex > /dev/null 2>&1; codex --version
       - name: The commands of the three guides on the installed package
         run: |
           set +e
-          dbus-run-session -- xvfb-run -a bun run e2e:command bundle > out/commands.txt 2>&1; echo "e2e:command exit $?"
+          bun run e2e:command bundle > out/commands.txt 2>&1; echo "e2e:command exit $?"
           grep -a -E "^(PASS|FAIL) .*txt: " out/commands.txt | cut -c1-420
           echo "RED ROWS"; grep -a -E "^FAIL" out/commands.txt | cut -c1-900; grep -a "^rows:" out/commands.txt
       - name: Install OwnMCP again
-        run: sudo apt-get install -y ./bundle/deb/*.deb > /dev/null && command -v ownmcp
+        shell: powershell
+        run: |
+          Start-Process (Get-ChildItem bundle\nsis\*-setup.exe).FullName -ArgumentList '/S' -Wait
+          Get-ChildItem "$env:LOCALAPPDATA\OwnMCP" | Select-Object -ExpandProperty Name
       - name: The walk through the disconnect guide
         run: |
-          dbus-run-session -- xvfb-run -a bash -c 'printf walk | gnome-keyring-daemon --unlock --components=secrets > /dev/null; openbox & sleep 1; exec bun probe/walk/leave.ts "$PWD" "$PWD/out/leave"' 
+          bun probe/walk/leave.ts "$PWD" "$PWD/out/leave"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: linux, path: out }
+        with: { name: windows, path: out }
+  macos:
+    concurrency:
+      group: slot-macos-1
+      queue: max
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 0a6de74dffe842959572dc119185f30788ff0336, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: probe, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5, no-cache: true }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Get the package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mkdir -p out bundle && gh run download "$PACKAGES" -R ownmcp/ownmcp -n "positive-$RUNNER_OS" -D bundle && find bundle -type f | tee out/package.txt
+      - name: Claude Code
+        run: curl -fsSL https://claude.ai/install.sh | bash > out-claude.txt 2>&1; ls -l ~/.local/bin
+      - name: Codex
+        run: npm install --global @openai/codex > /dev/null 2>&1; codex --version
+      - name: The commands of the three guides on the installed package
+        run: |
+          set +e
+          bun run e2e:command bundle > out/commands.txt 2>&1; echo "e2e:command exit $?"
+          grep -a -E "^(PASS|FAIL) .*txt: " out/commands.txt | cut -c1-420
+          echo "RED ROWS"; grep -a -E "^FAIL" out/commands.txt | cut -c1-900; grep -a "^rows:" out/commands.txt
+      - name: Install OwnMCP again
+        run: |
+          mount=$(mktemp -d); hdiutil attach -readonly -nobrowse -mountpoint "$mount" bundle/dmg/*.dmg > /dev/null; ditto "$mount/OwnMCP.app" /Applications/OwnMCP.app; hdiutil detach "$mount" > /dev/null; ls /Applications/OwnMCP.app/Contents/MacOS
+      - name: The walk through the disconnect guide
+        run: |
+          bun probe/walk/leave.ts "$PWD" "$PWD/out/leave"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: macos, path: out }
