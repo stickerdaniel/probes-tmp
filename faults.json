@@ -1,0 +1,248 @@
+[
+ [
+  "the step leaves without a list",
+  ".github/workflows/ci.yml",
+  "|| jobs='{}'",
+  "|| exit 1"
+ ],
+ [
+  "the step leaves on a broken list",
+  ".github/workflows/ci.yml",
+  "<<< \"$jobs\") || first=",
+  "<<< \"$jobs\") || first=unknown"
+ ],
+ [
+  "the step does not leave",
+  ".github/workflows/ci.yml",
+  "            echo \"LEFT_THE_TEST=true\" >> \"$GITHUB_ENV\"\n            exit 1\n",
+  "            echo \"LEFT_THE_TEST=true\" >> \"$GITHUB_ENV\"\n"
+ ],
+ [
+  "the step tells no other step",
+  ".github/workflows/ci.yml",
+  "            echo \"LEFT_THE_TEST=true\" >> \"$GITHUB_ENV\"\n",
+  ""
+ ],
+ [
+  "a job of any name is a Mac",
+  ".github/workflows/ci.yml",
+  "IN(\"platform / platform macos-latest\", \"platform 2 / platform macos-latest\", \"platform 3 / platform macos-latest\")",
+  "contains(\"platform macos-latest\")"
+ ],
+ [
+  "a fourth Mac is known",
+  ".github/workflows/ci.yml",
+  "IN(\"platform / platform macos-latest\", \"platform 2 / platform macos-latest\", \"platform 3 / platform macos-latest\")",
+  "IN(\"platform / platform macos-latest\", \"platform 2 / platform macos-latest\", \"platform 3 / platform macos-latest\", \"platform 4 / platform macos-latest\")"
+ ],
+ [
+  "a job of a longer name is a Mac",
+  ".github/workflows/ci.yml",
+  "IN(\"platform / platform macos-latest\", \"platform 2 / platform macos-latest\", \"platform 3 / platform macos-latest\")",
+  "startswith(\"platform\")"
+ ],
+ [
+  "the third Mac is unknown",
+  ".github/workflows/ci.yml",
+  "IN(\"platform / platform macos-latest\", \"platform 2 / platform macos-latest\", \"platform 3 / platform macos-latest\")",
+  "IN(\"platform / platform macos-latest\", \"platform 2 / platform macos-latest\")"
+ ],
+ [
+  "a Mac with a result does not count",
+  ".github/workflows/ci.yml",
+  "(.status == \"completed\" and any(",
+  "(.status == \"never\" and any("
+ ],
+ [
+  "any ended Mac counts",
+  ".github/workflows/ci.yml",
+  "any(.steps[]; .name == \"Leave the test to the first Mac\" and .conclusion == \"success\")",
+  "true"
+ ],
+ [
+  "a red Mac does not count",
+  ".github/workflows/ci.yml",
+  "any(.steps[]; .name == \"Leave the test to the first Mac\" and .conclusion == \"success\")",
+  ".conclusion == \"success\""
+ ],
+ [
+  "a Mac that left counts",
+  ".github/workflows/ci.yml",
+  "any(.steps[]; .name == \"Leave the test to the first Mac\" and .conclusion == \"success\")",
+  "any(.steps[]; .name == \"Leave the test to the first Mac\")"
+ ],
+ [
+  "a waiting Mac counts",
+  ".github/workflows/ci.yml",
+  "or (.status == \"in_progress\" and [.started_at",
+  "or (.status != \"completed\" and [.started_at"
+ ],
+ [
+  "the last Mac tests",
+  ".github/workflows/ci.yml",
+  "[.started_at, .id] < (",
+  "[.started_at, .id] > ("
+ ],
+ [
+  "the id does not matter",
+  ".github/workflows/ci.yml",
+  "[.started_at, .id] < ($own[0] | [.started_at, .id])",
+  ".started_at < ($own[0] | .started_at)"
+ ],
+ [
+  "a list without this Mac counts",
+  ".github/workflows/ci.yml",
+  "if ($own | length) != 1 then empty",
+  "if ($own | length) > 1 then empty"
+ ],
+ [
+  "a runner in two jobs counts",
+  ".github/workflows/ci.yml",
+  "if ($own | length) != 1 then empty",
+  "if ($own | length) == 0 then empty"
+ ],
+ [
+  "the step reads the first page of all attempts",
+  ".github/workflows/ci.yml",
+  "jobs?filter=latest&per_page=100",
+  "jobs?filter=all&per_page=100"
+ ],
+ [
+  "the step reads without its token",
+  ".github/workflows/ci.yml",
+  "-H \"Authorization: Bearer $GH_TOKEN\" ",
+  ""
+ ],
+ [
+  "the record runs after leaving",
+  ".github/workflows/ci.yml",
+  "        name: Record the tested candidate\n        if: always() && env.LEFT_THE_TEST != 'true'\n",
+  "        name: Record the tested candidate\n        if: always()\n"
+ ],
+ [
+  "the captures are uploaded after leaving",
+  ".github/workflows/ci.yml",
+  "        name: Upload the native captures of gate G-UI\n        if: always() && env.LEFT_THE_TEST != 'true'\n",
+  "        name: Upload the native captures of gate G-UI\n        if: always()\n"
+ ],
+ [
+  "Chrome is compared after leaving",
+  ".github/workflows/ci.yml",
+  " && env.LEFT_THE_TEST != 'true' }}",
+  " }}"
+ ],
+ [
+  "a new step runs after leaving",
+  ".github/workflows/ci.yml",
+  "      - *checkout\n      - *verify\n      - *hold-the-chrome-build\n      - *pin\n      - *setup-bun\n      - *compare-bun\n",
+  "      - *checkout\n      - run: echo\n        if: failure()\n      - *verify\n      - *hold-the-chrome-build\n      - *pin\n      - *setup-bun\n      - *compare-bun\n"
+ ],
+ [
+  "a new step runs after a red one",
+  ".github/workflows/ci.yml",
+  "      - *checkout\n      - *verify\n      - *hold-the-chrome-build\n      - *pin\n      - *setup-bun\n      - *compare-bun\n",
+  "      - *checkout\n      - run: echo\n        if: ${{ !success() }}\n      - *verify\n      - *hold-the-chrome-build\n      - *pin\n      - *setup-bun\n      - *compare-bun\n"
+ ],
+ [
+  "the step comes after the checkout",
+  ".github/workflows/ci.yml",
+  "      - name: Leave the test to the first Mac\n",
+  "      - run: echo\n      - name: Leave the test to the first Mac\n"
+ ],
+ [
+  "the step has another name",
+  ".github/workflows/ci.yml",
+  "      - name: Leave the test to the first Mac\n",
+  "      - name: Leave the test to another Mac\n"
+ ],
+ [
+  "the calls cancel each other",
+  ".github/workflows/ci.yml",
+  "-${{ inputs.request }}\n",
+  "\n"
+ ],
+ [
+  "each call may not read jobs",
+  ".github/workflows/platform.yml",
+  "      actions: read\n      contents: read\n    uses",
+  "      contents: read\n    uses"
+ ],
+ [
+  "the second call has the number of the third",
+  ".github/workflows/platform.yml",
+  "request: 2",
+  "request: 3"
+ ],
+ [
+  "the third call has no number",
+  ".github/workflows/platform.yml",
+  "      request: 3\n",
+  ""
+ ],
+ [
+  "main asks for a second Mac",
+  ".github/workflows/platform.yml",
+  "    name: platform 2\n    needs: tested\n    if: github.event_name == 'pull_request'\n",
+  "    name: platform 2\n    needs: tested\n"
+ ],
+ [
+  "each pull request asks for a third Mac",
+  ".github/workflows/platform.yml",
+  "    name: platform 3\n    needs: tested\n    if: github.event_name == 'pull_request'\n",
+  "    name: platform 3\n    needs: tested\n    if: ${{ !cancelled() && github.event_name == 'pull_request' }}\n"
+ ],
+ [
+  "the second Mac has another name",
+  ".github/workflows/platform.yml",
+  "name: platform 2",
+  "name: platform two"
+ ],
+ [
+  "main knows only wholly green trains",
+  "scripts/tested-trees.ts",
+  "[\"success\", \"failure\"]",
+  "[\"success\"]"
+ ],
+ [
+  "main knows only trains with a red job",
+  "scripts/tested-trees.ts",
+  "[\"success\", \"failure\"]",
+  "[\"failure\"]"
+ ],
+ [
+  "main reads each request on its own",
+  "scripts/tested-trees.ts",
+  "const listed = testedOnce(await pages(",
+  "const listed = (await pages("
+ ],
+ [
+  "a red job beside the Mac does not matter",
+  "scripts/tested-trees.ts",
+  " && listed.every((job) => ended.has(field(job, \"conclusion\")))",
+  ""
+ ],
+ [
+  "a skipped job beside the Mac is red",
+  "scripts/tested-trees.ts",
+  "new Set([\"success\", \"skipped\"])",
+  "new Set([\"success\"])"
+ ],
+ [
+  "the report reads each request on its own",
+  "scripts/main-packages.ts",
+  ".flatMap(testedOnce)",
+  ".flat()"
+ ],
+ [
+  "the report mixes the attempts",
+  "scripts/main-packages.ts",
+  "[...Map.groupBy(jobs, (job) => field(job, \"run_attempt\")).values()].flatMap(testedOnce)",
+  "testedOnce(jobs)"
+ ],
+ [
+  "the report checks out no list",
+  ".github/workflows/main-packages.yml",
+  "            scripts/mac-requests.ts\n",
+  ""
+ ]
+]
