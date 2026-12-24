@@ -18,7 +18,7 @@ faults = {
     "the-retry-stops-after-a-failed-round": [(D, "ends.includes(false) || (yield* pending)", "(yield* pending)")],
     "a-closed-store-is-never-opened-again": [(D, "Effect.raceFirst(fence.opened, Effect.forever(Effect.andThen(Effect.sleep(every), Effect.exit(stores.resume))))", "fence.opened")],
     "a-part-of-the-data-ends-the-account": [(C, '(row.held?._tag === "Disconnected" && !(yield* isEnding(account)))', 'false')],
-    "the-last-class-does-not-name-the-end": [(C, "(present.every((name) => classes.includes(name)) ? [...new Set([...classes, ...names])] : classes)", "(present.length > 99 ? names : classes)")],
+    "the-last-class-does-not-name-the-end": [(C, "takesAll ? [...new Set([...classes, ...names])] : classes", "takesAll ? classes : classes")],
     "an-old-deletion-counts-after-a-sign-in": [(F, "        yield* sql`DELETE FROM erasure WHERE account = ${account} AND removed IS NOT NULL`;\n", "")],
     "the-retry-overtakes-a-repair": [(D, "(repairs ? Effect.succeed(false) : stores.finish(account))", "(repairs ? stores.finish(account) : stores.finish(account))")],
     "a-failed-end-counts-as-done": [(C, "return (yield* closed(account)).stored;", "yield* closed(account);\n            return true;")],
