@@ -13,9 +13,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "deletion-keys", "os": "ubuntu-latest", "sha": "5f8309755ff92b99e10e55d14f5247f11b006abd", "native": true}
-          - {"name": "deletion-static", "os": "ubuntu-latest", "sha": "5f8309755ff92b99e10e55d14f5247f11b006abd", "native": false}
-          - {"name": "reason-static", "os": "ubuntu-latest", "sha": "a1536da1cee2076868d3d482baaa9535dd29a089", "native": true}
+          - {"name": "deletion-keys", "os": "ubuntu-latest", "sha": "fed15630b29b5c6ad850e9856f01e535566e707b", "native": true}
+          - {"name": "deletion-static", "os": "ubuntu-latest", "sha": "fed15630b29b5c6ad850e9856f01e535566e707b", "native": false}
     name: ${{ matrix.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
