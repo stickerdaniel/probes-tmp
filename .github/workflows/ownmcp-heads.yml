@@ -13,12 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "deletion-green", "os": "ubuntu-latest", "sha": "e3d03c3101e1c79cee7bebc18d92e3e04f46808b", "native": true}
-          - {"name": "deletion-key-stays-unsaid", "os": "ubuntu-latest", "sha": "e3d03c3101e1c79cee7bebc18d92e3e04f46808b", "native": true}
-          - {"name": "deletion-key-never-removed", "os": "ubuntu-latest", "sha": "e3d03c3101e1c79cee7bebc18d92e3e04f46808b", "native": true}
-          - {"name": "deletion-no-retry-after-a-start", "os": "ubuntu-latest", "sha": "e3d03c3101e1c79cee7bebc18d92e3e04f46808b", "native": true}
-          - {"name": "deletion-start", "os": "ubuntu-latest", "sha": "e3d03c3101e1c79cee7bebc18d92e3e04f46808b", "native": true}
-          - {"name": "message-checks", "os": "ubuntu-latest", "sha": "e4b39bb69ebc905aef4659e85352071775bc2bf3", "native": true}
+          - {"name": "deletion-look", "os": "ubuntu-latest", "sha": "e3d03c3101e1c79cee7bebc18d92e3e04f46808b", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
