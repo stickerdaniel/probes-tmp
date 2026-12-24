@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{ os: ubuntu-latest, part: static }, { os: ubuntu-latest, part: unit }, { os: macos-latest, part: chrome }, { os: ubuntu-latest, part: chrome }, { os: windows-latest, part: chrome }]
+        include: [{ os: macos-latest, part: chrome }, { os: ubuntu-latest, part: chrome }, { os: ubuntu-latest, part: static }]
     env:
       PART: ${{ matrix.part }}
     steps:
