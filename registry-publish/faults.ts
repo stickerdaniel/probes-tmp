@@ -85,6 +85,8 @@ const vouched: readonly Fault[] = [["a registry under another first root counts"
 const daily: readonly Fault[] = [
   ["a changed workflow passes", "if (template === text) return [];", "if (text !== undefined) return [];"],
   ["an extra workflow passes", "new Set([...wanted.keys(), ...held.keys()])", "new Set([...wanted.keys()])"],
+  ["a name reaches the issue as it is", ".replaceAll(/[^\\w.-]/gu, \"?\")", ""],
+  ["a folder stops the comparison", "entry.isFile() ? await readFile(path.join(directory, entry.name), \"utf8\") : \"no regular file\"", "await readFile(path.join(directory, entry.name), \"utf8\")"],
   ["a commit beside main passes", "if ((await git(\"merge-base\", \"--is-ancestor\", pin, \"HEAD\")).exitCode !== 0) return undefined;", ""],
 ];
 const issue: readonly Fault[] = [
