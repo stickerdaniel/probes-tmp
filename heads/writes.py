@@ -6,7 +6,7 @@ J = "packages/core/journal.ts"
 W = "apps/engine/src/written.ts"
 S = "apps/engine/src/settings-actions.ts"
 P = "apps/engine/src/platform.ts"
-T = 'bun test --timeout 60000 -t "the writes of|a write that a restart held back|takes an erased account out of the list|keeps its limits and their changes|starts the writes of this device|activity device answers the owner|journal, beside a connected account, gone at the start" ./packages/core/journal.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/missing-store.test.ts'
+T = 'bun test --timeout 60000 -t "the writes of|a write that a restart held back|writes of one moment|activity writes asks for 20|a device without an account|takes an erased account out of the list|keeps its limits and their changes|starts the writes of this device|activity device answers the owner|journal, beside a connected account, gone at the start" ./packages/core/journal.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/missing-store.test.ts ./apps/engine/src/grant-actions.test.ts'
 WHERE = "WHERE effect = 'write' AND (${account} IS NULL OR account = ${account}) AND (COALESCE(dispatched_at, created_at), rowid) < (${from.moment}, ${from.place})"
 LIMIT = "ORDER BY moment DESC, rowid DESC LIMIT ${limit + 1}"
 
@@ -27,7 +27,11 @@ faults = {
     "the-owner-loses-the-changes-of-a-disconnected-account": [(S, "[...held, ...kept]", "[...held]")],
     "an-assistant-reads-the-changes-of-a-disconnected-account": [(S, '    if ((yield* Principal)._tag !== "Owner") return yield* authorizedAmong(current, account);\n', "")],
     "the-owner-loses-the-limits-of-a-disconnected-account": [(S, "    yield* readerOf(account);\n    const settings = yield* SettingsStores;\n    if", "    yield* authorized(account);\n    const settings = yield* SettingsStores;\n    if")],
-    "an-account-without-its-integration-breaks": [(S, "    if (Option.isNone(yield* settings.targets(account))) return yield* Effect.fail(unknownAccount(account));\n", "")],
+    "an-account-without-its-integration-breaks": [(S, "    if (Option.isNone(yield* settings.targets(account))) return yield* Effect.fail(refusedAt(\"/account\", \"The integration of this account is not loaded, so it has no limits to show.\"));\n", "")],
+    "one-moment-loses-a-write": [(J, WHERE, WHERE.replace("(COALESCE(dispatched_at, created_at), rowid) < (${from.moment}, ${from.place})", "COALESCE(dispatched_at, created_at) < ${from.moment}"))],
+    "an-unknown-account-looks-empty": [(W, "    if (account !== undefined && !integrations.has(account)) return yield* Effect.fail(unknownAccount(account));\n", "")],
+    "a-page-has-100-writes": [(W, "const pageLength = 20;", "const pageLength = 100;")],
+    "a-device-without-accounts-looks-locked": [(P, "lookup<RecordedWrites, LookupFailure | CursorExpired>({ writes: [], cursor: null }, (journal) =>", "device.use((journal) =>")],
     "a-new-journal-looks-old": [(W, "      ...(yield* startOf(yield* WriteJournal)),\n", "")],
     "a-disconnected-account-takes-a-new-limit": [(S, "    const actor = yield* authorized(account);", "    const actor = yield* readerOf(account);")],
 }
