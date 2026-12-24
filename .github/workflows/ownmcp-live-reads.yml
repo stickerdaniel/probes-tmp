@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{ os: windows-latest, part: chrome }, { os: windows-latest, part: repeat }, { os: macos-latest, part: chrome }]
+        include: [{ os: ubuntu-latest, part: static }, { os: ubuntu-latest, part: faults0 }, { os: ubuntu-latest, part: faults1 }, { os: ubuntu-latest, part: faults2 }, { os: ubuntu-latest, part: faults3 }, { os: ubuntu-latest, part: faults4 }]
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -59,7 +59,7 @@ jobs:
         working-directory: repo
         run: |
           bash .github/chrome-stable.sh
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c 'openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; do sleep 0.1; done; python3 -I ../probe/live/faults.py "$PWD" "${PART#faults}/6"'
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c 'openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; do sleep 0.1; done; python3 -I ../probe/live/faults.py "$PWD" "${PART#faults}/5"'
       - if: matrix.part == 'coherence'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with: { go-version: 1.26.9, cache: false }
