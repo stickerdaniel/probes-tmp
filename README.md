@@ -17,5 +17,6 @@ curl -fsSL https://raw.githubusercontent.com/stickerdaniel/probes-tmp/main/slots
 - A job has room for one group. Put `cancel-in-progress` at the top level of the file.
 - Branches named `check/…` get the slots in `CHECK_JOBS` for themselves.
 - [`guard.yml`](.github/workflows/guard.yml) cancels a run that has a job without a slot. The reason stands in the log of the newest [guard run](https://github.com/stickerdaniel/probes-tmp/actions/workflows/guard.yml).
+- A step with `if: always()` can hold its runner for up to 5 minutes after the guard cancelled the run.
 - The command leaves out `guard.yml`, the guard has a place of its own.
 - After a change to `slots.py`, run `python3 test_slots.py`.
