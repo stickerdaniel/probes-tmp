@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
+        os: [macos-15, macos-26, windows-latest, ubuntu-latest]
     runs-on: \${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -35,7 +35,7 @@ jobs:
       - name: Check the format and lint the crate
         if: \${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
         working-directory: apps/desktop
-        run: cargo fmt --all --check && cargo clippy --locked -p ownmcp-trust --all-targets && cd ../.. && bun install --frozen-lockfile --ignore-scripts && bun run typecheck && bun test ./release
+        run: cargo fmt --all --check && cargo clippy --locked -p ownmcp-trust --all-targets && cd ../.. && bun install --frozen-lockfile --ignore-scripts && bun run typecheck && bun run lint && bun run check:boundaries && bun test ./release
       - name: Run the kill test five more times
         if: \${{ !cancelled() }}
         working-directory: apps/desktop
