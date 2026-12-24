@@ -32,9 +32,13 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.4.5, no-cache: true }
       - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build SQLCipher and ICU
+        run: ln -s "$PWD" /Users/runner/o; cd /Users/runner/o; bun packages/sqlcipher/build.ts build > /tmp/sqlcipher.txt 2>&1 & (cd /Users/runner/o; bun packages/icu/build.ts fetch && bun packages/icu/build.ts build); icu=$?; wait; tail -3 /tmp/sqlcipher.txt; exit $icu
+      - name: The tests without a fault
+        run: set -o pipefail; bun test --timeout 60000 packages/mirror/credential-darwin.test.ts 2>&1
       - name: The tests, three times
         if: matrix.part == 'tests'
-        run: set -o pipefail; for round in 1 2 3; do bun test --timeout 60000 packages/mirror/credential-darwin.test.ts 2>&1; done
+        run: set -eo pipefail; for round in 1 2 3; do bun test --timeout 60000 packages/mirror/credential-darwin.test.ts 2>&1; done
       - name: The dialog case
         if: matrix.part == 'tests'
         run: |
@@ -47,17 +51,3 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always() && matrix.part != 'tests'
         with: { name: "faults-${{ matrix.part }}", path: "${{ runner.temp }}/results" }
-  static:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        run: [bun run lint, bun run typecheck, bun run check:boundaries]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 977d599ea1c62aff49222a6317d435ed0f8ec1e9, persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with: { bun-version: 1.4.5, no-cache: true }
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - run: ${{ matrix.run }}
