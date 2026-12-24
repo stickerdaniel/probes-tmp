@@ -14,7 +14,7 @@ const run = async (tests: ReadonlyArray<string>) => {
 
 export const planted = async (faults: ReadonlyArray<Fault>) => {
   const [shard, shards] = [Number(process.env["SHARD"] ?? 0), Number(process.env["SHARDS"] ?? 1)];
-  const own = faults.filter((_, at) => at % shards === shard);
+  const own = faults.filter(({ name }) => new RegExp(process.env["ONLY"] ?? "").test(name)).filter((_, at) => at % shards === shard);
   process.env["DETAIL"] = "1";
   const baseline = await run([...new Set(own.flatMap(({ tests }) => tests))]);
   delete process.env["DETAIL"];

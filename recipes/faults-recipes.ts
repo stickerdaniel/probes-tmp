@@ -7,7 +7,7 @@ const connect = at("connect.test.ts");
 const signedOut = at("signed-out.test.ts");
 
 const faults: ReadonlyArray<Fault> = [
-  { name: "a call takes the limits of the current recipe", tests: [changes], edits: [[at("dispatch.ts"), "Effect.flatMap(called, ({ document }) => stores.snapshot(account, document.limits))", "Effect.flatMap(source.current, (rows) => stores.snapshot(account, Option.getOrThrow(recipes.of(rows.find((row) => row.account === account)?.integration ?? \"\")).document.limits))"]] },
+  { name: "a call takes the limits of the current recipe", tests: [changes, dispatch], edits: [[at("dispatch.ts"), "Effect.flatMap(called, ({ document }) => stores.snapshot(account, document.limits))", "Effect.flatMap(source.current, (rows) => stores.snapshot(account, Option.getOrThrow(recipes.of(rows.find((row) => row.account === account)?.integration ?? \"\")).document.limits))"]] },
   { name: "a stored class that is gone is looked up", tests: [changes], edits: [["packages/core/journal.ts", "if (![row, ...roles].every(declared)) return yield* new LimitsGone({ claim });", ""]] },
   { name: "the class of the write alone counts", tests: [changes], edits: [["packages/core/journal.ts", "[row, ...roles].every(declared)", "declared(row)"]] },
   { name: "a withdrawal counts at admission alone", tests: [dispatch], edits: [["packages/core/dispatcher.ts", "over: Effect.andThen(unmarked, Effect.catchTag(", "over: Effect.andThen(Effect.void, Effect.catchTag("]] },
