@@ -1,0 +1,97 @@
+import os, re, subprocess, sys
+
+os.chdir(os.environ.get("REPO", os.getcwd()))
+dry = "--dry" in sys.argv
+B = "packages/bridge-sdk/"
+R = "scripts/required.ts"
+C = "scripts/check-boundaries.ts"
+message, contract, media, state, able = (f"./{B}{name}.test.ts" for name in ("message", "contract", "media", "state-format", "capabilities"))
+unit = "validMentions"
+gone = lambda path, text: [(path, text, "")]
+
+faults = {
+    "a-range-may-cut-an-emoji-at-its-start": ([(B + "message.ts", " && !splitsCharacter(text, start)", "")], message, unit),
+    "a-range-may-cut-an-emoji-at-its-end": ([(B + "message.ts", " && !splitsCharacter(text, end)", "")], message, unit),
+    "a-range-may-be-empty": ([(B + "message.ts", "start < end &&", "start <= end &&")], message, unit),
+    "a-range-may-start-before-the-text": ([(B + "message.ts", "start >= 0 && ", "")], message, unit),
+    "a-range-may-end-after-the-text": ([(B + "message.ts", " && end <= text.length", "")], message, unit),
+    "the-first-of-two-overlapping-ranges-stays": ([(B + "message.ts", "whole.every((other) => other === mention ||", "whole.every((other) => whole.indexOf(other) >= whole.indexOf(mention) ||")], message, unit),
+    "ranges-that-touch-overlap": ([(B + "message.ts", "other.end <= mention.start || mention.end <= other.start", "other.end < mention.start || mention.end < other.start")], message, unit),
+    "a-message-takes-every-range": ([(B + "message.ts", "validMentions(text, mentions).length === mentions.length", "mentions.length >= 0")], message, "Message"),
+    "a-hidden-message-names-no-thread": ([(B + "message.ts", "Schema.Struct({ ...shown, contentState: Schema.Literals([\"view_once\", \"withheld\"]) })", "Schema.Struct({ id: MessageId, timestamp: Schema.DateTimeUtcFromString, contentState: Schema.Literals([\"view_once\", \"withheld\"]) })")], message, "Message"),
+    "a-download-stops-after-its-limit": ([(B + "media.ts", "return read > maxBytes", "return read - chunk.byteLength > maxBytes")], media, "download"),
+    "a-short-download-counts-as-whole": ([(B + "media.ts", "attachment.size === undefined || attachment.size === read", "true")], media, "download"),
+    "two-downloads-share-one-count": ([(B + "media.ts", "  <E, R>(source: Stream.Stream<Uint8Array, E, R>): Stream.Stream<Uint8Array, E | DownloadStopped, R> =>\n    Stream.suspend(() => {\n      let read = 0;", "  <E, R>(source: Stream.Stream<Uint8Array, E, R>): Stream.Stream<Uint8Array, E | DownloadStopped, R> => {\n    let read = 0;\n    return Stream.suspend(() => {"), (B + "media.ts", "      );\n    });\n", "      );\n    });\n  };\n")], media, "download"),
+    "a-migration-takes-the-first-edge": ([(B + "state-format.ts", "    paths = paths.flatMap((path) =>", "    paths = paths.slice(0, 1).flatMap((path) =>"), (B + "state-format.ts", "        return [[...path, edge]];\n      }),", "        return [[...path, edge]];\n      }).slice(0, 1),")], state, "migrationPath"),
+    "a-read-format-needs-a-migration": ([(B + "state-format.ts", "return reads.includes(found) ? Result.succeed([]) : Result.fail(", "return Result.fail(")], state, "migrationPath"),
+    "every-format-opens": ([(B + "state-format.ts", "return reads.includes(found) ? Result.succeed([]) : Result.fail(new UndeclaredFormat({ found, supported: reads }))", "return Result.succeed([])")], state, "migrationPath"),
+    "a-bridge-writes-what-it-cannot-read": ([(B + "state-format.ts", "reads.includes(writes)", "reads.length > 0 || reads.includes(writes)")], state, "a bridge reads"),
+    "a-bridge-posts-without-limits": ([(B + "capabilities.ts", "!capabilities.includes(\"post\") || limits !== undefined", "capabilities.length >= 0 || limits !== undefined")], able, "without limits"),
+    "messaging-needs-no-operation": ([(B + "capabilities.ts", "descriptor.capabilities.includes(hasItsOperation[capability])", "descriptor.capabilities.length >= 0 || hasItsOperation[capability] === undefined")], able, "without post"),
+    "messaging-names-any-route": ([(B + "capabilities.ts", "routes.some(({ id }) => id === route)", "routes.length > 0 || route === undefined")], able, "no line declares"),
+    "a-fixed-site-asks-for-the-address-of-a-school": ([(B + "capabilities.ts", "site === \"given\" || requests.every(", "site !== undefined || requests.every(")], able, "address of a school"),
+    "a-destination-has-a-path": ([(B + "capabilities.ts", "URL.canParse(value) && new URL(value).origin === value", "URL.canParse(value)")], able, "with a path"),
+    "an-operation-counts-twice": ([(B + "capabilities.ts", "capabilities: Schema.UniqueArray(ChatOperation), limits", "capabilities: Schema.Array(ChatOperation), limits")], able, "named twice"),
+    "a-given-site-needs-no-check": (gone(B + "index.ts", "  if (capabilities.site === \"given\" && source.checkSite === undefined) throw new Error(\"A bridge whose site is given has checkSite.\");\n"), able, "defineBridge"),
+    "a-fixed-site-has-a-check": (gone(B + "index.ts", "  if (capabilities.site === \"fixed\" && source.checkSite !== undefined) throw new Error(\"A bridge whose site is fixed has no checkSite.\");\n"), able, "defineBridge"),
+    "a-misspelled-field-passes": ([(B + "index.ts", "(Capabilities, { onExcessProperty: \"error\" })", "(Capabilities)")], able, "defineBridge"),
+    "a-gap-has-one-end": ([(B + "connect.ts", "Schema.Struct({ from: Position, to: Position })", "Schema.Struct({ from: Position, to: Schema.optionalKey(Position) })")], contract, "refuses"),
+    "a-gap-names-no-change": ([(B + "connect.ts", "changeKinds: Schema.NonEmptyArray(AnyChangeKind)", "changeKinds: Schema.Array(AnyChangeKind)")], contract, "refuses"),
+    "a-checkpoint-hides-the-one-before": ([(B + "connect.ts", "after: Schema.NullOr(Id), value", "after: Schema.optionalKey(Schema.NullOr(Id)), value")], contract, "refuses"),
+    "a-deletion-needs-a-thread": ([(B + "connect.ts", "MessageDeleted: { ...happened, thread: Schema.optionalKey(ThreadAddress)", "MessageDeleted: { ...happened, thread: ThreadAddress")], contract, "comes back"),
+    "the-bridge-tells-no-lost-connection": ([(B + "connect.ts", "\"ready\", \"disconnected\", ", "\"ready\", ")], contract, "comes back"),
+    "a-receipt-belongs-to-nothing": ([(B + "post.ts", "Schema.Struct({ ...about, messageId: MessageId, thread: ThreadAddress })", "Schema.Struct({ ...about, messageId: Schema.optionalKey(MessageId), thread: ThreadAddress })")], contract, "refuses"),
+    "a-step-asks-for-nothing": ([(B + "attempt.ts", "Schema.NonEmptyArray(InputField)", "Schema.Array(InputField)")], contract, "refuses"),
+    "a-scheme-is-any-text": ([(B + "attempt.ts", ".check(Schema.isPattern(/^[a-z][a-z0-9+.-]*$/u, { expected: \"a URL scheme\" }))", "")], contract, "refuses"),
+    "a-history-asks-for-no-message": ([(B + "history.ts", "limit: Schema.Int.check(Schema.isGreaterThan(0))", "limit: Schema.Int")], contract, "refuses"),
+    "main-knows-no-conformance-job": ([(R, "shapes: [checks, [...checks, \"test:bridge-conformance\"]]", "shapes: [checks]")], "./scripts/required.test.ts", "conformance"),
+    "main-asks-for-the-conformance-job-now": ([(R, "shapes: [checks, [...checks, \"test:bridge-conformance\"]]", "shapes: [[...checks, \"test:bridge-conformance\"]]")], "./scripts/required.test.ts", "verdict of ci"),
+    "a-type-from-a-bridge-is-no-import": ([(C, "      const absolute = path.join(root, file);\n      const typed = typeOnly ?", "      if (typeOnly) return;\n      const absolute = path.join(root, file);\n      const typed = typeOnly ?")], "./scripts/check-boundaries.test.ts", "loads a bridge"),
+}
+
+def sh(only, files):
+    return subprocess.run(["bun", "test", "--timeout", "60000", "-t", only, *files], capture_output=True, text=True, encoding="utf-8", errors="replace", shell=False)
+
+
+def read(path):
+    return open(path, encoding="utf-8", newline="").read()
+
+
+def write(path, text):
+    open(path, "w", encoding="utf-8", newline="").write(text)
+
+
+wrong = [(name, path, read(path).count(old)) for name, (edits, _, _) in faults.items() for path, old, _ in edits if read(path).count(old) != 1]
+if wrong:
+    print("These faults do not hit exactly one place:", wrong)
+    sys.exit(1)
+share, shares = (int(part) for part in os.environ.get("SHARE", "1/1").split("/"))
+if dry:
+    print(f"{len(faults)} faults, each hits one place")
+    sys.exit(0)
+
+
+def red(output):
+    return sorted(set(re.findall(r"^\(fail\) (.*?)(?: \[[\d.]+m?s\])?$", output, re.M)))
+
+
+mine = list(faults.values())[share - 1 :: shares]
+control = sh("|".join(sorted({re.escape(only) for _, _, only in mine})), sorted({file for _, file, _ in mine}))
+print("control", control.returncode, red(control.stdout + control.stderr), flush=True)
+missed = [] if control.returncode == 0 else ["control"]
+if missed:
+    print((control.stdout + control.stderr)[-6000:], flush=True)
+for name, (edits, file, only) in list(faults.items())[share - 1 :: shares]:
+    before = {path: read(path) for path, _, _ in edits}
+    for path, old, new in edits:
+        write(path, read(path).replace(old, new))
+    run = sh(only, [file])
+    for path, text in before.items():
+        write(path, text)
+    tests = red(run.stdout + run.stderr)
+    print(f"{name}: exit {run.returncode}, {len(tests)} red", *[f"\n    {test}" for test in tests], flush=True)
+    if run.returncode == 0 or not tests:
+        missed.append(name)
+        print((run.stdout + run.stderr)[-3000:], flush=True)
+print("missed:", missed)
+sys.exit(1 if missed else 0)

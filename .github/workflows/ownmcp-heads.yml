@@ -13,12 +13,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "bridge-static", "os": "ubuntu-latest", "sha": "266a87f34291714093dfe00ee1759fd7606d1233", "native": false}
-          - {"name": "store-static", "os": "ubuntu-latest", "sha": "6d15d3aecc577d5c801a6ca725b2d1364b02c1d7", "native": false}
-          - {"name": "store-suite-1", "os": "ubuntu-latest", "sha": "6d15d3aecc577d5c801a6ca725b2d1364b02c1d7", "native": true}
-          - {"name": "store-suite-2", "os": "ubuntu-latest", "sha": "6d15d3aecc577d5c801a6ca725b2d1364b02c1d7", "native": true}
-          - {"name": "store-suite-3", "os": "ubuntu-latest", "sha": "6d15d3aecc577d5c801a6ca725b2d1364b02c1d7", "native": true}
-          - {"name": "deletion-green", "os": "ubuntu-latest", "sha": "e3d03c3101e1c79cee7bebc18d92e3e04f46808b", "native": true}
+          - {"name": "bridge-static", "os": "ubuntu-latest", "sha": "dcfe2ac0cad397ab52be0c469c532c78500ba7d3", "native": false}
+          - {"name": "bridge-faults-static", "os": "ubuntu-latest", "sha": "dcfe2ac0cad397ab52be0c469c532c78500ba7d3", "native": false}
+          - {"name": "deletion-key-stays-unsaid", "os": "ubuntu-latest", "sha": "e3d03c3101e1c79cee7bebc18d92e3e04f46808b", "native": true}
+          - {"name": "deletion-key-never-removed", "os": "ubuntu-latest", "sha": "e3d03c3101e1c79cee7bebc18d92e3e04f46808b", "native": true}
+          - {"name": "deletion-no-retry-after-a-start", "os": "ubuntu-latest", "sha": "e3d03c3101e1c79cee7bebc18d92e3e04f46808b", "native": true}
+          - {"name": "message-red-static", "os": "ubuntu-latest", "sha": "e4b39bb69ebc905aef4659e85352071775bc2bf3", "native": false}
     name: ${{ matrix.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -56,5 +56,5 @@ jobs:
         env:
           REPO: ${{ github.workspace }}/repo
           PROBE: ${{ github.workspace }}/probe
-          BASE: "52f079b1b1a19df8ae61a8881976117fb43d463b"
+          BASE: "57731189571606c6ece70d0ef8792bd21616a515"
         run: bash "$PROBE/jobs/${{ matrix.name }}.sh"
