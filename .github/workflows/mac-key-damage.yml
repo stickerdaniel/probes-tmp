@@ -1,0 +1,41 @@
+name: mac key damage
+on:
+  push:
+    branches: [probe/ownmcp-mac-key-damage]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  keychain:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        os: [macos-26, macos-15, xcode-27]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 1d508ea612decd279207f32050328c21f6c78e8e, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: probe-source, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5, no-cache: true }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Typecheck, lint and boundaries
+        if: matrix.os == 'macos-26'
+        run: mv probe-source /tmp/probe-source; bun run typecheck && bun run lint && bun run check:boundaries
+      - name: Build SQLCipher and ICU
+        if: ${{ !cancelled() }}
+        run: ln -s "$PWD" /Users/runner/o; cd /Users/runner/o; bun packages/sqlcipher/build.ts build > /tmp/sqlcipher.txt 2>&1 & (cd /Users/runner/o; bun packages/icu/build.ts fetch && bun packages/icu/build.ts build); icu=$?; wait; tail -3 /tmp/sqlcipher.txt; exit $icu
+      - name: The tests, three times
+        if: ${{ !cancelled() }}
+        run: set -eo pipefail; for round in 1 2 3; do bun test --timeout 60000 packages/mirror/credential-darwin.test.ts 2>&1; done
+      - name: The faults
+        if: ${{ !cancelled() && matrix.os == 'macos-26' }}
+        run: PARTS=1 PART=0 bash /tmp/probe-source/probe/faults.sh "$PWD" "$RUNNER_TEMP/results"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ always() && matrix.os == 'macos-26' }}
+        with: { name: faults, path: "${{ runner.temp }}/results" }
