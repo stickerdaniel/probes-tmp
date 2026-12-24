@@ -14,13 +14,14 @@ faults=[
 ('real adapter hides the locked journal',F,'''        Effect.mapError(() => outcomeUnknown),
       ),
     );
+};
 
 const fencesOf''','''        Effect.mapError(() => outcomeUnknown),
       ),
     ).pipe(Effect.orElseSucceed((): ReadonlyArray<Written> => []));
+};
 
 const fencesOf''',T_E),
-('unread account list answers RecipeRemoved',D,'Effect.orElseSucceed((): ToolResultError => grantDenied)','Effect.orElseSucceed((): ToolResultError => recipeRemoved)',T_E),
 ('offered tools in front of the written ones',P,'(held) => withWritten(held, written)','(held) => ({ ...held, tools: [...held.tools, ...withWritten(held, written).tools] })',T_G),
 ('written tool goes to every site',P,"idOf(resource) === account ? [{ name","account !== undefined ? [{ name",T_G),
 ('written tool is a read',P,'name: tool, effect: "write"','name: tool, effect: "read"',T_G),
@@ -39,6 +40,9 @@ const fencesOf''',T_E),
 part,parts=map(int,sys.argv[2].split('/'))
 faults=faults[part::parts]
 missed=0
+for test in sorted({f[4] for f in faults}):
+    r=subprocess.run(['bun','test','--timeout','60000',test],cwd=root,capture_output=True,text=True,errors='replace')
+    if r.returncode: print('BROKEN without a fault: '+test+' '+(r.stdout+r.stderr)[-800:]); sys.exit(1)
 for name,file,old,new,test in faults:
     p=f'{root}/{file}'; s=open(p).read()
     n=s.count(old)

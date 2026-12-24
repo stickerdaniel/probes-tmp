@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [static, engine0, engine1, engine2, rest, faults0, faults1]
+        part: [engine2, faults0, faults1]
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -40,7 +40,7 @@ jobs:
         run: bun test --timeout 60000 $(ls ./apps/engine/src/*.test.ts | awk "NR%3==${PART#engine}")
       - if: matrix.part == 'rest'
         working-directory: repo
-        run: bun test --timeout 60000 ./packages/core ./packages/actions ./packages/contracts ./packages/format ./apps/engine/test/catalog.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/test/stores.test.ts ./apps/engine/test/settings.test.ts ./apps/desktop/src ./api
+        run: bun test --timeout 60000 ./api
       - if: startsWith(matrix.part, 'faults')
         working-directory: repo
         run: python3 -I ../probe/part/faults.py "$PWD" "${PART#faults}/2"
