@@ -6,6 +6,8 @@ B = "packages/bridge-sdk/"
 R = "scripts/required.ts"
 C = "scripts/check-boundaries.ts"
 message, contract, media, state, able = (f"./{B}{name}.test.ts" for name in ("message", "contract", "media", "state-format", "capabilities"))
+A = B + "address.ts"
+P = B + "post.ts"
 unit = "validMentions"
 gone = lambda path, text: [(path, text, "")]
 
@@ -17,7 +19,6 @@ faults = {
     "a-range-may-end-after-the-text": ([(B + "message.ts", " && end <= text.length", "")], message, unit),
     "the-first-of-two-overlapping-ranges-stays": ([(B + "message.ts", "whole.every((other) => other === mention ||", "whole.every((other) => whole.indexOf(other) >= whole.indexOf(mention) ||")], message, unit),
     "ranges-that-touch-overlap": ([(B + "message.ts", "other.end <= mention.start || mention.end <= other.start", "other.end < mention.start || mention.end < other.start")], message, unit),
-    "a-message-takes-every-range": ([(B + "message.ts", "validMentions(text, mentions).length === mentions.length", "mentions.length >= 0")], message, "Message"),
     "a-hidden-message-names-no-thread": ([(B + "message.ts", "Schema.Struct({ ...shown, contentState: Schema.Literals([\"view_once\", \"withheld\"]) })", "Schema.Struct({ id: MessageId, timestamp: Schema.DateTimeUtcFromString, contentState: Schema.Literals([\"view_once\", \"withheld\"]) })")], message, "Message"),
     "a-download-stops-after-its-limit": ([(B + "media.ts", "return read > maxBytes", "return read - chunk.byteLength > maxBytes")], media, "download"),
     "a-short-download-counts-as-whole": ([(B + "media.ts", "attachment.size === undefined || attachment.size === read", "true")], media, "download"),
@@ -30,7 +31,6 @@ faults = {
     "messaging-needs-no-operation": ([(B + "capabilities.ts", "descriptor.capabilities.includes(hasItsOperation[capability])", "descriptor.capabilities.length >= 0 || hasItsOperation[capability] === undefined")], able, "without post"),
     "messaging-names-any-route": ([(B + "capabilities.ts", "routes.some(({ id }) => id === route)", "routes.length > 0 || route === undefined")], able, "no line declares"),
     "a-fixed-site-asks-for-the-address-of-a-school": ([(B + "capabilities.ts", "site === \"given\" || requests.every(", "site !== undefined || requests.every(")], able, "address of a school"),
-    "a-destination-has-a-path": ([(B + "capabilities.ts", "URL.canParse(value) && new URL(value).origin === value", "URL.canParse(value)")], able, "with a path"),
     "an-operation-counts-twice": ([(B + "capabilities.ts", "capabilities: Schema.UniqueArray(ChatOperation), limits", "capabilities: Schema.Array(ChatOperation), limits")], able, "named twice"),
     "a-given-site-needs-no-check": (gone(B + "index.ts", "  if (capabilities.site === \"given\" && source.checkSite === undefined) throw new Error(\"A bridge whose site is given has checkSite.\");\n"), able, "defineBridge"),
     "a-fixed-site-has-a-check": (gone(B + "index.ts", "  if (capabilities.site === \"fixed\" && source.checkSite !== undefined) throw new Error(\"A bridge whose site is fixed has no checkSite.\");\n"), able, "defineBridge"),
@@ -40,9 +40,35 @@ faults = {
     "a-checkpoint-hides-the-one-before": ([(B + "connect.ts", "after: Schema.NullOr(Id), value", "after: Schema.optionalKey(Schema.NullOr(Id)), value")], contract, "refuses"),
     "a-deletion-needs-a-thread": ([(B + "connect.ts", "MessageDeleted: { ...happened, thread: Schema.optionalKey(ThreadAddress)", "MessageDeleted: { ...happened, thread: ThreadAddress")], contract, "comes back"),
     "the-bridge-tells-no-lost-connection": ([(B + "connect.ts", "\"ready\", \"disconnected\", ", "\"ready\", ")], contract, "comes back"),
-    "a-receipt-belongs-to-nothing": ([(B + "post.ts", "Schema.Struct({ ...about, messageId: MessageId, thread: ThreadAddress })", "Schema.Struct({ ...about, messageId: Schema.optionalKey(MessageId), thread: ThreadAddress })")], contract, "refuses"),
     "a-step-asks-for-nothing": ([(B + "attempt.ts", "Schema.NonEmptyArray(InputField)", "Schema.Array(InputField)")], contract, "refuses"),
-    "a-scheme-is-any-text": ([(B + "attempt.ts", ".check(Schema.isPattern(/^[a-z][a-z0-9+.-]*$/u, { expected: \"a URL scheme\" }))", "")], contract, "refuses"),
+    "a-message-takes-every-range": ([(B + "message.ts", "validMentions(text, mentions).length === mentions.length", "mentions.length >= 0")], message, "Message"),
+    "an-edit-takes-every-range": ([(B + "message.ts", "  .check(hasValidMentions)\n  .annotate({ identifier: \"EditedContent\" })", "  .annotate({ identifier: \"EditedContent\" })")], contract, "refuses"),
+    "a-longer-download-counts-as-whole": ([(B + "media.ts", "attachment.size === read", "attachment.size <= read")], media, "download"),
+    "an-origin-has-a-path": ([(A, "new URL(value).origin === value && ", "")], able, "with a path"),
+    "an-origin-has-a-star": ([(A, " && !value.includes(\"*\")", "")], able, "a star inside"),
+    "a-family-is-a-whole-top-level-name": ([(A, "?){2,}$/u", "?){1,}$/u")], able, "top-level"),
+    "a-family-needs-no-encryption": ([(A, "/^(?:https|wss):", "/^(?:https?|wss?):")], able, "without encryption"),
+    "a-site-has-no-path": ([(A, "`${origin}${pathname === \"/\" ? \"\" : pathname}`", "origin")], able, "a school has"),
+    "a-site-ends-with-a-slash": ([(A, " && !value.endsWith(\"/\")", ""), (A, "${pathname === \"/\" ? \"\" : pathname}", "${pathname}")], able, "a school has"),
+    "a-scheme-of-the-web-returns": ([(A, " && !webSchemes.has(value);", ";")], contract, "refuses"),
+    "a-scheme-of-a-document-returns": ([(A, "!documentSchemes.has(value) && ", "")], contract, "refuses"),
+    "a-page-has-any-address": ([(B + "attempt.ts", "Schema.String.check(Schema.makeFilter(isWebAddress, { expected: \"a web address\" }))", "Schema.String")], contract, "refuses"),
+    "a-display-shows-nothing": ([(B + "attempt.ts", "Schema.Struct({ text: Id })])", "Schema.Struct({ text: Schema.String })])")], contract, "refuses"),
+    "messaging-read-asks-for-post": ([(B + "capabilities.ts", "\"messaging.read\": \"history\"", "\"messaging.read\": \"post\"")], able, "capabilities.json"),
+    "two-operations-have-one-name": ([(B + "capabilities.ts", "        isUnique(operations.map(({ name }) => name)) &&\n", "")], able, "one operation"),
+    "two-routes-have-one-id": ([(B + "capabilities.ts", "        isUnique(routes.map(({ id }) => id)) &&\n", "")], able, "one route"),
+    "one-route-has-two-answers": ([(B + "capabilities.ts", "        isUnique(messaging.map(({ capability, route }) => `${capability} ${route}`)) &&\n", "")], able, "own chat"),
+    "one-change-has-two-deliveries": ([(B + "capabilities.ts", " &&\n        isUnique(deliveries.flatMap(({ scope, changeKinds }) => changeKinds.map((kind) => `${scope} ${kind}`)))", "")], able, "kind of change"),
+    "a-lost-answer-proves-a-rejection": ([(P, "reason.retry !== \"uncertain\" && ", "")], contract, "refuses"),
+    "an-unreadable-answer-proves-a-rejection": ([(P, " && reason._tag !== \"InvalidResponse\"", "")], contract, "refuses"),
+    "a-receipt-belongs-to-nothing": ([(P, "messageId !== undefined || (request !== undefined && upTo === undefined)", "messageId !== undefined || upTo === undefined")], contract, "refuses"),
+    "a-write-stands-for-all-before-it": ([(P, "(request !== undefined && upTo === undefined)", "request !== undefined")], contract, "refuses"),
+    "a-state-of-a-recipient-is-missing": ([(P, "[\"accepted\", \"refused\", ", "[\"accepted\", ")], contract, "comes back"),
+    "a-state-of-a-connection-is-missing": ([(B + "connect.ts", "\"replaced\", \"outdated\", \"incompatible\"]", "\"replaced\", \"outdated\"]")], contract, "comes back"),
+    "a-new-reaction-has-no-sign": ([(B + "connect.ts", "ReactionAdded: { ...reaction, emoji: Id }", "ReactionAdded: { ...reaction, emoji: Schema.optionalKey(Id) }")], contract, "refuses"),
+    "a-removal-names-its-sign": ([(B + "connect.ts", "ReactionRemoved: { ...reaction, emoji: Schema.optionalKey(Id) }", "ReactionRemoved: { ...reaction, emoji: Id }")], contract, "comes back"),
+    "only-an-asked-history-ends": ([(B + "connect.ts", "HistoryDone: { request: Schema.optionalKey(HistoryRequestId)", "HistoryDone: { request: HistoryRequestId")], contract, "comes back"),
+    "a-history-starts-only-at-a-page": ([(B + "history.ts", "Schema.Union([Position, KnownMessage])", "Position")], contract, "comes back"),
     "a-history-asks-for-no-message": ([(B + "history.ts", "limit: Schema.Int.check(Schema.isGreaterThan(0))", "limit: Schema.Int")], contract, "refuses"),
     "main-knows-no-conformance-job": ([(R, "shapes: [checks, [...checks, \"test:bridge-conformance\"]]", "shapes: [checks]")], "./scripts/required.test.ts", "conformance"),
     "main-asks-for-the-conformance-job-now": ([(R, "shapes: [checks, [...checks, \"test:bridge-conformance\"]]", "shapes: [[...checks, \"test:bridge-conformance\"]]")], "./scripts/required.test.ts", "verdict of ci"),

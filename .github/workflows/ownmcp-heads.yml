@@ -4,6 +4,9 @@ on:
     branches: [probe/ownmcp-stores]
 permissions:
   contents: read
+concurrency:
+  group: lane-${{ github.ref }}
+  cancel-in-progress: true
 defaults:
   run:
     shell: bash
@@ -13,11 +16,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "deletion-green", "os": "ubuntu-latest", "sha": "ace7ffeef6464013ddb4b4b53545242c619ae5e9", "native": true}
-          - {"name": "deletion-no-retry-after-a-start", "os": "ubuntu-latest", "sha": "ace7ffeef6464013ddb4b4b53545242c619ae5e9", "native": true}
-          - {"name": "deletion-windows", "os": "windows-latest", "sha": "ace7ffeef6464013ddb4b4b53545242c619ae5e9", "native": true}
-          - {"name": "deletion-start", "os": "ubuntu-latest", "sha": "ace7ffeef6464013ddb4b4b53545242c619ae5e9", "native": true}
+          - {"name": "bridge-static", "os": "ubuntu-latest", "sha": "508bfb0ebc64f4f22427304d16b59cf755627990", "native": false}
+          - {"name": "bridge-faults-1-static", "os": "ubuntu-latest", "sha": "508bfb0ebc64f4f22427304d16b59cf755627990", "native": false}
+          - {"name": "bridge-faults-2-static", "os": "ubuntu-latest", "sha": "508bfb0ebc64f4f22427304d16b59cf755627990", "native": false}
     name: ${{ matrix.name }} ${{ matrix.os }}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2,2,1,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[1,2,3,4,5,6,7,8,9,10,11,12,13,2,3,4,5,6,7,8,9,10,11,12,13,1,3,4,5,6,7,8,9,10,11,12,13,1,2,4,5,6,7,8,9,10,11,12,13,1,2,3,5,6,7,8,9,10,11,12,13,1,2,3]')[strategy.job-index] || 1) }}
+      queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
