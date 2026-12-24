@@ -8,60 +8,68 @@ defaults:
   run:
     shell: bash
 jobs:
-  linux:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+  part:
+    name: ${{ matrix.part }} ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        part: [package-none, package-sums, package-owner, package-id, package-source, skeleton, tests, faults0, faults1, static]
+        os: [ubuntu-latest]
+        part: [package-none, package-sums, package-owner, package-id, package-version, package-source, skeleton-none, skeleton-beside, skeleton-data, command, tests, scripts, faults0, faults1, static]
+        include:
+          - { os: windows-latest, part: skeleton-none }
+          - { os: windows-latest, part: command }
+          - { os: macos-latest, part: skeleton-none }
+          - { os: macos-latest, part: command }
+    env:
+      PART: ${{ matrix.part }}
     steps:
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          path: probe
-      - run: echo "HEAD_SHA=$(cat probe/preview/head)" >> "$GITHUB_ENV"
+        with: { persist-credentials: false, path: probe }
+      - run: |
+          echo "HEAD_SHA=$(cat probe/preview/head)" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ownmcp/ownmcp
-          ref: ${{ env.HEAD_SHA }}
-          persist-credentials: false
-          path: repo
-          fetch-depth: 3
+        with: { repository: ownmcp/ownmcp, ref: "${{ env.HEAD_SHA }}", persist-credentials: false, path: repo, fetch-depth: 4 }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with:
-          bun-version: 1.4.5
+        with: { bun-version: 1.4.5 }
       - working-directory: repo
         run: git rev-parse HEAD && bun install --frozen-lockfile --ignore-scripts
-      - if: matrix.part != 'static'
+      - if: startsWith(matrix.part, 'package') || matrix.part == 'tests' || matrix.part == 'scripts' || startsWith(matrix.part, 'faults')
         working-directory: repo
         run: |
           bun packages/sqlcipher/build.ts build
           bun packages/icu/build.ts fetch
           bun packages/icu/build.ts build
+      - if: startsWith(matrix.part, 'package') || startsWith(matrix.part, 'skeleton')
+        working-directory: repo
+        run: $([ "$RUNNER_OS" = Windows ] && echo python || echo python3) -I ../probe/preview/pkgfaults.py "${PART#*-}"
       - if: startsWith(matrix.part, 'package')
         working-directory: repo
         env:
           GH_TOKEN: ${{ github.token }}
-          PART: ${{ matrix.part }}
         run: |
+          mkdir -p "$RUNNER_TEMP/bundle" && gh api repos/ownmcp/ownmcp/actions/artifacts/17759181276/zip > "$RUNNER_TEMP/p.zip" && unzip -q "$RUNNER_TEMP/p.zip" -d "$RUNNER_TEMP/bundle"
           bun scripts/apt-sources.ts && bun scripts/apt-get.ts update
-          sudo apt-get install -y -q gnome-keyring libsecret-1-0 dbus dbus-x11 xvfb openbox x11-utils
-          python3 -I ../probe/preview/pkgfaults.py "${PART#package-}"
-          mkdir -p "$RUNNER_TEMP/bundle" && gh api repos/ownmcp/ownmcp/actions/artifacts/17759181276/zip > "$RUNNER_TEMP/p.zip" && unzip -q "$RUNNER_TEMP/p.zip" -d "$RUNNER_TEMP/bundle" && find "$RUNNER_TEMP/bundle" -type f
-          google-chrome --version
-          export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:preview $RUNNER_TEMP/bundle"
-      - if: matrix.part == 'skeleton'
+          sudo apt-get install -y -q gnome-keyring libsecret-1-0 dbus openbox xvfb xauth
+          export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"; env -u DISPLAY dbus-run-session -- bun run e2e:preview "$RUNNER_TEMP/bundle"
+      - if: startsWith(matrix.part, 'skeleton')
         working-directory: repo
         run: bun run e2e:skeleton
+      - if: matrix.part == 'command'
+        working-directory: repo
+        run: bun run e2e:command
       - if: matrix.part == 'tests'
         working-directory: repo
         run: bun test --timeout 60000 packages/format/directory.test.ts packages/core/recipe.test.ts apps/engine/src/recipe.test.ts apps/engine/src/recipes.test.ts apps/engine/build.test.ts apps/engine/preview.test.ts
+      - if: matrix.part == 'scripts'
+        working-directory: repo
+        run: bun test --timeout 60000 scripts api packages/actions packages/contracts
       - if: startsWith(matrix.part, 'faults')
         working-directory: repo
-        env:
-          PART: ${{ matrix.part }}
         run: python3 -I ../probe/preview/faults.py "$PWD" "${PART#faults}/2"
       - if: matrix.part == 'static'
         working-directory: repo
