@@ -16,12 +16,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, head: renewal, part: checks }
-          - { os: ubuntu-latest, head: renewal, part: browsers }
-          - { os: windows-latest, head: renewal, part: browsers }
-          - { os: macos-latest, head: renewal, part: browsers }
-          - { os: ubuntu-latest, head: renewal, part: faults, shard: 0 }
-          - { os: ubuntu-latest, head: renewal, part: faults, shard: 1 }
+          - { os: ubuntu-latest, head: recipes, part: checks }
+          - { os: ubuntu-latest, head: recipes, part: faults, shard: 0 }
+          - { os: ubuntu-latest, head: recipes, part: faults, shard: 1 }
+          - { os: ubuntu-latest, head: recipes, part: faults, shard: 2 }
+          - { os: ubuntu-latest, head: install, part: checks }
     name: ${{ matrix.head }} ${{ matrix.part }} ${{ matrix.shard }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -72,7 +71,7 @@ jobs:
         working-directory: repo
         run: bun test --timeout 60000 apps/engine/src/running-calls.test.ts apps/engine/src/account-turns.test.ts apps/engine/src/signed-out.test.ts apps/engine/src/account-pause.test.ts apps/engine/src/connect.test.ts apps/engine/src/dispatch.test.ts ./apps/engine/test/lease.test.ts
       - name: Chrome
-        if: (matrix.part == 'browsers' || matrix.part == 'faults') && !cancelled()
+        if: matrix.head == 'renewal' && matrix.part != 'checks' && !cancelled()
         working-directory: repo
         run: |
           if [ "$RUNNER_OS" = macOS ]; then bash .github/chrome-stable.sh hold; fi
@@ -92,13 +91,28 @@ jobs:
         working-directory: repo
         env:
           SHARD: ${{ matrix.shard }}
-          SHARDS: 2
-        run: bun ../probe/recipes/faults.ts
+          SHARDS: ${{ matrix.head == 'renewal' && 2 || 3 }}
+        run: bun ../probe/recipes/${{ matrix.head == 'renewal' && 'faults' || 'faults-recipes' }}.ts
       - name: Tests of the core, the format and the stores
-        if: matrix.head != 'renewal' && !cancelled()
+        if: matrix.head != 'renewal' && matrix.part == 'checks' && !cancelled()
         working-directory: repo
         run: bun test --timeout 60000 packages/core packages/format packages/mirror packages/contracts packages/actions
       - name: Tests of the engine
-        if: matrix.head != 'renewal' && !cancelled()
+        if: matrix.head != 'renewal' && matrix.part == 'checks' && !cancelled()
         working-directory: repo
         run: bun test --timeout 60000 apps/engine
+      - name: Generated files
+        if: matrix.head == 'install' && !cancelled()
+        working-directory: repo
+        run: |
+          bun packages/format/schema.ts || true
+          bun scripts/action-schema.ts || true
+          bun packages/actions/control-document.ts || true
+          bun scripts/check-boundaries-api.ts --write-api-reports || true
+          git status --short
+          git diff > "$RUNNER_TEMP/generated.patch"
+      - if: matrix.head == 'install' && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: generated
+          path: ${{ runner.temp }}/generated.patch
