@@ -6,7 +6,7 @@ J = "packages/core/journal.ts"
 W = "apps/engine/src/written.ts"
 S = "apps/engine/src/settings-actions.ts"
 P = "apps/engine/src/platform.ts"
-T = 'bun test --timeout 60000 -t "the writes of|takes an erased account out of the list|keeps the changes of its limits|starts the writes of this device|activity device answers the owner|journal, beside a connected account, gone at the start" ./packages/core/journal.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/missing-store.test.ts'
+T = 'bun test --timeout 60000 -t "the writes of|takes an erased account out of the list|keeps its limits and their changes|starts the writes of this device|activity device answers the owner|journal, beside a connected account, gone at the start" ./packages/core/journal.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/missing-store.test.ts'
 WHERE = "WHERE rowid < ${below.place} AND effect = 'write' AND (${account} IS NULL OR account = ${account})"
 LIMIT = "ORDER BY rowid DESC LIMIT ${limit + 1}`;\n      const writes"
 
@@ -23,6 +23,9 @@ faults = {
     "a-missing-journal-looks-empty": [(P, "      lookup<RecordedWrites", "      Effect.orElseSucceed(lookup<RecordedWrites"), (P, 'journal.writesOf(request), "SqlError", () => Effect.fail(outcomeUnknown))),', 'journal.writesOf(request), "SqlError", () => Effect.fail(outcomeUnknown))), () => ({ writes: [], cursor: null })),')],
     "the-owner-loses-the-changes-of-a-disconnected-account": [(S, "[...held, ...kept]", "[...held]")],
     "an-assistant-reads-the-changes-of-a-disconnected-account": [(S, '    if ((yield* Principal)._tag !== "Owner") return yield* authorizedAmong(current, account);\n', "")],
+    "the-owner-loses-the-limits-of-a-disconnected-account": [(S, "    yield* readerOf(account);\n    const settings = yield* SettingsStores;\n    if", "    yield* authorized(account);\n    const settings = yield* SettingsStores;\n    if")],
+    "an-account-without-its-integration-breaks": [(S, "    if (Option.isNone(yield* settings.targets(account))) return yield* Effect.fail(unknownAccount(account));\n", "")],
+    "a-new-journal-looks-old": [(W, "      ...(yield* startOf(yield* WriteJournal)),\n", "")],
     "a-disconnected-account-takes-a-new-limit": [(S, "    const actor = yield* authorized(account);", "    const actor = yield* readerOf(account);")],
 }
 
