@@ -82,6 +82,15 @@ const roots: readonly Fault[] = [
 const theft: readonly Fault[] = [["a stolen number holds the repair up", "isReadable(served, root)) checkOrder", "isReadable(served, reviewed[0] ?? root)) checkOrder"]];
 const forged: readonly Fault[] = [["another first root passes", "first !== undefined && roots[0]?.text !== first", "first === \"\""]];
 const vouched: readonly Fault[] = [["a registry under another first root counts", "if (other === 0 || root === undefined || !isReadable(served, root)) throw", "if (root === undefined) throw"]];
+const daily: readonly Fault[] = [
+  ["a changed workflow passes", "if (template === text) return [];", "if (text !== undefined) return [];"],
+  ["an extra workflow passes", "new Set([...wanted.keys(), ...held.keys()])", "new Set([...wanted.keys()])"],
+  ["a commit beside main passes", "if ((await git(\"merge-base\", \"--is-ancestor\", pin, \"HEAD\")).exitCode !== 0) return undefined;", ""],
+];
+const issue: readonly Fault[] = [
+  ["the issue stays open", "if (open !== undefined) await patch(url, { state: \"closed\", state_reason: \"completed\" });", ""],
+  ["a second issue is opened", "} else if (open === undefined) await post(", "} else if (body !== \"\") await post("],
+];
 const tests = (...names: readonly string[]) => names.map((name) => `release/registry/${name}.test.ts`);
 const groups = [
   { file: "release/registry/candidate.ts", faults: candidate, run: tests("candidate", "approval") },
@@ -91,6 +100,8 @@ const groups = [
   { file: "release/registry/site.ts", faults: site, run: tests("sign", "site") },
   { file: "release/registry/root.ts", faults: roots, run: tests("root") },
   { file: "release/registry/root.ts", faults: forged, run: tests("root", "approval") },
+  { file: "scripts/registry-workflows.ts", faults: daily, run: ["scripts/registry-workflows.test.ts"] },
+  { file: "scripts/github.ts", faults: issue, run: ["scripts/registry-workflows.test.ts"] },
   { file: workflow("check"), faults: pins, run: tests("workflows") },
   { file: workflow("publish"), faults: deployment, run: tests("workflows") },
   { file: workflow("refresh"), faults: renewal, run: tests("workflows") },
