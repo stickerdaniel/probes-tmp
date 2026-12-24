@@ -1,0 +1,73 @@
+name: atk crash
+on:
+  push:
+    branches: [probe/ownmcp-atk-crash]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  page:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:13", "ubuntu:26.04", "ubuntu:26.10"]
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ matrix.image }}
+      options: --privileged --shm-size=1g
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - name: Install
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends python3-gi gir1.2-webkit2-4.1 at-spi2-core dbus dbus-bin dbus-x11 xvfb xauth x11-utils libglib2.0-bin gdb > /dev/null
+          dpkg-query -W 'libatk-bridge2.0-0*' at-spi2-core 'libwebkit2gtk-4.1-0'
+          useradd -m tester
+          mkdir -p /cores && chmod 777 /cores
+          echo '/cores/core.%p' > /proc/sys/kernel/core_pattern
+      - name: The cases with a small page
+        run: |
+          cp -r probe /tmp/probe; chmod -R a+rX /tmp/probe
+          su tester -c 'ulimit -c unlimited; CORES=/cores python3 /tmp/probe/cases.py 12 healthy:50,off:20,none:20,stale:20 python3 /tmp/probe/page.py'
+      - name: The stack
+        if: always()
+        run: |
+          core=$(ls /cores/core.* 2>/dev/null | head -1); ls /cores | wc -l
+          [ -n "$core" ] && gdb -nx --batch "$(readlink -f "$(command -v python3)")" "$core" -ex 'bt 8' 2>/dev/null | grep '^#' | cut -c1-160 || true
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env: { CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: "0" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 63387a2eca32f70726867ed0525821d5ee75e8e2, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: probe-source, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5, no-cache: true }
+      - name: Install
+        run: |
+          mv probe-source /tmp/probe-source
+          bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh install platform
+          sudo apt-get install -y -qq --no-install-recommends gdb libglib2.0-bin > /dev/null
+          bun scripts/rust-toolchain.ts
+          bun install --frozen-lockfile --ignore-scripts
+          . /etc/os-release; echo "$PRETTY_NAME"; dpkg-query -W 'libatk-bridge2.0-0*' at-spi2-core libwebkit2gtk-4.1-0
+      - run: bun run --cwd apps/desktop build
+      - working-directory: apps/desktop
+        run: cargo build --locked -p ownmcp --features custom-protocol
+      - name: The cases with the app of main
+        run: |
+          mkdir -p /tmp/cores; sudo sysctl -w kernel.core_pattern=/tmp/cores/core.%e.%p; ulimit -c unlimited
+          CORES=/tmp/cores python3 /tmp/probe-source/probe/cases.py 12 healthy:50,off:50,none:50,stale:50 "$PWD/apps/desktop/target/debug/ownmcp" --background
+      - name: The stack
+        if: always()
+        run: |
+          ls /tmp/cores | cut -d. -f2 | sort | uniq -c
+          core=$(ls /tmp/cores/core.ownmcp.* 2>/dev/null | head -1)
+          [ -n "$core" ] && gdb -nx --batch apps/desktop/target/debug/ownmcp "$core" -ex 'bt 22' 2>/dev/null | grep '^#' | cut -c1-160 || true
