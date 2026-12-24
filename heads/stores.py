@@ -67,7 +67,7 @@ faults = {
     "a-locked-neighbour-does-not-count": ([(P, 'refused !== undefined || after.some(({ state }) => state === "locked")', "refused !== undefined")], engine, "while another one is locked"),
     "a-damaged-page-is-never-noticed": ([(D, "generation, migrations, onDamage }", "generation, migrations }")], engine, "journal store with a damaged page"),
     "the-running-engine-hides-the-damage": ([(P, '      if (readiness === "ready" && suspect) return { readiness: "unknown" } satisfies JournalStatus;\n', "")], engine, "settings store with a damaged page"),
-    "every-page-of-the-file-counts": ([(S, '      if ((yield* look) !== "sound") yield* judge;\n', "      yield* judge;\n")], store, "a cut write broke"),
+    "every-page-of-the-file-counts": ([(S, '      if ((yield* look) !== "sound") yield* judge;\n', "      yield* judge;\n")], store, "a second look on a new connection"),
     "a-damaged-page-passes": ([(S, '      if ((yield* look) !== "sound") yield* judge;\n', "")], store, "whichever page was hit"),
     "every-start-looks-at-every-page": ([(S, "options.onDamage !== undefined && existsSync(suspectFile(options.path))", "options.onDamage !== undefined")], store, "leaves the other pages alone"),
     "a-met-page-is-not-noted": ([(S, "        if (isDamage(cause)) onDamage();\n", "")], store, "makes the store suspect"),
