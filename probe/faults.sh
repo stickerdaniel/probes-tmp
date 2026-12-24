@@ -43,3 +43,8 @@ planted removal-names-no-keychain '...itemOf(ref), file]=>>...itemOf(ref)]'
 planted path-not-quoted '${quoted(file)}=>>${file}'
 planted path-not-escaped 'file.replaceAll(/["\\]/gu, "\\$&")=>>file'
 planted path-with-its-buffer 'name.toString("utf8", 0, length[0])=>>name.toString("utf8")'
+planted preferences-not-reread 'const domain = new Int32Array(1);=>>return;
+  const domain = new Int32Array(1);'
+planted default-not-reread 'const defaultPlace = (): Place => {
+  preferencesReread();=>>const defaultPlace = (): Place => {'
+planted domain-not-restored 'SecKeychainSetPreferenceDomain(current);=>>'
