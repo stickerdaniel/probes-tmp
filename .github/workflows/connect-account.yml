@@ -1,7 +1,7 @@
 name: ownmcp connect account
 on:
   push:
-    branches: [probe/ownmcp-connect-account-5]
+    branches: [probe/ownmcp-connect-account-6]
 permissions:
   contents: read
 defaults:
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [static, whole-1, whole-2, whole-3, fault, interface]
+        part: [interface]
     name: ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -66,7 +66,7 @@ jobs:
           bun packages/sqlcipher/build.ts build
           bun packages/icu/build.ts fetch
           bun packages/icu/build.ts build
-          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb openbox x11-utils
+          bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh install platform
           (cd apps/desktop && bunx playwright install chromium --only-shell)
           bash .github/chrome-stable.sh
           xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:interface --workers=4"
