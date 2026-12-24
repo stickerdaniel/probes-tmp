@@ -46,7 +46,9 @@ const site: readonly Fault[] = [
   ["metadata with a foreign text passes", " || text !== `${JSON.stringify({ signed, signatures: [{ keyid, sig }] }, null, 2)}\\n`", ""],
   ["the download takes what no reviewed root signed", "|| !isReadable(served, root)) throw", ") throw"],
   ["the download takes another file than the signed one", "recipes === undefined || sha256(recipes) !== hash", "recipes === undefined"],
-  ["an unreadable host counts as empty", "Buffer.from(\"unreadable\")", "Buffer.from(\"\")"],
+  ["an unreadable state counts as none", "return \"unreadable\";", "return \"none\";"],
+  ["the host alone counts", "if (typeof held !== \"string\" && (", "if (typeof held !== \"string\" && held.recipes.byteLength === 0 && ("],
+  ["the branch alone counts", "!isOlder(held, open))) return held;", "held.recipes.byteLength > 0)) return held;"],
   ["the days left ignore the public state", "const state = open ?? held;", "const state = held;"],
   ["the days left need a public state", "const state = open ?? held;", "const state = open;"],
   ["the days left ignore the timestamp", "[state.root, state.snapshot, state.targets, state.timestamp]", "[state.root, state.snapshot, state.targets]"],
@@ -68,11 +70,11 @@ const site: readonly Fault[] = [
   ["the clean tree keeps unsigned metadata", "document.signed.version !== Number(version) || !roots.some((root) => isSigned(document, role, root))", "document.signed.version !== Number(version)"],
   ["a recipes file with other bytes passes", " && name === `${sha256(bytes)}.${targetName}`", ""],
 ];
-const deployment: readonly Fault[] = [["a deployment skips the check", "        run: bun --no-install ownmcp/release/registry/site.ts check deploy served \"$ADDRESS\" registry/roots\n", "        run: echo\n"]];
+const deployment: readonly Fault[] = [["a deployment skips the check", "          bun --no-install ownmcp/release/registry/site.ts check deploy served \"$ADDRESS\" registry/roots\n", ""], ["a deployment skips the roots", "          bun --no-install ownmcp/release/registry/root.ts check registry/roots \"$FIRST_ROOT\" \"$ADDRESS\"\n          bun --no-install ownmcp/release/registry/site.ts check deploy", "          bun --no-install ownmcp/release/registry/site.ts check deploy"], ["a stale build is signed", "        if: steps.newest.outputs.state == 'current'\n", ""]];
 const pins: readonly Fault[] = [["the check finds its own text", "'^ *OWNMCP_SHA:'", "'OWNMCP_SHA:'"], ["a pin of a job passes", "'^ *OWNMCP_SHA:'", "'^  OWNMCP_SHA:'"], ["another pin passes", "if [ \"$pins\" != \"  OWNMCP_SHA: \\\"$OWNMCP_SHA\\\"\" ]; then", "if [ -z \"$pins\" ]; then"]];
 const renewal: readonly Fault[] = [
   ["a red renewal shows no days", "    if: ${{ !cancelled() }}\n", ""],
-  ["the renewal skips the public state", "        run: bun --no-install ownmcp/release/registry/site.ts check renew served \"$ADDRESS\" registry/roots\n", "        run: echo\n"]];
+  ["the renewal skips the public state", "          bun --no-install ownmcp/release/registry/site.ts check renew served \"$ADDRESS\" registry/roots\n", ""]];
 const roots: readonly Fault[] = [
   ["a signature beside another key passes", "if (joined !== text) throw", "if (joined === \"\") throw"],
   ["a root with a key in another form is joined", "  checkForms(next);\n", ""],
@@ -84,13 +86,14 @@ const theft: readonly Fault[] = [["a stolen number holds the repair up", "isRead
 const forged: readonly Fault[] = [["another first root passes", "first !== undefined && roots[0]?.text !== first", "first === \"\""]];
 const resigned: readonly Fault[] = [["a root counts by its bytes", "bodyOf(Buffer.from((await read(`metadata/${name}`, metadataLimit)) ?? []).toString(\"utf8\")) === bodyOf(text)", "Buffer.from((await read(`metadata/${name}`, metadataLimit)) ?? []).toString(\"utf8\") === text"]];
 const removed: readonly Fault[] = [["a removed root passes", "previous !== undefined && follows(text, previous) ? version : undefined", "undefined"], ["any root on the host blocks", "previous !== undefined && follows(text, previous) ? version : undefined", "version"]];
-const vouched: readonly Fault[] = [["a registry under another first root counts", "if (other === 0 || root === undefined || !isReadable(served, root)) throw", "if (root === undefined) throw"]];
+const vouched: readonly Fault[] = [["a registry that nobody vouches for counts", "if (root === undefined || !isReadable(served, root)) throw", "if (root === undefined) throw"], ["a release that the host does not show yet does not count", "!isOlder(held, open))) return held;", "held.recipes.byteLength === 0)) return held;"]];
+const stale: readonly Fault[] = [["a release after the build does not count", "if [ \"$now\" = \"base=$BASE\" ]", "if [ -n \"$now\" ]"]];
 const daily: readonly Fault[] = [
   ["a changed workflow passes", "if (template === text) return [];", "if (text !== undefined) return [];"],
   ["an extra workflow passes", "new Set([...wanted.keys(), ...held.keys()])", "new Set([...wanted.keys()])"],
   ["a name reaches the issue as it is", ".replaceAll(/[^\\w.-]/gu, \"?\")", ""],
-  ["a folder stops the comparison", "entry.isFile() ? await readFile(path.join(directory, entry.name), \"utf8\") : \"no regular file\"", "await readFile(path.join(directory, entry.name), \"utf8\")"],
-  ["a commit beside main passes", "if ((await git(\"merge-base\", \"--is-ancestor\", pin, \"HEAD\")).exitCode !== 0) return undefined;", ""],
+  ["a commit beside main passes", "known.exitCode === 0 ? filesAt(repository, pin, templates) : undefined", "known.exitCode >= 0 ? filesAt(repository, pin, templates) : undefined"],
+  ["the issue lists every difference", "found.slice(0, shownDifferences)", "found"],
 ];
 const issue: readonly Fault[] = [
   ["the issue stays open", "if (open !== undefined) await patch(url, { state: \"closed\", state_reason: \"completed\" });", ""],
@@ -110,6 +113,7 @@ const groups = [
   { file: "scripts/registry-workflows.ts", faults: daily, run: ["scripts/registry-workflows.test.ts"] },
   { file: "scripts/github.ts", faults: issue, run: ["scripts/registry-workflows.test.ts"] },
   { file: workflow("check"), faults: pins, run: tests("workflows") },
+  { file: workflow("publish"), faults: stale, run: tests("approval") },
   { file: workflow("publish"), faults: deployment, run: tests("workflows") },
   { file: workflow("refresh"), faults: renewal, run: tests("workflows") },
 ];
