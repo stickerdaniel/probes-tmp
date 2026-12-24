@@ -27,10 +27,10 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         repository: ownmcp/ownmcp
-        ref: d4f9067ae6880fe291505735298e614ee890a948
+        ref: 97a971de2e30e2125d517c175a3706bfb83e8cd6
         persist-credentials: false
         fetch-depth: 0
-    - &id004
+    - &id005
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         path: probe-source
@@ -40,9 +40,9 @@ jobs:
       with:
         bun-version: 1.4.5
         no-cache: true
-    - &id002
-      run: bun install --frozen-lockfile --ignore-scripts
     - &id003
+      run: bun install --frozen-lockfile --ignore-scripts
+    - &id004
       name: native
       run: ln -s "$PWD" /Users/runner/o; cd /Users/runner/o; bun packages/sqlcipher/build.ts build > /tmp/sqlcipher.txt 2>&1 & (cd /Users/runner/o; bun packages/icu/build.ts fetch && bun packages/icu/build.ts build); icu=$?; wait; tail -3 /tmp/sqlcipher.txt; exit $icu
     - name: keychain
@@ -59,6 +59,32 @@ jobs:
       with:
         name: keychain-${{ matrix.os }}
         path: ${{ runner.temp }}/results
+  static:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+    - &id002
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: ownmcp/ownmcp
+        ref: 97a971de2e30e2125d517c175a3706bfb83e8cd6
+        persist-credentials: false
+    - *id001
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - name: typecheck
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun run typecheck 2>&1 | tee "$RUNNER_TEMP/results/typecheck.txt"
+    - name: lint
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun run lint 2>&1 | tee "$RUNNER_TEMP/results/lint.txt"
+    - name: boundaries
+      if: ${{ !cancelled() }}
+      run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; bun run check:boundaries 2>&1 | tee "$RUNNER_TEMP/results/boundaries.txt"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      if: always()
+      with:
+        name: static
+        path: ${{ runner.temp }}/results
   faults:
     strategy:
       fail-fast: false
@@ -70,16 +96,11 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 18
     steps:
-    - &id005
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        repository: ownmcp/ownmcp
-        ref: d4f9067ae6880fe291505735298e614ee890a948
-        persist-credentials: false
-    - *id001
     - *id002
+    - *id001
     - *id003
     - *id004
+    - *id005
     - name: faults-log
       if: ${{ !cancelled() }}
       run: mkdir -p "$RUNNER_TEMP/results"; set -o pipefail; PARTS=3 PART=${{ matrix.part }} bash probe-source/probe/faults.sh "$PWD" "$RUNNER_TEMP/results" 2>&1 | tee "$RUNNER_TEMP/results/faults-log.txt"
@@ -99,10 +120,10 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 25
     steps:
-    - *id005
-    - *id001
     - *id002
+    - *id001
     - *id003
+    - *id004
     - run: bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json
     - run: bun run --cwd apps/desktop build || true
     - name: suite
@@ -126,8 +147,8 @@ jobs:
       BUN_ZIP: bun-darwin-aarch64
       BUN_SHA256: b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10
     steps:
+    - *id002
     - *id005
-    - *id004
     - name: Require the lockfile and an exact Bun pin
       run: "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
     - name: Download the pinned Bun and check its SHA-256
@@ -254,8 +275,8 @@ jobs:
       DRILL_PORT: '47811'
       DRILL_NEXT: 0.1.1
     steps:
+    - *id002
     - *id005
-    - *id004
     - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
       with:
         bun-version: ${{ env.BUN_PIN }}
