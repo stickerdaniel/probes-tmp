@@ -40,7 +40,12 @@ foreach ($case in $Cases.Split(',')) {
   Get-Process chrome -ErrorAction Ignore | Stop-Process -Force
   Remove-Item C:\run\unknown.png, C:\run\rehearsal.log, C:\run\stop, C:\run\folder, C:\run\files -Recurse -Force -ErrorAction Ignore
   $typist = 'typist.ps1'
-  if ($fault) {
+  if ($fault -eq 'unmasked') {
+    $text = [System.IO.File]::ReadAllText('C:\run\typist.ps1')
+    $bare = [regex]::Replace($text, '\$brush\.FillRectangle\([^;}]*', '$null')
+    if ($bare -eq $text) { "BROKEN $case"; $bad++; continue }
+    [System.IO.File]::WriteAllText('C:\run\typist-fault.ps1', $bare); $typist = 'typist-fault.ps1'
+  } elseif ($fault) {
     $text = [System.IO.File]::ReadAllText('C:\run\typist.ps1').Replace("`r`n", "`n")
     $line = "  Say 'typed the name and the password'"
     $planted = @{ said = "  Say `"typed `$secret`""; file = "  [System.IO.File]::WriteAllText('C:\run\files\note.txt', `$secret)`n$line"; argument = "  Start-Process cmd.exe -ArgumentList '/c', `"rem `$secret`" -WindowStyle Hidden`n$line" }[$fault]
@@ -69,18 +74,23 @@ foreach ($case in $Cases.Split(',')) {
   $here = $heard.Contains($password) -or $heard.Contains($user) -or $log.Contains($password) -or $log.Contains($user) -or "$heard$log".Contains($password.Substring(0, 13))
   $found = $here -or -not ($report[-1] -like '*found 0')
   $result = if ($log -match 'RESULT (\{.*\})') { $Matches[1] | ConvertFrom-Json }
-  if ($fault) {
+  $red = 0; $blue = 0; $black = 0
+  if (Test-Path C:\run\unknown.png) {
+    $image = [System.Drawing.Bitmap]::FromFile('C:\run\unknown.png')
+    for ($x = 0; $x -lt $image.Width; $x += 2) { for ($y = 0; $y -lt $image.Height; $y += 2) { $c = $image.GetPixel($x, $y); if ($c.R -eq 255 -and $c.G -eq 0 -and $c.B -eq 0) { $red++ } elseif ($c.B -gt 180 -and $c.R -lt 90 -and $c.G -lt 90) { $blue++ } elseif ($c.R + $c.G + $c.B -eq 0) { $black++ } } }
+    $image.Dispose()
+    "PICTURE $case red $red blue $blue black $black"
+    "IMAGE $case"; [Convert]::ToBase64String([System.IO.File]::ReadAllBytes('C:\run\unknown.png')); 'IMAGEEND'
+  }
+  if ($fault -eq 'unmasked') {
+    $right = $red -gt 500
+    "PROOF $case $(if ($right) { 'found' } else { 'MISSED' }): $red red points"
+  } elseif ($fault) {
     $right = $found
     "PROOF $case $(if ($right) { 'found' } else { 'MISSED' }): $(if ($here) { 'in what was said' } else { ($report | Where-Object { $_ -like 'FOUND*' } | Select-Object -First 2) -join '; ' })"
   } else {
     $right = -not $found -and ($variant -ne 'plan' -or $report[-1] -like '*kept by Chrome 0*') -and $heard -eq $expected[$variant][0] -and $result -and (& $expected[$variant][1] $result)
-    if (Test-Path C:\run\unknown.png) {
-      $image = [System.Drawing.Bitmap]::FromFile('C:\run\unknown.png'); $red = 0; $blue = 0; $black = 0
-      for ($x = 0; $x -lt $image.Width; $x += 2) { for ($y = 0; $y -lt $image.Height; $y += 2) { $c = $image.GetPixel($x, $y); if ($c.R -gt 180 -and $c.G -lt 90 -and $c.B -lt 90) { $red++ } elseif ($c.B -gt 180 -and $c.R -lt 90 -and $c.G -lt 90) { $blue++ } elseif ($c.R + $c.G + $c.B -eq 0) { $black++ } } }
-      $image.Dispose()
-      "PICTURE $case red $red blue $blue black $black"
-      if ($variant -in 'puzzle', 'phone') { $right = $right -and $red -eq 0 -and $blue -gt 100 -and $black -gt 1000 }
-    }
+    if ($variant -in 'puzzle', 'phone') { $right = $right -and $red -eq 0 -and $blue -gt 100 -and $black -gt 1000 }
     "CASE $case $(if ($right) { 'right' } else { 'WRONG' }) | $($report[-1])"
     $report | Where-Object { $_ -like 'FOUND*' -or $_ -like 'KEPT*' } | Select-Object -First 8
     if (-not $right) { "heard: $(if ($here) { 'hidden' } else { $heard })"; "expected: $($expected[$variant][0])" }

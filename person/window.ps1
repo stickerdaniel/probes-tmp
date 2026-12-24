@@ -125,13 +125,17 @@ function In-Front {
 
 function Focused-Id { try { [System.Windows.Automation.AutomationElement]::FocusedElement.GetRuntimeId() -join '.' } catch { '' } }
 
-function Write-Into($seen, $field, [string]$text) {
-  $handle = [IntPtr]$seen.window.Current.NativeWindowHandle
+function Bring-Up([IntPtr]$handle) {
   for ($try = 0; $try -lt 5 -and [Keys]::GetForegroundWindow() -ne $handle; $try++) {
     [Keys]::Press(18)
     [void][Keys]::SetForegroundWindow($handle)
     Start-Sleep -Milliseconds 400
   }
+}
+
+function Write-Into($seen, $field, [string]$text) {
+  $handle = [IntPtr]$seen.window.Current.NativeWindowHandle
+  Bring-Up $handle
   $box = $field.Current.BoundingRectangle
   [Keys]::Click([int]($box.Left + $box.Width / 3), [int]($box.Top + $box.Height / 2))
   Start-Sleep -Milliseconds 400

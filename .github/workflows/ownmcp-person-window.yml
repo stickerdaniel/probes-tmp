@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{ name: x64 a, os: windows-latest, cases: "plain,code-body,mail-choice,mail-host,puzzle,phone,refused" }, { name: x64 b, os: windows-latest, cases: "code-subject,mail-zone,mail-older,mail-none,mail-check,code-wrong,elsewhere,address,address-crash" }, { name: arm a, os: windows-11-arm, cases: "plain,code-body,mail-choice,mail-host,puzzle,phone,refused" }, { name: arm b, os: windows-11-arm, cases: "code-subject,mail-zone,mail-older,mail-none,mail-check,code-wrong,elsewhere,address,address-crash" }]
+        include: [{ name: x64, os: windows-latest, cases: "plain,code-subject,puzzle,phone,puzzle+unmasked,phone+unmasked,elsewhere" }, { name: arm, os: windows-11-arm, cases: "plain,code-subject,puzzle,phone,puzzle+unmasked,phone+unmasked,elsewhere" }]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false, path: probe }

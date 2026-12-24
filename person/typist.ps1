@@ -24,7 +24,10 @@ function Page-Of($path, $document, $open, $secret) {
 
 function Keep-Picture([string]$user) {
   $window = Chrome-Window
-  if (-not $window -or [Keys]::GetForegroundWindow() -ne [IntPtr]$window.Current.NativeWindowHandle) { return }
+  if (-not $window) { return }
+  $handle = [IntPtr]$window.Current.NativeWindowHandle
+  Bring-Up $handle
+  if ([Keys]::GetForegroundWindow() -ne $handle) { return }
   $document = $window.FindFirst('Descendants', $documents)
   if (-not $document) { return }
   $name = $user.Split('@')[0]
@@ -37,7 +40,7 @@ function Keep-Picture([string]$user) {
     $speaks = $kind -in 'Text', 'Hyperlink', 'Button', 'ListItem', 'Header', 'HeaderItem' -and ($words -match '@|\d{2}' -or $words.Contains($name))
     if ($kind -in 'Edit', 'Image', 'ComboBox' -or $speaks) { $b = $one.Current.BoundingRectangle; if (-not $b.IsEmpty) { $brush.FillRectangle([System.Drawing.Brushes]::Black, [int]($b.Left - $area.Left - 3), [int]($b.Top - $area.Top - 3), [int]$b.Width + 6, [int]$b.Height + 6) } }
   }
-  if ((Chrome-Window).Current.NativeWindowHandle -ne $window.Current.NativeWindowHandle) { return }
+  if ([Keys]::GetForegroundWindow() -ne $handle) { return }
   $image.Save("$PSScriptRoot\unknown.png", [System.Drawing.Imaging.ImageFormat]::Png)
   Say 'kept a picture without inputs'
 }
