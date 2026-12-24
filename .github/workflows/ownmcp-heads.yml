@@ -14,7 +14,8 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         head:
-          - { name: newtools, sha: 0f4bdb12195adfe00a4d5e74853bd4f5277a12df, base: fd841938db88c9d7df15797ebfae2e7c1538cc23, breaks: "", mac: "./apps/engine/src/new-tools.test.ts ./apps/engine/src/account-without-recipe.test.ts ./apps/engine/src/profiles.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/grant-actions.test.ts" }
+          - { name: setup, sha: dac978ec30632c3ac0cca568237e1c4820de6a2a, base: 5faac70f9824a7d0278b0e2b45855b82fb8ff210, breaks: "", mac: "" }
+          - { name: support, sha: 9633b4bda79270b186a2be2a5af48c3ef10e0ae0, base: dac978ec30632c3ac0cca568237e1c4820de6a2a, breaks: "", mac: "./apps/engine/src/doctor.test.ts ./apps/engine/src/doctor-route.test.ts ./apps/engine/src/client-setup.test.ts ./apps/engine/src/clients ./apps/engine/src/client-connect.test.ts ./apps/engine/test/stores.test.ts ./packages/actions" }
     name: static ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -72,7 +73,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         part: [1, 2, 3]
         head:
-          - { name: newtools, sha: 0f4bdb12195adfe00a4d5e74853bd4f5277a12df, base: fd841938db88c9d7df15797ebfae2e7c1538cc23, breaks: "", mac: "./apps/engine/src/new-tools.test.ts ./apps/engine/src/account-without-recipe.test.ts ./apps/engine/src/profiles.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/grant-actions.test.ts" }
+          - { name: support, sha: 9633b4bda79270b186a2be2a5af48c3ef10e0ae0, base: dac978ec30632c3ac0cca568237e1c4820de6a2a, breaks: "", mac: "./apps/engine/src/doctor.test.ts ./apps/engine/src/doctor-route.test.ts ./apps/engine/src/client-setup.test.ts ./apps/engine/src/clients ./apps/engine/src/client-connect.test.ts ./apps/engine/test/stores.test.ts ./packages/actions" }
         exclude:
           - { os: macos-latest, part: 2 }
           - { os: macos-latest, part: 3 }
@@ -127,7 +128,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         head:
-          - { name: newtools, sha: 0f4bdb12195adfe00a4d5e74853bd4f5277a12df, base: fd841938db88c9d7df15797ebfae2e7c1538cc23, breaks: "", mac: "./apps/engine/src/new-tools.test.ts ./apps/engine/src/account-without-recipe.test.ts ./apps/engine/src/profiles.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/grant-actions.test.ts" }
+          - { name: setup, sha: dac978ec30632c3ac0cca568237e1c4820de6a2a, base: 5faac70f9824a7d0278b0e2b45855b82fb8ff210, breaks: "", mac: "" }
+          - { name: support, sha: 9633b4bda79270b186a2be2a5af48c3ef10e0ae0, base: dac978ec30632c3ac0cca568237e1c4820de6a2a, breaks: "", mac: "./apps/engine/src/doctor.test.ts ./apps/engine/src/doctor-route.test.ts ./apps/engine/src/client-setup.test.ts ./apps/engine/src/clients ./apps/engine/src/client-connect.test.ts ./apps/engine/test/stores.test.ts ./packages/actions" }
     name: faults ${{ matrix.head.name }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
