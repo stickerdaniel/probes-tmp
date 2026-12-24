@@ -1,0 +1,31 @@
+name: ownmcp cost
+on:
+  push:
+    branches: [probe/ownmcp-cost]
+permissions:
+  contents: read
+jobs:
+  cost:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    name: cost ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: dd82db44e0ddf0d4526b44d3facdcd9cf1824a37, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+      - run: |
+          echo aW1wb3J0IHsgZXhwZWN0LCB0ZXN0IH0gZnJvbSAiYnVuOnRlc3QiOwppbXBvcnQgeyBta2R0ZW1wU3luYywgcm1TeW5jLCBzdGF0U3luYyB9IGZyb20gIm5vZGU6ZnMiOwppbXBvcnQgeyB0bXBkaXIgfSBmcm9tICJub2RlOm9zIjsKaW1wb3J0IHBhdGggZnJvbSAibm9kZTpwYXRoIjsKaW1wb3J0IHsgRWZmZWN0IH0gZnJvbSAiZWZmZWN0IjsKaW1wb3J0IHsgU3FsQ2xpZW50IH0gZnJvbSAiZWZmZWN0L3NxbCI7CmltcG9ydCB7IG9wdGlvbnNPZiwgd2l0aFN0b3JlIH0gZnJvbSAiLi90ZXN0L3N1cHBvcnQudHMiOwoKdGVzdCgiY29zdCIsIGFzeW5jICgpID0+IHsKICBjb25zdCBkaXJlY3RvcnkgPSBta2R0ZW1wU3luYyhwYXRoLmpvaW4odG1wZGlyKCksICJjb3N0LSIpKTsKICBmb3IgKGNvbnN0IHJvd3Mgb2YgWzJfMDAwLCAyMF8wMDAsIDEwMF8wMDBdKSB7CiAgICBjb25zdCBmaWxlID0gcGF0aC5qb2luKGRpcmVjdG9yeSwgYCR7cm93c30uZGJgKTsKICAgIGF3YWl0IHdpdGhTdG9yZShvcHRpb25zT2YoZmlsZSwgeyBnZW5lcmF0aW9uOiAiZnJlc2giIH0pLCBFZmZlY3QuZ2VuKGZ1bmN0aW9uKiAoKSB7CiAgICAgIGNvbnN0IHNxbCA9IHlpZWxkKiBTcWxDbGllbnQuU3FsQ2xpZW50OwogICAgICB5aWVsZCogc3FsLndpdGhUcmFuc2FjdGlvbihzcWwudW5zYWZlKGBXSVRIIFJFQ1VSU0lWRSBuKGkpIEFTIChTRUxFQ1QgMSBVTklPTiBBTEwgU0VMRUNUIGkgKyAxIEZST00gbiBXSEVSRSBpIDwgJHtyb3dzfSkgSU5TRVJUIElOVE8gbWVzc2FnZXMgKGJvZHkpIFNFTEVDVCBoZXgocmFuZG9tYmxvYigyNTApKSBGUk9NIG5gKSk7CiAgICB9KSk7CiAgICBjb25zdCB0b29rID0gYXN5bmMgKGV2ZXJ5UGFnZTogYm9vbGVhbikgPT4gewogICAgICBjb25zdCBhbGwgPSBbXTsKICAgICAgZm9yIChsZXQgdHVybiA9IDA7IHR1cm4gPCA1OyB0dXJuICs9IDEpIHsKICAgICAgICBjb25zdCBzdGFydCA9IHBlcmZvcm1hbmNlLm5vdygpOwogICAgICAgIGF3YWl0IHdpdGhTdG9yZShvcHRpb25zT2YoZmlsZSwgZXZlcnlQYWdlID8geyBldmVyeVBhZ2U6IHRydWUgfSA6IHt9KSwgRWZmZWN0LnZvaWQpOwogICAgICAgIGFsbC5wdXNoKHBlcmZvcm1hbmNlLm5vdygpIC0gc3RhcnQpOwogICAgICB9CiAgICAgIHJldHVybiBhbGwudG9Tb3J0ZWQoKGEsIGIpID0+IGEgLSBiKVsyXSA/PyAwOwogICAgfTsKICAgIGNvbnN0IFt3aXRob3V0LCBldmVyeV0gPSBbYXdhaXQgdG9vayhmYWxzZSksIGF3YWl0IHRvb2sodHJ1ZSldOwogICAgY29uc29sZS5sb2coYENPU1QgJHtyb3dzfSByb3dzLCAkeyhzdGF0U3luYyhmaWxlKS5zaXplIC8gMWU2KS50b0ZpeGVkKDEpfSBNQjogb3BlbiAke3dpdGhvdXQudG9GaXhlZCgwKX0gbXMsIHdpdGggZXZlcnkgcGFnZSAke2V2ZXJ5LnRvRml4ZWQoMCl9IG1zYCk7CiAgfQogIHJtU3luYyhkaXJlY3RvcnksIHsgcmVjdXJzaXZlOiB0cnVlLCBmb3JjZTogdHJ1ZSB9KTsKICBleHBlY3QodHJ1ZSkudG9CZSh0cnVlKTsKfSwgMzAwXzAwMCk7Cg== | base64 -d > packages/mirror/zz-cost.test.ts
+          bun test ./packages/mirror/zz-cost.test.ts
