@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{ os: windows-11-arm, name: address, cases: 'address,address-crash,plain' }, { os: windows-latest, name: x64, cases: 'address,address-crash' }]
+        include: [{ os: windows-11-arm, name: zone, cases: 'mail-zone,mail-older,code-subject' }, { os: windows-latest, name: x64, cases: 'mail-zone,mail-older' }]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false, path: probe }

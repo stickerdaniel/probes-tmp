@@ -41,7 +41,9 @@ function Newest-From($seen, [datetime]$since) {
     if ($name -notmatch $rule.sender) { continue }
     if ($name -notmatch '(?<!\d)(\d{1,2}):(\d{2})\s?(AM|PM)?') { continue }
     $at = [datetime]::Today.AddHours(([int]$Matches[1] % 12) + $(if ($Matches[3] -eq 'PM' -or (-not $Matches[3] -and [int]$Matches[1] -ge 12)) { 12 } else { 0 })).AddMinutes([int]$Matches[2])
-    if ($at -ge $since.AddMinutes(-1)) { return $item }
+    $late = (($at - $since).TotalMinutes % 30 + 30) % 30
+    if ($late -le 6 -or $late -ge 29) { return $item }
+    return
   }
 }
 

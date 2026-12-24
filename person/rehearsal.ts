@@ -44,6 +44,7 @@ const asked: Array<readonly [number, string]> = [];
 const mails: Array<{ readonly id: string; readonly from: string; readonly subject: string; readonly body: string; readonly at: number }> = [
   { id: "m-1", from: "Bank", subject: "Your code is 111111", body: "Private", at: Date.now() - 60_000 },
   { id: "m-2", from: "Example", subject: "Here is your verification code 222222", body: "Old", at: Date.now() - 86_400_000 },
+  ...(variant === "mail-older" ? [{ id: "m-4", from: "Example", subject: "Here is your verification code 333333", body: "Older", at: Date.now() - 1_020_000 }] : []),
 ];
 
 const signedIn = async () => {
@@ -70,7 +71,7 @@ const front = Bun.serve({
       if (!seen.right || variant === "refused") return to("/login?again=1");
       if (variant.startsWith("address")) return to(`/refused?session_key=${encodeURIComponent(given.get("session_key") ?? "")}`);
       if (variant.startsWith("code") || variant.startsWith("mail")) {
-        if (variant !== "mail-none") mails.push({ id: "m-3", from: "Example", subject: variant === "code-subject" ? `Here is your verification code ${code}` : "Your verification code", body: `Use ${variant === "code-wrong" ? "000000" : code} to finish signing in.`, at: Date.now() });
+        if (variant !== "mail-none" && variant !== "mail-older") mails.push({ id: "m-3", from: "Example", subject: variant === "code-subject" || variant === "mail-zone" ? `Here is your verification code ${code}` : "Your verification code", body: `Use ${variant === "code-wrong" ? "000000" : code} to finish signing in.`, at: Date.now() });
         return to("/checkpoint/challenge/verify");
       }
       if (variant === "puzzle" || variant === "phone") return to(`/checkpoint/challenge/${variant}`);
@@ -96,7 +97,8 @@ const front = Bun.serve({
 });
 
 const mail = { name: 0, secret: 0, right: false, listed: 0, queries: new Array<string>(), opened: new Array<string>() };
-const timeOf = (at: number) => new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+const away = variant === "mail-zone" ? 12_600_000 : 0;
+const timeOf = (at: number) => new Date(at + away).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 const rowOf = ({ id, from, subject, at }: (typeof mails)[number]) => `<li role="option" tabindex="0" aria-label="Unread ${from} ${subject} ${Date.now() - at > 43_200_000 ? "Yesterday" : timeOf(at)}" onclick="fetch('/open?id=${id}').then((reply) => reply.text()).then((text) => { document.querySelector('main').innerHTML = text; })">${from}: ${subject}</li>`;
 const mailPage = (rows: ReadonlyArray<string>, heading: string) => page("Mail", `<form action="/mail/0/search"><input type="search" name="q" aria-label="Search for mail" autocomplete="off"></form><h2>${heading}</h2><ul role="listbox">${rows.join("")}</ul><main></main>`);
 const mailbox = Bun.serve({
