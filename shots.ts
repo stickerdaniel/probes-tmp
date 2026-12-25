@@ -81,43 +81,73 @@ const added = async (page: Page) => {
   await change(page, both);
 };
 
-const asking = {
-  profiles: [profile("claude-code", { programs: ["claude-code", "codex-cli"], disconnected: true })],
-  setup: [valid("claude-code"), valid("codex-cli", "claude-code")],
-  connects: { refused: { _tag: "InputInvalid", details: [{ origin: "core", text: "This profile is disconnected." }], paths: ["/others"], profile: { id: "claude-code", returning: ["codex-cli"], unread: [] } } },
+const removed = { state: "removed", destination: "/home/alex/.claude.json" };
+
+const removal = { kind: "remove", key: "mcpServers.ownmcp", command: ["claude", "mcp", "remove", "ownmcp", "--scope", "user"], after: "Quit Claude Code, then start it again." };
+
+const { command: _command, ...keyOnly } = removal;
+
+const managed = { state: "client_managed", destination: "/home/alex/.claude.json", reason: "shared_file", step: removal };
+
+const refused = (_tag: string, fields: object = {}) => ({ refused: { _tag, ...fields } });
+
+const shared = refused("InputInvalid", { details: [{ origin: "core", text: "" }], paths: ["/others"], alsoEnds: ["codex-cli"] });
+
+const press = (page: Page, name: string) => dialog(page).locator("[data-slot=dialog-footer]").getByRole("button", { name, exact: true }).click();
+
+const ask = async (page: Page) => {
+  await page.locator("header").getByRole("button", { name: "Disconnect", exact: true }).click();
+  await named(page, "Disconnect Claude Code?");
 };
 
-const asked = async (page: Page) => (await connect(page), await named(page, "Connect Claude Code and Codex?"));
+const yes = async (page: Page) => (await ask(page), await press(page, "Disconnect"));
+
+const without = { profiles: [profile("claude-code", { ...used(2), disconnected: true }), ...codex.profiles], setup: [{ client: "claude-code", registration: { state: "absent" } }, ...codex.setup] };
+
+const ended = async (page: Page) => (await yes(page), await named(page, "Claude Code is disconnected"), await change(page, without), await page.locator("[data-location]").getByText("Codex", { exact: true }).first().waitFor());
 
 type Scene = { readonly state: State; readonly at?: string; readonly shown?: string; readonly go?: (page: Page) => Promise<unknown> };
 
+const held = { profiles: [profile("claude-code", used(2)), ...codex.profiles], setup: [valid("claude-code"), ...codex.setup] };
+
+const onPage = (state: State, go?: Scene["go"]): Scene => ({ state: { ...held, ...state }, at: "/assistant/claude-code", shown: "Claude Code", ...(go === undefined ? {} : { go }) });
+
+const running = async (page: Page) => (await yes(page), await dialog(page).getByText("Disconnecting", { exact: true }).waitFor());
+
+const twice = async (page: Page) => (await yes(page), await named(page, "Disconnect Claude Code and Codex?"));
+
 const scenes: Readonly<Record<string, Scene>> = {
-  "1-empty": { state: { profiles: [] } },
-  "2-list": { state: { ...codex, profiles: [profile("claude-code", used(2)), ...codex.profiles], setup: [valid("claude-code"), ...codex.setup] }, shown: "Codex" },
-  "3-choose": { state: { profiles: [] }, go: async (page) => (await open(page), await named(page, "Connect an assistant"), await dialog(page).getByText("Grok Build").waitFor()) },
-  "4-connecting": { state: { ...codex, holding: ["client connect"] }, shown: "Codex", go: async (page) => (await connect(page), await dialog(page).getByText("Connecting", { exact: true }).waitFor()) },
-  "5-added": { state: { ...codex, connects: applied }, shown: "Codex", go: async (page) => (await added(page), await page.locator("[data-location]").getByText("Waiting for Claude Code to reopen").waitFor()) },
-  "6-read": { state: { ...codex, connects: applied }, shown: "Codex", go: async (page) => (await added(page), await change(page, { profiles: [profile("claude-code", used(0)), ...codex.profiles] }), await named(page, "Claude Code is connected")) },
-  "7-step": { state: { ...codex, connects: { state: "client_managed", destination: "/home/alex/.claude.json", reason: "existing_file", step } }, shown: "Codex", go: async (page) => (await connect(page), await dialog(page).getByRole("button", { name: "Show the text" }).click()) },
-  "8-ask-first-second": { state: asking, shown: "Claude Code", go: (page) => asked(page) },
-  "8-ask": { state: asking, shown: "Claude Code", go: async (page) => (await asked(page), await dialog(page).locator("button[aria-disabled=true]").waitFor({ state: "detached" })) },
-  "9-changed-by-hand": { state: { ...codex, connects: { refused: { _tag: "ClientRegistrationChanged" } } }, shown: "Codex", go: async (page) => (await connect(page), await dialog(page).getByRole("alert").waitFor()) },
-  "10-other-installation": { state: { profiles: [profile("claude-code", used(8 * day)), ...codex.profiles], setup: [moved("claude-code"), ...codex.setup] }, shown: "Codex" },
-  "11-other-installation-page": { state: { profiles: [profile("claude-code", used(8 * day)), ...codex.profiles], setup: [moved("claude-code"), ...codex.setup] }, at: "/assistant/claude-code", shown: "Claude Code" },
-  "12-disconnected-page": { state: { profiles: [profile("claude-code", { ...used(8 * day), disconnected: true })], setup: [valid("claude-code")] }, at: "/assistant/claude-code", shown: "Claude Code" },
+  "1-page": onPage({}),
+  "2-ask": onPage({}, ask),
+  "3-running": onPage({ holding: ["client undo"] }, running),
+  "4-running-late": onPage({ holding: ["client undo"] }, async (page) => (await running(page), await dialog(page).getByText("This can take about a minute.").waitFor())),
+  "5-others-first-second": onPage({ undoes: shared }, twice),
+  "6-others": onPage({ undoes: shared }, async (page) => (await twice(page), await dialog(page).locator("button[aria-disabled=true]").waitFor({ state: "detached" }))),
+  "7-done": onPage({ undoes: removed }, ended),
+  "8-done-with-others": onPage({ undoes: { ...removed, alsoDisconnected: ["codex-cli"] } }, ended),
+  "9-left-command": onPage({ undoes: managed }, ended),
+  "10-left-command-shown": onPage({ undoes: managed }, async (page) => (await ended(page), await dialog(page).getByRole("button", { name: "Show the text" }).click())),
+  "11-left-no-command": onPage({ undoes: { ...managed, step: keyOnly } }, ended),
+  "12-changed": onPage({ undoes: { state: "entry_left", reason: "changed" } }, ended),
+  "13-unreadable": onPage({ undoes: { state: "entry_left", reason: "unreadable" } }, ended),
+  "14-failed": onPage({ undoes: { state: "entry_left", reason: "failed" } }, ended),
+  "15-failed-again": onPage({ undoes: { state: "entry_left", reason: "failed" } }, async (page) => (await ended(page), await change(page, { holding: ["client undo"] }), await press(page, "Try again"), await dialog(page).getByText("Disconnecting", { exact: true }).waitFor())),
+  "16-by-hand": onPage({ undoes: { ...removed, maybeByHand: "default" } }, ended),
+  "17-failure": onPage({ undoes: refused("EngineStopped") }, async (page) => (await yes(page), await dialog(page).getByRole("alert").waitFor())),
+  "18-page-after": onPage({ ...without }),
 };
 
 const ipc = await bundled(new URL(inApp("e2e/ipc.ts")));
 const browser = await chromium.launch();
 
-const views = [[1120, "light"], [1120, "dark"], [390, "light"]] as const;
+const views = [[1120, "light"], [1120, "dark"], [600, "light"]] as const;
 
 for (const [name, { state, at = "/assistants", shown = null, go }] of Object.entries(scenes)) {
   if (label === "before" && go !== undefined) continue;
   await Promise.all(
     views.map(async ([width, colorScheme]) => {
       const page = await browser.newPage({ viewport: { width, height: 720 }, colorScheme, deviceScaleFactor: 2 });
-      page.setDefaultTimeout(15_000);
+      page.setDefaultTimeout(25_000);
       await page.addInitScript({ content: ipc });
       await page.goto(`http://localhost:4173${at}`);
       await page.evaluate(

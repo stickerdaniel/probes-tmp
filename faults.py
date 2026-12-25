@@ -9,6 +9,11 @@ E = "apps/desktop/src/effect/"
 DIALOG = E + "assistant-connect.ts"
 RUN = E + "assistant-connect-run.ts"
 SCREEN = E + "assistant-connect-screen.ts"
+SHARED = E + "assistant-dialog.ts"
+END = E + "assistant-disconnect.ts"
+ENDRUN = E + "assistant-disconnect-run.ts"
+ENDSCREEN = E + "assistant-disconnect-screen.ts"
+REPORTS = "packages/actions/reports.ts"
 PROGRAMS = E + "assistant-programs.ts"
 SITES = E + "assistant-sites.ts"
 STATE = E + "assistant-state.ts"
@@ -22,7 +27,7 @@ CLIENTS = "packages/actions/clients.ts"
 ACTIONS = "apps/engine/src/actions.ts"
 ERRORS = "packages/contracts/errors.ts"
 
-UNIT = "bun test --timeout 30000 ./apps/desktop/src/effect/assistant-state.test.ts ./apps/desktop/src/effect/assistant-connect-screen.test.ts ./packages/actions/clients.test.ts"
+UNIT = "bun test --timeout 30000 ./apps/desktop/src/effect/assistant-state.test.ts ./apps/desktop/src/effect/assistant-connect-screen.test.ts ./apps/desktop/src/effect/assistant-disconnect-screen.test.ts ./packages/actions/clients.test.ts"
 ENGINE = "bun test --timeout 60000 ./apps/engine/src/client-connect.test.ts ./packages/contracts/errors.test.ts"
 
 
@@ -54,8 +59,8 @@ faults = {
     "closing-forgets-a-running-connect": (ui("goes on when the person closes"), [(RUN, '(now?.step === "connecting" ? now : null)', "null")]),
     "closing-keeps-the-result": (ui("forgets the reason once"), [(DIALOG, "$.emit(ConnectEvents.Closed()).run(ForgetConnection.make().pipe(Command.asNoop))", "$.emit(ConnectEvents.Closed())")]),
     "the-result-goes-before-the-dialog": (ui("shows its answer until the dialog"), [(DIALOG, "RequestedClose: () => $.emit(ConnectEvents.Dismissed()),", "RequestedClose: () => $.emit(ConnectEvents.Dismissed()).run(ForgetConnection.make().pipe(Command.asNoop)),")]),
-    "the-list-reads-once-a-minute": (ui("shows in the list within seconds"), [(APP, "const every = model.choosing || connecting ? often : minute;", "const every = minute;")]),
-    "the-list-reads-slowly-after-closing": (ui("shows in the list within seconds"), [(APP, "const every = model.choosing || connecting ? often : minute;", "const every = model.choosing ? often : minute;")]),
+    "the-list-reads-once-a-minute": (ui("shows in the list within seconds"), [(APP, "const every = model.choosing || connecting || leavingNow ? often : minute;", "const every = minute;")]),
+    "the-list-reads-slowly-after-closing": (ui("shows in the list within seconds"), [(APP, "const every = model.choosing || connecting || leavingNow ? often : minute;", "const every = model.choosing || leavingNow ? often : minute;")]),
     "the-hint-after-one-minute": (ui("names the settings folder after ten minutes"), [(SCREEN, "const waits = 10 * 60_000;", "const waits = 60_000;")]),
     "codex-in-the-app-is-named-codex": (ui("found only in the ChatGPT app"), [(DIALOG, 'client === "codex-desktop" ? "ChatGPT" : name', "name")]),
     "a-lost-entry-is-not-told": (ui("says what else changed"), [(DIALOG, '...("changed" in result ? affected(result) : []),', "")]),
@@ -67,20 +72,20 @@ faults = {
     "an-old-program-has-no-reason": (ui("the program is too old"), [(DIALOG, 'if (result.state === "not_supported") return copy.unsupported(name, result.build);', "")]),
     "an-unreadable-file-reads-unfinished": (ui("the file cannot be read any more"), [(DIALOG, 'result.observed === "unreadable" ? copy.unreadable(result.destination) : ', "")]),
     "an-unfinished-change-reads-added": (ui("the last change did not finish"), [(SCREEN, 'result.state === "unresolved" || result.state === "not_supported"', 'result.state === "not_supported"')]),
-    "a-path-with-a-space-is-not-quoted": (ui("copies the command that it shows"), [(DIALOG, ".map(commandLine).join", '.map((parts) => parts.join(" ")).join')]),
-    "a-copy-gives-no-sign": (ui("copies the command that it shows"), [(DIALOG, "copied === null ? null : copied ? copy.copied : copy.uncopied", "copied === false ? copy.uncopied : null")]),
+    "a-path-with-a-space-is-not-quoted": (ui("copies the command that it shows"), [(SHARED, ".map(commandLine).join", '.map((parts) => parts.join(" ")).join')]),
+    "a-copy-gives-no-sign": (ui("copies the command that it shows"), [(SHARED, "copied === null ? null : copied ? copy.copied : copy.uncopied", "copied === false ? copy.uncopied : null")]),
     "a-failed-copy-hides-the-text": (ui("shows the text when the copy did not work"), [(DIALOG, "unfolded: $.model.unfolded || !done", "unfolded: $.model.unfolded")]),
-    "the-command-that-comes-first-is-missing": (ui("has two commands"), [(DIALOG, "[...(commandBefore === undefined ? [] : [commandBefore]), command]", "[command]")]),
+    "the-command-that-comes-first-is-missing": (ui("has two commands"), [(SHARED, "[...(commandBefore === undefined ? [] : [commandBefore]), command]", "[command]")]),
     "adding-and-replacing-are-swapped": (ui("without a command"), [(DIALOG, 'reason === "replacement" ?', 'reason !== "replacement" ?')]),
     "the-mac-gets-the-words-of-linux": (ui("names the Terminal app", "chromium-macos"), [(DIALOG, 'paste: mac ? "Copy the text, paste it into the Terminal app and press Return." : ', "paste: ")]),
     "access-that-came-back-is-not-told": (ui("names the one that the engine names and asks first"), [(DIALOG, ', ...("alsoConnected" in result ? accessBack(result.alsoConnected) : [])', "")]),
     "another-one-is-not-told": (ui("nobody can read and asks first"), [(DIALOG, "...(more ? [", "...(more && names.length === 0 ? [")]),
-    "a-disconnected-assistant-has-no-way-back": (ui("because it is disconnected"), [(PAGE, ", disconnected: `${name} is disconnected` });", " });")]),
+    "a-disconnected-assistant-has-no-way-back": (ui("because it is disconnected"), [(PAGE, "if (profile.disconnected === true) return `${name} is disconnected`;", "")]),
     "another-installation-has-no-badge": (ui("has the badge Needs setup"), [(LIST, 'standing === "needsSetup" ? [SetupBadge(h)] : ', "")]),
     "the-empty-page-shows-another-logo": (ui("shows the logos of the assistants"), [(LIST, 'ProgramLogo(h, { id: "codex-cli" })', 'ProgramLogo(h, { id: "claude-desktop" })')]),
-    "a-long-path-leaves-the-dialog": (ui("fits a window of 390 px"), [(DIALOG, 'DialogDescription(h, dialog).class("text-pretty wrap-anywhere")', 'DialogDescription(h, dialog).class("text-pretty")')]),
-    "a-long-line-leaves-the-dialog": (ui("fits a window of 390 px"), [(DIALOG, 'text-muted-foreground text-sm leading-5 text-pretty wrap-anywhere', 'text-muted-foreground text-sm leading-5 text-pretty')]),
-    "a-long-text-leaves-the-dialog": (ui("fits a window of 390 px"), [(DIALOG, 'whitespace-pre-wrap wrap-anywhere', 'whitespace-pre')]),
+    "a-long-path-leaves-the-dialog": (ui("fits a window of 390 px"), [(SHARED, 'DialogDescription(h, dialog).class("text-pretty wrap-anywhere")', 'DialogDescription(h, dialog).class("text-pretty")')]),
+    "a-long-line-leaves-the-dialog": (ui("fits a window of 390 px"), [(SHARED, 'text-muted-foreground text-sm leading-5 text-pretty wrap-anywhere', 'text-muted-foreground text-sm leading-5 text-pretty')]),
+    "a-long-text-leaves-the-dialog": (ui("fits a window of 390 px"), [(SHARED, 'whitespace-pre-wrap wrap-anywhere', 'whitespace-pre')]),
     "a-long-row-leaves-the-dialog": (ui("fits a window of 390 px"), [(DIALOG, 'h.span.class("text-muted-foreground text-xs leading-4 text-pretty")', 'h.span.class("text-muted-foreground truncate text-xs leading-4")')]),
     "a-long-refusal-leaves-the-dialog": (ui("fits a window of 390 px"), [(LINES, 'text-destructive text-sm wrap-anywhere', 'text-destructive text-sm')]),
     "the-portal-has-no-frame": (ui("ends with Escape"), [(DIALOG, 'h.div.class("contents").children(DialogContent(', "[DialogContent("), (DIALOG, "...content(dialog))),", "...content(dialog))][0]!,")]),
@@ -112,7 +117,7 @@ faults = {
     "a-shared-profile-reads-connected": (ui("never says that this one opened OwnMCP"), [(SCREEN, "if (!shared && uses.answeredAt > before.answeredAt)", "if (uses.answeredAt > before.answeredAt)")]),
     "a-shared-profile-reads-opened": (ui("never says that this one opened OwnMCP"), [(SCREEN, "if (!shared && uses.usedAt > before.usedAt)", "if (uses.usedAt > before.usedAt)")]),
     "a-second-press-answers": (ui("takes no answer in the first second, neither"), [(DIALOG, "disabled: running || !armed", "disabled: running")]),
-    "half-a-second-is-enough": (ui("takes no answer in the first second, neither"), [(DIALOG, 'const untilArmed = "1 second";', 'const untilArmed = "500 millis";')]),
+    "half-a-second-is-enough": (ui("takes no answer in the first second, neither"), [(SHARED, 'const untilArmed = "1 second";', 'const untilArmed = "500 millis";')]),
     "the-next-question-takes-a-press-at-once": (ui("takes no answer in the first second, neither"), [(DIALOG, "$.evolve({ connection, armed: false, unfolded: false, copied: null })", "$.evolve({ connection, unfolded: false, copied: null })")]),
     "the-button-loses-the-focus": (ui("takes no answer in the first second, neither"), [(DIALOG, "disabled: running || !armed, focusableWhenDisabled: true", "disabled: running || !armed")]),
     "the-second-passes-while-the-dialog-is-closed": (ui("after the person opens the dialog on it"), [(DIALOG, "const asks = open && !armed", "const asks = !armed")]),
@@ -132,7 +137,7 @@ faults = {
     "the-settings-of-the-others-are-not-read": (UNIT, [(SCREEN, "registration.profile === profile && programOf(client).id !== id", "registration.profile === null")]),
     "both-halves-of-codex-count-as-two": (UNIT, [(SCREEN, "registration.profile === profile && programOf(client).id !== id", "registration.profile === profile && client !== id")]),
     "a-used-profile-is-called-silent": (UNIT, [(SCREEN, "silent: uses.usedAt <= before.usedAt && now - at > waits", "silent: now - at > waits")]),
-    "the-refusal-keeps-the-profile-for-itself": (ENGINE, [(ACTIONS, ', ...(profile === undefined ? {} : { profile }) });', " });")]),
+    "the-refusal-keeps-the-profile-for-itself": (ENGINE, [(ACTIONS, 'paths: ["/others"], ...asked });', 'paths: ["/others"] });')]),
     "the-refusal-names-another-profile": (ENGINE, [(ACTIONS, "returningTo({ id, ...back })", "returningTo({ id: program, ...back })")]),
     "unread-counts-as-returning": (ENGINE, [(ACTIONS, "returningTo({ id, ...back })", "returningTo({ id, returning: [...returning, ...back.unread], unread: [] })")]),
     "an-assistant-may-connect": (ENGINE, [(ACTIONS, 'if (principal._tag !== "Owner") return yield* Effect.fail(grantDenied);\n    return yield* use(', "return yield* use(")]),
@@ -141,6 +146,59 @@ faults = {
     "real-connect-again-does-nothing": (real("an entry of another installation"), [(APP, "$.evolve({ choosing: true }).run(ConnectAssistant.make({ client, profile, confirmed: null }).pipe(Command.asNoop))", "$.evolve({ choosing: true })")]),
     "real-a-second-press-answers": (real("two more presses at the point"), [(DIALOG, "disabled: running || !armed", "disabled: running")]),
     "real-the-yes-opens-another-profile": (real("the question names the assistant of the profile that opens"), [(ACTIONS, "returningTo({ id, ...back })", "returningTo({ id: program, ...back })")]),
+    "u43-a-changed-default-page-has-the-button": (ui("is not there for an assistant without a name"), [(PAGE, "client === null || profile.id === defaultProfile ? null", "client === null ? null")]),
+    "u43-the-button-stays-after-the-end": (ui("is not there for one that is disconnected already"), [(APP, "leaves !== null && (!leaves.ended || leavingStep !== undefined)", "leaves !== null")]),
+    "u43-the-page-does-not-say-disconnected": (ui("is Connect again on the page of one whose entry is gone"), [(PAGE, "if (profile.disconnected === true) return `${name} is disconnected`;", 'if (standing === "disconnected") return `${name} is disconnected`;')]),
+    "u43-the-line-forgets-disconnected": (UNIT, [(STATE, 'return profile.disconnected === true ? wordOf("disconnected") : lastUse(profile, now);', "return lastUse(profile, now);")]),
+    "u43-the-first-yes-takes-the-others-too": (ui("names one and asks a second time"), [(ENDRUN, "others: confirmed !== null", "others: true")]),
+    "u43-the-second-yes-asks-again": (ui("names one and asks a second time"), [(END, 'screen.kind === "others" ? others : null, null)', "null, null)")]),
+    "u43-the-second-question-names-nobody": (ui("asks a second time"), [(END, "const names = others.map((id) => nameOf({ id }));", "const names: ReadonlyArray<string> = [];")]),
+    "u43-the-second-question-goes-while-it-works": (UNIT, [(ENDSCREEN, "const others = running ? confirmed : othersIn(disconnection.error);", "const others = running ? null : othersIn(disconnection.error);")]),
+    "u43-another-wrong-value-asks": (UNIT, [(ENDSCREEN, '? error.alsoEnds : undefined', '? (error.alsoEnds ?? []) : undefined')]),
+    "u43-the-end-changes-something-before-the-yes": (ui("says what ends and what stays"), [(APP, "const opened = $.evolve({ leaving: client, asksToLeave: true });", "const opened = $.evolve({ leaving: client, asksToLeave: true }).run(DisconnectAssistant.make({ client, confirmed: null, before: null }).pipe(Command.asNoop));"), (APP, "import { disconnections, ForgetDisconnection } from", "import { DisconnectAssistant, disconnections, ForgetDisconnection } from"), (APP, "ForgetDisconnection.layer, KeepFocus.layer", "ForgetDisconnection.layer, DisconnectAssistant.layer, KeepFocus.layer")]),
+    "u43-the-answer-closes-the-dialog": (ui("ends with the list behind it"), [(APP, 'asksToLeave: $.model.toList && route._tag === "Assistants"', "asksToLeave: false")]),
+    "u43-the-answer-stays-on-the-page": (ui("ends with the list behind it"), [(END, 'disconnection?.step === "answered" ? next.emit(DisconnectEvents.Ended()) : next', 'disconnection === null ? next.emit(DisconnectEvents.Ended()) : next')]),
+    "u43-the-focus-gets-lost": (ui("ends with the list behind it"), [(APP, "Dismissed: () => AppMessage.DismissedDisconnect(), Closed: () => AppMessage.ClosedDialog()", "Dismissed: () => AppMessage.DismissedDisconnect(), Closed: () => AppMessage.DismissedDisconnect()")]),
+    "u43-two-presses-start-twice": (ui("a disconnect starts once for two presses"), [(ENDRUN, 'held.get(id)?.step === "disconnecting" ? ([false, held] as const)', 'held.get(id)?.step === "answered" ? ([false, held] as const)')]),
+    "u43-no-reason-after-five-seconds": (ui("says why it takes longer"), [(END, "late ? statusLine(h, copy.late) : null", "null")]),
+    "u43-the-reason-comes-at-once": (ui("says why it takes longer"), [(ENDRUN, 'const soon = "5 seconds";', 'const soon = "1 second";')]),
+    "u43-closing-forgets-a-running-end": (ui("goes on when the person closes the dialog, shows"), [(ENDRUN, '(held.get(id)?.step === "disconnecting" ? held : new Map(', '(held.get(id)?.step === "answered" ? held : new Map(')]),
+    "u43-the-end-stops-with-its-dialog": (ui("goes on when the person closes the dialog, shows"), [(ENDRUN, "yield* Effect.forkDetach(", "yield* Effect.forkChild(")]),
+    "u43-the-button-does-not-say-that-it-works": (ui("goes on when the person closes the dialog, shows"), [(APP, 'leavingStep === "disconnecting" ? disconnectLabel.running : disconnectLabel.idle', "disconnectLabel.idle")]),
+    "u43-an-answer-nobody-saw-gets-lost": (ui("shows its answer to a person who comes back"), [(APP, "(!leaves.ended || leavingStep !== undefined)", "!leaves.ended")]),
+    "u43-an-old-answer-comes-back": (ui("asks anew after the person connected"), [(APP, "return outdated ? opened.run(ForgetDisconnection.make({ client }).pipe(Command.asNoop)) : opened;", "return outdated ? opened : opened;")]),
+    "u43-the-answer-goes-before-the-dialog": (ui("a disconnect shows its answer until the dialog"), [(END, "RequestedClose: () => $.emit(DisconnectEvents.Dismissed()),", "RequestedClose: () => ($.props.client === null ? $ : $.emit(DisconnectEvents.Dismissed()).run(ForgetDisconnection.make({ client: $.props.client }).pipe(Command.asNoop))),")]),
+    "u43-the-reason-speaks-of-a-connect": (ui("a disconnect says that the engine stopped"), [(END, "failureText(failure, disconnecting(name))", "failureText(failure, connecting(name))"), (END, "import { disconnecting, failureText }", "import { connecting, failureText }")]),
+    "u43-a-failure-is-not-told": (ui("a disconnect says that the answer got lost"), [(END, "failure === null ? null : failureLine(h, failureText(failure, disconnecting(name)))", "null")]),
+    "u43-changed-and-unreadable-are-swapped": (ui("says that the entry is"), [(END, "copy.leftText[entry](name)", 'copy.leftText[entry === "changed" ? "unreadable" : entry === "unreadable" ? "changed" : entry](name)')]),
+    "u43-the-command-is-not-there": (ui("copies the command that removes the entry"), [(END, "left?.step?.step.command === undefined ? null : textOf(left.step.step)", "null")]),
+    "u43-the-step-names-no-file": (ui("names the entry and the file"), [(END, 'copy.remove(step.step.key, step.destination)', 'copy.remove(step.step.key, "")')]),
+    "u43-the-mac-gets-the-words-of-linux": (ui("names the Terminal app", "chromium-macos"), [(END, 'mac ? "the Terminal app and press Return" : "a terminal and press Enter"', '"a terminal and press Enter"')]),
+    "u43-try-again-takes-the-others": (ui("offers it again when the removal failed"), [(END, "press(screen, copy.again, false, null, result)", "press(screen, copy.again, false, [], result)")]),
+    "u43-the-answer-goes-while-it-tries-again": (ui("offers it again when the removal failed"), [(END, "press(screen, copy.again, false, null, result)", "press(screen, copy.again, false, null, null)")]),
+    "u43-an-unfinished-change-gives-a-step": (ui("read as foreign_entry"), [(ENDSCREEN, "return { entry: seenAs[result.observed], step: null, again: true };", "return { entry: seenAs[result.observed], step: { step: result.step, destination: result.destination }, again: true };")]),
+    "u43-an-unfinished-change-has-no-second-try": (ui("read as foreign_entry"), [(ENDSCREEN, "step: null, again: true }", "step: null, again: false }")]),
+    "u43-an-old-absent-reads-done": (ui("read as absent"), [(ENDSCREEN, 'case "unresolved":\n', 'case "unresolved":\n      if (result.observed === "absent") return null;\n')]),
+    "u43-a-foreign-entry-reads-as-ours": (ui("read as foreign_entry"), [(ENDSCREEN, 'foreign_entry: "other"', 'foreign_entry: "there"')]),
+    "real-u43-an-old-absent-reads-done": (real("after a connect that broke off"), [(ENDSCREEN, 'case "unresolved":\n', 'case "unresolved":\n      if (result.observed === "absent") return null;\n')]),
+    "u43-a-failed-removal-has-no-way-on": (ui("offers it again when the removal failed"), [(END, 'left?.again === true', 'left?.entry === "changed"')]),
+    "u43-the-second-failure-goes-back": (ui("keeps Try again after a second failure"), [(ENDSCREEN, 'return before === null ? { ...now, kind: "ask" } : { ...now, kind: "ended", result: before };', 'return before === null || !running ? { ...now, kind: "ask" } : { ...now, kind: "ended", result: before };')]),
+    "u43-the-others-are-not-told": (ui("says what else ended"), [(END, "...accessEnded(result.alsoDisconnected), ", "")]),
+    "u43-a-lost-entry-is-not-told": (ui("says what else ended"), [(END, '...("destination" in result ? affected(result) : []), ', "")]),
+    "u43-the-stray-profile-is-not-told": (ui("says what else ended"), [(END, ", ...strayEnded(client, result.closedProfile)]", "]")]),
+    "u43-the-setup-by-hand-leads-elsewhere": (ui("leads to the page of the setup by hand"), [(END, "params: { id: defaultProfile }", "params: { id: client }")]),
+    "u43-the-dialog-stays-after-the-link": (ui("leads to the page of the setup by hand"), [(APP, 'asksToLeave: $.model.toList && route._tag === "Assistants"', "asksToLeave: $.model.asksToLeave")]),
+    "u43-a-second-press-ends-the-others": (ui("neither from a double click"), [(END, 'screen.kind === "others" && !armed, screen.kind', "false, screen.kind")]),
+    "u43-the-button-loses-the-focus": (ui("neither from a double click"), [(END, "disabled: running || off, focusableWhenDisabled: true", "disabled: running || off")]),
+    "u43-cancel-keeps-the-question": (ui("starts with the first question the next time"), [(END, "$.emit(DisconnectEvents.Closed()).run(ForgetDisconnection.make({ client: $.props.client }).pipe(Command.asNoop))", "$.emit(DisconnectEvents.Closed())")]),
+    "u43-the-page-reads-once-a-minute": (ui("the page reads the state again within seconds"), [(APP, "model.choosing || connecting || leavingNow ? often", "model.choosing || connecting ? often")]),
+    "u43-a-long-file-name-leaves-the-dialog": (ui("fits a window of 600 px"), [(END, "text-muted-foreground text-pretty wrap-anywhere", "text-muted-foreground text-pretty")]),
+    "u43-the-refusal-keeps-the-names-for-itself": (ENGINE, [(ACTIONS, "{ alsoEnds: others }", "{ alsoEnds: [] }")]),
+    "real-u43-the-first-yes-takes-the-others-too": (real("changes nothing until the second yes"), [(ENDRUN, "others: confirmed !== null", "others: true")]),
+    "real-u43-try-again-does-nothing": (real("Try again after a removal that failed"), [(END, "press(screen, copy.again, false, null, result)", "leave(dialog, copy.again)")]),
+    "real-u43-the-one-that-joined-is-not-told": (real("an assistant that joins the profile"), [(ACTIONS, "{ alsoDisconnected: ended.others }", "{ alsoDisconnected: ended.others.slice(0, 1) }")]),
+    "real-u43-a-changed-entry-reads-removed": (real("stays byte for byte"), [(ENDSCREEN, 'return { entry: result.reason, step: null, again: result.reason === "failed" };', "return null;")]),
+    "real-u43-the-program-keeps-the-accounts": (real("its running program loses the accounts"), [(ENDRUN, 'session["client undo"]({ client, others: confirmed !== null })', 'session["client list"]({}).pipe(Effect.as({ state: "already_absent" as const, destination: "" }))')]),
 }
 
 
