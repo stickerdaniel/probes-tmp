@@ -13,17 +13,19 @@ defaults:
 jobs:
   linux:
     concurrency:
-      group: slot-linux-1
+      group: slot-linux-8
       queue: max
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { repository: ownmcp/ownmcp, ref: b2913810787d7d0646b13248f60b7305d83d2eaa, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.4.5, no-cache: true }
       - run: bun install --frozen-lockfile --ignore-scripts
-      - name: Build SQLCipher
-        run: bun packages/sqlcipher/build.ts build > /dev/null 2>&1; ls packages/sqlcipher/build
+      - name: Install the system libraries
+        run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh describe platform && bash .github/apt-packages.sh install platform
+      - name: Build SQLCipher and ICU
+        run: bun packages/sqlcipher/build.ts build > /dev/null 2>&1 && bun packages/icu/build.ts fetch && bun packages/icu/build.ts build > /dev/null 2>&1
       - name: The tests of the package and the guides
         run: bun test --timeout 60000 ./scripts/release/deb.test.ts ./scripts/package-inputs.test.ts ./apps/engine/src/guides.test.ts
