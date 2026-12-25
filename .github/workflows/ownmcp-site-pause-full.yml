@@ -1,0 +1,144 @@
+name: ownmcp site pause full
+on:
+  push:
+    branches: [probe/ownmcp-site-pause-full]
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  faults:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, part: suites, does: "static suites" }
+          - { os: ubuntu-latest, part: browsers, does: "browsers" }
+          - { os: ubuntu-latest, part: sign-in, does: "sign-in" }
+          - { os: ubuntu-latest, part: faults, does: "executor browser faults chrome-faults" }
+          - { os: windows-latest, part: suites, does: "suites faults" }
+          - { os: windows-latest, part: browsers, does: "browsers executor" }
+          - { os: windows-latest, part: sign-in, does: "sign-in chrome-faults" }
+          - { os: macos-latest, part: suites, does: "suites executor browsers" }
+          - { os: macos-latest, part: sign-in, does: "sign-in chrome-faults" }
+    name: ${{ matrix.part }} ${{ matrix.os }}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[2,3,4,5,6,8,9,1,1,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - run: |
+          echo "HEAD_SHA=$(cat probe/site-pause/head)" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = Windows ]; then { echo "TEMP=$RUNNER_TEMP"; echo "TMP=$RUNNER_TEMP"; echo "CC=clang"; } >> "$GITHUB_ENV"; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          path: repo
+      - name: Hold the Chrome build
+        if: runner.os == 'macOS'
+        working-directory: repo
+        run: |
+          bash .github/chrome-stable.sh hold
+          bash .github/chrome-stable.sh offline
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: |
+          git log -1 --format='%H %s'
+          bun install --frozen-lockfile --ignore-scripts
+      - name: Build the SQLCipher addon and the ICU library
+        working-directory: repo
+        run: |
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: Prepare Chrome and a desktop
+        id: ready
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -qq && sudo apt-get install -y -qq xvfb openbox x11-utils xdotool sway; fi
+          bash .github/chrome-stable.sh
+      - name: Typecheck, lint, the published interfaces and the generated files
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(format(' {0} ', matrix.does), ' static ') }}
+        working-directory: repo
+        run: |
+          bun scripts/action-schema.ts
+          bun scripts/check-boundaries-api.ts --write-api-reports
+          git --no-pager diff
+          bun run typecheck
+          bun run lint
+          bun run check:boundaries
+          bun run check:api
+          git diff --exit-code
+      - name: The whole suites of the packages
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(format(' {0} ', matrix.does), ' suites ') }}
+        working-directory: repo
+        run: |
+          bun test --timeout 60000 packages/core packages/contracts packages/actions packages/mirror packages/format packages/browser packages/front apps/engine
+      - name: The browser script executor
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(format(' {0} ', matrix.does), ' executor ') }}
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:executor"
+          else
+            bun run e2e:executor
+          fi
+      - name: The browser script browser
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(format(' {0} ', matrix.does), ' browser ') }}
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:browser"
+          else
+            bun run e2e:browser
+          fi
+      - name: The browser scripts of the engine
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(format(' {0} ', matrix.does), ' browsers ') }}
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 120000 ./packages/browser/test/fixture-browser.ts ./apps/engine/test/browsers.ts"
+          else
+            bun test --timeout 120000 ./packages/browser/test/fixture-browser.ts ./apps/engine/test/browsers.ts
+          fi
+      - name: The fixtures of the engine, the sign-in included
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(format(' {0} ', matrix.does), ' sign-in ') }}
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun test --timeout 120000 ./apps/engine/test/fixture/*.ts"
+          else
+            bun test --timeout 120000 ./apps/engine/test/fixture/*.ts
+          fi
+      - name: Planted faults
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(format(' {0} ', matrix.does), ' faults ') }}
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun ../probe/site-pause/faults.ts . "
+          else
+            bun ../probe/site-pause/faults.ts . 
+          fi
+      - name: Planted faults with Chrome
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(format(' {0} ', matrix.does), ' chrome-faults ') }}
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun ../probe/site-pause/faults.ts . --chrome"
+          else
+            bun ../probe/site-pause/faults.ts . --chrome
+          fi
