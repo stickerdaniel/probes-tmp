@@ -1,0 +1,61 @@
+import { dlopen, FFIType as T } from "bun:ffi";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import path from "node:path";
+import { closeWindow, kernel, topWindows } from "./win.ts";
+import { processes } from "./jobs.ts";
+const [label = "", tree = "", programs = ""] = process.argv.slice(2);
+const { stdioIn } = await import(path.join(tree, "apps/engine/test/stdio-arguments.ts"));
+const nt = dlopen("ntdll.dll", { NtSuspendProcess: { args: [T.u64], returns: T.i32 }, NtResumeProcess: { args: [T.u64], returns: T.i32 } }).symbols;
+const temp = process.env["RUNNER_TEMP"] ?? "";
+const ways = path.join(process.env["TEMP"] ?? temp, "probe-ways.txt");
+const place = path.join(process.env["LOCALAPPDATA"] ?? "", "OwnMCP");
+const shell = path.join(place, "ownmcp-desktop.exe");
+const kept = path.join(temp, "kept-desktop.exe");
+copyFileSync(shell, kept);
+const say = (what: string, value: unknown) => console.log(`BLOCKED ${label} | ${what} | ${JSON.stringify(value)}`);
+const close = async () => { for (const image of ["ownmcp-desktop.exe", "ownmcp-desktop-real.exe", "ownmcp-engine.exe", "ownmcp-stdio.exe", "ownmcp.exe"]) Bun.spawnSync(["taskkill", "/F", "/T", "/IM", image], { timeout: 10_000 }); await Bun.sleep(1_500); rmSync(ways, { force: true }); };
+const taken = () => (existsSync(ways) ? readFileSync(ways, "utf8").trim() : "not recorded");
+const start = (words: readonly string[]) => {
+  const from = performance.now();
+  const child = Bun.spawn([...words], { stdin: "pipe", stdout: "ignore", stderr: "ignore" });
+  const state = { ended: undefined as undefined | { readonly exit: number; readonly ms: number } };
+  void child.exited.then((exit) => { state.ended = { exit, ms: Math.round(performance.now() - from) }; });
+  return { child, state };
+};
+const command = [path.join(programs, "ownmcp.exe"), "status", "show"];
+const stdio = [path.join(programs, "ownmcp-stdio.exe"), ...stdioIn(process.env).slice(1)];
+for (const [name, words] of [["ownmcp", command], ["ownmcp-stdio", stdio]] as const) {
+  await close();
+  writeFileSync(shell, "this is no program");
+  const known = new Set(topWindows().map(({ window }) => window));
+  const { child, state } = start(words);
+  await Bun.sleep(12_000);
+  const shown = topWindows().filter(({ window, type }) => !known.has(window) && type !== "ConsoleWindowClass");
+  const owners = processes();
+  say(`app is no program, ${name}: after 12 s`, { ended: state.ended ?? "runs", way: taken(), windows: shown.map(({ window, pid, type, title }) => ({ window, type, title, of: owners.find((one) => one.pid === pid)?.image })) });
+  for (const { window, type } of shown) if (type === "#32770") closeWindow(window);
+  await Bun.sleep(3_000);
+  say(`app is no program, ${name}: 3 s after the window was closed`, { ended: state.ended ?? "runs", way: taken() });
+  child.kill();
+}
+await close();
+copyFileSync(kept, shell);
+const explorer = processes().find(({ image }) => image === "explorer.exe");
+if (explorer === undefined) say("no explorer runs", {});
+else for (const [name, words] of [["ownmcp", command], ["ownmcp-stdio", stdio]] as const) {
+  await close();
+  const handle = BigInt(kernel.OpenProcess(0x0800, 0, explorer.pid));
+  const stopped = nt.NtSuspendProcess(handle);
+  const known = new Set(topWindows().map(({ window }) => window));
+  const { child, state } = start(words);
+  await Bun.sleep(12_000);
+  const apps = () => processes().filter(({ image }) => image === "ownmcp-desktop-real.exe" || image === "ownmcp-desktop.exe").length;
+  say(`Explorer hangs, ${name}: after 12 s`, { stopped, ended: state.ended ?? "runs", apps: apps(), way: taken() });
+  nt.NtResumeProcess(handle);
+  kernel.CloseHandle(handle);
+  await Bun.sleep(5_000);
+  say(`Explorer hangs, ${name}: 5 s after it goes on`, { ended: state.ended ?? "runs", apps: apps(), way: taken(), windows: topWindows().filter(({ window }) => !known.has(window)).map(({ type, title }) => `${type} "${title}"`) });
+  child.kill();
+}
+await close();
+process.exit(0);

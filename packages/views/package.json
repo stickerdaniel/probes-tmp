@@ -1,0 +1,16 @@
+{
+  "name": "@ownmcp/views",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Elastic-2.0",
+  "type": "module",
+  "exports": {
+    "./endpoint": "./endpoint.ts",
+    "./style": "./style.ts",
+    "./view": "./view.ts"
+  },
+  "dependencies": {
+    "@ownmcp/format": "workspace:*",
+    "effect": "4.2.0"
+  }
+}

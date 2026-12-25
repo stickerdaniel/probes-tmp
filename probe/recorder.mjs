@@ -1,0 +1,16 @@
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+const [log, cut, marker, command, ...args] = process.argv.slice(2);
+const born = Date.now();
+const note = (kind, bytes) => fs.appendFileSync(log, `${JSON.stringify({ at: Date.now(), since: Date.now() - born, start: String(process.pid), kind, ...(bytes === undefined ? {} : { bytes: Buffer.from(bytes).toString("utf8") }) })}\n`);
+const cuts = cut !== "no" && !fs.existsSync(marker);
+if (cuts) fs.writeFileSync(marker, "");
+note("start");
+const child = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"] });
+process.stdin.on("data", (chunk) => { note("assistant", chunk); child.stdin.write(chunk); if (cuts) setTimeout(() => { note("cut"); child.kill("SIGKILL"); }, Number(cut)); });
+process.stdin.on("end", () => child.stdin.end());
+child.stdout.on("data", (chunk) => { note("ownmcp-stdio", chunk); process.stdout.write(chunk); });
+child.stderr.on("data", (chunk) => { note("stderr", chunk); process.stderr.write(chunk); });
+child.stdin.on("error", () => undefined);
+child.on("exit", (code, signal) => { note(`exit ${code ?? signal}`); process.exit(code ?? 137); });
+for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(signal, () => child.kill(signal));

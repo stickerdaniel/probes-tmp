@@ -1,0 +1,95 @@
+import { Effect, Schema } from "effect";
+import { RunningConnect } from "./connect.ts";
+import { ProfileId } from "./profile.ts";
+
+export const Level = Schema.Literals(["none", "read", "readWrite"]);
+
+export type Level = typeof Level.Type;
+
+const absent = Schema.optionalKey(Schema.Never);
+
+export const Principal = Schema.Union([Schema.Struct({ entry: Schema.Literal("stdio"), profile: ProfileId }), Schema.Struct({ entry: Schema.Literal("desktop"), profile: absent })]);
+
+export type Principal = typeof Principal.Type;
+
+const Names = Schema.Array(Schema.String);
+
+const held = { integration: Schema.String, level: Level, exceptions: Names };
+
+export const Entry = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("account").pipe(Schema.withDecodingDefaultKey(Effect.succeed("account" as const))), account: Schema.String, ...held }),
+  Schema.Struct({ kind: Schema.Literal("connection"), connection: Schema.String, ...held }),
+]);
+
+export type Entry = typeof Entry.Type;
+
+export const Grant = Schema.Struct({
+  principal: Principal,
+  selection: Schema.Union([Schema.Struct({ kind: Schema.Literal("allAccounts"), defaultLevel: Level }), Schema.Struct({ kind: Schema.Literal("namedAccounts") })]),
+  newTools: Schema.Literals(["level", "off"]),
+  known: Names,
+  entries: Schema.Array(Entry),
+});
+
+export type Grant = typeof Grant.Type;
+
+const AccountResource = Schema.Struct({ kind: Schema.Literal("account"), account: Schema.String, integration: Schema.String });
+
+export const Resource = Schema.Union([AccountResource, Schema.Struct({ kind: Schema.Literal("connection"), connection: Schema.String, integration: Schema.String })]);
+
+export type Resource = typeof Resource.Type;
+
+export const GrantRevision = Schema.String;
+
+export const GrantEdit = Schema.Struct({ accepted: Schema.Array(Schema.Struct({ resource: Resource, names: Names })), removed: Schema.Array(AccountResource) });
+
+export type GrantEdit = typeof GrantEdit.Type;
+
+export const GrantSave = Schema.Struct({ grant: Grant, expectedRevision: GrantRevision, edit: GrantEdit });
+
+export type GrantSave = typeof GrantSave.Type;
+
+export const GrantAccess = Schema.Struct({ grant: Grant, revision: GrantRevision });
+
+export type GrantAccess = typeof GrantAccess.Type;
+
+export const AccountState = Schema.Literals(["active", "paused", "checkpoint", "signedOut", "disconnected", "deleting", "unsupported"]);
+
+export type AccountState = typeof AccountState.Type;
+
+export const AccountChange = Schema.Struct({ account: Schema.String, state: AccountState });
+
+export type AccountChange = typeof AccountChange.Type;
+
+export const AccountList = Schema.Struct({
+  accounts: Schema.Array(Schema.Struct({ selector: Schema.String, label: Schema.String, integration: Schema.String, executionPlacement: Schema.String, state: AccountState })),
+  attempts: Schema.optionalKey(Schema.NonEmptyArray(RunningConnect)),
+});
+
+export type AccountList = typeof AccountList.Type;
+
+export const IntegrationActionsRequest = Schema.Struct({ integration: Schema.String });
+
+export type IntegrationActionsRequest = typeof IntegrationActionsRequest.Type;
+
+const EntityKind = Schema.Struct({ id: Schema.String, label: Schema.optionalKey(Schema.String) });
+
+export const IntegrationAction = Schema.Struct({
+  name: Schema.String,
+  effect: Schema.Literals(["read", "write"]),
+  origins: Schema.Array(Schema.String),
+  group: Schema.optionalKey(Schema.String),
+  entities: Schema.Array(EntityKind),
+});
+
+export type IntegrationAction = typeof IntegrationAction.Type;
+
+const site = { integration: Schema.String, label: Schema.String, logo: Schema.String };
+
+export const IntegrationList = Schema.Struct({ integrations: Schema.Array(Schema.Struct({ ...site, auth: Schema.Literals(["browserSession", "anonymous"]) })) });
+
+export type IntegrationList = typeof IntegrationList.Type;
+
+export const IntegrationActions = Schema.Struct({ ...site, actions: Schema.Array(IntegrationAction) });
+
+export type IntegrationActions = typeof IntegrationActions.Type;

@@ -1,0 +1,101 @@
+import type { CatalogError } from "@ownmcp/contracts/errors";
+import { AccountList, Grant, GrantAccess, IntegrationAction, type GrantSave, type Level, type Principal } from "@ownmcp/contracts/grant";
+import { Effect, Result, Schema } from "effect";
+import type { Place } from "../catalog.ts";
+import { inTurnResult, rereading } from "../pages/reads.ts";
+import { listAccounts, readAccess, readOffering, saveGrant } from "./contract.ts";
+import { type Account, type Draft, dirty, levelOf, rebase, start, withoutGone } from "./draft.ts";
+
+const Names = Schema.ReadonlySet(Schema.String);
+
+export const DraftModel = Schema.Struct({
+  saved: Grant,
+  revision: Schema.String,
+  grant: Grant,
+  checked: Schema.Array(Schema.Struct({ kind: Schema.Literal("account"), account: Schema.String, integration: Schema.String })),
+  choices: Schema.ReadonlyMap(Schema.String, Schema.ReadonlyMap(Schema.String, Schema.Struct({ on: Schema.Boolean, effect: IntegrationAction.fields.effect }))),
+  cycles: Schema.ReadonlyMap(Schema.String, Schema.ReadonlyMap(Schema.String, Names)),
+});
+
+const Offered = Schema.Record(Schema.String, Schema.Struct({ label: Schema.String, logo: Schema.String, actions: Schema.Array(IntegrationAction) }));
+
+export type Listed = AccountList["accounts"][number];
+
+export const Snapshot = Schema.Struct({ access: GrantAccess, accounts: AccountList.fields.accounts, offered: Offered });
+
+export type Snapshot = typeof Snapshot.Type;
+
+export const Changed = Schema.Array(Schema.Struct({ key: Schema.String, label: Schema.String }));
+
+export type Changed = typeof Changed.Type;
+
+export const changedLine = (changed: Changed) => `${changed.map(({ label }) => label).join(", ")} changed outside this page.`;
+
+export const labelOf = (listed: ReadonlyArray<Listed>) => (key: string) => listed.find((held) => `${held.integration}/${held.selector}` === key)?.label ?? key.slice(key.indexOf("/") + 1);
+
+export const accountsOf = (listed: ReadonlyArray<Listed>): ReadonlyArray<Account> => listed.map(({ selector, integration }) => ({ kind: "account", account: selector, integration }));
+
+export const offeredOn = (accounts: ReadonlyArray<Listed>) =>
+  Effect.map(
+    Effect.forEach([...new Set(accounts.map((held) => held.integration))], (integration) => Effect.map(readOffering(integration), ({ label, logo, actions }) => [integration, { label, logo, actions }] as const)),
+    (pairs) => Object.fromEntries(pairs),
+  );
+
+const snapshotOf = (principal: Principal): Effect.Effect<Snapshot, CatalogError> =>
+  Effect.flatMap(Effect.all({ access: readAccess(principal), accounts: listAccounts }), ({ access, accounts }) => Effect.map(offeredOn(accounts), (offered) => ({ access, accounts, offered })));
+
+export const accessReads = (principal: Principal, place: Place) => rereading(snapshotOf(principal), place);
+
+const hasEntry = (grant: Draft["grant"], account: Account) =>
+  grant.entries.some((entry) => entry.kind === "account" && entry.account === account.account && entry.integration === account.integration);
+
+const keepSaved = (draft: Draft, accounts: ReadonlyArray<Account>): Draft =>
+  JSON.stringify(draft.grant.selection) === JSON.stringify(draft.saved.selection)
+    ? draft
+    : {
+        ...draft,
+        grant: accounts.reduce(
+          (grant, account) =>
+            hasEntry(grant, account)
+              ? grant
+              : { ...grant, entries: [...grant.entries, { kind: "account" as const, account: account.account, integration: account.integration, level: levelOf(draft.saved, account), exceptions: [] }] },
+          draft.grant,
+        ),
+      };
+
+const named = (changed: Changed, keys: ReadonlyArray<string>, listed: ReadonlyArray<Listed>): Changed => {
+  const labels = listed.map(({ integration, selector, label }) => ({ key: `${integration}/${selector}`, label }));
+  return [
+    ...changed.map((before) => labels.find(({ key }) => key === before.key) ?? before),
+    ...labels.filter(({ key }) => keys.includes(key) && !changed.some((before) => before.key === key)),
+  ];
+};
+
+export const received = (previous: Draft | null, changed: Changed, snapshot: Snapshot): { readonly draft: Draft; readonly changed: Changed } => {
+  const accounts = accountsOf(snapshot.accounts);
+  const draft = previous === null ? null : withoutGone(previous, accounts);
+  if (draft === null || !dirty(draft)) return { draft: start(snapshot.access.grant, snapshot.access.revision, accounts), changed: [] };
+  if (draft.revision === snapshot.access.revision) return { draft: keepSaved(draft, accounts), changed: named(changed, [], snapshot.accounts) };
+  const rebased = rebase(draft, snapshot.access, accounts);
+  return { draft: rebased.draft, changed: named(changed, rebased.changed, snapshot.accounts) };
+};
+
+export type Saving = { readonly _tag: "Saved"; readonly access: GrantAccess } | { readonly _tag: "Refused"; readonly error: CatalogError; readonly snapshot: Snapshot | null };
+
+export const save = (body: GrantSave): Effect.Effect<Saving> =>
+  Effect.flatMap(inTurnResult(saveGrant(body)), (result): Effect.Effect<Saving> =>
+    Result.isSuccess(result)
+      ? Effect.succeed({ _tag: "Saved", access: result.success })
+      : Effect.map(inTurnResult(snapshotOf(body.grant.principal)), (reread): Saving => ({ _tag: "Refused", error: result.failure, snapshot: Result.isSuccess(reread) ? reread.success : null })),
+  );
+
+export const newAccountsLevel = (grant: Draft["grant"]): Level => (grant.selection.kind === "allAccounts" ? grant.selection.defaultLevel : "none");
+
+export const accountRows = (draft: Draft, listed: ReadonlyArray<Listed>, offered: Snapshot["offered"]) =>
+  listed.flatMap((held) => {
+    const entry = draft.grant.entries.find((candidate) => candidate.kind === "account" && candidate.account === held.selector && candidate.integration === held.integration);
+    if (entry === undefined && draft.grant.selection.kind !== "allAccounts") return [];
+    const account: Account = { kind: "account", account: held.selector, integration: held.integration };
+    const offering = offered[held.integration];
+    return [{ key: `${held.integration}/${held.selector}`, selector: held.selector, slug: held.integration, label: held.label, integration: offering?.label ?? held.integration, logo: offering?.logo ?? null, state: held.state, level: levelOf(draft.grant, account), off: (entry?.exceptions ?? []).filter((name) => offering?.actions.some((action) => action.name === name) === true).length }];
+  });
