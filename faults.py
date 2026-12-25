@@ -189,6 +189,7 @@ faults = {
     "u43-the-setup-by-hand-leads-elsewhere": (ui("leads to the page of the setup by hand"), [(END, "params: { id: defaultProfile }", "params: { id: client }")]),
     "u43-the-dialog-stays-after-the-link": (ui("leads to the page of the setup by hand"), [(APP, 'asksToLeave: $.model.toList && route._tag === "Assistants"', "asksToLeave: $.model.asksToLeave")]),
     "u43-a-second-press-ends-the-others": (ui("neither from a double click"), [(END, 'screen.kind === "others" && !armed, screen.kind', "false, screen.kind")]),
+    "u43-a-double-click-closes-the-second-question": (ui("neither from a double click"), [(KIT, "event.target instanceof Node && popup.contains(event.target)", "event.target instanceof Node && dialog.contains(event.target)")]),
     "u43-the-button-loses-the-focus": (ui("neither from a double click"), [(END, "disabled: running || off, focusableWhenDisabled: true", "disabled: running || off")]),
     "u43-cancel-keeps-the-question": (ui("starts with the first question the next time"), [(END, "$.emit(DisconnectEvents.Closed()).run(ForgetDisconnection.make({ client: $.props.client }).pipe(Command.asNoop))", "$.emit(DisconnectEvents.Closed())")]),
     "u43-the-page-reads-once-a-minute": (ui("the page reads the state again within seconds"), [(APP, "model.choosing || connecting || leavingNow ? often", "model.choosing || connecting ? often")]),

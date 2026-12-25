@@ -80,7 +80,7 @@ case "$1" in
     ;;
   faults-changed)
     (cd apps/desktop && bunx playwright install --with-deps chromium)
-    step python3 ../probe/faults.py ui --only=the-answer-forgets-the-question,a-shared-profile-reads-connected,a-shared-profile-reads-opened,the-step-does-not-notice-the-entry,opened-reads-as-connected,an-earlier-read-counts-as-connected,an-earlier-call-counts-as-opened
+    step python3 ../probe/faults.py ui --only=u43-a-changed-default-page-has-the-button,u43-a-double-click-closes-the-second-question,u43-a-second-press-ends-the-others,u43-the-button-loses-the-focus,a-second-press-answers,half-a-second-is-enough,the-next-question-takes-a-press-at-once,the-button-loses-the-focus
     ;;
   faults-real)
     command -v openbox >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends openbox xvfb xauth x11-utils xdotool)

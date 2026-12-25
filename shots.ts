@@ -124,7 +124,7 @@ const scenes: Readonly<Record<string, Scene>> = {
   "5-others-first-second": onPage({ undoes: shared }, twice),
   "6-others": onPage({ undoes: shared }, async (page) => (await twice(page), await dialog(page).locator("button[aria-disabled=true]").waitFor({ state: "detached" }))),
   "7-done": onPage({ undoes: removed }, ended),
-  "8-done-with-others": onPage({ undoes: { ...removed, alsoDisconnected: ["codex-cli"] } }, ended),
+  "8-done-with-others": onPage({ undoes: { ...removed, alsoDisconnected: ["codex-cli"] } }, async (page) => (await yes(page), await named(page, "Claude Code is disconnected"), await change(page, { profiles: [profile("claude-code", { disconnected: true, programs: ["claude-code", "codex-cli"] })], setup: ["claude-code", "codex-cli"].map((client) => ({ client, registration: { state: "absent" } })) }), await page.locator("[data-location]").getByText("Connect your first assistant").waitFor())),
   "9-left-command": onPage({ undoes: managed }, ended),
   "10-left-command-shown": onPage({ undoes: managed }, async (page) => (await ended(page), await dialog(page).getByRole("button", { name: "Show the text" }).click())),
   "11-left-no-command": onPage({ undoes: { ...managed, step: keyOnly } }, ended),
