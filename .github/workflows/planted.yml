@@ -14,7 +14,7 @@ jobs:
           - { os: windows-latest, bundle: 17870508727 }
     name: planted ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[9,10,11,13,1,6,7,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
@@ -25,7 +25,7 @@ jobs:
       - id: base
         run: echo "sha=$(cat probe/sha)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: "${{ steps.base.outputs.sha }}", path: own, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: "${{ steps.base.outputs.sha }}", path: own, persist-credentials: false, fetch-depth: 0 }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.4.5 }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
@@ -53,16 +53,22 @@ jobs:
         run: |
           nsis=$(find "$RUNNER_TEMP/bundle" -type d \( -name nsis -o -name deb -o -name dmg \) | head -1)
           ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a' || '' }} bun apps/engine/test/installed-assistants.ts "$(dirname "$nsis")" "$RUNNER_TEMP/assistants"
-      - name: The same test with the programs outside of the PATH
-        timeout-minutes: 12
+      - name: The planted server starts late, with the old and the new control
+        timeout-minutes: 15
         working-directory: own
         run: |
-          sed -i 's/\[path.resolve(prefix, ...(windows ? \[\] : \["bin"\])), inherited/[inherited/' apps/engine/test/installed-assistants.ts
-          git diff --stat --exit-code && exit 1
-          bun apps/engine/test/installed-assistants.ts "$RUNNER_TEMP/bundle" "$RUNNER_TEMP/assistants" || echo "PROBE red as expected"
+          python ../probe/late.py late
+          cp apps/engine/test/installed-assistants.ts ../new.ts
+          git show HEAD~1:apps/engine/test/installed-assistants.ts > apps/engine/test/installed-assistants.ts
+          echo "PROBE old control, late server"; bun apps/engine/test/installed-assistants.ts "$RUNNER_TEMP/bundle" "$RUNNER_TEMP/assistants" || echo "PROBE exit $?"
+          cp ../new.ts apps/engine/test/installed-assistants.ts
+          echo "PROBE new control, late server"; bun apps/engine/test/installed-assistants.ts "$RUNNER_TEMP/bundle" "$RUNNER_TEMP/assistants"
+          git checkout -q -- .
+          python ../probe/late.py rounds
+          echo "PROBE new control, ten rounds"; bun apps/engine/test/installed-assistants.ts "$RUNNER_TEMP/bundle" "$RUNNER_TEMP/assistants"
   checks:
     concurrency:
-      group: slot-linux-10
+      group: slot-linux-3
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 25
