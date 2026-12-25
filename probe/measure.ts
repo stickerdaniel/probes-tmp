@@ -48,53 +48,24 @@ const worldOf = async (label: string) => {
 
 const seconds = (ms: number) => Math.round(ms / 100) / 10;
 
-test("processes", async () => {
-  const { root, engine, chrome, signsIn } = await worldOf("processes");
+test("after the main process", async () => {
+  const { root, engine, chrome, signsIn } = await worldOf("after");
   const ending = signsIn(await engine.start({ integration }), 1_000);
   await settles(async () => foldersIn(root).length === 1, "The folder");
   const [folder = ""] = foldersIn(root);
   const profile = accountLayout(root, folder).profile;
-  let over = false;
-  void ending.then(() => (over = true));
-  const seen: Array<string> = [];
-  let last = "";
-  const began = Date.now();
-  while (!over || foldersIn(root).includes(folder)) {
-    if (Date.now() - began > 150_000) break;
-    const rows = await Effect.runPromise(processTable());
-    const { holders, unreadable } = holdersOf(process.platform, rows, profile);
-    const main = chrome.launches().filter(({ pid, silent }) => silent && alive(pid)).map(({ pid }) => pid);
-    const now = JSON.stringify({ main, holders: holders.map((row) => [row.pid, /--type=([a-z-]+)/.exec(JSON.stringify(row))?.[1] ?? "main"]), unreadable: unreadable.length });
-    if (now !== last && chrome.launches().some(({ silent }) => silent)) seen.push(`${seconds(Date.now() - began)} ${now}`);
-    last = now;
-    await Bun.sleep(20);
+  let first = chrome.launches().find(({ silent }) => silent);
+  for (; first === undefined; first = chrome.launches().find(({ silent }) => silent)) await Bun.sleep(50);
+  const { pid } = first;
+  while (alive(pid)) await Bun.sleep(1);
+  const gone = Date.now();
+  const seen: Array<object> = [];
+  for (let left = 1; left > 0 && Date.now() - gone < 30_000; ) {
+    const asked = Date.now() - gone;
+    const { holders } = holdersOf(process.platform, await Effect.runPromise(processTable()), profile);
+    left = holders.length;
+    seen.push({ asked, read: Date.now() - gone, holders: holders.map((row) => [row.pid, /--type=([a-z-]+)/.exec(JSON.stringify(row))?.[1] ?? "main", /--utility-sub-type=([A-Za-z.]+)/.exec(JSON.stringify(row))?.[1] ?? ""]), next: chrome.launches().filter(({ silent, pid: other }) => silent && other !== pid).length });
   }
-  const { closed, end } = await ending;
-  console.log(`MEASURED processes ${JSON.stringify({ closedAt: seconds(closed - began), end, launches: chrome.launches().map(({ at, silent, beside, pid }) => [seconds(at - began), silent, beside, pid]), folderGone: seconds(Date.now() - began), seen, logs: engine.logs.filter((line) => /chrome/i.test(line)) }, null, 1)}`);
+  const { end } = await ending;
+  console.log(`MEASURED after the main process ${JSON.stringify({ lived: seconds(gone - first.at), end, seen })}`);
 }, 200_000);
-
-test("saved account and assistant", async () => {
-  const { root, engine, chrome, watch, signsIn, call } = await worldOf("saved");
-  const added = await signsIn(await engine.start({ integration }), 0);
-  if (!("account" in added.end)) throw new Error("Not connected.");
-  const { account } = added.end;
-  await settles(async () => chrome.launches().every(({ pid }) => !alive(pid)), "The end of every Chrome");
-  chrome.silence(1_000);
-  const at = Date.now();
-  const before = chrome.launches().length;
-  const silent = await call(account);
-  console.log(`MEASURED assistant, every Chrome silent ${JSON.stringify({ took: seconds(Date.now() - at), silent, starts: chrome.launches().length - before })}`);
-  chrome.silence(0);
-  const healthy = await call(account);
-  const reading = watch.watched().at(-1);
-  const page = reading?.made[0];
-  if (reading === undefined || page === undefined) throw new Error("No Chrome reads.");
-  await evaluateIn({ generation: reading, page }, `fetch("/session", { method: "DELETE" }).then(({ status }) => status)`);
-  const repair = await signsIn(await engine.start({ account }), 1_000);
-  const took = seconds(Date.now() - repair.closed);
-  chrome.silence(0);
-  const windows = watch.watched().length;
-  const again = await engine.start({ account });
-  const second = await engine.waits(again);
-  console.log(`MEASURED saved account ${JSON.stringify({ healthy, repair: repair.end, took, folders: foldersIn(root).length, tryAgain: second, chromesOfTryAgain: watch.watched().length - windows, call: await call(account) })}`);
-}, 300_000);

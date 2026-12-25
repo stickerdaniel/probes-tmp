@@ -11,7 +11,7 @@ jobs:
   windows:
     name: Windows
     concurrency:
-      group: slot-linux-11
+      group: slot-linux-5
       queue: max
     runs-on: windows-latest
     timeout-minutes: 60
@@ -20,6 +20,7 @@ jobs:
       with:
         repository: ownmcp/ownmcp
         ref: 05157f03ce67502d6c2e1852856ab4589465866d
+        fetch-depth: 3
         persist-credentials: false
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
@@ -41,46 +42,13 @@ jobs:
         bun packages/icu/build.ts fetch
         bun packages/icu/build.ts build
         wait $sqlcipher
-    - name: Start Chrome again when it stays silent
-      run: bun test --timeout 200000 ./apps/engine/test/fixture/silent-chrome.ts
-    - name: List the processes of a silent Chrome
-      if: always()
-      run: bun test --timeout 300000 ./apps/engine/test/measure.ts
-  browser:
-    name: Windows browser tests
-    concurrency:
-      group: slot-linux-12
-      queue: max
-    runs-on: windows-latest
-    timeout-minutes: 60
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        repository: ownmcp/ownmcp
-        ref: 05157f03ce67502d6c2e1852856ab4589465866d
-        persist-credentials: false
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        path: probes
-        persist-credentials: false
-    - run: cp probes/probe/measure.ts apps/engine/test/
-    - name: Keep temporary files on the workspace volume
+    - name: List what outlives the main process
       run: |
-        echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
-        echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
-    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-      with:
-        bun-version: 1.4.5
-    - run: bun install --frozen-lockfile --ignore-scripts
-    - run: bash .github/chrome-stable.sh
-    - name: Build SQLCipher and ICU
+        for round in 1 2 3; do bun test --timeout 300000 ./apps/engine/test/measure.ts; done
+    - name: List it with the former stop
       run: |
-        CC=clang bun packages/sqlcipher/build.ts build & sqlcipher=$!
-        bun packages/icu/build.ts fetch
-        bun packages/icu/build.ts build
-        wait $sqlcipher
-    - name: Test one Chrome per account against the fixture site
-      run: bun run e2e:fixture
+        git checkout HEAD~1 -- apps/engine/src/lease.ts apps/engine/src/connect.ts packages/browser/supervisor.ts
+        for round in 1 2 3; do bun test --timeout 300000 ./apps/engine/test/measure.ts; done
 'on':
   push:
     branches:
