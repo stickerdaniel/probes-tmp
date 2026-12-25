@@ -13,7 +13,9 @@ const faults: ReadonlyArray<Fault> = [
   { name: "e an end elsewhere does not count", file: calls, from: "over: changing(() => (over = true)),", to: "over: changing(() => {})," },
   { name: "f no limit", file: calls, from: "Effect.timeoutOption(until(() => calls.size === 0), within)", to: "until(() => calls.size === 0)" },
   { name: "g a second renewal ends twice", file: lease, from: "const old = leaving.has(account) ? undefined : chromes.get(account);", to: "const old = chromes.get(account);" },
-  { name: "h the question who is signed in does not count", file: lease, from: "Effect.mapError(countedOn(account, openChromeOf(account)), () => unavailable),\n            ({ chrome }) => {", to: "Effect.mapError(openChromeOf(account), () => unavailable),\n            (chrome) => {" },
+  { name: "h the question who is signed in does not count", file: lease, from: "Effect.mapError(countedOn(account, openChromeOf(account)), () => unavailable),\n            ({ chrome }) => {", to: "Effect.mapError(Effect.flatMap(Clock.currentTimeMillis, openChromeOf(account)), () => unavailable),\n            (chrome) => {" },
+  { name: "j each wait has its own 75 seconds", file: calls, from: "since + nextWithin - now", to: "nextWithin" },
+  { name: "k a call after the change gets the failed start of the old Chrome", file: lease, from: "          if (leaving.has(account)) return next;\n          const known", to: "          const known" },
   { name: "i the change runs after the marks", file: lease, from: "            change();\n            const olds", to: "            const olds" },
 ];
 
