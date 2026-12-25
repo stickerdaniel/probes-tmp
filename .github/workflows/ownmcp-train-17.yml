@@ -1,5 +1,5 @@
 {
-  "name": "ownmcp joined 56f8239c",
+  "name": "ownmcp joined 349a98b7",
   "on": {
     "push": {
       "branches": [
@@ -26,14 +26,14 @@
     "check_windows": {
       "name": "check windows-latest",
       "runs-on": "windows-latest",
-      "timeout-minutes": 35,
+      "timeout-minutes": 45,
       "steps": [
         {
           "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "56f8239c1170987bec1181565d7c89188f782740"
+            "ref": "349a98b7955733458936d84d05ca2251e98ec798"
           }
         },
         {
@@ -255,7 +255,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-check-linux-6",
+        "group": "slot-check-linux-4",
         "queue": "max"
       }
     },
@@ -269,7 +269,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "56f8239c1170987bec1181565d7c89188f782740"
+            "ref": "349a98b7955733458936d84d05ca2251e98ec798"
           }
         },
         {
@@ -393,7 +393,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-check-linux-7",
+        "group": "slot-check-linux-5",
         "queue": "max"
       }
     },
@@ -411,7 +411,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "56f8239c1170987bec1181565d7c89188f782740"
+            "ref": "349a98b7955733458936d84d05ca2251e98ec798"
           }
         },
         {
@@ -663,7 +663,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-check-linux-3",
+        "group": "slot-check-linux-1",
         "queue": "max"
       }
     },
@@ -692,7 +692,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "56f8239c1170987bec1181565d7c89188f782740"
+            "ref": "349a98b7955733458936d84d05ca2251e98ec798"
           }
         },
         {
