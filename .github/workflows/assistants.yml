@@ -33,13 +33,19 @@ jobs:
           bun packages/icu/build.ts fetch
           bun packages/icu/build.ts build
       - working-directory: own
-        run: bun run typecheck && bun run lint
+        shell: bash {0}
+        run: |
+          failed=0
+          for step in typecheck check:desktop lint check:boundaries; do bun run $step; code=$?; echo "RESULT $code $step"; [ $code = 0 ] || failed=1; done
+          exit $failed
       - name: Download the pinned programs
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p "$RUNNER_TEMP/assistants"; cd "$RUNNER_TEMP/assistants"
           echo '{"private":true}' > package.json
           npm install --ignore-scripts --no-audit --no-fund @anthropic-ai/claude-code@2.1.333 @openai/codex@0.179.0
       - name: The changed harness
+        if: ${{ !cancelled() }}
         working-directory: own
         run: |
           cp ../probe/installed-targets.ts apps/engine/test/installed-targets.ts
