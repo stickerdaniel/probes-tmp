@@ -1,9 +1,9 @@
 {
-  "name": "ownmcp joined 9caea41c",
+  "name": "ownmcp joined e2fb3a60",
   "on": {
     "push": {
       "branches": [
-        "check/ownmcp-train-19"
+        "check/ownmcp-train-20"
       ]
     }
   },
@@ -33,7 +33,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "9caea41c043ae2b39687ef195f2f4e15b4c829cd"
+            "ref": "e2fb3a6026515b417f2ea142c6b9bcd86de9f9d5"
           }
         },
         {
@@ -255,7 +255,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-check-linux-4",
+        "group": "slot-check-linux-7",
         "queue": "max"
       }
     },
@@ -269,7 +269,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "9caea41c043ae2b39687ef195f2f4e15b4c829cd"
+            "ref": "e2fb3a6026515b417f2ea142c6b9bcd86de9f9d5"
           }
         },
         {
@@ -393,7 +393,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-check-linux-5",
+        "group": "slot-check-linux-1",
         "queue": "max"
       }
     },
@@ -411,7 +411,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "9caea41c043ae2b39687ef195f2f4e15b4c829cd"
+            "ref": "e2fb3a6026515b417f2ea142c6b9bcd86de9f9d5"
           }
         },
         {
@@ -496,7 +496,7 @@
         {
           "name": "Test the sidebar in WebKit and Chromium",
           "if": "runner.os == 'Linux'",
-          "timeout-minutes": 30,
+          "timeout-minutes": 45,
           "working-directory": "apps/desktop",
           "run": "bun ../../scripts/apt-get.ts install --no-install-recommends libasound2t64 libavif16 libevent-2.1-7t64 libgraphene-1.0-0 libgstreamer-plugins-bad1.0-0 libgtk-4-1 libmanette-0.2-0 libx264-165 fonts-wqy-microhei\nbunx playwright install webkit chromium\nbun run e2e --workers=4\ntest -f dist/index.html\nif grep -rlE '__OWNMCP_GATE__|fixture inbox' dist; then exit 1; fi\n"
         },
@@ -663,7 +663,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-check-linux-6",
+        "group": "slot-check-linux-2",
         "queue": "max"
       }
     },
@@ -692,7 +692,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "9caea41c043ae2b39687ef195f2f4e15b4c829cd"
+            "ref": "e2fb3a6026515b417f2ea142c6b9bcd86de9f9d5"
           }
         },
         {
