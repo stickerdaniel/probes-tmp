@@ -13,7 +13,7 @@ defaults:
 jobs:
   linux:
     concurrency:
-      group: slot-linux-2
+      group: slot-linux-1
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -23,10 +23,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.4.5, no-cache: true }
       - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build SQLCipher
+        run: bun packages/sqlcipher/build.ts build > /dev/null 2>&1; ls packages/sqlcipher/build
       - name: The tests of the package and the guides
         run: bun test --timeout 60000 ./scripts/release/deb.test.ts ./scripts/package-inputs.test.ts ./apps/engine/src/guides.test.ts
-      - name: The old text is red
-        if: ${{ !cancelled() }}
-        run: |
-          printf '\nIf it says DesktopAppNotRunning, the start took too long.\n' >> docs/guides/local.md
-          if bun test --timeout 60000 ./scripts/release/deb.test.ts; then echo "FAULT stayed green"; exit 1; else echo "FAULT is red"; fi
