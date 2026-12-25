@@ -12,9 +12,11 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, bundle: 17870508727 }
+          - { os: ubuntu-latest, bundle: 17870935723 }
+          - { os: macos-latest, bundle: 17872777329 }
     name: planted ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[6,10,2,3,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[4,6,1,7,10,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
@@ -32,13 +34,16 @@ jobs:
         with: { node-version: 24 }
       - working-directory: own
         run: bun install --frozen-lockfile --ignore-scripts
+      - if: runner.os == 'Linux'
+        working-directory: own
+        run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bun scripts/apt-get.ts install --no-install-recommends xvfb dbus xdg-utils libglib2.0-bin desktop-file-utils gnome-keyring libsecret-1-0
       - name: Fetch the bundle
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           mkdir -p "$RUNNER_TEMP/bundle"
           gh api repos/ownmcp/ownmcp/actions/artifacts/${{ matrix.bundle }}/zip > "$RUNNER_TEMP/bundle.zip"
           cd "$RUNNER_TEMP/bundle"
-          python -I -m zipfile -e ../bundle.zip .
+          "$(command -v python3 || command -v python)" -I -m zipfile -e ../bundle.zip .
           find . -maxdepth 5 -not -path '*/node_modules/*' | head -40
       - name: Download the released Claude Code and Codex
         run: |
