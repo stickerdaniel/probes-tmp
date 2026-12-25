@@ -29,7 +29,7 @@
           "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
           "with": {
             "repository": "ownmcp/ownmcp",
-            "ref": "74f73f2db4ca0745e56cf42cb1204031b1b27985",
+            "ref": "52ec318522b811751f213fc78c85c970d1621b4b",
             "persist-credentials": false
           }
         },
@@ -59,7 +59,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-5",
+        "group": "slot-linux-2",
         "queue": "max"
       }
     },
@@ -72,7 +72,7 @@
           "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
           "with": {
             "repository": "ownmcp/ownmcp",
-            "ref": "74f73f2db4ca0745e56cf42cb1204031b1b27985",
+            "ref": "52ec318522b811751f213fc78c85c970d1621b4b",
             "persist-credentials": false
           }
         },
@@ -102,7 +102,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-6",
+        "group": "slot-linux-3",
         "queue": "max"
       }
     }
