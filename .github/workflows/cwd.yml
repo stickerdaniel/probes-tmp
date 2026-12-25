@@ -1,0 +1,35 @@
+name: ownmcp cwd
+on: {push: {branches: [probe/ownmcp-cwd]}}
+permissions: {contents: read}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  cwd:
+    concurrency:
+      group: slot-linux-6
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: {bun-version: 1.4.5}
+      - name: another user plants
+        shell: pwsh
+        run: |
+          icacls C:\
+          $pw = "Pr0be-" + [guid]::NewGuid().ToString("N").Substring(0,16)
+          New-LocalUser -Name probe -Password (ConvertTo-SecureString $pw -AsPlainText -Force) | Out-Null; Add-LocalGroupMember -Group Users -Member probe
+          New-Item -ItemType Directory -Force C:\probe | Out-Null; Copy-Item plant.ps1 C:\probe\plant.ps1
+          icacls C:\probe /grant "probe:(OI)(CI)F" /T | Out-Null
+          $cred = New-Object System.Management.Automation.PSCredential("probe", (ConvertTo-SecureString $pw -AsPlainText -Force))
+          Start-Process cmd.exe -ArgumentList "/c powershell -NoProfile -ExecutionPolicy Bypass -File C:\probe\plant.ps1 > C:\probe\out.txt 2>&1" -Credential $cred -WorkingDirectory C:\probe -Wait
+          Get-Content C:\probe\out.txt
+      - name: real programs
+        shell: pwsh
+        run: |
+          npm install -g @openai/codex@0.180.0 @anthropic-ai/claude-code@2.1.358 | Out-Null
+          $env:VENDOR_BIN = (npm prefix -g)
+          bun run.ts
