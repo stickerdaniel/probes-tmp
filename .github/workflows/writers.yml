@@ -1,0 +1,72 @@
+name: writers
+on: push
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  writers:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, lane: suites }
+          - { os: ubuntu-latest, lane: faults }
+          - { os: windows-latest, lane: suites }
+          - { os: macos-latest, lane: suites }
+    name: ${{ matrix.lane }} ${{ matrix.os }}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[2,3,4,1,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: probe, persist-credentials: false }
+      - id: base
+        run: echo "sha=$(cat probe/sha)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: "${{ steps.base.outputs.sha }}", path: own, persist-credentials: false, fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = Windows ]; then echo "CC=clang" >> "$GITHUB_ENV"; fi
+      - working-directory: own
+        run: |
+          git log -1 --format='HEAD %H tree %T'
+          bun install --frozen-lockfile --ignore-scripts
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: matrix.lane == 'suites' && runner.os == 'Linux'
+        working-directory: own
+        run: |
+          sh ../probe/gen.sh; git diff --stat; git diff --binary > ../generated.diff
+          echo PATCH-BEGIN; gzip -c ../generated.diff | base64 -w 200; echo PATCH-END
+      - if: matrix.lane == 'faults'
+        working-directory: own
+        run: |
+          bun ../probe/faults.ts check
+          bun ../probe/faults.ts "undo: the step"
+      - if: matrix.lane == 'suites' && !cancelled()
+        working-directory: own
+        run: bash ../probe/steps.sh
+      - if: matrix.lane == 'suites' && runner.os == 'Windows' && !cancelled()
+        working-directory: own
+        run: bun run e2e:agent-setup
+      - if: matrix.lane == 'suites' && !cancelled()
+        working-directory: own
+        env: { CHAIN: "yes", ROUNDS: "1" }
+        run: |
+          npm install -g @openai/codex@0.180.0 @anthropic-ai/claude-code@2.1.358 >/dev/null
+          prefix=$(npm prefix -g)
+          if [ "$RUNNER_OS" = Windows ]; then export VENDOR_BIN="$(cygpath -w "$prefix")"; else export VENDOR_BIN="$prefix/bin"; fi
+          cp ../probe/vendor-real.ts apps/engine/test/vendor-real.ts
+          bun apps/engine/test/vendor-real.ts; code=$?; rm apps/engine/test/vendor-real.ts; exit $code
