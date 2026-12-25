@@ -1,0 +1,342 @@
+{
+  "name": "ownmcp sign-in 580",
+  "on": {
+    "push": {
+      "branches": [
+        "probe/ownmcp-580"
+      ]
+    }
+  },
+  "concurrency": {
+    "group": "${{ github.ref }}",
+    "cancel-in-progress": true
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "env": {
+    "BUN_PIN": "1.4.5"
+  },
+  "defaults": {
+    "run": {
+      "shell": "bash"
+    }
+  },
+  "jobs": {
+    "pipe": {
+      "name": "pipe",
+      "runs-on": "ubuntu-latest",
+      "timeout-minutes": 25,
+      "env": {
+        "CARGO_TERM_COLOR": "never",
+        "CARGO_INCREMENTAL": "0"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "repository": "ownmcp/ownmcp",
+            "ref": "a35bed78eda989bea26d0d39da8e73d268540403"
+          }
+        },
+        {
+          "run": "git log -1 --format='%H %T'"
+        },
+        {
+          "name": "Require the lockfile and an exact Bun pin",
+          "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "with": {
+            "bun-version": "${{ env.BUN_PIN }}"
+          }
+        },
+        {
+          "name": "Compare the installed Bun with the pin",
+          "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "name": "Describe the packages of the WebView",
+          "id": "webview-debs",
+          "if": "runner.os == 'Linux'",
+          "run": "bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh describe platform >> \"$GITHUB_OUTPUT\""
+        },
+        {
+          "id": "webview-debs-cache",
+          "if": "runner.os == 'Linux'",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "${{ steps.webview-debs.outputs.path }}",
+            "key": "${{ steps.webview-debs.outputs.key }}",
+            "restore-keys": "${{ steps.webview-debs.outputs.prefix }}"
+          }
+        },
+        {
+          "name": "Install the system libraries of the WebView",
+          "if": "runner.os == 'Linux'",
+          "run": "bash .github/apt-packages.sh install platform"
+        },
+        {
+          "name": "Install the pinned Rust toolchain",
+          "run": "bun scripts/rust-toolchain.ts"
+        },
+        {
+          "id": "bun-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.bun/install/cache",
+            "key": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}",
+            "restore-keys": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
+          }
+        },
+        {
+          "id": "cargo-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/registry/index\n~/.cargo/registry/cache\n~/.cargo/git/db\n",
+            "key": "cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/rust-toolchain.toml', 'apps/desktop/Cargo.lock') }}",
+            "restore-keys": "cargo-${{ runner.os }}-${{ runner.arch }}-"
+          }
+        },
+        {
+          "run": "bun install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "name": "Build the interface",
+          "run": "bun run --cwd apps/desktop build"
+        },
+        {
+          "name": "Test the interface",
+          "run": "bun run test apps/desktop"
+        },
+        {
+          "name": "Browsers",
+          "working-directory": "apps/desktop",
+          "run": "bun ../../scripts/apt-get.ts install --no-install-recommends libasound2t64 libavif16 libevent-2.1-7t64 libgraphene-1.0-0 libgstreamer-plugins-bad1.0-0 libgtk-4-1 libmanette-0.2-0 libx264-165 fonts-wqy-microhei\nbunx playwright install webkit chromium"
+        },
+        {
+          "name": "run",
+          "working-directory": "apps/desktop",
+          "shell": "bash",
+          "run": "cat > /tmp/patch.py <<'P'\nimport os,pathlib\ndef one(p,a,b):\n    p=pathlib.Path(p); t=p.read_text(); assert t.count(a)==1,(t.count(a),a); p.write_text(t.replace(a,b))\nplace,d=os.environ[\"PLACE\"],os.environ[\"DELAY\"]\nwait=\"await new Promise((done) => setTimeout(done, \"+d+\"));\"\nshell=\"src/lib/shell.ts\"\nopening='      const id = await invoke<number>(\"rpc_open\", { incoming });\\n'\nif place==\"opened\": one(shell,opening,opening+\"      \"+wait+\"\\n\")\nif place==\"opening\": one(shell,opening,\"      \"+wait+\"\\n\"+opening)\nif place==\"write\": one(shell,'write: (chunk) => invoke(\"rpc_send\"','write: async (chunk) => { '+wait+' return invoke(\"rpc_send\"'); one(shell,'String(id) } }) });','String(id) } }); } });') if place==\"write\" else None\nif place==\"read\": one(\"src/effect/accounts.ts\",\"if (showsInList(end)) yield* Effect.ignore(readAccounts);\",\"if (showsInList(end)) yield* Effect.ignore(Effect.andThen(Effect.sleep(\"+d+\"), readAccounts));\")\nif place==\"answer\": one(\"e2e/ipc.ts\",\"`${JSON.stringify(message)}\\\\n`).buffer));\",\"`${JSON.stringify(message)}\\\\n`).buffer), \"+d+\");\")\ntest=\"e2e/sign-in.e2e.ts\"\nold='''    await move(page, waitingToClose);\n    await expect(dialog).toHaveAccessibleName(\"Finish signing in to LinkedIn\");\n    await page.evaluate(() => window.ownmcpShell.restartEngine());\n    await settle(page);\n    await expect(dialog).toHaveAccessibleName(\"Finish signing in to LinkedIn\");\n    await running(page);\n    await expect(dialog).toHaveAccessibleName(\"Sign-in to LinkedIn did not finish\");\n'''\nnew=old.replace('    await expect(dialog).toHaveAccessibleName(\"Sign-in to LinkedIn did not finish\");\\n','    const since = Date.now();\\n    await expect(dialog).toHaveAccessibleName(\"Sign-in to LinkedIn did not finish\", { timeout: 28_000 });\\n    console.log(\"ENDED after \" + (Date.now() - since) + \" ms\");\\n')\nif place==\"cut\": new=new.replace('''    await move(page, waitingToClose);\n    await expect(dialog).toHaveAccessibleName(\"Finish signing in to LinkedIn\");\n    await page.evaluate(() => window.ownmcpShell.restartEngine());\n''','''    await page.evaluate(async (after) => {\n      window.ownmcpShell.moveSignIn({ state: \"waiting\", finish: \"close_window\" });\n      const until = performance.now() + after;\n      while (performance.now() < until) await new Promise((done) => { const { port1, port2 } = new MessageChannel(); port1.onmessage = done; port2.postMessage(null); });\n      window.ownmcpShell.restartEngine();\n    }, '''+d+\" + test.info().repeatEachIndex);\\n\")\none(test,old,new)\nP\nfor c in none:0 opened:150 opened:1500 opening:150 opening:1500; do export PLACE=${c%:*} DELAY=${c#*:}; git checkout -q -- src e2e; python3 /tmp/patch.py; bunx playwright test sign-in.e2e.ts -g \"leaves an offer and starts nothing by itself\" --project=webkit --project=chromium --repeat-each=4 > out.txt 2>&1 || true; echo \"RESULT $c: $(grep -E '^ +[0-9]+ (passed|failed|flaky)' out.txt | tr -s ' ' | tr '\\n' ';') $(grep -oE 'ENDED after [0-9]+' out.txt | cut -d' ' -f3 | sort -n | tr '\\n' ' ')\"; grep -m1 -A8 'Error:' out.txt || true; done; git diff; exit 0"
+        }
+      ],
+      "concurrency": {
+        "group": "slot-linux-6",
+        "queue": "max"
+      }
+    },
+    "rest": {
+      "name": "rest",
+      "runs-on": "ubuntu-latest",
+      "timeout-minutes": 25,
+      "env": {
+        "CARGO_TERM_COLOR": "never",
+        "CARGO_INCREMENTAL": "0"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "repository": "ownmcp/ownmcp",
+            "ref": "a35bed78eda989bea26d0d39da8e73d268540403"
+          }
+        },
+        {
+          "run": "git log -1 --format='%H %T'"
+        },
+        {
+          "name": "Require the lockfile and an exact Bun pin",
+          "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "with": {
+            "bun-version": "${{ env.BUN_PIN }}"
+          }
+        },
+        {
+          "name": "Compare the installed Bun with the pin",
+          "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "name": "Describe the packages of the WebView",
+          "id": "webview-debs",
+          "if": "runner.os == 'Linux'",
+          "run": "bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh describe platform >> \"$GITHUB_OUTPUT\""
+        },
+        {
+          "id": "webview-debs-cache",
+          "if": "runner.os == 'Linux'",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "${{ steps.webview-debs.outputs.path }}",
+            "key": "${{ steps.webview-debs.outputs.key }}",
+            "restore-keys": "${{ steps.webview-debs.outputs.prefix }}"
+          }
+        },
+        {
+          "name": "Install the system libraries of the WebView",
+          "if": "runner.os == 'Linux'",
+          "run": "bash .github/apt-packages.sh install platform"
+        },
+        {
+          "name": "Install the pinned Rust toolchain",
+          "run": "bun scripts/rust-toolchain.ts"
+        },
+        {
+          "id": "bun-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.bun/install/cache",
+            "key": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}",
+            "restore-keys": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
+          }
+        },
+        {
+          "id": "cargo-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/registry/index\n~/.cargo/registry/cache\n~/.cargo/git/db\n",
+            "key": "cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/rust-toolchain.toml', 'apps/desktop/Cargo.lock') }}",
+            "restore-keys": "cargo-${{ runner.os }}-${{ runner.arch }}-"
+          }
+        },
+        {
+          "run": "bun install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "name": "Build the interface",
+          "run": "bun run --cwd apps/desktop build"
+        },
+        {
+          "name": "Test the interface",
+          "run": "bun run test apps/desktop"
+        },
+        {
+          "name": "Browsers",
+          "working-directory": "apps/desktop",
+          "run": "bun ../../scripts/apt-get.ts install --no-install-recommends libasound2t64 libavif16 libevent-2.1-7t64 libgraphene-1.0-0 libgstreamer-plugins-bad1.0-0 libgtk-4-1 libmanette-0.2-0 libx264-165 fonts-wqy-microhei\nbunx playwright install webkit chromium"
+        },
+        {
+          "name": "run",
+          "working-directory": "apps/desktop",
+          "shell": "bash",
+          "run": "cat > /tmp/patch.py <<'P'\nimport os,pathlib\ndef one(p,a,b):\n    p=pathlib.Path(p); t=p.read_text(); assert t.count(a)==1,(t.count(a),a); p.write_text(t.replace(a,b))\nplace,d=os.environ[\"PLACE\"],os.environ[\"DELAY\"]\nwait=\"await new Promise((done) => setTimeout(done, \"+d+\"));\"\nshell=\"src/lib/shell.ts\"\nopening='      const id = await invoke<number>(\"rpc_open\", { incoming });\\n'\nif place==\"opened\": one(shell,opening,opening+\"      \"+wait+\"\\n\")\nif place==\"opening\": one(shell,opening,\"      \"+wait+\"\\n\"+opening)\nif place==\"write\": one(shell,'write: (chunk) => invoke(\"rpc_send\"','write: async (chunk) => { '+wait+' return invoke(\"rpc_send\"'); one(shell,'String(id) } }) });','String(id) } }); } });') if place==\"write\" else None\nif place==\"read\": one(\"src/effect/accounts.ts\",\"if (showsInList(end)) yield* Effect.ignore(readAccounts);\",\"if (showsInList(end)) yield* Effect.ignore(Effect.andThen(Effect.sleep(\"+d+\"), readAccounts));\")\nif place==\"answer\": one(\"e2e/ipc.ts\",\"`${JSON.stringify(message)}\\\\n`).buffer));\",\"`${JSON.stringify(message)}\\\\n`).buffer), \"+d+\");\")\ntest=\"e2e/sign-in.e2e.ts\"\nold='''    await move(page, waitingToClose);\n    await expect(dialog).toHaveAccessibleName(\"Finish signing in to LinkedIn\");\n    await page.evaluate(() => window.ownmcpShell.restartEngine());\n    await settle(page);\n    await expect(dialog).toHaveAccessibleName(\"Finish signing in to LinkedIn\");\n    await running(page);\n    await expect(dialog).toHaveAccessibleName(\"Sign-in to LinkedIn did not finish\");\n'''\nnew=old.replace('    await expect(dialog).toHaveAccessibleName(\"Sign-in to LinkedIn did not finish\");\\n','    const since = Date.now();\\n    await expect(dialog).toHaveAccessibleName(\"Sign-in to LinkedIn did not finish\", { timeout: 28_000 });\\n    console.log(\"ENDED after \" + (Date.now() - since) + \" ms\");\\n')\nif place==\"cut\": new=new.replace('''    await move(page, waitingToClose);\n    await expect(dialog).toHaveAccessibleName(\"Finish signing in to LinkedIn\");\n    await page.evaluate(() => window.ownmcpShell.restartEngine());\n''','''    await page.evaluate(async (after) => {\n      window.ownmcpShell.moveSignIn({ state: \"waiting\", finish: \"close_window\" });\n      const until = performance.now() + after;\n      while (performance.now() < until) await new Promise((done) => { const { port1, port2 } = new MessageChannel(); port1.onmessage = done; port2.postMessage(null); });\n      window.ownmcpShell.restartEngine();\n    }, '''+d+\" + test.info().repeatEachIndex);\\n\")\none(test,old,new)\nP\nfor c in write:150 write:1500 read:1500 answer:300 answer:1500; do export PLACE=${c%:*} DELAY=${c#*:}; git checkout -q -- src e2e; python3 /tmp/patch.py; bunx playwright test sign-in.e2e.ts -g \"leaves an offer and starts nothing by itself\" --project=webkit --project=chromium --repeat-each=4 > out.txt 2>&1 || true; echo \"RESULT $c: $(grep -E '^ +[0-9]+ (passed|failed|flaky)' out.txt | tr -s ' ' | tr '\\n' ';') $(grep -oE 'ENDED after [0-9]+' out.txt | cut -d' ' -f3 | sort -n | tr '\\n' ' ')\"; grep -m1 -A8 'Error:' out.txt || true; done; git diff; exit 0"
+        }
+      ],
+      "concurrency": {
+        "group": "slot-linux-7",
+        "queue": "max"
+      }
+    },
+    "cut": {
+      "name": "cut",
+      "runs-on": "ubuntu-latest",
+      "timeout-minutes": 25,
+      "env": {
+        "CARGO_TERM_COLOR": "never",
+        "CARGO_INCREMENTAL": "0"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "repository": "ownmcp/ownmcp",
+            "ref": "a35bed78eda989bea26d0d39da8e73d268540403"
+          }
+        },
+        {
+          "run": "git log -1 --format='%H %T'"
+        },
+        {
+          "name": "Require the lockfile and an exact Bun pin",
+          "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "with": {
+            "bun-version": "${{ env.BUN_PIN }}"
+          }
+        },
+        {
+          "name": "Compare the installed Bun with the pin",
+          "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "name": "Describe the packages of the WebView",
+          "id": "webview-debs",
+          "if": "runner.os == 'Linux'",
+          "run": "bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh describe platform >> \"$GITHUB_OUTPUT\""
+        },
+        {
+          "id": "webview-debs-cache",
+          "if": "runner.os == 'Linux'",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "${{ steps.webview-debs.outputs.path }}",
+            "key": "${{ steps.webview-debs.outputs.key }}",
+            "restore-keys": "${{ steps.webview-debs.outputs.prefix }}"
+          }
+        },
+        {
+          "name": "Install the system libraries of the WebView",
+          "if": "runner.os == 'Linux'",
+          "run": "bash .github/apt-packages.sh install platform"
+        },
+        {
+          "name": "Install the pinned Rust toolchain",
+          "run": "bun scripts/rust-toolchain.ts"
+        },
+        {
+          "id": "bun-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.bun/install/cache",
+            "key": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}",
+            "restore-keys": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
+          }
+        },
+        {
+          "id": "cargo-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/registry/index\n~/.cargo/registry/cache\n~/.cargo/git/db\n",
+            "key": "cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/rust-toolchain.toml', 'apps/desktop/Cargo.lock') }}",
+            "restore-keys": "cargo-${{ runner.os }}-${{ runner.arch }}-"
+          }
+        },
+        {
+          "run": "bun install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "name": "Build the interface",
+          "run": "bun run --cwd apps/desktop build"
+        },
+        {
+          "name": "Test the interface",
+          "run": "bun run test apps/desktop"
+        },
+        {
+          "name": "Browsers",
+          "working-directory": "apps/desktop",
+          "run": "bun ../../scripts/apt-get.ts install --no-install-recommends libasound2t64 libavif16 libevent-2.1-7t64 libgraphene-1.0-0 libgstreamer-plugins-bad1.0-0 libgtk-4-1 libmanette-0.2-0 libx264-165 fonts-wqy-microhei\nbunx playwright install webkit chromium"
+        },
+        {
+          "name": "run",
+          "working-directory": "apps/desktop",
+          "shell": "bash",
+          "run": "cat > /tmp/patch.py <<'P'\nimport os,pathlib\ndef one(p,a,b):\n    p=pathlib.Path(p); t=p.read_text(); assert t.count(a)==1,(t.count(a),a); p.write_text(t.replace(a,b))\nplace,d=os.environ[\"PLACE\"],os.environ[\"DELAY\"]\nwait=\"await new Promise((done) => setTimeout(done, \"+d+\"));\"\nshell=\"src/lib/shell.ts\"\nopening='      const id = await invoke<number>(\"rpc_open\", { incoming });\\n'\nif place==\"opened\": one(shell,opening,opening+\"      \"+wait+\"\\n\")\nif place==\"opening\": one(shell,opening,\"      \"+wait+\"\\n\"+opening)\nif place==\"write\": one(shell,'write: (chunk) => invoke(\"rpc_send\"','write: async (chunk) => { '+wait+' return invoke(\"rpc_send\"'); one(shell,'String(id) } }) });','String(id) } }); } });') if place==\"write\" else None\nif place==\"read\": one(\"src/effect/accounts.ts\",\"if (showsInList(end)) yield* Effect.ignore(readAccounts);\",\"if (showsInList(end)) yield* Effect.ignore(Effect.andThen(Effect.sleep(\"+d+\"), readAccounts));\")\nif place==\"answer\": one(\"e2e/ipc.ts\",\"`${JSON.stringify(message)}\\\\n`).buffer));\",\"`${JSON.stringify(message)}\\\\n`).buffer), \"+d+\");\")\ntest=\"e2e/sign-in.e2e.ts\"\nold='''    await move(page, waitingToClose);\n    await expect(dialog).toHaveAccessibleName(\"Finish signing in to LinkedIn\");\n    await page.evaluate(() => window.ownmcpShell.restartEngine());\n    await settle(page);\n    await expect(dialog).toHaveAccessibleName(\"Finish signing in to LinkedIn\");\n    await running(page);\n    await expect(dialog).toHaveAccessibleName(\"Sign-in to LinkedIn did not finish\");\n'''\nnew=old.replace('    await expect(dialog).toHaveAccessibleName(\"Sign-in to LinkedIn did not finish\");\\n','    const since = Date.now();\\n    await expect(dialog).toHaveAccessibleName(\"Sign-in to LinkedIn did not finish\", { timeout: 28_000 });\\n    console.log(\"ENDED after \" + (Date.now() - since) + \" ms\");\\n')\nif place==\"cut\": new=new.replace('''    await move(page, waitingToClose);\n    await expect(dialog).toHaveAccessibleName(\"Finish signing in to LinkedIn\");\n    await page.evaluate(() => window.ownmcpShell.restartEngine());\n''','''    await page.evaluate(async (after) => {\n      window.ownmcpShell.moveSignIn({ state: \"waiting\", finish: \"close_window\" });\n      const until = performance.now() + after;\n      while (performance.now() < until) await new Promise((done) => { const { port1, port2 } = new MessageChannel(); port1.onmessage = done; port2.postMessage(null); });\n      window.ownmcpShell.restartEngine();\n    }, '''+d+\" + test.info().repeatEachIndex);\\n\")\none(test,old,new)\nP\nfor c in cut:0 cut:10 cut:20; do export PLACE=${c%:*} DELAY=${c#*:}; git checkout -q -- src e2e; python3 /tmp/patch.py; bunx playwright test sign-in.e2e.ts -g \"leaves an offer and starts nothing by itself\" --project=webkit --project=chromium --repeat-each=10 > out.txt 2>&1 || true; echo \"RESULT $c: $(grep -E '^ +[0-9]+ (passed|failed|flaky)' out.txt | tr -s ' ' | tr '\\n' ';') $(grep -oE 'ENDED after [0-9]+' out.txt | cut -d' ' -f3 | sort -n | tr '\\n' ' ')\"; grep -m1 -A8 'Error:' out.txt || true; done; git diff; exit 0"
+        }
+      ],
+      "concurrency": {
+        "group": "slot-linux-8",
+        "queue": "max"
+      }
+    }
+  }
+}
