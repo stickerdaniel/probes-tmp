@@ -1,0 +1,56 @@
+name: ownmcp locked file
+on: {push: {branches: [probe/ownmcp-acl]}}
+permissions: {contents: read}
+defaults: {run: {shell: bash}}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  round:
+    strategy:
+      fail-fast: false
+      matrix: {include: [{os: ubuntu-latest}, {os: windows-latest}]}
+    name: ${{ matrix.os }}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {repository: ownmcp/ownmcp, ref: 12609d122a088b6bc79e260953d3fd5f0bebaad7, persist-credentials: false}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {path: .probe, persist-credentials: false}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: {bun-version: 1.4.5}
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"; echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun install --frozen-lockfile --ignore-scripts
+          bun packages/sqlcipher/build.ts build && bun packages/icu/build.ts fetch && bun packages/icu/build.ts build
+      - if: runner.os == 'Linux'
+        run: bun run typecheck
+      - if: runner.os == 'Linux' && !cancelled()
+        run: bun run lint
+      - if: runner.os == 'Linux' && !cancelled()
+        run: bun run check:boundaries
+      - if: "!cancelled()"
+        run: bun run e2e:connect-client
+      - if: runner.os == 'Windows' && !cancelled()
+        shell: pwsh
+        run: bun run e2e:connect-client
+      - if: runner.os == 'Windows' && !cancelled()
+        name: planted, the old check
+        run: |
+          python - <<'P'
+          p='apps/engine/src/clients/files.ts'; t=open(p,encoding='utf8',newline='').read(); a='fs.closeSync(fs.openSync(file, "r+"));'; assert t.count(a)==1; open(p,'w',encoding='utf8',newline='').write(t.replace(a,'fs.accessSync(file, fs.constants.W_OK);'))
+          P
+          bun run e2e:connect-client 2>&1 | grep -E '^\(fail\)|^ *[0-9]+ (pass|fail)' | sed 's/^/PLANTED /' || true; git checkout -q -- apps/engine/src/clients/files.ts
+      - if: runner.os == 'Windows' && !cancelled()
+        name: real programs
+        env: {CHAIN: "yes", ROUNDS: "2"}
+        run: |
+          npm install -g @openai/codex@0.180.0 @anthropic-ai/claude-code@2.1.358 >/dev/null
+          export VENDOR_BIN="$(cygpath -w "$(npm prefix -g)")"; cp .probe/vendor-real.ts apps/engine/test/vendor-real.ts
+          bun apps/engine/test/vendor-real.ts
