@@ -1,0 +1,447 @@
+{
+  "name": "ownmcp resume focus",
+  "on": {
+    "push": {
+      "branches": [
+        "probe/resume-focus"
+      ]
+    }
+  },
+  "concurrency": {
+    "group": "${{ github.ref }}",
+    "cancel-in-progress": true
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "env": {
+    "BUN_PIN": "1.4.5"
+  },
+  "defaults": {
+    "run": {
+      "shell": "bash"
+    }
+  },
+  "jobs": {
+    "base": {
+      "name": "as it is",
+      "runs-on": "ubuntu-latest",
+      "timeout-minutes": 25,
+      "env": {
+        "CARGO_TERM_COLOR": "never",
+        "CARGO_INCREMENTAL": "0"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "repository": "ownmcp/ownmcp",
+            "ref": "349a98b7955733458936d84d05ca2251e98ec798"
+          }
+        },
+        {
+          "run": "git log -1 --format='%H %T'"
+        },
+        {
+          "name": "Require the lockfile and an exact Bun pin",
+          "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "with": {
+            "bun-version": "${{ env.BUN_PIN }}"
+          }
+        },
+        {
+          "name": "Compare the installed Bun with the pin",
+          "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "name": "Describe the packages of the WebView",
+          "id": "webview-debs",
+          "if": "runner.os == 'Linux'",
+          "run": "bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh describe platform >> \"$GITHUB_OUTPUT\""
+        },
+        {
+          "id": "webview-debs-cache",
+          "if": "runner.os == 'Linux'",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "${{ steps.webview-debs.outputs.path }}",
+            "key": "${{ steps.webview-debs.outputs.key }}",
+            "restore-keys": "${{ steps.webview-debs.outputs.prefix }}"
+          }
+        },
+        {
+          "name": "Install the system libraries of the WebView",
+          "if": "runner.os == 'Linux'",
+          "run": "bash .github/apt-packages.sh install platform"
+        },
+        {
+          "name": "Install the pinned Rust toolchain",
+          "run": "bun scripts/rust-toolchain.ts"
+        },
+        {
+          "id": "bun-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.bun/install/cache",
+            "key": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}",
+            "restore-keys": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
+          }
+        },
+        {
+          "id": "cargo-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/registry/index\n~/.cargo/registry/cache\n~/.cargo/git/db\n",
+            "key": "cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/rust-toolchain.toml', 'apps/desktop/Cargo.lock') }}",
+            "restore-keys": "cargo-${{ runner.os }}-${{ runner.arch }}-"
+          }
+        },
+        {
+          "run": "bun install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "name": "Build the interface",
+          "run": "bun run --cwd apps/desktop build"
+        },
+        {
+          "name": "Test the interface",
+          "run": "bun run test apps/desktop"
+        },
+        {
+          "name": "Browsers",
+          "working-directory": "apps/desktop",
+          "run": "bun ../../scripts/apt-get.ts install --no-install-recommends libasound2t64 libavif16 libevent-2.1-7t64 libgraphene-1.0-0 libgstreamer-plugins-bad1.0-0 libgtk-4-1 libmanette-0.2-0 libx264-165 fonts-wqy-microhei\nbunx playwright install webkit chromium"
+        },
+        {
+          "name": "run",
+          "working-directory": "apps/desktop",
+          "shell": "bash",
+          "run": "cat > /tmp/patch.py <<'P'\nimport os,pathlib\np=pathlib.Path(\"src/effect/pages/Accounts.ts\") if pathlib.Path(\"src/effect/pages\").exists() else pathlib.Path(\"apps/desktop/src/effect/pages/Accounts.ts\"); t=p.read_text(); v=os.environ[\"VARIANT\"]\ndef one(a,b):\n    global t; assert t.count(a)==1,(t.count(a),a); t=t.replace(a,b)\nif \"fixed\" in v:\n    one(\"  Resumed: { account: Schema.String, known: Known, focused: Focused },\",\"  Resumed: { account: Schema.String, known: Known },\")\n    one(\"Resumed: ({ account, known, focused }) => listed(known, focused, {\",\"Resumed: ({ account, known }) => listed(known, null, {\")\n    one(\"AccountsMessage.Resumed({ account, known: now(), focused: focusedPart() })\",\"AccountsMessage.Resumed({ account, known: now() })\")\nif \"delay\" in v:\n    a=[l for l in t.split(\"\\n\") if \"return AccountsMessage.Resumed({\" in l][0]\n    one(a,a.replace(\"return \",\"const resumed = \")+\"\\n      yield* Effect.sleep(\"+os.environ[\"DELAY\"]+\");\\n      return resumed;\")\np.write_text(t)\nP\nbunx playwright test accounts.e2e.ts -g \"Tab reaches Resume, Enter sends it\" --project=webkit --repeat-each=60 > out.txt 2>&1; echo \"RESULT as it is: $(grep -E '^ +[0-9]+ (passed|failed|flaky)' out.txt | tr -s ' ' | tr '\\n' ';')\"; grep -c 'e2e' out.txt || true"
+        }
+      ],
+      "concurrency": {
+        "group": "slot-linux-5",
+        "queue": "max"
+      }
+    },
+    "delay": {
+      "name": "delay",
+      "runs-on": "ubuntu-latest",
+      "timeout-minutes": 25,
+      "env": {
+        "CARGO_TERM_COLOR": "never",
+        "CARGO_INCREMENTAL": "0"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "repository": "ownmcp/ownmcp",
+            "ref": "349a98b7955733458936d84d05ca2251e98ec798"
+          }
+        },
+        {
+          "run": "git log -1 --format='%H %T'"
+        },
+        {
+          "name": "Require the lockfile and an exact Bun pin",
+          "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "with": {
+            "bun-version": "${{ env.BUN_PIN }}"
+          }
+        },
+        {
+          "name": "Compare the installed Bun with the pin",
+          "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "name": "Describe the packages of the WebView",
+          "id": "webview-debs",
+          "if": "runner.os == 'Linux'",
+          "run": "bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh describe platform >> \"$GITHUB_OUTPUT\""
+        },
+        {
+          "id": "webview-debs-cache",
+          "if": "runner.os == 'Linux'",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "${{ steps.webview-debs.outputs.path }}",
+            "key": "${{ steps.webview-debs.outputs.key }}",
+            "restore-keys": "${{ steps.webview-debs.outputs.prefix }}"
+          }
+        },
+        {
+          "name": "Install the system libraries of the WebView",
+          "if": "runner.os == 'Linux'",
+          "run": "bash .github/apt-packages.sh install platform"
+        },
+        {
+          "name": "Install the pinned Rust toolchain",
+          "run": "bun scripts/rust-toolchain.ts"
+        },
+        {
+          "id": "bun-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.bun/install/cache",
+            "key": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}",
+            "restore-keys": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
+          }
+        },
+        {
+          "id": "cargo-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/registry/index\n~/.cargo/registry/cache\n~/.cargo/git/db\n",
+            "key": "cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/rust-toolchain.toml', 'apps/desktop/Cargo.lock') }}",
+            "restore-keys": "cargo-${{ runner.os }}-${{ runner.arch }}-"
+          }
+        },
+        {
+          "run": "bun install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "name": "Build the interface",
+          "run": "bun run --cwd apps/desktop build"
+        },
+        {
+          "name": "Test the interface",
+          "run": "bun run test apps/desktop"
+        },
+        {
+          "name": "Browsers",
+          "working-directory": "apps/desktop",
+          "run": "bun ../../scripts/apt-get.ts install --no-install-recommends libasound2t64 libavif16 libevent-2.1-7t64 libgraphene-1.0-0 libgstreamer-plugins-bad1.0-0 libgtk-4-1 libmanette-0.2-0 libx264-165 fonts-wqy-microhei\nbunx playwright install webkit chromium"
+        },
+        {
+          "name": "run",
+          "working-directory": "apps/desktop",
+          "shell": "bash",
+          "run": "cat > /tmp/patch.py <<'P'\nimport os,pathlib\np=pathlib.Path(\"src/effect/pages/Accounts.ts\") if pathlib.Path(\"src/effect/pages\").exists() else pathlib.Path(\"apps/desktop/src/effect/pages/Accounts.ts\"); t=p.read_text(); v=os.environ[\"VARIANT\"]\ndef one(a,b):\n    global t; assert t.count(a)==1,(t.count(a),a); t=t.replace(a,b)\nif \"fixed\" in v:\n    one(\"  Resumed: { account: Schema.String, known: Known, focused: Focused },\",\"  Resumed: { account: Schema.String, known: Known },\")\n    one(\"Resumed: ({ account, known, focused }) => listed(known, focused, {\",\"Resumed: ({ account, known }) => listed(known, null, {\")\n    one(\"AccountsMessage.Resumed({ account, known: now(), focused: focusedPart() })\",\"AccountsMessage.Resumed({ account, known: now() })\")\nif \"delay\" in v:\n    a=[l for l in t.split(\"\\n\") if \"return AccountsMessage.Resumed({\" in l][0]\n    one(a,a.replace(\"return \",\"const resumed = \")+\"\\n      yield* Effect.sleep(\"+os.environ[\"DELAY\"]+\");\\n      return resumed;\")\np.write_text(t)\nP\nred=0\nfor d in 0 5 15 30 60 120; do git checkout -q -- src; VARIANT=delay DELAY=$d python3 /tmp/patch.py; bunx playwright test accounts.e2e.ts -g \"Tab reaches Resume, Enter sends it\" --project=webkit --project=chromium --repeat-each=10 > out.txt 2>&1 || red=1; echo \"RESULT delay delay $d ms: $(grep -E \"^ +[0-9]+ (passed|failed|flaky)\" out.txt | tr -s \" \" | tr \"\\n\" \";\")\"; done; git diff --stat; exit 0"
+        }
+      ],
+      "concurrency": {
+        "group": "slot-linux-6",
+        "queue": "max"
+      }
+    },
+    "fixed": {
+      "name": "delay and repair",
+      "runs-on": "ubuntu-latest",
+      "timeout-minutes": 25,
+      "env": {
+        "CARGO_TERM_COLOR": "never",
+        "CARGO_INCREMENTAL": "0"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "repository": "ownmcp/ownmcp",
+            "ref": "349a98b7955733458936d84d05ca2251e98ec798"
+          }
+        },
+        {
+          "run": "git log -1 --format='%H %T'"
+        },
+        {
+          "name": "Require the lockfile and an exact Bun pin",
+          "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "with": {
+            "bun-version": "${{ env.BUN_PIN }}"
+          }
+        },
+        {
+          "name": "Compare the installed Bun with the pin",
+          "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "name": "Describe the packages of the WebView",
+          "id": "webview-debs",
+          "if": "runner.os == 'Linux'",
+          "run": "bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh describe platform >> \"$GITHUB_OUTPUT\""
+        },
+        {
+          "id": "webview-debs-cache",
+          "if": "runner.os == 'Linux'",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "${{ steps.webview-debs.outputs.path }}",
+            "key": "${{ steps.webview-debs.outputs.key }}",
+            "restore-keys": "${{ steps.webview-debs.outputs.prefix }}"
+          }
+        },
+        {
+          "name": "Install the system libraries of the WebView",
+          "if": "runner.os == 'Linux'",
+          "run": "bash .github/apt-packages.sh install platform"
+        },
+        {
+          "name": "Install the pinned Rust toolchain",
+          "run": "bun scripts/rust-toolchain.ts"
+        },
+        {
+          "id": "bun-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.bun/install/cache",
+            "key": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}",
+            "restore-keys": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
+          }
+        },
+        {
+          "id": "cargo-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/registry/index\n~/.cargo/registry/cache\n~/.cargo/git/db\n",
+            "key": "cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/rust-toolchain.toml', 'apps/desktop/Cargo.lock') }}",
+            "restore-keys": "cargo-${{ runner.os }}-${{ runner.arch }}-"
+          }
+        },
+        {
+          "run": "bun install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "name": "Build the interface",
+          "run": "bun run --cwd apps/desktop build"
+        },
+        {
+          "name": "Test the interface",
+          "run": "bun run test apps/desktop"
+        },
+        {
+          "name": "Browsers",
+          "working-directory": "apps/desktop",
+          "run": "bun ../../scripts/apt-get.ts install --no-install-recommends libasound2t64 libavif16 libevent-2.1-7t64 libgraphene-1.0-0 libgstreamer-plugins-bad1.0-0 libgtk-4-1 libmanette-0.2-0 libx264-165 fonts-wqy-microhei\nbunx playwright install webkit chromium"
+        },
+        {
+          "name": "run",
+          "working-directory": "apps/desktop",
+          "shell": "bash",
+          "run": "cat > /tmp/patch.py <<'P'\nimport os,pathlib\np=pathlib.Path(\"src/effect/pages/Accounts.ts\") if pathlib.Path(\"src/effect/pages\").exists() else pathlib.Path(\"apps/desktop/src/effect/pages/Accounts.ts\"); t=p.read_text(); v=os.environ[\"VARIANT\"]\ndef one(a,b):\n    global t; assert t.count(a)==1,(t.count(a),a); t=t.replace(a,b)\nif \"fixed\" in v:\n    one(\"  Resumed: { account: Schema.String, known: Known, focused: Focused },\",\"  Resumed: { account: Schema.String, known: Known },\")\n    one(\"Resumed: ({ account, known, focused }) => listed(known, focused, {\",\"Resumed: ({ account, known }) => listed(known, null, {\")\n    one(\"AccountsMessage.Resumed({ account, known: now(), focused: focusedPart() })\",\"AccountsMessage.Resumed({ account, known: now() })\")\nif \"delay\" in v:\n    a=[l for l in t.split(\"\\n\") if \"return AccountsMessage.Resumed({\" in l][0]\n    one(a,a.replace(\"return \",\"const resumed = \")+\"\\n      yield* Effect.sleep(\"+os.environ[\"DELAY\"]+\");\\n      return resumed;\")\np.write_text(t)\nP\nred=0\nfor d in 0 5 15 30 60 120; do git checkout -q -- src; VARIANT=delay-fixed DELAY=$d python3 /tmp/patch.py; bunx playwright test accounts.e2e.ts -g \"Tab reaches Resume, Enter sends it\" --project=webkit --project=chromium --repeat-each=10 > out.txt 2>&1 || red=1; echo \"RESULT delay-fixed delay $d ms: $(grep -E \"^ +[0-9]+ (passed|failed|flaky)\" out.txt | tr -s \" \" | tr \"\\n\" \";\")\"; done; git diff --stat; exit $red"
+        }
+      ],
+      "concurrency": {
+        "group": "slot-linux-7",
+        "queue": "max"
+      }
+    },
+    "whole": {
+      "name": "repair, whole page tests",
+      "runs-on": "ubuntu-latest",
+      "timeout-minutes": 25,
+      "env": {
+        "CARGO_TERM_COLOR": "never",
+        "CARGO_INCREMENTAL": "0"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "repository": "ownmcp/ownmcp",
+            "ref": "349a98b7955733458936d84d05ca2251e98ec798"
+          }
+        },
+        {
+          "run": "git log -1 --format='%H %T'"
+        },
+        {
+          "name": "Require the lockfile and an exact Bun pin",
+          "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "with": {
+            "bun-version": "${{ env.BUN_PIN }}"
+          }
+        },
+        {
+          "name": "Compare the installed Bun with the pin",
+          "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "name": "Describe the packages of the WebView",
+          "id": "webview-debs",
+          "if": "runner.os == 'Linux'",
+          "run": "bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh describe platform >> \"$GITHUB_OUTPUT\""
+        },
+        {
+          "id": "webview-debs-cache",
+          "if": "runner.os == 'Linux'",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "${{ steps.webview-debs.outputs.path }}",
+            "key": "${{ steps.webview-debs.outputs.key }}",
+            "restore-keys": "${{ steps.webview-debs.outputs.prefix }}"
+          }
+        },
+        {
+          "name": "Install the system libraries of the WebView",
+          "if": "runner.os == 'Linux'",
+          "run": "bash .github/apt-packages.sh install platform"
+        },
+        {
+          "name": "Install the pinned Rust toolchain",
+          "run": "bun scripts/rust-toolchain.ts"
+        },
+        {
+          "id": "bun-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.bun/install/cache",
+            "key": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}",
+            "restore-keys": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
+          }
+        },
+        {
+          "id": "cargo-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/registry/index\n~/.cargo/registry/cache\n~/.cargo/git/db\n",
+            "key": "cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/rust-toolchain.toml', 'apps/desktop/Cargo.lock') }}",
+            "restore-keys": "cargo-${{ runner.os }}-${{ runner.arch }}-"
+          }
+        },
+        {
+          "run": "bun install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "name": "Build the interface",
+          "run": "bun run --cwd apps/desktop build"
+        },
+        {
+          "name": "Test the interface",
+          "run": "bun run test apps/desktop"
+        },
+        {
+          "name": "Browsers",
+          "working-directory": "apps/desktop",
+          "run": "bun ../../scripts/apt-get.ts install --no-install-recommends libasound2t64 libavif16 libevent-2.1-7t64 libgraphene-1.0-0 libgstreamer-plugins-bad1.0-0 libgtk-4-1 libmanette-0.2-0 libx264-165 fonts-wqy-microhei\nbunx playwright install webkit chromium"
+        },
+        {
+          "name": "run",
+          "working-directory": "apps/desktop",
+          "shell": "bash",
+          "run": "cat > /tmp/patch.py <<'P'\nimport os,pathlib\np=pathlib.Path(\"src/effect/pages/Accounts.ts\") if pathlib.Path(\"src/effect/pages\").exists() else pathlib.Path(\"apps/desktop/src/effect/pages/Accounts.ts\"); t=p.read_text(); v=os.environ[\"VARIANT\"]\ndef one(a,b):\n    global t; assert t.count(a)==1,(t.count(a),a); t=t.replace(a,b)\nif \"fixed\" in v:\n    one(\"  Resumed: { account: Schema.String, known: Known, focused: Focused },\",\"  Resumed: { account: Schema.String, known: Known },\")\n    one(\"Resumed: ({ account, known, focused }) => listed(known, focused, {\",\"Resumed: ({ account, known }) => listed(known, null, {\")\n    one(\"AccountsMessage.Resumed({ account, known: now(), focused: focusedPart() })\",\"AccountsMessage.Resumed({ account, known: now() })\")\nif \"delay\" in v:\n    a=[l for l in t.split(\"\\n\") if \"return AccountsMessage.Resumed({\" in l][0]\n    one(a,a.replace(\"return \",\"const resumed = \")+\"\\n      yield* Effect.sleep(\"+os.environ[\"DELAY\"]+\");\\n      return resumed;\")\np.write_text(t)\nP\nVARIANT=fixed python3 /tmp/patch.py && git diff && bun run check && bunx playwright test accounts.e2e.ts removal.e2e.ts sign-in.e2e.ts rereads.e2e.ts"
+        }
+      ],
+      "concurrency": {
+        "group": "slot-linux-8",
+        "queue": "max"
+      }
+    }
+  }
+}
