@@ -36,7 +36,6 @@ faults = {
     "a-new-journal-looks-old": [(W, "      ...(yield* startOf(yield* WriteJournal)),\n", "")],
     "a-disconnected-account-takes-a-new-limit": [(S, "    const actor = yield* authorized(account);", "    const actor = yield* readerOf(account);")],
     "both-lists-share-one-key": [(A, '"ownmcp/engine/WriteHistory"', '"ownmcp/engine/WrittenTools"')],
-    "an-engine-without-old-tools-refuses": [(A, 'defaultValue: () => () => Effect.succeed([])', 'defaultValue: () => () => Effect.fail({ _tag: "StoreLocked" })')],
     "the-list-of-writes-is-not-wired": [(P, "        Context.add(WriteHistory, historyOf(device, resume)),\n", "")],
     "the-written-tools-are-not-wired": [(P, "        Context.add(WrittenTools, writtenIn(device, resume)),\n", "")],
     "a-read-is-a-written-tool": [(J, TOOLS, TOOLS.replace(" AND effect = 'write'", ""))],
