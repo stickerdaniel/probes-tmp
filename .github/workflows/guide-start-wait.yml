@@ -1,0 +1,32 @@
+name: guide start wait
+on:
+  push:
+    branches: [probe/ownmcp-guide-start-wait]
+permissions:
+  contents: read
+concurrency:
+  group: guide-start-wait-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  linux:
+    concurrency:
+      group: slot-linux-2
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: b2913810787d7d0646b13248f60b7305d83d2eaa, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5, no-cache: true }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: The tests of the package and the guides
+        run: bun test --timeout 60000 ./scripts/release/deb.test.ts ./scripts/package-inputs.test.ts ./apps/engine/src/guides.test.ts
+      - name: The old text is red
+        if: ${{ !cancelled() }}
+        run: |
+          printf '\nIf it says DesktopAppNotRunning, the start took too long.\n' >> docs/guides/local.md
+          if bun test --timeout 60000 ./scripts/release/deb.test.ts; then echo "FAULT stayed green"; exit 1; else echo "FAULT is red"; fi
