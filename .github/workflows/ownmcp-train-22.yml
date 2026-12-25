@@ -1,5 +1,5 @@
 {
-  "name": "ownmcp joined 84bc1db7",
+  "name": "ownmcp joined 060b6590",
   "on": {
     "push": {
       "branches": [
@@ -33,7 +33,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "84bc1db7e0d74793b45aa72efbbeeb20187bac00"
+            "ref": "060b6590fe98ea4c4e537aa1bd0b79b92ee1c1fb"
           }
         },
         {
@@ -255,7 +255,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-check-linux-2",
+        "group": "slot-check-linux-5",
         "queue": "max"
       }
     },
@@ -269,7 +269,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "84bc1db7e0d74793b45aa72efbbeeb20187bac00"
+            "ref": "060b6590fe98ea4c4e537aa1bd0b79b92ee1c1fb"
           }
         },
         {
@@ -393,7 +393,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-check-linux-3",
+        "group": "slot-check-linux-6",
         "queue": "max"
       }
     },
@@ -411,7 +411,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "84bc1db7e0d74793b45aa72efbbeeb20187bac00"
+            "ref": "060b6590fe98ea4c4e537aa1bd0b79b92ee1c1fb"
           }
         },
         {
@@ -566,7 +566,7 @@
           "env": {
             "WEBKIT_DISABLE_DMABUF_RENDERER": "1"
           },
-          "run": "${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\"' || '' }} cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test grants --test links --test sidebar"
+          "run": "${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\"' || '' }} cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test grants --test links --test sidebar --test registry"
         },
         {
           "name": "Switch the display to a mode below 1280 by 800",
@@ -664,7 +664,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-check-linux-4",
+        "group": "slot-check-linux-7",
         "queue": "max"
       }
     },
@@ -693,7 +693,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "84bc1db7e0d74793b45aa72efbbeeb20187bac00"
+            "ref": "060b6590fe98ea4c4e537aa1bd0b79b92ee1c1fb"
           }
         },
         {
@@ -942,7 +942,7 @@
           "env": {
             "WEBKIT_DISABLE_DMABUF_RENDERER": "1"
           },
-          "run": "${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\"' || '' }} cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test grants --test links --test sidebar"
+          "run": "${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\"' || '' }} cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test grants --test links --test sidebar --test registry"
         },
         {
           "name": "Switch the display to a mode below 1280 by 800",
