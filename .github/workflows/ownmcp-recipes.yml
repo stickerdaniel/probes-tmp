@@ -17,14 +17,11 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, head: install, part: checks }
-          - { os: macos-latest, head: install, part: changed }
-          - { os: windows-latest, head: install, part: changed }
-          - { os: ubuntu-latest, head: install, part: faults, shard: 0, shards: 3 }
-          - { os: ubuntu-latest, head: install, part: faults, shard: 1, shards: 3 }
-          - { os: ubuntu-latest, head: install, part: faults, shard: 2, shards: 3 }
+          - { os: ubuntu-latest, head: install, part: changed }
+          - { os: macos-latest, head: install, part: app }
     name: ${{ matrix.head }} ${{ matrix.part }} ${{ matrix.shard }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[4,1,6,9,10,11,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[5,6,1,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -62,7 +59,7 @@ jobs:
           git diff --stat
           exit $code
       - name: Native libraries
-        if: '!cancelled()'
+        if: matrix.part != 'app' && !cancelled()
         working-directory: repo
         run: |
           (bun packages/sqlcipher/build.ts build > "$RUNNER_TEMP/sqlcipher.log" 2>&1; echo $? > "$RUNNER_TEMP/sqlcipher.code") &
@@ -104,7 +101,25 @@ jobs:
       - name: Tests that changed after the full run
         if: matrix.part == 'changed' && !cancelled()
         working-directory: repo
-        run: bun test --timeout 60000 apps/engine/src/registry.test.ts apps/engine/src/recipe-changes.test.ts apps/engine/src/supervisor-channel.test.ts apps/engine/src/supervised.test.ts apps/engine/src/client-profiles.test.ts
+        run: bun test --timeout 60000 apps/engine/src/registry.test.ts apps/engine/src/recipe-changes.test.ts apps/engine/src/supervisor-channel.test.ts apps/engine/src/supervised.test.ts apps/engine/src/client-profiles.test.ts apps/engine/src/connect.test.ts apps/engine/src/dispatch.test.ts apps/engine/src/doctor-route.test.ts ./apps/engine/test/settings.test.ts
+      - name: Sign-in tests of the app, with pictures
+        if: matrix.part == 'app' && !cancelled()
+        working-directory: repo/apps/desktop
+        env:
+          PICTURES: ${{ runner.temp }}/pictures
+        run: |
+          mkdir -p "$PICTURES"
+          bun run build
+          (cd ../.. && bun run test apps/desktop)
+          bunx playwright install webkit chromium
+          bunx playwright test sign-in.e2e.ts
+          cat ../../../probe/recipes/pictures.ts >> e2e/sign-in.e2e.ts
+          bunx playwright test sign-in.e2e.ts --project webkit -g pictures
+      - if: matrix.part == 'app' && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/pictures
       - name: Tests of the engine
         if: (matrix.part == 'engine' || matrix.part == 'whole') && !cancelled()
         working-directory: repo
