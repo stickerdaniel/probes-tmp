@@ -1,0 +1,56 @@
+name: ownmcp desktop
+on:
+  push:
+    branches: [probe/ownmcp-recipes-desktop]
+permissions:
+  contents: read
+concurrency:
+  group: ownmcp-recipes-desktop
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    name: desktop ${{ matrix.os }}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[8,9,10,11,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 2945510d1326329f2e35e05b8ad1b455da31d9fc
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - name: Install the system libraries of the WebView
+        if: runner.os == 'Linux'
+        run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh install platform
+      - name: Install the pinned Rust toolchain
+        run: bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build the interface
+        run: bun run --cwd apps/desktop build
+      - name: Check the format
+        if: runner.os == 'Linux'
+        working-directory: apps/desktop
+        run: cargo fmt --all --check
+      - name: Test the workspace
+        if: '!cancelled()'
+        working-directory: apps/desktop
+        run: cargo test --locked --workspace --no-fail-fast
+      - name: Lint the shell
+        if: '!cancelled()'
+        working-directory: apps/desktop
+        run: cargo clippy --locked --workspace --all-targets
