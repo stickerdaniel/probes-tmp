@@ -72,10 +72,10 @@
           "run": "bunx playwright install --with-deps webkit chromium"
         },
         {
-          "name": "Hold port 4173 with a first preview and print its line",
+          "name": "Print the line of Vite, then hold port 4173 with another server",
           "working-directory": "apps/desktop",
           "timeout-minutes": 3,
-          "run": "bun run build:gate > /dev/null 2>&1\nnohup bun run preview:gate > \"$RUNNER_TEMP/first.log\" 2>&1 &\nuntil grep -q localhost \"$RUNNER_TEMP/first.log\"; do sleep 0.3; done\ncat -v \"$RUNNER_TEMP/first.log\"\ncurl -s -o /dev/null -w '4173 answers %{http_code}\\n' http://localhost:4173/\n"
+          "run": "bun run build:gate > /dev/null 2>&1\nbun run preview:gate > \"$RUNNER_TEMP/first.log\" 2>&1 &\nuntil grep -q localhost \"$RUNNER_TEMP/first.log\"; do sleep 0.3; done\ncat -v \"$RUNNER_TEMP/first.log\"\nkill $(lsof -ti tcp:4173 -s tcp:listen)\nwhile lsof -ti tcp:4173 -s tcp:listen; do sleep 0.3; done\nnohup node -e 'require(\"http\").createServer((q, s) => s.end(\"another server\")).listen(4173, \"localhost\")' > /dev/null 2>&1 &\nuntil curl -sf http://localhost:4173/; do sleep 0.3; done\n"
         },
         {
           "name": "Run times beside it",
@@ -98,7 +98,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-8",
+        "group": "slot-linux-11",
         "queue": "max"
       }
     }
