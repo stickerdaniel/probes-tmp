@@ -123,18 +123,12 @@ const windowsEntry = { ...leftEntry, destination: "C:\\Users\\alex\\AppData\\Roa
 
 const toCheck = "Check the settings of Claude";
 
+const fromList = async (page: Page) => (await connect(page, "Claude"), await named(page, "Install OwnMCP in Claude"));
+
 const scenes: Readonly<Record<string, Scene>> = {
-  "1-connect": claudePage({ ...gone, connects: old ? byEntry : bundle }, install),
-  "2-connect-steps": claudePage({ ...gone, connects: old ? byEntry : bundle }, async (page) => (await install(page), await dialog(page).getByRole("button", { name: old ? "Show the text" : "If Claude does not ask" }).click())),
-  "5-disconnected": claudePage({ ...claude, undoes: old ? leftEntry : left }, leave("Claude is disconnected")),
-  ...(old
-    ? {}
-    : {
-        "3-not-opened": claudePage({ ...gone, connects: bundle, opensClaude: false }, install),
-        "4-installed": claudePage({ ...gone, connects: bundle }, async (page) => (await install(page), await change(page, claude), await named(page, "Added to Claude"))),
-        "6-extension-and-changed": claudePage({ ...claude, undoes: { ...left, alsoLeft: "changed" } }, leave(toCheck)),
-        "7-entry-and-unreadable": claudePage({ ...claude, undoes: { ...windowsEntry, alsoLeft: "unreadable" } }, leave(toCheck)),
-      }),
+  "0-list": { state: codex, go: open },
+  "1-from-the-list": { state: { ...codex, connects: bundle }, go: fromList },
+  "4-from-the-list-installed": { state: { ...codex, connects: bundle }, go: async (page) => (await fromList(page), await change(page, claude), await named(page, "Added to Claude")) },
 };
 
 const ipc = await bundled(new URL(inApp("e2e/ipc.ts")));
