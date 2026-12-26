@@ -2,7 +2,6 @@ param([string]$Rules)
 $ErrorActionPreference = 'Stop'
 $step = 'start'
 . "$PSScriptRoot\window.ps1"
-Add-Type -AssemblyName System.Drawing
 $rule = Get-Content $Rules -Raw -Encoding UTF8 | ConvertFrom-Json
 $owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
 $security = New-Object System.IO.Pipes.PipeSecurity
@@ -22,44 +21,24 @@ function Page-Of($path, $document, $open, $secret) {
   'another'
 }
 
-function Print-Of([IntPtr]$handle) {
-  $edges = New-Object Keys+Edges
-  if (-not [Keys]::GetWindowRect($handle, [ref]$edges)) { return }
-  $print = New-Object System.Drawing.Bitmap ($edges.Right - $edges.Left), ($edges.Bottom - $edges.Top)
-  $brush = [System.Drawing.Graphics]::FromImage($print)
-  $canvas = $brush.GetHdc()
-  $done = [Keys]::PrintWindow($handle, $canvas, 2)
-  $brush.ReleaseHdc($canvas)
-  if ($done) { @{ image = $print; left = $edges.Left; top = $edges.Top } }
-}
-
-function Keep-Picture([string]$user) {
+function Tell-Page {
   $window = Chrome-Window
   if (-not $window) { return }
+  $known = @('login', 'checkpoint', 'challenge', 'uas', 'feed', 'in') + @(@($rule.start) + $rule.form + $rule.code + $rule.done | ForEach-Object { $_.Split('/*'.ToCharArray()) })
+  $place = Place-Of $window
+  $path = if ($place) { @($place.AbsolutePath.Split('/') | Where-Object { $_ } | ForEach-Object { "/$(if ($_ -cin $known) { $_ } else { [char]0x2026 })" }) -join '' }
+  $count = @{ Edit = 0; Button = 0; Hyperlink = 0; Image = 0 }
+  $text = ''
   $document = $window.FindFirst('Descendants', $documents)
-  if (-not $document) { return }
-  $print = Print-Of ([IntPtr]$window.Current.NativeWindowHandle)
-  if (-not $print) { return }
-  $name = $user.Split('@')[0]
-  $area = $document.Current.BoundingRectangle
-  $whole = New-Object System.Drawing.Rectangle 0, 0, ([int]$area.Width), ([int]$area.Height)
-  $picture = New-Object System.Drawing.Bitmap $whole.Width, $whole.Height
-  $brush = [System.Drawing.Graphics]::FromImage($picture)
-  $brush.Clear([System.Drawing.Color]::Black)
-  $hidden = @()
-  foreach ($one in $document.FindAll('Descendants', $any)) {
-    $kind = $one.Current.ControlType.ProgrammaticName.Split('.')[1]; $words = "$($one.Current.Name)"; $b = $one.Current.BoundingRectangle
-    if ($b.IsEmpty -or $one.Current.IsOffscreen) { continue }
-    $place = [System.Drawing.Rectangle]::Intersect($whole, (New-Object System.Drawing.Rectangle ([int]($b.Left - $area.Left)), ([int]($b.Top - $area.Top)), ([int]$b.Width), ([int]$b.Height)))
-    if ($place.IsEmpty) { continue }
-    if ($kind -in 'Edit', 'Image', 'ComboBox' -or $words -match '@|\d{2}' -or $words.Contains($name)) { if ($kind -notin 'Document', 'Group', 'Pane', 'Custom') { $hidden += $place }; continue }
-    if ($kind -notin 'Text', 'Button', 'Hyperlink' -or -not $words.Trim()) { continue }
-    $from = New-Object System.Drawing.Rectangle ($place.X + [int]($area.Left - $print.left)), ($place.Y + [int]($area.Top - $print.top)), $place.Width, $place.Height
-    $brush.DrawImage($print.image, $place, $from, [System.Drawing.GraphicsUnit]::Pixel)
+  if ($document) {
+    foreach ($one in $document.FindAll('Descendants', $any)) {
+      $kind = $one.Current.ControlType.ProgrammaticName.Split('.')[1]
+      if ($count.ContainsKey($kind) -and -not $one.Current.IsOffscreen) { $count[$kind]++ }
+      $text += " $($one.Current.Name)".ToLowerInvariant()
+    }
   }
-  foreach ($place in $hidden) { $place.Inflate(3, 3); $brush.FillRectangle([System.Drawing.Brushes]::Black, $place) }
-  $picture.Save("$PSScriptRoot\unknown.png", [System.Drawing.Imaging.ImageFormat]::Png)
-  Say 'kept a picture without inputs'
+  $signs = @($rule.signs.PSObject.Properties | Where-Object { @($_.Value | Where-Object { $text.Contains($_) }).Count } | ForEach-Object { $_.Name })
+  Say "unknown page $($place.Authority)$path, fields $($count.Edit), buttons $($count.Button), links $($count.Hyperlink), images $($count.Image), words $(if ($signs) { $signs -join ' ' } else { 'none' })"
 }
 
 try {
@@ -115,7 +94,7 @@ try {
   Say 'signed in, window closed'
 } catch {
   $why = $_.Exception; while ($why.InnerException -and $why -isnot [Ended]) { $why = $why.InnerException }
-  if ($step -in 'window', 'address', 'form', 'answer', 'answer to the code') { try { Keep-Picture $user } catch { Say "no picture, an error of the kind $($_.Exception.GetType().Name)" } }
+  if ($step -in 'window', 'address', 'form', 'answer', 'answer to the code') { try { Tell-Page } catch { Say "unknown page, an error of the kind $($_.Exception.GetType().Name)" } }
   if ($why -is [Ended]) { Say "stopped: $($why.Message)" } else { Say "stopped: an error of the kind $($why.GetType().Name) at the step $step" }
 } finally {
   $password = $null; $code = $null
