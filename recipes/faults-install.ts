@@ -45,6 +45,11 @@ const faults: ReadonlyArray<Fault> = [
   { name: "a withdrawal before the install is overwritten", tests: [changesTest], edits: [[changes, "(withdrawnAt.get(next.recipe) ?? 0) < begun", "begun > 0"]] },
   { name: "sign-ins wait while the disk refuses", tests: [registry], edits: [[loop, "Effect.map(deciding(integration), (decided)", "Effect.map(Effect.retry(deciding(integration), storeEvery), (decided)"]] },
   { name: "the recipe changes under a running repair", tests: [registry], edits: [[at("connect.ts"), "if (running.length > 0) return", "if (running.length < 0) return"]] },
+  { name: "a recipe is stored without a look at the newest list", tests: [registry], edits: [[loop, "withdrawn: isOff(bytes), entry: bytes", "withdrawn: false, entry: bytes"]] },
+  { name: "doctor prints the name as it is", tests: [at("doctor-route.test.ts")], edits: [[at("doctor.ts"), "${oneLine(label, labelLength)}", "${label}"]] },
+  { name: "a recipe takes a name of OwnMCP", tests: ["packages/format/document.test.ts"], edits: [["packages/format/document.ts", "tool.startsWith(reservedToolPrefix)", "tool === reservedToolPrefix"]] },
+  { name: "a recipe of the registry takes a name of OwnMCP", tests: [registry], edits: [["packages/format/document.ts", "tool.startsWith(reservedToolPrefix)", "tool === reservedToolPrefix"]] },
+  { name: "a request goes out before the endpoint", tests: [at("supervisor-channel.test.ts"), at("supervised.test.ts")], edits: [[at("supervised.ts"), "Effect.andThen(Deferred.await(announced), answered(call))", "answered(call)"]] },
 ];
 
 await planted(faults);
