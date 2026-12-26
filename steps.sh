@@ -15,8 +15,9 @@ case "$1" in
     step bun test --timeout 60000 packages/actions apps/desktop/src
     step bun test --timeout 60000 apps/engine/src/clients apps/engine/src/client-connect.test.ts apps/engine/src/client-setup.test.ts
     step bun run e2e:connect-client
-    sed -i 's/client === "grok-build" ?/client === "grok-terminal" ?/' packages/actions/reports.ts; git diff --stat
-    bun test packages/actions/reports.test.ts; echo "PLANTED FAULT exit $?"
+    planted() { git diff --stat; bun test packages/actions/reports.test.ts packages/actions/clients.test.ts 2>&1 | grep -E "^\(fail\)|^ *[0-9]+ (pass|fail)" | sort -u | sed "s/^/PLANTED $1: /"; git checkout -q -- packages docs; }
+    sed -i 's/client === "grok-build" ?/client === "grok-terminal" ?/' packages/actions/reports.ts; planted another-assistant
+    bun -e 'const f="docs/clients/evidence.json";const d=JSON.parse(require("fs").readFileSync(f,"utf8"));d.rows.pop();require("fs").writeFileSync(f,JSON.stringify(d,null,2)+"\n")'; planted no-row
     ;;
   command)
     step bun run e2e:command
