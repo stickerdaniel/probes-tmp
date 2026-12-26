@@ -49,6 +49,10 @@ foreach ($case in $Cases.Split(',')) {
     $text = [System.IO.File]::ReadAllText('C:\run\typist.ps1'); $raw = $text.Replace('if ($_ -cin $known) { $_ } else { [char]0x2026 }', '$_')
     if ($raw -eq $text) { "BROKEN $case"; $bad++; continue }
     [System.IO.File]::WriteAllText('C:\run\typist-fault.ps1', $raw); $typist = 'typist-fault.ps1'
+  } elseif ($fault -eq 'temp') {
+    $text = [System.IO.File]::ReadAllText('C:\run\typist.ps1'); $raw = $text.Replace('  $signs = @(', '  [System.IO.File]::WriteAllText("$env:TEMP\page.txt", $text); $signs = @(')
+    if ($raw -eq $text) { "BROKEN $case"; $bad++; continue }
+    [System.IO.File]::WriteAllText('C:\run\typist-fault.ps1', $raw); $typist = 'typist-fault.ps1'
   } elseif ($fault) {
     $text = [System.IO.File]::ReadAllText('C:\run\typist.ps1').Replace("`r`n", "`n")
     $line = "  Say 'typed the name and the password'"
@@ -75,8 +79,9 @@ foreach ($case in $Cases.Split(',')) {
   Remove-Item C:\run\typist-fault.ps1 -ErrorAction Ignore
   $log = [System.IO.File]::ReadAllText('C:\run\rehearsal.log')
   $check = Start-Quiet $ps "-NoProfile -ExecutionPolicy Bypass -File C:\run\check.ps1 -Since $since"
-  Tell $check @($user, $password); $check.StandardInput.Close()
+  Tell $check @($user, $password, $letters); $check.StandardInput.Close()
   $report = @($check.StandardOutput.ReadToEnd().Trim().Split("`n") | ForEach-Object { $_.Trim() })
+  Remove-Item "$env:TEMP\page.txt" -ErrorAction Ignore
   $heard = ($words -join '|')
   $here = $heard.Contains($password) -or $heard.Contains($user) -or $log.Contains($password) -or $log.Contains($user) -or "$heard$log".Contains($password.Substring(0, 13))
   $found = $here -or -not ($report[-1] -like '*found 0')

@@ -19,7 +19,8 @@ $forms = for ($i = 0; $i -lt $needles.Count; $i++) {
 $found = 0; $kept = 0; $files = 0
 function Test-Text([string]$text, [string]$where) {
   foreach ($form in $forms) {
-    if ($text.IndexOf($form.text, [StringComparison]::Ordinal) -lt 0) { continue }
+    if ($form.needle -gt 2 -and $where -like 'C:\run\folder\*') { continue }
+    if ($text.IndexOf($form.text, $(if ($form.needle -gt 2) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal })) -lt 0) { continue }
     if ($form.needle -eq 1 -and $where -match '\\folder\\browser\\[0-9a-f]+\\profile\\(.+)$') { $script:kept++; "KEPT BY CHROME the name in $($Matches[1])"; continue }
     $script:found++; "FOUND value $($form.needle) as $($form.way) in $where"
   }
