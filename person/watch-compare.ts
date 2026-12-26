@@ -46,7 +46,7 @@ const front = createServer((client) => {
   client.on("data", (chunk) => {
     const text = chunk.toString("latin1");
     if (text.startsWith("GET / HTTP/1.1\r\n")) heads.push(text.split("\r\n\r\n")[0] ?? "");
-    server.write(chunk);
+    setTimeout(() => server.writable && server.write(chunk), Number(process.env["LATENCY"] ?? 0));
   });
   server.on("data", (chunk) => void client.write(chunk));
   client.on("close", () => server.destroy()).on("error", () => server.destroy());
@@ -79,6 +79,7 @@ if (process.platform === "win32" && process.env["TYPED"] !== undefined) {
 }
 
 for (const [name, read] of Object.entries(readers)) {
+  if (process.env["ONLY"] !== undefined && name !== process.env["ONLY"]) continue;
   const [quiet, loud] = [watched(false), watched(true)];
   const without: Array<Map<string, string>> = [];
   const withWatch: Array<Map<string, string>> = [];
