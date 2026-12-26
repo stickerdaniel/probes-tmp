@@ -28,6 +28,7 @@ ACTIONS = "apps/engine/src/actions.ts"
 ERRORS = "packages/contracts/errors.ts"
 
 UNIT = "bun test --timeout 30000 ./apps/desktop/src/effect/assistant-state.test.ts ./apps/desktop/src/effect/assistant-connect-screen.test.ts ./apps/desktop/src/effect/assistant-disconnect-screen.test.ts ./packages/actions/clients.test.ts"
+REPORT = "bun test --timeout 30000 ./packages/actions/reports.test.ts"
 ENGINE = "bun test --timeout 60000 ./apps/engine/src/client-connect.test.ts ./packages/contracts/errors.test.ts"
 
 
@@ -154,8 +155,8 @@ faults = {
     "u43-the-second-yes-asks-again": (ui("names one and asks a second time"), [(END, 'screen.kind === "others" ? others : null, null)', "null, null)")]),
     "u43-the-second-question-names-nobody": (ui("asks a second time"), [(END, "const names = others.map((id) => nameOf({ id }));", "const names: ReadonlyArray<string> = [];")]),
     "u43-the-second-question-goes-while-it-works": (UNIT, [(ENDSCREEN, "const others = running ? confirmed : othersIn(disconnection.error);", "const others = running ? null : othersIn(disconnection.error);")]),
-    "u43-another-wrong-value-asks": (UNIT, [(ENDSCREEN, '? error.alsoEnds : undefined', '? (error.alsoEnds ?? []) : undefined')]),
-    "u43-the-end-changes-something-before-the-yes": (ui("says what ends and what stays"), [(APP, "const opened = $.evolve({ leaving: client, asksToLeave: true });", "const opened = $.evolve({ leaving: client, asksToLeave: true }).run(DisconnectAssistant.make({ client, confirmed: null, before: null }).pipe(Command.asNoop));"), (APP, "import { disconnections, ForgetDisconnection } from", "import { DisconnectAssistant, disconnections, ForgetDisconnection } from"), (APP, "ForgetDisconnection.layer, KeepFocus.layer", "ForgetDisconnection.layer, DisconnectAssistant.layer, KeepFocus.layer")]),
+    "u43-another-wrong-value-asks": (UNIT, [(ENDRUN, '? error.alsoEnds : undefined', '? (error.alsoEnds ?? []) : undefined')]),
+    "u43-the-end-changes-something-before-the-yes": (ui("says what ends and what stays"), [(APP, "return outdated ? opened.run(ForgetDisconnection.make({ client }).pipe(Command.asNoop)) : opened;", "return opened.run(DisconnectAssistant.make({ client, confirmed: null, before: null }).pipe(Command.asNoop));"), (APP, "import { disconnections, ForgetDisconnection, Running }", "import { DisconnectAssistant, disconnections, Running }")]),
     "u43-the-answer-closes-the-dialog": (ui("ends with the list behind it"), [(APP, 'asksToLeave: $.model.toList && route._tag === "Assistants"', "asksToLeave: false")]),
     "u43-the-answer-stays-on-the-page": (ui("ends with the list behind it"), [(END, 'disconnection?.step === "answered" ? next.emit(DisconnectEvents.Ended()) : next', 'disconnection === null ? next.emit(DisconnectEvents.Ended()) : next')]),
     "u43-the-focus-gets-lost": (ui("ends with the list behind it"), [(APP, "Dismissed: () => AppMessage.DismissedDisconnect(), Closed: () => AppMessage.ClosedDialog()", "Dismissed: () => AppMessage.DismissedDisconnect(), Closed: () => AppMessage.DismissedDisconnect()")]),
@@ -168,8 +169,8 @@ faults = {
     "u43-an-answer-nobody-saw-gets-lost": (ui("shows its answer to a person who comes back"), [(APP, "(!leaves.ended || leavingStep !== undefined)", "!leaves.ended")]),
     "u43-an-old-answer-comes-back": (ui("asks anew after the person connected"), [(APP, "return outdated ? opened.run(ForgetDisconnection.make({ client }).pipe(Command.asNoop)) : opened;", "return outdated ? opened : opened;")]),
     "u43-the-answer-goes-before-the-dialog": (ui("a disconnect shows its answer until the dialog"), [(END, "RequestedClose: () => $.emit(DisconnectEvents.Dismissed()),", "RequestedClose: () => ($.props.client === null ? $ : $.emit(DisconnectEvents.Dismissed()).run(ForgetDisconnection.make({ client: $.props.client }).pipe(Command.asNoop))),")]),
-    "u43-the-reason-speaks-of-a-connect": (ui("a disconnect says that the engine stopped"), [(END, "failureText(failure, disconnecting(name))", "failureText(failure, connecting(name))"), (END, "import { disconnecting, failureText }", "import { connecting, failureText }")]),
-    "u43-a-failure-is-not-told": (ui("a disconnect says that the answer got lost"), [(END, "failure === null ? null : failureLine(h, failureText(failure, disconnecting(name)))", "null")]),
+    "u43-the-reason-speaks-of-a-connect": (ui("a disconnect says that the engine stopped"), [(END, "failureText(failure.error, disconnecting(allOf([name, ...failure.others.map((id) => nameOf({ id }))]), failure.others.length > 0))", "failureText(failure.error, connecting(name))"), (END, "import { disconnecting, failureText }", "import { connecting, failureText }")]),
+    "u43-a-failure-is-not-told": (ui("a disconnect says that the answer got lost"), [(END, "failure === null ? null : failureLine(h, failureText(failure.error, disconnecting(allOf([name, ...failure.others.map((id) => nameOf({ id }))]), failure.others.length > 0)))", "null")]),
     "u43-changed-and-unreadable-are-swapped": (ui("says that the entry is"), [(END, "copy.leftText[entry](name)", 'copy.leftText[entry === "changed" ? "unreadable" : entry === "unreadable" ? "changed" : entry](name)')]),
     "u43-the-command-is-not-there": (ui("copies the command that removes the entry"), [(END, "left?.step?.step.command === undefined ? null : textOf(left.step.step)", "null")]),
     "u43-the-step-names-no-file": (ui("names the entry and the file"), [(END, 'copy.remove(step.step.key, step.destination)', 'copy.remove(step.step.key, "")')]),
@@ -194,6 +195,18 @@ faults = {
     "u43-cancel-keeps-the-question": (ui("starts with the first question the next time"), [(END, "$.emit(DisconnectEvents.Closed()).run(ForgetDisconnection.make({ client: $.props.client }).pipe(Command.asNoop))", "$.emit(DisconnectEvents.Closed())")]),
     "u43-the-page-reads-once-a-minute": (ui("the page reads the state again within seconds"), [(APP, "model.choosing || connecting || leavingNow ? often", "model.choosing || connecting ? often")]),
     "u43-a-long-file-name-leaves-the-dialog": (ui("fits a window of 600 px"), [(END, "text-muted-foreground text-pretty wrap-anywhere", "text-muted-foreground text-pretty")]),
+    "u43-a-held-enter-presses-again": (ui("needs a new press for its answer"), [(KIT, "if (!event.repeat ||", "if (event.repeat || !event.repeat ||")]),
+    "u43-old-names-come-back": (ui("starts with the first question when the names came"), [(APP, 'step === "asked" || (step', '(step')]),
+    "u43-a-stored-failure-is-dropped": (ui("that failed after the person closed the dialog"), [(APP, 'step === "asked" || (step', 'step === "asked" || step === "stopped" || (step')]),
+    "u43-a-changed-entry-promises-the-end": (ui("says that the entry is changed"), [(ENDSCREEN, 'new Set<Entry>(["changed", ', "new Set<Entry>([")]),
+    "u43-an-unreadable-file-promises-the-end": (ui("says that the entry is unreadable"), [(ENDSCREEN, '"other", "unreadable"]', '"other"]')]),
+    "u43-an-unread-old-result-promises-the-end": (ui("read as unreadable"), [(ENDSCREEN, '"other", "unreadable"]', '"other"]')]),
+    "u43-the-report-promises-the-end": (REPORT, [(REPORTS, ": toCheck(entryLeft[result.reason]);", ": `${ended} ${entryLeft[result.reason]}`;")]),
+    "u43-the-report-of-an-old-result-promises-the-end": (REPORT, [(REPORTS, 'result.observed === "unreadable" ? toCheck(entryLeft.unreadable) : ended', "ended")]),
+    "u43-another-entry-promises-the-end": (ui("read as foreign_entry"), [(ENDSCREEN, '"changed", "other", ', '"changed", ')]),
+    "u43-the-report-of-another-entry-promises-the-end": (REPORT, [(REPORTS, 'if (result.observed === "foreign_entry") return', 'if (result.observed === "absent") return')]),
+    "u43-a-lost-answer-names-one": (ui("names the others too when the answer"), [(ENDSCREEN, "others: confirmed ?? []", "others: []")]),
+    "u43-a-repeated-question-is-armed": (ui("neither from a double click"), [(END, "$.evolve({ disconnection, armed: false, ", "$.evolve({ disconnection, ")]),
     "u43-the-refusal-keeps-the-names-for-itself": (ENGINE, [(ACTIONS, "{ alsoEnds: others }", "{ alsoEnds: [] }")]),
     "real-u43-the-first-yes-takes-the-others-too": (real("changes nothing until the second yes"), [(ENDRUN, "others: confirmed !== null", "others: true")]),
     "real-u43-try-again-does-nothing": (real("Try again after a removal that failed"), [(END, "press(screen, copy.again, false, null, result)", "leave(dialog, copy.again)")]),

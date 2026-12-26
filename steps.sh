@@ -80,7 +80,7 @@ case "$1" in
     ;;
   faults-changed)
     (cd apps/desktop && bunx playwright install --with-deps chromium)
-    step python3 ../probe/faults.py ui --only=u43-the-button-loses-the-focus,u43-a-second-press-ends-the-others,u43-a-double-click-closes-the-second-question
+    step python3 ../probe/faults.py ui --only=u43-the-end-changes-something-before-the-yes,u43-an-answer-nobody-saw-gets-lost,u43-an-old-answer-comes-back,u43-the-reason-speaks-of-a-connect,u43-a-failure-is-not-told,u43-changed-and-unreadable-are-swapped,u43-a-lost-entry-is-not-told,u43-a-second-press-ends-the-others,u43-a-double-click-closes-the-second-question,u43-the-button-loses-the-focus,u43-a-held-enter-presses-again,u43-old-names-come-back,u43-a-stored-failure-is-dropped,u43-a-changed-entry-promises-the-end,u43-an-unreadable-file-promises-the-end,u43-an-unread-old-result-promises-the-end,u43-another-entry-promises-the-end,u43-a-lost-answer-names-one,u43-a-repeated-question-is-armed
     ;;
   faults-real)
     command -v openbox >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends openbox xvfb xauth x11-utils xdotool)

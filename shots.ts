@@ -104,7 +104,13 @@ const yes = async (page: Page) => (await ask(page), await press(page, "Disconnec
 
 const without = { profiles: [profile("claude-code", { ...used(2), disconnected: true }), ...codex.profiles], setup: [{ client: "claude-code", registration: { state: "absent" } }, ...codex.setup] };
 
-const ended = async (page: Page) => (await yes(page), await named(page, "Claude Code is disconnected"), await change(page, without), await page.locator("[data-location]").getByText("Codex", { exact: true }).first().waitFor());
+const endedWith = (registration: object, title = "Claude Code is disconnected") => async (page: Page) => (await yes(page), await named(page, title), await change(page, { ...without, setup: [{ client: "claude-code", registration }, ...codex.setup] }), await page.locator("[data-location]").getByText("Codex", { exact: true }).first().waitFor());
+
+const ended = endedWith({ state: "absent" });
+
+const entryStays = endedWith({ state: "valid", profile: "claude-code" });
+
+const toCheck = "Check the settings of Claude Code";
 
 type Scene = { readonly state: State; readonly at?: string; readonly shown?: string; readonly go?: (page: Page) => Promise<unknown> };
 
@@ -125,15 +131,17 @@ const scenes: Readonly<Record<string, Scene>> = {
   "6-others": onPage({ undoes: shared }, async (page) => (await twice(page), await dialog(page).locator("button[aria-disabled=true]").waitFor({ state: "detached" }))),
   "7-done": onPage({ undoes: removed }, ended),
   "8-done-with-others": onPage({ undoes: { ...removed, alsoDisconnected: ["codex-cli"] } }, async (page) => (await yes(page), await named(page, "Claude Code is disconnected"), await change(page, { profiles: [profile("claude-code", { disconnected: true, programs: ["claude-code", "codex-cli"] })], setup: ["claude-code", "codex-cli"].map((client) => ({ client, registration: { state: "absent" } })) }), await page.locator("[data-location]").getByText("Connect your first assistant").waitFor())),
-  "9-left-command": onPage({ undoes: managed }, ended),
-  "10-left-command-shown": onPage({ undoes: managed }, async (page) => (await ended(page), await dialog(page).getByRole("button", { name: "Show the text" }).click())),
-  "11-left-no-command": onPage({ undoes: { ...managed, step: keyOnly } }, ended),
-  "12-changed": onPage({ undoes: { state: "entry_left", reason: "changed" } }, ended),
-  "13-unreadable": onPage({ undoes: { state: "entry_left", reason: "unreadable" } }, ended),
-  "14-failed": onPage({ undoes: { state: "entry_left", reason: "failed" } }, ended),
-  "15-failed-again": onPage({ undoes: { state: "entry_left", reason: "failed" } }, async (page) => (await ended(page), await change(page, { holding: ["client undo"] }), await press(page, "Try again"), await dialog(page).getByText("Disconnecting", { exact: true }).waitFor())),
+  "9-left-command": onPage({ undoes: managed }, entryStays),
+  "10-left-command-shown": onPage({ undoes: managed }, async (page) => (await entryStays(page), await dialog(page).getByRole("button", { name: "Show the text" }).click())),
+  "11-left-no-command": onPage({ undoes: { ...managed, step: keyOnly } }, entryStays),
+  "12-changed": onPage({ undoes: { state: "entry_left", reason: "changed" } }, endedWith({ state: "changed" }, toCheck)),
+  "13-unreadable": onPage({ undoes: { state: "entry_left", reason: "unreadable" } }, endedWith({ state: "unknown" }, toCheck)),
+  "14-failed": onPage({ undoes: { state: "entry_left", reason: "failed" } }, entryStays),
+  "15-failed-again": onPage({ undoes: { state: "entry_left", reason: "failed" } }, async (page) => (await entryStays(page), await change(page, { holding: ["client undo"] }), await press(page, "Try again"), await dialog(page).getByText("Disconnecting", { exact: true }).waitFor())),
   "16-by-hand": onPage({ undoes: { ...removed, maybeByHand: "default" } }, ended),
   "17-failure": onPage({ undoes: refused("EngineStopped") }, async (page) => (await yes(page), await dialog(page).getByRole("alert").waitFor())),
+  "19-lost-answer-of-two": onPage({ undoes: shared }, async (page) => (await twice(page), await change(page, { undoes: refused("OutcomeUnknown") }), await dialog(page).locator("button[aria-disabled=true]").waitFor({ state: "detached" }), await press(page, "Disconnect"), await dialog(page).getByRole("alert").waitFor())),
+  "20-another-entry": onPage({ undoes: { state: "unresolved", operation: "1", destination: "/home/alex/.claude.json", observed: "foreign_entry", step: removal } }, endedWith({ state: "changed" }, toCheck)),
   "18-page-after": onPage({ ...without }),
 };
 
