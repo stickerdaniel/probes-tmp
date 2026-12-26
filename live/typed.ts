@@ -9,7 +9,7 @@ const rounds = 24;
 const html = { "content-type": "text/html" };
 const values = "[history.length, outerWidth, outerHeight, innerWidth, innerHeight, screenX, screenY, document.visibilityState, document.hasFocus()].join('_')";
 const seen: Array<string> = [];
-let hops = 0;
+let hops = 0, asked = 0;
 const target = Bun.serve({
   port: 0, hostname: "127.0.0.1", idleTimeout: 60,
   fetch: async (request) => {
@@ -17,8 +17,9 @@ const target = Bun.serve({
     if (url.pathname === "/favicon.ico") return new Response("", { status: 204 });
     const again = url.searchParams.get("again");
     if (again === null) {
-      await Bun.sleep([0, 0, 30, 100][seen.length % 4] ?? 0);
-      return new Response(`<script>const first = ${values}, events = []; for (const type of ["focus", "blur", "resize"]) addEventListener(type, () => events.push(type)); setTimeout(() => location.replace("/?again=" + first + "_events:" + events.join("-")), 900)</script>`, { headers: html });
+      const late = [0, 0, 30, 100][asked++ % 4] ?? 0;
+      await Bun.sleep(late);
+      return new Response(`<script>const first = "late" + ${late} + "_" + ${values}, events = []; for (const type of ["focus", "blur", "resize"]) addEventListener(type, () => events.push(type)); setTimeout(() => location.replace("/?hop=${url.searchParams.get("hop") ?? ""}&again=" + first + "_events:" + events.join("-")), 900)</script>`, { headers: html });
     }
     seen.push(again);
     return new Response(url.searchParams.get("hop") === "1" ? `<script>setTimeout(() => { location.href = "http://localhost:${other.port}/" }, 400)</script>` : "good", { headers: html });
@@ -35,8 +36,8 @@ const other = Bun.serve({
 const said = (name: string) => {
   const counts = new Map<string, number>();
   for (const value of seen) counts.set(value, (counts.get(value) ?? 0) + 1);
-  const zero = seen.filter((value) => value.split("_")[1] === "0").length;
-  console.log(`PROOF ordinary ${process.platform} ${name}: ${seen.length} pages, outerWidth 0 in ${zero}, values ${JSON.stringify([...counts].slice(0, 12))}`);
+  const zero = seen.filter((value) => value.split("_")[2] === "0").length;
+  console.log(`PROOF ordinary ${process.platform} ${name}: ${seen.length} pages, outerWidth 0 in ${zero}, focus events in ${seen.filter((value) => value.includes("focus", value.indexOf("events:"))).length}, values ${JSON.stringify([...counts].slice(0, 40))}`);
 };
 const starts = async (...more: ReadonlyArray<string>) => {
   const home = mkdtempSync(path.join(process.platform === "win32" ? homedir() : tmpdir(), "ordinary-"));
@@ -45,6 +46,29 @@ const starts = async (...more: ReadonlyArray<string>) => {
   return { home, args, running, ends: async () => { running.kill(); await Promise.race([running.exited, Bun.sleep(5_000)]); await Bun.sleep(500); try { rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {} } };
 };
 
+if (process.env["PART"]?.endsWith("other")) {
+  const link = await starts(`http://localhost:${other.port}/`);
+  for (const end = Date.now() + 150_000; seen.length < rounds && Date.now() < end; ) await Bun.sleep(200);
+  said("link from another site");
+  await link.ends();
+  seen.length = 0;
+  const outside = await starts("--new-window", "about:blank");
+  await Bun.sleep(4_000);
+  for (let round = 0; round < 24; round += 1) {
+    Bun.spawn([chrome, ...outside.args, `http://127.0.0.1:${target.port}/`], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+    await Bun.sleep(3_000);
+  }
+  said("address given by another program");
+  await outside.ends();
+  seen.length = 0;
+  for (let round = 0; round < 12; round += 1) {
+    const first = await starts(`http://127.0.0.1:${target.port}/`);
+    for (const end = Date.now() + 15_000; seen.length <= round && Date.now() < end; ) await Bun.sleep(100);
+    await first.ends();
+  }
+  said("first window of a new Chrome");
+  process.exit(0);
+}
 seen.length = 0;
 const typed = await starts("--new-window", "chrome://newtab/");
 await Bun.sleep(5_000);
@@ -64,9 +88,10 @@ if (process.platform === "win32") {
 $rule = [pscustomobject]@{ scheme = 'http'; hosts = @(); process = ${typed.running.pid} }
 function Page-Of { 'another' }
 . "$PSScriptRoot\\window.ps1"
-$window = Chrome-Window
+$window = $null
+for ($n = 0; $n -lt 40 -and -not $window; $n++) { $window = Chrome-Window; Start-Sleep -Milliseconds 500 }
 if (-not $window) { 'no window'; exit 1 }
-for ($i = 0; $i -lt 16; $i++) {
+for ($i = 0; $i -lt 40; $i++) {
   try {
     if ($i -gt 0) { [Keys]::WithControl(84); Start-Sleep -Milliseconds 900 }
     Write-Into @{ window = $window } (Address-Of $window) "${url}?n=$i"
