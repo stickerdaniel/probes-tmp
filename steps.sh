@@ -1,0 +1,98 @@
+failed=0
+step() { echo "::group::$*"; "$@"; local code=$?; echo "::endgroup::"; echo "RESULT $code $*"; [ $code = 0 ] || failed=1; }
+case "$1" in
+  checks)
+    step bun run typecheck
+    step bun run check:desktop
+    step bun run lint
+    step bun run check:boundaries
+    step bun run check:api
+    step bun scripts/action-schema.ts --compare
+    ;;
+  units)
+    step bun test --timeout 60000 packages/actions packages/contracts packages/format/schema.test.ts apps/engine/src apps/desktop/src scripts api
+    step bun run e2e:connect-client
+    ;;
+  connect-*)
+    browser=${1#connect-}
+    cd apps/desktop
+    step bunx playwright install --with-deps "$browser"
+    step bun run e2e --workers=4 --project="$browser" --project="$browser-macos" assistant rereads views gate
+    ;;
+  interface)
+    (cd apps/desktop && bunx playwright install chromium --only-shell)
+    if [ "$RUNNER_OS" != Linux ]; then step bun run e2e:interface --workers=4; exit $failed; fi
+    command -v openbox >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends openbox xvfb xauth x11-utils xdotool)
+    bash .github/chrome-stable.sh
+    step xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:interface --workers=4"
+    ;;
+  faults-unit)
+    step python3 ../probe/faults.py unit
+    ;;
+  faults-ui-*)
+    (cd apps/desktop && bunx playwright install --with-deps chromium)
+    step python3 ../probe/faults.py ui "${1#faults-ui-}/3"
+    ;;
+  pictures-*)
+    label=${1#pictures-}
+    if [ "$label" = before ]; then git checkout -q "$(cat ../probe/base)" && bun install --frozen-lockfile --ignore-scripts; fi
+    git log -1 --format="PICTURES $label %H tree %T"
+    mkdir -p ../shots
+    cd apps/desktop
+    bunx playwright install --with-deps chromium
+    bun run build:gate && (bun run preview:gate > /tmp/preview.log 2>&1 &)
+    until curl -sf http://localhost:4173 >/dev/null; do sleep 0.5; done
+    step bun ../../../probe/shots.ts . "$label" ../../../shots
+    ls -la ../../../shots
+    ;;
+  old-failure)
+    cd apps/desktop
+    step bunx playwright install --with-deps webkit chromium
+    git checkout -q HEAD~1 -- src/lib/current.ts
+    bunx playwright test --project=webkit --project=chromium rereads -g "in the same moment"; echo "RED WITHOUT THE FIX exit $?"
+    git checkout -q HEAD -- src/lib/current.ts
+    git status --short
+    step bunx playwright test --project=webkit --project=chromium --workers=4 --repeat-each=10 rereads -g "in the same moment"
+    step bunx playwright test --project=webkit --project=chromium --workers=4 rereads views storage accounts
+    cd ../..
+    step bun run check:desktop
+    step bun run typecheck
+    step bun run lint
+    ;;
+  steady-*)
+    browser=${1#steady-}
+    (cd apps/desktop && step bunx playwright install --with-deps "$browser")
+    file=apps/desktop/e2e/assistant-connect.e2e.ts
+    cp $file ../new.ts
+    git show "$(cat ../probe/old)":$file > $file && python3 ../probe/slow-open.py
+    (cd apps/desktop && bunx playwright test --project="$browser" assistant-connect -g "fits a window of 390"); echo "OLD TEST, SLOW DIALOG exit $?"
+    cp ../new.ts $file && python3 ../probe/slow-open.py
+    (cd apps/desktop && bunx playwright test --project="$browser" assistant-connect -g "fits a window of 390"); echo "NEW TEST, SLOW DIALOG exit $?"
+    git checkout -q -- $file
+    cd apps/desktop
+    step bunx playwright test --project="$browser" --workers=4 --repeat-each=10 assistant-connect -g "fits a window of 390|never says that this one opened|takes no answer in the first second"
+    ;;
+  assistants-real)
+    command -v openbox >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends openbox xvfb xauth x11-utils xdotool)
+    (cd apps/desktop && bunx playwright install chromium --only-shell)
+    bash .github/chrome-stable.sh
+    step xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:interface --workers=4 cases/assistants"
+    ;;
+  faults-changed)
+    (cd apps/desktop && bunx playwright install --with-deps chromium)
+    step python3 ../probe/faults.py ui --only=u43-the-end-changes-something-before-the-yes,u43-an-answer-nobody-saw-gets-lost,u43-an-old-answer-comes-back,u43-the-reason-speaks-of-a-connect,u43-a-failure-is-not-told,u43-changed-and-unreadable-are-swapped,u43-a-lost-entry-is-not-told,u43-a-second-press-ends-the-others,u43-a-double-click-closes-the-second-question,u43-the-button-loses-the-focus,u43-a-held-enter-presses-again,u43-old-names-come-back,u43-a-stored-failure-is-dropped,u43-a-changed-entry-promises-the-end,u43-an-unreadable-file-promises-the-end,u43-an-unread-old-result-promises-the-end,u43-another-entry-promises-the-end,u43-a-lost-answer-names-one,u43-a-repeated-question-is-armed
+    ;;
+  faults-real)
+    command -v openbox >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends openbox xvfb xauth x11-utils xdotool)
+    (cd apps/desktop && bunx playwright install chromium --only-shell)
+    bash .github/chrome-stable.sh
+    step python3 ../probe/faults.py real
+    ;;
+  webkit|chromium)
+    cd apps/desktop
+    if [ "$1" = webkit ]; then sudo apt-get update -qq; fi
+    step bunx playwright install --with-deps "$1"
+    step bun run e2e --workers=4 --project="$1" --project="$1-macos"
+    ;;
+esac
+exit $failed
