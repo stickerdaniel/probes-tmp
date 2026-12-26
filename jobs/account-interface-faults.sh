@@ -13,8 +13,7 @@ plant() {
   echo "$1: exit $s, $(grep -oE '[0-9]+ failed' "$TEMP/run.txt" | head -1) red"
   [ $s != 0 ] && [ $s != 124 ] || { tail -40 "$TEMP/run.txt"; e=1; }
 }
-plant the-engine-restores-an-old-change packages/core/limit-store.ts '/const restore = /,/const \[pair\]/{s/if (tokenOf(stamp, request, before.revision) !== request.expectedRevision) return yield\* conflict();//;s/source === undefined || source.after !== before.revision/source === undefined/}'
-plant the-page-names-no-change apps/desktop/src/effect/activity-restore.ts 's/reverses: change };/reverses: "" };/'
-plant active-times-send-nothing apps/desktop/src/effect/activity-restore.ts 's/return rule === null ? Effect.void :/return rule !== null ? Effect.void :/'
-plant the-wrong-rule apps/desktop/src/effect/activity-restore.ts 's/ruleId: rule });/ruleId: change });/'
+plant the-page-asks-for-every-write apps/desktop/src/effect/activity-reads.ts 's/\.\.\.(only === null ? {} : { account: only }),//'
+plant the-engine-ignores-the-account apps/engine/src/written.ts 's/\.\.\.(account === undefined ? {} : { account }), \.\.\.(cursor/...(cursor/'
+plant the-engine-knows-no-deleted-account apps/engine/src/written.ts 's/const { ever } = /const { known: ever } = /'
 exit $e
