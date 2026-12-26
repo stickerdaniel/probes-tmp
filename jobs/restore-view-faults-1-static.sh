@@ -1,2 +1,2 @@
 (cd apps/desktop && bunx playwright install --with-deps chromium)
-SHARE=2/3 python3 -I "$PROBE/heads/view.py"
+SHARE=1/2 python3 -I "$PROBE/heads/undo.py"
