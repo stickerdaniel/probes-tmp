@@ -6,6 +6,7 @@ const chromes = ["C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "
 const chrome = chromes.find((at) => existsSync(at));
 if (chrome === undefined) throw new Error("no Chrome");
 const rounds = 24;
+const many = process.env["PART"]?.endsWith("many") === true;
 const html = { "content-type": "text/html" };
 const values = "[history.length, outerWidth, outerHeight, innerWidth, innerHeight, screenX, screenY, document.visibilityState, document.hasFocus()].join('_')";
 const seen: Array<string> = [];
@@ -17,7 +18,7 @@ const target = Bun.serve({
     if (url.pathname === "/favicon.ico") return new Response("", { status: 204 });
     const again = url.searchParams.get("again");
     if (again === null) {
-      const late = [0, 0, 30, 100][asked++ % 4] ?? 0;
+      const late = many ? 0 : [0, 0, 30, 100][asked++ % 4] ?? 0;
       await Bun.sleep(late);
       return new Response(`<script>const first = "late" + ${late} + "_" + ${values}, events = []; for (const type of ["focus", "blur", "resize"]) addEventListener(type, () => events.push(type)); setTimeout(() => location.replace("/?hop=${url.searchParams.get("hop") ?? ""}&again=" + first + "_events:" + events.join("-")), 900)</script>`, { headers: html });
     }
@@ -70,6 +71,7 @@ if (process.env["PART"]?.endsWith("other")) {
   process.exit(0);
 }
 seen.length = 0;
+for (let launch = 0; launch < (many ? 5 : 1); launch += 1) {
 const typed = await starts("--new-window", "chrome://newtab/");
 await Bun.sleep(5_000);
 const url = `127.0.0.1:${target.port}/`;
@@ -108,8 +110,9 @@ if (process.platform === "darwin") {
   const done = await Bun.$`osascript -e ${script}`.nothrow().quiet();
   console.log("OSASCRIPT", done.exitCode, done.stderr.toString().slice(0, 200));
 }
-said("address typed on the keyboard");
 await typed.ends();
+}
+said("address typed on the keyboard");
 target.stop(true);
 other.stop(true);
 process.exit(0);
