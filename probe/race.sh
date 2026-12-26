@@ -16,7 +16,7 @@ click() { osascript -e "tell application \"System Events\" to tell process \"Sec
 bun packages/mirror/test/race.ts "$home"
 echo "## key made"; step '{}' create:a:1
 echo "## the Keychain locks after the check, product limit"; echo "windows before: $(windows)"
-step '{"lockAfterCheck":true}' lookup:a
+step '{"afterCheck":"lock"}' lookup:a
 echo "windows after the answer: $(windows), tool processes: $(pgrep -f 'security find-generic-password' | wc -l | tr -d ' ')"
 screencapture -x "$out/after-limit.png"
 sleep 10; echo "windows 10 s later: $(windows)"
@@ -24,12 +24,12 @@ echo "## the next lookup while the dialog is open"; step '{}' lookup:a; echo "wi
 echo "## the person cancels"; click Cancel; sleep 1; echo "windows: $(windows)"; step '{}' lookup:a
 echo "## it locks again and the person enters the password after the limit"
 HOME=$home security unlock-keychain -p ownmcp-test "$home/Library/Keychains/ownmcp-test.keychain-db"
-step '{"lockAfterCheck":true}' lookup:a; echo "windows: $(windows)"
+step '{"afterCheck":"lock"}' lookup:a; echo "windows: $(windows)"
 osascript -e 'tell application "System Events" to tell process "SecurityAgent" to set value of text field 1 of window 1 to "ownmcp-test"'; screencapture -x "$out/password.png"; click OK
 sleep 2; echo "windows: $(windows)"; step '{}' lookup:a
 echo "## a creation in the same gap"
 HOME=$home security unlock-keychain -p ownmcp-test "$home/Library/Keychains/ownmcp-test.keychain-db"
-step '{"lockAfterCheck":true}' create:b:2; echo "windows: $(windows)"; click Cancel; sleep 1; echo "windows: $(windows)"
+step '{"afterCheck":"lock"}' create:b:2; echo "windows: $(windows)"; click Cancel; sleep 1; echo "windows: $(windows)"
 HOME=$home security unlock-keychain -p ownmcp-test "$home/Library/Keychains/ownmcp-test.keychain-db"; step '{}' lookup:b
 echo "## the runner's own Keychain settings"; security default-keychain -d user; security list-keychains -d user
 rm packages/mirror/test/race.ts; rm -rf "$home"
