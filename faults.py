@@ -196,6 +196,7 @@ faults = {
     "u43-the-page-reads-once-a-minute": (ui("the page reads the state again within seconds"), [(APP, "model.choosing || connecting || leavingNow ? often", "model.choosing || connecting ? often")]),
     "u43-a-long-file-name-leaves-the-dialog": (ui("fits a window of 600 px"), [(END, "text-muted-foreground text-pretty wrap-anywhere", "text-muted-foreground text-pretty")]),
     "u43-a-held-enter-presses-again": (ui("needs a new press for its answer"), [(KIT, "if (!event.repeat ||", "if (event.repeat || !event.repeat ||")]),
+    "u43-a-held-tab-stops": (ui("lets the focus move on while the person holds Tab"), [(KIT, 'event.key !== "Enter" || ', "")]),
     "u43-old-names-come-back": (ui("starts with the first question when the names came"), [(APP, 'step === "asked" || (step', '(step')]),
     "u43-a-stored-failure-is-dropped": (ui("that failed after the person closed the dialog"), [(APP, 'step === "asked" || (step', 'step === "asked" || step === "stopped" || (step')]),
     "u43-a-changed-entry-promises-the-end": (ui("says that the entry is changed"), [(ENDSCREEN, 'new Set<Entry>(["changed", ', "new Set<Entry>([")]),
