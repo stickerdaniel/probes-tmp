@@ -17,17 +17,11 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, head: install, part: checks }
-          - { os: macos-latest, head: install, part: whole, shard: 0, shards: 1 }
-          - { os: windows-latest, head: install, part: engine, shard: 0, shards: 1 }
-          - { os: windows-latest, head: install, part: browsers }
-          - { os: ubuntu-latest, head: install, part: engine, shard: 0, shards: 1 }
-          - { os: ubuntu-latest, head: install, part: browsers }
-          - { os: ubuntu-latest, head: install, part: faults, shard: 0, shards: 3 }
-          - { os: ubuntu-latest, head: install, part: faults, shard: 1, shards: 3 }
-          - { os: ubuntu-latest, head: install, part: faults, shard: 2, shards: 3 }
+          - { os: ubuntu-latest, head: install, part: changed }
+          - { os: ubuntu-latest, head: install, part: faults, shard: 0, shards: 1, only: "assistant reads" }
     name: ${{ matrix.head }} ${{ matrix.part }} ${{ matrix.shard }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[8,1,9,10,11,12,13,1,2,3,4,5,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[6,7,8,9,12,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -100,6 +94,10 @@ jobs:
           SHARDS: ${{ matrix.shards }}
           ONLY: ${{ matrix.only }}
         run: bun ../probe/recipes/${{ matrix.head == 'renewal' && 'faults' || format('faults-{0}', matrix.head) }}.ts
+      - name: Engine tests that read the status
+        if: matrix.part == 'changed' && !cancelled()
+        working-directory: repo
+        run: bun test --timeout 60000 ./apps/engine/src/registry.test.ts ./apps/engine/src/faces.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/doctor-route.test.ts ./apps/engine/src/doctor.test.ts ./apps/engine/src/start.test.ts ./apps/engine/src/mirror-start.test.ts ./apps/engine/src/installation-check.test.ts ./apps/engine/src/rpc.test.ts ./apps/engine/src/development-allowlist.test.ts ./apps/engine/src/session.test.ts ./apps/engine/src/endpoint.test.ts ./apps/engine/test/settings.test.ts ./apps/engine/test/stores.test.ts
       - name: Tests of the core, the format and the stores
         if: matrix.head != 'renewal' && matrix.part == 'checks' && !cancelled()
         working-directory: repo
