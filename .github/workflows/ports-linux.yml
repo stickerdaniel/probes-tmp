@@ -1,0 +1,106 @@
+{
+  "name": "ownmcp free ports linux",
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "ownmcp-free-ports-linux",
+    "cancel-in-progress": true
+  },
+  "on": {
+    "push": {
+      "branches": [
+        "probe/ownmcp-free-ports-linux"
+      ]
+    }
+  },
+  "env": {
+    "BUN_PIN": "1.4.5"
+  },
+  "defaults": {
+    "run": {
+      "shell": "bash"
+    }
+  },
+  "jobs": {
+    "pages_linux": {
+      "name": "pages ubuntu-latest",
+      "runs-on": "ubuntu-latest",
+      "timeout-minutes": 20,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "repository": "ownmcp/ownmcp",
+            "ref": "0219dabd1b75746a7477135caec61baaeb953ed1"
+          }
+        },
+        {
+          "run": "git log -1 --format='%H %T'"
+        },
+        {
+          "name": "Require the lockfile and an exact Bun pin",
+          "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "with": {
+            "bun-version": "${{ env.BUN_PIN }}"
+          }
+        },
+        {
+          "name": "Compare the installed Bun with the pin",
+          "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "id": "bun-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.bun/install/cache",
+            "key": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}",
+            "restore-keys": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
+          }
+        },
+        {
+          "run": "bun install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "name": "Install the browsers",
+          "working-directory": "apps/desktop",
+          "timeout-minutes": 10,
+          "run": "bunx playwright install --with-deps webkit chromium"
+        },
+        {
+          "name": "Hold port 4173 with a first preview and print its line",
+          "working-directory": "apps/desktop",
+          "timeout-minutes": 3,
+          "run": "bun run build:gate > /dev/null 2>&1\nnohup bun run preview:gate > \"$RUNNER_TEMP/first.log\" 2>&1 &\nuntil grep -q localhost \"$RUNNER_TEMP/first.log\"; do sleep 0.3; done\ncat -v \"$RUNNER_TEMP/first.log\"\ncurl -s -o /dev/null -w '4173 answers %{http_code}\\n' http://localhost:4173/\n"
+        },
+        {
+          "name": "Run times beside it",
+          "working-directory": "apps/desktop",
+          "timeout-minutes": 6,
+          "env": {
+            "DEBUG": "pw:webserver"
+          },
+          "run": "echo \"CI=$CI\"\nbunx playwright test times 2>&1 | tee \"$RUNNER_TEMP/times.log\"\n"
+        },
+        {
+          "name": "Require another port than 4173",
+          "run": "sed 's/\\x1b\\[[0-9;]*m//g' \"$RUNNER_TEMP/times.log\" | grep -oE 'localhost:[0-9]+' | sort | uniq -c\n! sed 's/\\x1b\\[[0-9;]*m//g' \"$RUNNER_TEMP/times.log\" | grep -q 'localhost:4173'\n"
+        },
+        {
+          "name": "Plant a pattern that does not match",
+          "working-directory": "apps/desktop",
+          "timeout-minutes": 4,
+          "run": "sed -i 's#/localhost:(#/elsewhere:(#' playwright.config.ts\ngrep -n elsewhere playwright.config.ts\nSECONDS=0\nstatus=0\nbunx playwright test times || status=$?\necho \"exit $status after $SECONDS s\"\ntest \"$status\" -ne 0\n"
+        }
+      ],
+      "concurrency": {
+        "group": "slot-linux-8",
+        "queue": "max"
+      }
+    }
+  }
+}
