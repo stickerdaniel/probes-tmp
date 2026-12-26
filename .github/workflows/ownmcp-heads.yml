@@ -16,11 +16,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "restore-interface", "os": "ubuntu-latest", "sha": "cfd93c6b8ac2b255ed619e16381865c9b618f552", "native": true}
-          - {"name": "restore-static", "os": "ubuntu-latest", "sha": "cfd93c6b8ac2b255ed619e16381865c9b618f552", "native": false}
+          - {"name": "activity-static", "os": "ubuntu-latest", "sha": "e811485b3aed0c6dd7dbffcf843793237c5a7f12", "native": false}
+          - {"name": "activity-interface", "os": "ubuntu-latest", "sha": "e811485b3aed0c6dd7dbffcf843793237c5a7f12", "native": true}
+          - {"name": "activity-interface-held", "os": "ubuntu-latest", "sha": "e811485b3aed0c6dd7dbffcf843793237c5a7f12", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -58,5 +59,5 @@ jobs:
         env:
           REPO: ${{ github.workspace }}/repo
           PROBE: ${{ github.workspace }}/probe
-          BASE: "280bfa6ce08401abfbfb44d9479926692a8b72a7"
+          BASE: "6cbda6a44a2c7d3b9565f80046beeebd7b483479"
         run: bash "$PROBE/jobs/${{ matrix.name }}.sh"
