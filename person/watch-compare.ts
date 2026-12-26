@@ -36,7 +36,7 @@ const before = readFileSync(script, "utf8");
 const EARLY = "const early = { visibility: document.visibilityState, focus: document.hasFocus(), \"inner size\": [innerWidth, innerHeight], \"outer size\": [outerWidth, outerHeight], place: [screenX, screenY], ready: document.readyState, \"history state\": history.state, \"scroll restoration\": history.scrollRestoration, prerendering: document.prerendering, discarded: document.wasDiscarded, isolated: crossOriginIsolated, \"agent cluster\": window.originAgentCluster, bars: [locationbar.visible, menubar.visible, toolbar.visible, personalbar.visible, statusbar.visible, scrollbars.visible], active: navigator.userActivation.isActive };\nconst earlyEvents = [];\nfor (const type of [\"resize\", \"focus\", \"blur\", \"pageshow\", \"pagehide\", \"popstate\", \"hashchange\"]) addEventListener(type, () => earlyEvents.push(type), true);\nfor (const type of [\"visibilitychange\", \"freeze\", \"resume\", \"prerenderingchange\"]) document.addEventListener(type, () => earlyEvents.push(type), true);\nconst opening = () => { const [nav] = performance.getEntriesByType(\"navigation\"); const own = nav.toJSON(); const plain = (value) => (typeof value === \"number\" ? (value === 0 ? 0 : \"more than 0\") : value);\n  return { ...Object.fromEntries(Object.entries(early).map(([name, value]) => [`early ${name}`, value])), \"early events\": earlyEvents.join(\",\"), \"visibility entries\": performance.getEntriesByType(\"visibility-state\").map(({ name, startTime }) => [name, startTime === 0]), ...Object.fromEntries(Object.entries(own).filter(([name]) => ![\"name\"].includes(name)).map(([name, value]) => [`nav ${name}`, [\"responseStatus\", \"redirectCount\", \"transferSize\", \"encodedBodySize\"].includes(name) ? value : name === \"confidence\" ? String(value && value.value) : plain(value)])), \"nav confidence\": nav.confidence?.value ?? \"none\", \"nav entropy\": nav.systemEntropy ?? \"none\", \"paint names\": performance.getEntriesByType(\"paint\").map(({ name }) => name), \"heap limit\": performance.memory?.jsHeapSizeLimit, \"heap total\": performance.memory?.totalJSHeapSize, \"timing order\": performance.timing.domainLookupStart - performance.timing.fetchStart < 50, \"nav entry index\": globalThis.navigation?.currentEntry?.index, \"window keys\": Object.getOwnPropertyNames(window).length, \"resource names\": performance.getEntriesByType(\"resource\").map(({ name }) => name.replace(location.origin, \"\")).slice(0, 6), \"size changed since start\": JSON.stringify([innerWidth, innerHeight]) !== JSON.stringify(early[\"inner size\"]), \"place later\": [screenX, screenY] };\n};\n";
 const asked = `    "history length": history.length,\n`;
 if (before.split(asked).length !== 2) throw new Error("page.js has changed");
-writeFileSync(script, EARLY + before.replace(asked, `${asked}    ...opening(),\n`).replace(asked, `${asked}    referrer: document.referrer,\n    "navigation type": performance.getEntriesByType("navigation").map(({ type }) => type),\n    "navigation entries": globalThis.navigation?.entries().length,\n    "can go back": globalThis.navigation?.canGoBack,\n    "came from": String(globalThis.navigation?.activation?.from),\n    "has an opener": window.opener !== null,\n    "window name": window.name,\n    "a person acted": navigator.userActivation.hasBeenActive,\n`));
+writeFileSync(script, EARLY + before.replace(asked, `${asked}    ...opening(),\n`).replace(asked, `${asked}    referrer: document.referrer,\n    "navigation type": performance.getEntriesByType("navigation").map(({ type }) => type),\n    "navigation entries": globalThis.navigation?.entries().length,\n    "can go back": globalThis.navigation?.canGoBack,\n    "came from": String(globalThis.navigation?.activation?.from),\n    "came from address": globalThis.navigation?.activation?.from?.url ?? "none",\n    "activation type": globalThis.navigation?.activation?.navigationType ?? "none",\n    "entry state": JSON.stringify([history.state, globalThis.navigation?.currentEntry?.getState() ?? null]),\n    "ancestor origins": [...location.ancestorOrigins],\n    "base address": document.baseURI === location.href,\n    "has an opener": window.opener !== null,\n    "window name": window.name,\n    "a person acted": navigator.userActivation.hasBeenActive,\n`));
 
 const site = startSite();
 const inner = Number(new URL(site.origin).port);
@@ -59,7 +59,7 @@ const open: Opened["open"] = () => {
   return site.open();
 };
 const tab = (): Opened => ({ layer: "L2", origin, open, arguments: [] });
-const opening = ["history length", "first request", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-user", "sec-fetch-dest", "referer", "referrer", "navigation type", "navigation entries", "can go back", "came from", "has an opener", "window name", "a person acted"];
+const opening = ["history length", "first request", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-user", "sec-fetch-dest", "referer", "referrer", "navigation type", "navigation entries", "can go back", "came from", "came from address", "activation type", "entry state", "ancestor origins", "base address", "has an opener", "window name", "a person acted"];
 const firstRequest = () => {
   const lines = (heads[0] ?? "").split("\r\n").slice(1).map((line) => [line.slice(0, line.indexOf(":")), line.slice(line.indexOf(":") + 2)] as const);
   const named = (name: string) => lines.find(([held]) => held.toLowerCase() === name)?.[1] ?? "not sent";
@@ -85,7 +85,16 @@ for (const [name, read] of Object.entries(readers)) {
   const withWatch: Array<Map<string, string>> = [];
   for (let round = 0; round < rounds; round += 1) {
     without.push(valuesOf((await read()).report));
-    withWatch.push(valuesOf((await read(quiet.fault)).report));
+    withWatch.push(
+      valuesOf(
+        (
+          await read(quiet.fault).catch((error: unknown) => {
+            console.log(`PROOF compare ended ${process.platform} ${name} round ${round}: ${String(error)}, the program says ${quiet.watch.stopped() ?? "no reason"}`);
+            throw error;
+          })
+        ).report,
+      ),
+    );
   }
   const control = valuesOf((await read(loud.fault)).report);
   const names = new Set([...without, ...withWatch].flatMap((report) => [...report.keys()]));
