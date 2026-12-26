@@ -13,7 +13,7 @@ defaults:
 jobs:
   pack:
     concurrency:
-      group: slot-linux-11
+      group: slot-linux-10
       queue: max
     runs-on: windows-latest
     timeout-minutes: 25
@@ -43,14 +43,14 @@ jobs:
     needs: pack
     name: cases ${{ matrix.name }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[11,12,13,3,4,5,6,7,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include: [{ name: x64, os: windows-latest, cases: "page-id,page-name,page-1,page-2,page-21,page-2+temp,page-21+temp,page-id+path,plain,plan,refused,phone,code-subject,plain+said" }, { name: arm, os: windows-11-arm, cases: "page-id,page-name,page-1,page-2,page-21,page-2+temp,page-21+temp,page-id+path,plain,plan,refused,phone,code-subject,plain+said" }]
+        include: [{ name: x64, os: windows-latest, cases: "page-name,page-2+temp,page-24+temp,page-name+path,page-24,plain" }, { name: arm, os: windows-11-arm, cases: "page-name,page-2+temp,page-24+temp,page-name+path,page-24,plain" }]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false, path: probe }

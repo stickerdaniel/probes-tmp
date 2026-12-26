@@ -219,8 +219,8 @@ if (variant === "plan" && result === 0) {
   await Promise.all([read(forget.stdout), read(forget.stderr)]);
   forgotten = await forget.exited;
 }
-say(`FIRST ${asked.slice(0, first).map(([at, what]) => `${at}s ${what}`).join(", ")}`);
-say(`AGAIN ${asked.slice(first).map(([at, what]) => `${at}s ${what}`).join(", ")}`);
+say(`FIRST ${asked.slice(0, first).map(([at, what]) => `${at}s ${what.replace(/\/in\/[^/ ]+/u, "/in/<name>")}`).join(", ")}`);
+say(`AGAIN ${asked.slice(first).map(([at, what]) => `${at}s ${what.replace(/\/in\/[^/ ]+/u, "/in/<name>")}`).join(", ")}`);
 say(`RESULT ${JSON.stringify({ variant, code: result, second, forgotten, form: seen.form, submitted: seen.submitted, right: seen.right, codes: seen.codes, folder: existsSync(folder), mail })}`);
 mailbox.stop(true);
 front.stop(true);
