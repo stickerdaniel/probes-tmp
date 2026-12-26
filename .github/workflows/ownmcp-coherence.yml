@@ -20,7 +20,7 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     name: coherence ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[8,1,10,11,12,13,1,4,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[12,1,13,1,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ownmcp/ownmcp
-          ref: b87054ee62b9e275057027c1b59c1f65c0ee587e
+          ref: b9e182c816ee7aafe2ee426e982b00fbad8a5b94
           persist-credentials: false
       - name: Turn off the Google updater and record the Chrome build
         if: runner.os == 'macOS'
@@ -80,3 +80,138 @@ jobs:
           path: ${{ runner.temp }}/coherence
           if-no-files-found: ignore
           retention-days: 30
+  engine:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, head: install, part: checks }
+          - { os: ubuntu-latest, head: install, part: changed }
+          - { os: ubuntu-latest, head: install, part: faults, shard: 0, shards: 1, only: "a repair does not ask why the recipe is missing" }
+    name: ${{ matrix.head }} ${{ matrix.part }} ${{ matrix.shard }} ${{ matrix.os }}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[13,1,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      HEAD_NAME: ${{ matrix.head }}
+    steps:
+      - run: |
+          git config --global core.autocrlf false
+          if [ "$RUNNER_OS" = Windows ]; then { echo "TEMP=$RUNNER_TEMP"; echo "TMP=$RUNNER_TEMP"; echo "CC=clang"; } >> "$GITHUB_ENV"; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - run: echo "HEAD_SHA=$(grep "^$HEAD_NAME " probe/recipes/heads | cut -d' ' -f2)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          path: repo
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: |
+          git log -1 --format='%H %s'
+          bun install --frozen-lockfile --ignore-scripts
+      - name: Typecheck, lint, boundaries and declaration reports
+        if: matrix.part == 'checks' && !cancelled()
+        working-directory: repo
+        run: |
+          code=0
+          for name in typecheck lint check:boundaries check:api; do echo "::group::$name"; bun run "$name" || { echo "::endgroup::"; echo "::error::$name failed"; code=1; }; echo "::endgroup::"; done
+          git diff --stat
+          exit $code
+      - name: Native libraries
+        if: matrix.part != 'app' && !cancelled()
+        working-directory: repo
+        run: |
+          (bun packages/sqlcipher/build.ts build > "$RUNNER_TEMP/sqlcipher.log" 2>&1; echo $? > "$RUNNER_TEMP/sqlcipher.code") &
+          bun packages/icu/build.ts fetch && bun packages/icu/build.ts build
+          wait
+          tail -5 "$RUNNER_TEMP/sqlcipher.log"
+          exit "$(cat "$RUNNER_TEMP/sqlcipher.code")"
+      - name: Unit tests of the renewal
+        if: matrix.head == 'renewal' && (matrix.part == 'checks' || matrix.part == 'browsers') && !cancelled()
+        working-directory: repo
+        run: bun test --timeout 60000 apps/engine/src/running-calls.test.ts apps/engine/src/account-turns.test.ts apps/engine/src/signed-out.test.ts apps/engine/src/account-pause.test.ts apps/engine/src/connect.test.ts apps/engine/src/dispatch.test.ts ./apps/engine/test/lease.test.ts
+      - name: Chrome
+        if: (matrix.part == 'browsers' || matrix.part == 'whole') && !cancelled()
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then bash .github/chrome-stable.sh hold; fi
+          if [ "$RUNNER_OS" = Linux ]; then bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh install platform; fi
+          bash .github/chrome-stable.sh
+      - name: Browser tests
+        if: (matrix.part == 'browsers' || matrix.part == 'whole') && !cancelled()
+        working-directory: repo
+        run: |
+          code=0
+          under() { if [ "$RUNNER_OS" != Linux ]; then bash -c "$1"; return; fi; xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; $1"; }
+          under 'bun run e2e:fixture' || code=1
+          exit $code
+      - name: Planted faults
+        if: matrix.part == 'faults' && !cancelled()
+        working-directory: repo
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ matrix.shards }}
+          ONLY: ${{ matrix.only }}
+        run: bun ../probe/recipes/${{ matrix.head == 'renewal' && 'faults' || format('faults-{0}', matrix.head) }}.ts
+      - name: Tests of the core, the format and the stores
+        if: matrix.head != 'renewal' && matrix.part == 'checks' && !cancelled()
+        working-directory: repo
+        run: bun test --timeout 60000 packages/core packages/format packages/mirror packages/contracts packages/actions
+      - name: Tests that changed after the full run
+        if: matrix.part == 'changed' && !cancelled()
+        working-directory: repo
+        run: bun test --timeout 60000 apps/engine/src/registry.test.ts apps/engine/src/recipe-changes.test.ts apps/engine/src/supervisor-channel.test.ts apps/engine/src/supervised.test.ts apps/engine/src/client-profiles.test.ts apps/engine/src/connect.test.ts apps/engine/src/dispatch.test.ts apps/engine/src/doctor-route.test.ts ./apps/engine/test/settings.test.ts
+      - name: Sign-in tests of the app, with pictures
+        if: matrix.part == 'app' && !cancelled()
+        working-directory: repo/apps/desktop
+        env:
+          PICTURES: ${{ runner.temp }}/pictures
+        run: |
+          mkdir -p "$PICTURES"
+          bun run build
+          (cd ../.. && bun run test apps/desktop)
+          bunx playwright install webkit chromium
+          bunx playwright test sign-in.e2e.ts
+          cat ../../../probe/recipes/pictures.ts >> e2e/sign-in.e2e.ts
+          bunx playwright test sign-in.e2e.ts --project webkit -g pictures
+      - if: matrix.part == 'app' && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/pictures
+      - name: Tests of the engine
+        if: (matrix.part == 'engine' || matrix.part == 'whole') && !cancelled()
+        working-directory: repo
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ matrix.shards }}
+        run: |
+          files=()
+          while IFS= read -r file; do files+=("$file"); done < <(find apps/engine -name '*.test.ts' -not -path '*/node_modules/*' | sort | awk -v shard="$SHARD" -v shards="$SHARDS" 'NR % shards == shard { print "./" $0 }')
+          echo "${#files[@]} files"
+          bun test --timeout 60000 "${files[@]}"
+      - name: Generated files
+        if: matrix.head == 'install' && matrix.part == 'checks' && !cancelled()
+        working-directory: repo
+        run: |
+          bun packages/format/schema.ts || true
+          bun scripts/action-schema.ts || true
+          bun packages/actions/control-document.ts || true
+          bun scripts/check-boundaries-api.ts --write-api-reports || true
+          git status --short
+          git diff > "$RUNNER_TEMP/generated.patch"
+      - if: matrix.head == 'install' && matrix.part == 'checks' && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: generated
+          path: ${{ runner.temp }}/generated.patch
