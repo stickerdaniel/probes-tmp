@@ -64,6 +64,8 @@ faults=[
 ('a page that the engine has already is not heard',L,'Effect.catch(chrome.call("Log.enable", {}, sessionId), () => unwatched)','Effect.void',U),
 ('a page that cannot be heard goes on',L,'sessionId), () => unwatched), Effect','sessionId), () => Effect.void), Effect',U),
 ('the address of a refused page stands in the log of the engine',L,('          refuse(refusedPage(event));\n','`${engine.logs.join("\\n")}\\n`'),('          refuse(refusedPage(event));\n          if (Option.isSome(decodeFailed(event))) process.env["LAST"] = JSON.stringify(event);\n','`${engine.logs.join("\\n")}\\n${process.env["LAST"]}`'),C),
+('the address is opened before the window stands',L,'value: Schema.Literal(true) })','value: Schema.Boolean })',U),
+('a window that never stands goes on',L,'return stop("the window for the site did not come to the front");','yield* Effect.void;',U),
 ('HOLDS: another wrapper around the request',G,'`"use strict"; (async (binding, request) =>','`"use strict"; void 0; (async (binding, request) =>',C),
 ('a page that does not open is loaded again',L,'Effect.tapError(work, ({ _tag }) => Effect.sync(() => stop(','Effect.tapError(work, ({ _tag }) => Effect.sync(() => void (',C),
 ('a named status excuses every error',L,'if (!watch.met()) watch','if (also.length === 0) watch',C),
