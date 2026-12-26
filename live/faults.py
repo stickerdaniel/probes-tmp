@@ -110,6 +110,7 @@ faults=[
 ('a page that did not load goes on',L,'if (status === notLoaded) stop("a page of the site did not load");','',U),
 ('a page that is too slow goes on',L,'method === "Page.getNavigationHistory" && isSigningIn','method === "none"',U),
 ('a slow page of a read ends the sign-in',L,'method === "Page.getNavigationHistory" && isSigningIn','method === "Page.getNavigationHistory"',U),
+('a question that the app never sends ends the sign-in',L,'return Effect.andThen(Effect.sync(() => stop("a page of the site did not open in time")), passed);','return (stop("a page of the site did not open in time"), passed);',U),
 ('the engine gives the judgement up',K,'Effect.uninterruptibleMask((restore) => Effect.tap(restore(asks), judged))','Effect.tap(asks, judged)',U),
 ('an empty page counts as the window',L,'isWatching ||= url !== undefined;','isWatching = true;',U),
 ]
