@@ -16,16 +16,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "activity-static", "os": "ubuntu-latest", "sha": "17d68443db9e31aa7b9a0b866ea1fc76403a3b4a", "native": false}
-          - {"name": "activity-interface", "os": "ubuntu-latest", "sha": "17d68443db9e31aa7b9a0b866ea1fc76403a3b4a", "native": true}
-          - {"name": "activity-unit-faults-static", "os": "ubuntu-latest", "sha": "17d68443db9e31aa7b9a0b866ea1fc76403a3b4a", "native": false}
-          - {"name": "activity-view-faults-1-static", "os": "ubuntu-latest", "sha": "17d68443db9e31aa7b9a0b866ea1fc76403a3b4a", "native": false}
-          - {"name": "activity-view-faults-2-static", "os": "ubuntu-latest", "sha": "17d68443db9e31aa7b9a0b866ea1fc76403a3b4a", "native": false}
-          - {"name": "activity-view-faults-3-static", "os": "ubuntu-latest", "sha": "17d68443db9e31aa7b9a0b866ea1fc76403a3b4a", "native": false}
-          - {"name": "activity-view-faults-4-static", "os": "ubuntu-latest", "sha": "17d68443db9e31aa7b9a0b866ea1fc76403a3b4a", "native": false}
+          - {"name": "activity-static", "os": "ubuntu-latest", "sha": "c10fa7e379bbf0b2b8902b353fd707ea15129d03", "native": false}
+          - {"name": "activity-interface", "os": "ubuntu-latest", "sha": "c10fa7e379bbf0b2b8902b353fd707ea15129d03", "native": true}
+          - {"name": "activity-unit-faults-static", "os": "ubuntu-latest", "sha": "c10fa7e379bbf0b2b8902b353fd707ea15129d03", "native": false}
+          - {"name": "activity-view-faults-1-static", "os": "ubuntu-latest", "sha": "c10fa7e379bbf0b2b8902b353fd707ea15129d03", "native": false}
+          - {"name": "activity-view-faults-2-static", "os": "ubuntu-latest", "sha": "c10fa7e379bbf0b2b8902b353fd707ea15129d03", "native": false}
+          - {"name": "activity-view-faults-3-static", "os": "ubuntu-latest", "sha": "c10fa7e379bbf0b2b8902b353fd707ea15129d03", "native": false}
+          - {"name": "activity-view-faults-4-static", "os": "ubuntu-latest", "sha": "c10fa7e379bbf0b2b8902b353fd707ea15129d03", "native": false}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
