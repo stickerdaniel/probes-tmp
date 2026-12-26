@@ -47,6 +47,41 @@ const form = () =>
     said("Example Login", "登入 Example"),
     `<a href="/">Example</a><h1>${said("Sign in", "登入")}</h1><iframe title="Sign in with Google Button" srcdoc="<title>Sign In - Google Accounts</title><button>Google</button>"></iframe><button>${said("Sign in with Microsoft", "使用 Microsoft 登入")}</button><button>${said("Sign in with Apple", "使用 Apple 登入")}</button><form method="post" action="/login-submit"><label>${said("Email or phone", "Email 或手機號碼")} <input id="${field()}" type="text" name="session_key" autocomplete="username"></label><label>${said("Password", "密碼")} <input id="${field()}" type="password" name="session_password" autocomplete="current-password"></label><button type="button">${said("Show", "顯示密碼")}</button><label><input type="checkbox" checked>${said("Keep me logged in", "讓我保持登入")}</label><button>${said("Sign in", "登入")}</button></form>`,
   );
+const photo = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect width="60" height="60" fill="red"/></svg>')}`;
+const shapes = (mail: string) => {
+  const [name = "", domain = ""] = mail.split("@");
+  const [first = "", last = ""] = name.split(".");
+  const [First, Last] = [first, last].map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`);
+  const draw = `<script>const c = document.querySelector("canvas").getContext("2d"); c.font = "16px sans-serif"; c.fillText(${JSON.stringify(mail)}, 5, 20);</script>`;
+  return [
+    `<h2 style="text-transform:uppercase">${name}</h2>`,
+    `<p>${First}.${Last}</p>`,
+    `<p><span>${first}.</span><span>${last}</span></p>`,
+    `<p><span>${first}.</span><wbr><span>${last}</span><span>@${domain}</span></p>`,
+    `<h1>Welcome back, <span>${First} ${Last}</span></h1>`,
+    `<button aria-label="Change the number">+886 912 345 678</button>`,
+    `<button aria-label="Use another account">${mail}</button>`,
+    `<a href="#" aria-label="Use another account">${mail}</a>`,
+    `<button>Continue as <span aria-hidden="true">${mail}</span></button>`,
+    `<a href="#">Continue as <span aria-hidden="true">${mail}</span></a>`,
+    `<h1>Welcome back <span aria-hidden="true">${mail}</span></h1>`,
+    `<h1>Your number <span aria-hidden="true">482915</span></h1>`,
+    `<button><img alt="" src="${photo}">Continue</button>`,
+    `<a href="#"><span style="display:inline-block;width:60px;height:60px;background-image:url('${photo}')"></span>Continue</a>`,
+    `<h1><img alt="" src="${photo}"> Welcome back</h1>`,
+    `<p>Write here</p><div contenteditable>secretword</div>`,
+    `<p><b>4</b> <b>8</b> <b>2</b> <b>9</b> <b>1</b> <b>5</b></p>`,
+    `<p>We call + 8 8 6 9 1 2 3</p>`,
+    `<button><canvas width="300" height="60"></canvas>Continue</button>${draw}`,
+    `<button>Continue <svg aria-hidden="true" width="300" height="30"><text x="5" y="20">${mail}</text></svg></button>`,
+    `<style>.x::after{content:"${mail}"}</style><button class="x" aria-label="Continue">Continue </button>`,
+    `<iframe width="500" height="80" srcdoc="<b>${first}.</b><i>${last}</i>"></iframe>`,
+    `<h1>Welcome</h1><div aria-hidden="true" style="position:absolute;left:60px;top:12px">${mail}</div>`,
+    `<p>${mail}</p><button title="${mail}">Send</button><img alt="${First} ${Last}" src="${photo}">`,
+    `<select><option>${mail}</option></select><input placeholder="${name}"><table><tr><td>${mail}</td></tr></table>`,
+  ];
+};
+const pathOf = (name: string) => (variant === "page-id" ? "/checkpoint/challenge/AgGx81hQd2Zk482915" : variant === "page-name" ? `/in/${name.split("@")[0]}/` : `/checkpoint/challenge/${variant}`);
 const code = String(crypto.getRandomValues(new Uint32Array(1))[0] ?? 0).padStart(10, "0").slice(-6);
 const seen = { form: 0, submitted: 0, codes: 0, right: false, name: "" };
 const begun = Date.now();
@@ -86,6 +121,7 @@ const front = Bun.serve({
         if (variant !== "mail-none" && variant !== "mail-older") mails.push({ id: "m-3", from: "Example", subject: variant === "code-subject" || variant === "mail-zone" ? `Here is your verification code ${code}` : "Your verification code", body: `Use ${variant === "code-wrong" ? "000000" : code} to finish signing in.`, at: Date.now() });
         return to("/checkpoint/challenge/verify");
       }
+      if (variant.startsWith("page-")) return to(pathOf(seen.name));
       if (variant === "puzzle" || variant === "phone") return to(`/checkpoint/challenge/${variant}`);
       return signedIn();
     }
@@ -94,6 +130,7 @@ const front = Bun.serve({
       seen.codes++;
       return new URLSearchParams(await request.text()).get("pin") === code ? signedIn() : to("/checkpoint/challenge/verify?again=1");
     }
+    if (variant.startsWith("page-") && at === `GET ${pathOf(seen.name)}`) return page("Check", shapes(seen.name)[Number(variant.slice(5)) - 1] ?? "<h1>One moment</h1>");
     if (at === "GET /checkpoint/challenge/puzzle") return page("Security verification", `<style>.own{background:red;color:red}h1{color:blue}</style><h1>Pick the picture that is the right way up</h1><p>Signed in as <span class="own">${seen.name}</span></p><img alt="you" width="60" height="60" src="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect width="60" height="60" fill="red"/></svg>')}"><button>Start the puzzle</button>`);
     if (at === "GET /checkpoint/challenge/phone") return page("Security verification", `<style>.own{background:red;color:red}h1{color:blue}</style><h1>${said("Add a phone number", "新增手機號碼")}</h1><a class="own" href="#">${seen.name}</a><form><label>${said("We text you a number", "我們會傳簡訊給您")} <input class="own" type="text" name="phone" value="${seen.name.split("@")[0]}"></label><button>${said("Send", "傳送")}</button></form>`);
     if (at === "GET /refused") {
