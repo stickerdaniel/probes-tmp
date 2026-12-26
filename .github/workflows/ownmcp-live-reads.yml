@@ -14,14 +14,14 @@ jobs:
   part:
     name: ${{ matrix.part }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[2,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[5,6,7,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include: [{ os: windows-latest, part: chrome }, { os: macos-latest, part: chrome }, { os: ubuntu-latest, part: static }, { os: ubuntu-latest, part: coherence }, { os: macos-latest, part: coherence }]
+        include: [{part: trace-x64, os: windows-latest},{part: trace-arm, os: windows-11-arm}]
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -105,6 +105,12 @@ jobs:
           done
           echo "PROOF repeat $bad of 6 red"
           exit $bad
+      - if: startsWith(matrix.part, 'trace')
+        working-directory: repo
+        run: |
+          bash .github/chrome-stable.sh
+          python3 -I ../probe/live/trace.py || python -I ../probe/live/trace.py
+          for i in 1 2 3 4; do echo "ROUND $i"; bun test --timeout 300000 ./apps/engine/test/fixture/live-reads.ts -t 'a first page that refuses' || true; done
       - if: matrix.part == 'steps'
         working-directory: repo
         run: |
