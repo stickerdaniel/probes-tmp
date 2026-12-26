@@ -88,6 +88,7 @@ try {
   [Keys]::Press(13)
   Say 'typed the name and the password'
   $step = 'answer'
+  $script:mayClose = $true
   $seen = Settled @('form') 60
   if ($seen.page -eq 'form') { End-Here 'the form came back' }
   if ($seen.page -eq 'code') {
@@ -105,8 +106,11 @@ try {
     $seen = Settled @('code') 60
     if ($seen.page -eq 'code') { End-Here 'the code was refused' }
   }
-  if ($seen.page -ne 'done') { End-Here 'the site asks for something else' }
+  if ($seen.page -notin 'done', 'none') { End-Here 'the site asks for something else' }
   $step = 'closing'
+  $until = (Get-Date).AddSeconds(40)
+  while ((Look).page -ne 'none' -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 300 }
+  if ((Look).page -eq 'none') { Say 'the window closed by itself'; return }
   [void][Keys]::PostMessage([IntPtr]$seen.window.Current.NativeWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
   Say 'signed in, window closed'
 } catch {

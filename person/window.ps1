@@ -34,6 +34,7 @@ $documents = Kind ([System.Windows.Automation.ControlType]::Document)
 $bars = Kind ([System.Windows.Automation.ControlType]::ToolBar)
 
 $script:handle = 0
+$script:mayClose = $false
 function Chrome-Window {
   $class = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Chrome_WidgetWin_1')
   $found = @($root.FindAll('Children', $class) | Where-Object { (Get-Process -Id $_.Current.ProcessId -ErrorAction Ignore).ProcessName -eq 'chrome' })
@@ -113,6 +114,7 @@ function Settled([string[]]$leaving, [int]$seconds) {
     if ($seen.page -ne $last) { $last = $seen.page; $since = Get-Date }
     $held = ((Get-Date) - $since).TotalSeconds
     $calm = if ($seen.page -in 'another', 'elsewhere') { 8 } else { 1.5 }
+    if ($script:mayClose -and $seen.page -eq 'none' -and $held -ge 1.5) { return $seen }
     if ($seen.page -notin 'none', 'loading' -and $seen.page -notin $leaving -and $held -ge $calm) { return $seen }
     if ($seen.page -in $leaving -and $held -ge $rule.patience) { return $seen }
     Start-Sleep -Milliseconds 250

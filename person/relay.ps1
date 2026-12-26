@@ -24,5 +24,5 @@ while ($null -ne ($line = $typist.reader.ReadLine())) {
     $typist.writer.WriteLine($code)
     $code = $null; $word = $null
   }
-  if ($line -like 'stopped:*' -or $line -like 'signed in*') { break }
+  if ($line -like 'stopped:*' -or $line -like 'signed in*' -or $line -eq 'the window closed by itself') { break }
 }

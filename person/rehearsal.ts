@@ -1,6 +1,7 @@
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Effect, Layer, Logger, ManagedRuntime } from "effect";
+import { recipeSource } from "../../../fixtures/site/ports.ts";
 import { FixtureSite, fixedPorts, layerWith } from "../../../fixtures/site/site.ts";
 
 const [variant = "plain", userHash = "", passwordHash = ""] = process.argv.slice(2);
@@ -17,16 +18,18 @@ const held = [
   { tool: "get_conversation", input: { id: "no-such-conversation" }, also: [404] },
 ];
 writeFileSync(reads, JSON.stringify(variant === "plan" ? held : held.slice(0, 1)));
-const withoutSubject = () => {
+const ownRecipe = () => {
   const [site, own] = ["fixtures/site/recipe", path.join(files, "recipe")];
   mkdirSync(own, { recursive: true });
   copyFileSync(path.join(site, "icon.svg"), path.join(own, "icon.svg"));
-  const document = JSON.parse(readFileSync(path.join(site, "recipe.json"), "utf8"));
-  for (const name of ["getConversation", "listConversations"]) delete document.operations[name].subject;
+  const document = JSON.parse(recipeSource("recipe"));
+  document.auth.checkpoint = [{ location: "/checkpoint/challenge" }];
+  document.auth.signedOut = [{ location: "/login" }];
+  if (variant === "plan") for (const name of ["getConversation", "listConversations"]) delete document.operations[name].subject;
   writeFileSync(path.join(own, "recipe.json"), JSON.stringify(document));
   return own;
 };
-const recipe = variant === "plan" ? withoutSubject() : "fixtures/site/recipe";
+const recipe = ownRecipe();
 const log = path.join(base, "rehearsal.log");
 writeFileSync(log, "");
 const say = (line: string) => appendFileSync(log, `${line}\n`);
