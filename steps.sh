@@ -51,11 +51,11 @@ case "$1" in
     step python3 ../probe/faults.py unit
     ;;
   msix-entry)
-    step bun test --timeout 60000 ./apps/engine/src/client-connect.test.ts ./apps/engine/src/clients
-    git checkout -q f21038e74ab86f1a414e8b92f4014b4a9e065e7a -- apps/engine/src/clients/configurator.ts
-    bun test --timeout 60000 ./apps/engine/src/client-connect.test.ts -t "from the MSIX"; echo "RESULT WITHOUT THE CHANGE exit $?"
+    step bun test --timeout 60000 ./apps/engine/src/client-connect.test.ts ./apps/engine/src/client-setup.test.ts ./apps/engine/src/clients
+    git checkout -q 809125268cfb6b173b15e8d517039bd0d93dbe85 -- apps/engine/src/clients/configurator.ts
+    bun test --timeout 60000 ./apps/engine/src/client-connect.test.ts -t "keeps its step and says"; echo "RESULT WITHOUT THE CHANGE exit $?"
     git checkout -q HEAD -- apps/engine/src/clients/configurator.ts
-    step python3 ../probe/faults.py unit --only=msix-is-not-read,msix-unreadable-is-not-told,msix-another-program-counts,msix-a-mark-at-the-start-stops-it,msix-a-comment-stops-it,only-the-first-place-is-read,an-unreadable-place-hides-the-readable-one,the-settings-hide-the-extension
+    step python3 ../probe/faults.py unit --only=msix-is-not-read,msix-unreadable-is-not-told,msix-another-program-counts,msix-a-mark-at-the-start-stops-it,msix-a-comment-stops-it,only-the-first-place-is-read,an-unreadable-place-hides-the-readable-one,the-settings-hide-the-extension,a-closed-profile-hides-the-open-one,an-unsure-place-beside-ours-is-not-told,a-failed-write-says-install-it,a-half-file-stays-after-a-disconnect
     ;;
   faults-windows)
     step python3 ../probe/faults.py unit --only=only-the-first-place-is-read,an-unreadable-place-hides-the-readable-one,the-settings-hide-the-extension,a-bad-checksum

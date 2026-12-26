@@ -30,6 +30,7 @@ ERRORS = "packages/contracts/errors.ts"
 UNIT = "bun test --timeout 30000 ./apps/desktop/src/effect/assistant-state.test.ts ./apps/desktop/src/effect/assistant-connect-screen.test.ts ./apps/desktop/src/effect/assistant-disconnect-screen.test.ts ./packages/actions/clients.test.ts"
 REPORT = "bun test --timeout 30000 ./packages/actions/reports.test.ts"
 BUNDLE = "bun test --timeout 60000 ./apps/engine/src/clients/bundle.test.ts"
+FULL = "bun test --timeout 60000 ./apps/engine/src/clients/full-disk.test.ts"
 CONNECT = "bun test --timeout 60000 ./apps/engine/src/client-connect.test.ts"
 ENGINE = "bun test --timeout 60000 ./apps/engine/src/client-connect.test.ts ./packages/contracts/errors.test.ts"
 
@@ -55,16 +56,27 @@ faults = {
     "the-old-file-stays": (BUNDLE, [(MAKE, "fs.renameSync(next, file);", "if (!fs.existsSync(file)) fs.renameSync(next, file);")]),
     "no-test-of-the-program": (BUNDLE, [(CONFIG, "yield* observedBy(id, preparedBy(ready, wanted));\n      const written", "yield* ready;\n      const written")]),
     "the-file-outlives-a-disconnect": (BUNDLE, [(CONFIG, "if (hasExtensions(client)) yield* dropBundle(settings.bundle);", "")]),
-    "the-extension-is-not-seen": (BUNDLE, [(CONFIG, "const entry = decoded?.entry ?? (yield* heldElsewhere(client, isOwn))?.entry;", "const entry = decoded?.entry;")]),
+    "the-extension-is-not-seen": (BUNDLE, [(CONFIG, "const entry = decoded?.entry ?? (yield* entryElsewhere(client, (held) => Effect.map(profileFor(held), Option.exists(({ disconnected }) => disconnected !== true))));", "const entry = decoded?.entry;")]),
     "only-the-first-place-is-read": (BUNDLE, [(CONFIG, "...extensions.flatMap((place)", "...extensions.slice(0, 1).flatMap((place)")]),
-    "an-extension-of-another-installation-counts": (BUNDLE, [(CONFIG, "if (!startsThis(held.entry)) return yield* Effect.fail", "if (held === null) return yield* Effect.fail")]),
-    "a-disconnect-forgets-the-extension": (BUNDLE, [(CONFIG, "if (held === undefined) return undone;", "if (held !== null) return undone;")]),
-    "a-removed-entry-hides-the-extension": (BUNDLE, [(CONFIG, 'if (undone.state !== "removed" && undone.state !== "already_absent") return', 'if (undone.state !== "already_absent") return')]),
+    "an-extension-of-another-installation-counts": (BUNDLE, [(CONFIG, "return left === undefined ? undone.success : yield* Effect.fail(uncertain[left]);", "return undone.success;")]),
+    "a-disconnect-forgets-the-extension": (BUNDLE, [(CONFIG, "if (ours !== undefined) return { ...managed(", "if (held.length > 99 && ours !== undefined) return { ...managed(")]),
+    "a-removed-entry-hides-the-extension": (BUNDLE, [(CONFIG, 'undone.success.state !== "removed" && undone.success.state !== "already_absent") return', 'undone.success.state !== "already_absent") return')]),
     "an-installed-extension-is-made-again": (BUNDLE, [(CONFIG, "if (held !== undefined) return", "if (held === null) return")]),
-    "a-broken-extension-stops-the-connect": (BUNDLE, [(CONFIG, "const held = (yield* elsewhereIn(client)).find(", "yield* heldElsewhere(client, isOwn);\n      const held = (yield* elsewhereIn(client)).find(")]),
+    "a-broken-extension-stops-the-connect": (BUNDLE, [(CONFIG, "const held = (yield* elsewhereIn(client)).find(", "if ((yield* elsewhereIn(client)).some(({ entry }) => entry === undefined)) return yield* settle(id, \"changed\", Effect.fail(uncertain.unreadable));\n      const held = (yield* elsewhereIn(client)).find(")]),
     "the-settings-hide-the-extension": (BUNDLE, [(CONFIG, "[Option.getOrUndefined(written), ...held.map(({ entry }) => entry)]", "[Option.getOrUndefined(written) ?? held[0]?.entry]")]),
     "a-place-that-cannot-be-read-is-not-told": (BUNDLE, [(CONFIG, "Option.isNone(written) || held.some(({ entry }) => entry === undefined)", "Option.isNone(written)")]),
-    "an-unreadable-place-hides-the-readable-one": (BUNDLE, [(CONFIG, "return ours === undefined && held.some(", "return held.some(")]),
+    "an-unreadable-place-hides-the-readable-one": (BUNDLE, [(CONFIG, "return found === undefined && entries.includes(undefined)", "return entries.includes(undefined)")]),
+    "an-unsure-place-beside-ours-is-not-told": (BUNDLE, [(CONFIG, "const beside = left === undefined ? {} : { alsoLeft: left };", "const beside = {};")]),
+    "an-unreadable-place-reads-as-changed": (BUNDLE, [(CONFIG, '(entry === undefined ? "unreadable" : "changed")', '"changed"')]),
+    "a-changed-settings-entry-hides-our-extension": (BUNDLE, [(CONFIG, 'if (Result.isFailure(undone) && here === "failed") return', "if (Result.isFailure(undone)) return")]),
+    "a-half-file-stays-after-a-disconnect": (BUNDLE, [(MAKE, "Effect.forEach([file, nextOf(file)], ", "Effect.forEach([file], ")]),
+    "a-failed-write-says-install-it": (BUNDLE, [(CONFIG, 'if (written._tag === "Failed") return', 'if (written._tag === "Failed" && id === "") return')]),
+    "a-failed-write-keeps-the-claim": (BUNDLE, [(CONFIG, 'return yield* settle(id, "bundle_failed", Effect.fail<CatalogError>({ _tag: "NotSaved" }));', 'return yield* Effect.fail<CatalogError>({ _tag: "NotSaved" });')]),
+    "a-silent-program-keeps-the-claim": (BUNDLE, [(CONFIG, "yield* observedBy(id, preparedBy(ready, wanted));\n      const written", "yield* preparedBy(ready, wanted);\n      const written")]),
+    "a-full-disk-reads-as-not-saved": (FULL, [(CONFIG, 'return yield* settle(id, "storage_full", Effect.fail(written));\n      if (written._tag === "Failed")', 'return yield* settle(id, "storage_full", Effect.fail<CatalogError>({ _tag: "NotSaved" }));\n      if (written._tag === "Failed")')]),
+    "a-full-disk-leaves-a-half-file": (FULL, [(MAKE, "        fs.rmSync(next, { force: true });\n      } catch", "      } catch")]),
+    "a-closed-profile-hides-the-open-one": (BUNDLE, [(CONFIG, "yield* Effect.filter(ours, isOpen);", "ours;")]),
+    "the-command-line-hides-the-other-entry": (REPORT, [(REPORTS, '"alsoLeft" in result && result.alsoLeft !== undefined ?', '"alsoLeft" in result && name === "" && result.alsoLeft !== undefined ?')]),
     "msix-is-not-read": (CONNECT, [(CONFIG, "...readOnly.flatMap((place)", "...readOnly.slice(1).flatMap((place)")]),
     "msix-unreadable-is-not-told": (CONNECT, [(CONFIG, 'if (decoded._tag === "Invalid") return [undefined];', 'if (decoded._tag === "Invalid") return [];')]),
     "msix-another-program-counts": (CONNECT, [(CONFIG, "return profileOf(entry) !== undefined && (named", "return (named")]),
@@ -80,6 +92,8 @@ faults = {
     "the-steps-stay-hidden": (ui("shows the steps and the file on request"), [(DIALOG, 'h.div.class("px-3 py-2.5").children(steps)', "null")]),
     "the-file-button-opens-claude": (ui("shows the steps and the file on request"), [(DIALOG, "ClickedShowFile: () => $.evolve({}).run(ShowBundle", "ClickedShowFile: () => $.evolve({}).run(HandBundle")]),
     "a-failed-start-reads-as-open": (ui("shows the steps and the file at once"), [(DIALOG, "handed === true ? copy.asks(name) : copy.unopened(name)", "copy.asks(name)")]),
+    "the-app-hides-the-other-entry": (ui("keeps the step for the extension, and promises"), [(ENDSCREEN, "(left.beside !== null || unsure.has(left.entry))", "unsure.has(left.entry)")]),
+    "the-app-does-not-say-what-else-is-left": (ui("keeps the step for the extension, and promises"), [(END, "...(beside === null ? [] : [[copy.left, copy.leftText[beside](name)] as const]),", "")]),
     "the-disconnect-names-a-file": (ui("names the extension that is still"), [(END, 'entry === "extension" ? copy.uninstall(name) : ', "")]),
 }
 
@@ -93,7 +107,7 @@ def read(path):
 
 
 if os.name != "nt" and not dry:
-    for name in [name for name in faults if name.startswith("msix-") or name in ("only-the-first-place-is-read", "an-unreadable-place-hides-the-readable-one")]:
+    for name in [name for name in faults if name.startswith("msix-") or name in ("only-the-first-place-is-read", "an-unreadable-place-hides-the-readable-one", "a-closed-profile-hides-the-open-one")]:
         faults.pop(name)
 
 

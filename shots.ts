@@ -111,19 +111,22 @@ const gone = { profiles: [profile("claude-desktop", { ...used(day * 3), disconne
 
 const claudePage = (state: State, go?: Scene["go"]): Scene => ({ state, at: "/assistant/claude-desktop", shown: "Claude", ...(go === undefined ? {} : { go }) });
 
-const old = label === "before";
+const old = false;
 
 const again = (title: string) => async (page: Page) => (await page.getByRole("button", { name: "Connect again" }).click(), await named(page, title));
 
 const install = again(old ? "Add OwnMCP to Claude" : "Install OwnMCP in Claude");
 
-const leave = async (page: Page) => (await page.locator("header").getByRole("button", { name: "Disconnect", exact: true }).click(), await named(page, "Disconnect Claude?"), await press(page, "Disconnect"), await named(page, "Claude is disconnected"));
+const leave = (title: string) => async (page: Page) => (await page.locator("header").getByRole("button", { name: "Disconnect", exact: true }).click(), await named(page, "Disconnect Claude?"), await press(page, "Disconnect"), await named(page, title));
+
+const beside = label === "before" ? "Claude is disconnected" : "Check the settings of Claude";
+
+const windowsEntry = { ...leftEntry, destination: "C:\\Users\\alex\\AppData\\Roaming\\Claude\\claude_desktop_config.json" };
 
 const scenes: Readonly<Record<string, Scene>> = {
-  "1-connect": claudePage({ ...gone, connects: old ? byEntry : bundle }, install),
-  "2-connect-steps": claudePage({ ...gone, connects: old ? byEntry : bundle }, async (page) => (await install(page), await dialog(page).getByRole("button", { name: old ? "Show the text" : "If Claude does not ask" }).click())),
-  ...(old ? {} : { "3-not-opened": claudePage({ ...gone, connects: bundle, opensClaude: false }, install), "4-installed": claudePage({ ...gone, connects: bundle }, async (page) => (await install(page), await change(page, claude), await named(page, "Added to Claude"))) }),
-  "5-disconnected": claudePage({ ...claude, undoes: old ? leftEntry : left }, leave),
+  "5-disconnected": claudePage({ ...claude, undoes: left }, leave("Claude is disconnected")),
+  "6-extension-and-changed": claudePage({ ...claude, undoes: { ...left, alsoLeft: "changed" } }, leave(beside)),
+  "7-entry-and-unreadable": claudePage({ ...claude, undoes: { ...windowsEntry, alsoLeft: "unreadable" } }, leave(beside)),
 };
 
 const ipc = await bundled(new URL(inApp("e2e/ipc.ts")));
