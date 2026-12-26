@@ -50,6 +50,10 @@ case "$1" in
   faults-unit)
     step python3 ../probe/faults.py unit
     ;;
+  msix-entry)
+    cp ../probe/msix-entry.test.ts apps/engine/src/
+    step bun test --timeout 60000 ./apps/engine/src/msix-entry.test.ts
+    ;;
   faults-windows)
     step python3 ../probe/faults.py unit --only=only-the-first-place-is-read,an-unreadable-place-hides-the-readable-one,the-settings-hide-the-extension,a-bad-checksum
     ;;
