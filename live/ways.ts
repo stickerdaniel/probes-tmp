@@ -23,7 +23,7 @@ const site = Bun.serve({
     }
     log.asked = performance.now();
     await Bun.sleep(Number(url.searchParams.get("d")));
-    return new Response(`<script>location.replace("/?again=" + [history.length, outerWidth, document.hasFocus()].join("_"))</script>`, { status: 429, headers: html });
+    return new Response(`<script>location.replace("/?again=" + [history.length, outerWidth, outerHeight, innerWidth, innerHeight, screenX, screenY, devicePixelRatio, document.visibilityState, document.hasFocus()].join("_"))</script>`, { status: 429, headers: html });
   },
 });
 
@@ -76,6 +76,14 @@ const blank = (first: string) => async (c: Chrome, url: string) => {
   await c.call("Page.navigate", { url }, session);
   return targetId;
 };
+const ready = (wait: (c: Chrome, session: string, targetId: string) => Promise<unknown>) => async (c: Chrome, url: string) => {
+  const targetId = await made(c, "javascript:void(0)");
+  const session = await own(c, targetId);
+  await c.call("Log.enable", {}, session);
+  await wait(c, session, targetId);
+  await c.call("Page.navigate", { url }, session);
+  return targetId;
+};
 const ways: Record<string, (c: Chrome, url: string) => Promise<string>> = {
   now: async (c, url) => {
     await c.call("Target.setAutoAttach", { ...hold, filter: page });
@@ -116,9 +124,30 @@ const ways: Record<string, (c: Chrome, url: string) => Promise<string>> = {
   blank: blank("about:blank"),
   empty: blank(""),
   script: blank("javascript:void(0)"),
+  direct: async (c, url) => {
+    const targetId = await made(c, url);
+    await own(c, targetId);
+    return targetId;
+  },
+  sized: ready(async (c, session) => {
+    for (const end = performance.now() + 5_000; performance.now() < end; ) {
+      const { result } = await c.call("Runtime.evaluate", { expression: "outerWidth", returnByValue: true }, session);
+      if (Number(result?.value) > 0) return;
+      await Bun.sleep(20);
+    }
+    problems.push("no size");
+  }),
+  bounds: ready(async (c, _, targetId) => {
+    const { bounds } = await c.call("Browser.getWindowForTarget", { targetId });
+    if (!(Number(bounds?.width) > 0)) problems.push("no bounds");
+  }),
+  painted: ready(async (c, session) => {
+    await c.call("Runtime.evaluate", { expression: "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(1))))", awaitPromise: true, returnByValue: true }, session);
+  }),
+  rested: ready(() => Bun.sleep(500)),
 };
 
-const only = process.env["WAYS"]?.split(",") ?? Object.keys(ways);
+const only = (process.env["WAYS"] ?? "direct,script,sized,bounds,painted,rested").split(",");
 for (const name of only) {
   const way = ways[name];
   if (way === undefined) throw new Error(name);
@@ -152,7 +181,7 @@ for (const name of only) {
   }
   const counts = new Map<string, number>();
   for (const { again } of rows) counts.set(again, (counts.get(again) ?? 0) + 1);
-  console.log(`PROOF way ${name} ${process.platform}: heard ${rows.filter(({ heard }) => heard).length} of ${rows.length}, with a problem ${rows.filter(({ problems: p }) => p !== "").length} (${[...new Set(rows.map(({ problems: p }) => p))].filter(Boolean).join(" | ").slice(0, 200)}), length_width_focus ${JSON.stringify([...counts])}, asked after ms ${JSON.stringify(rows.slice(0, 8).map(({ asked }) => asked))}`);
+  console.log(`PROOF way ${name} ${process.platform}: heard ${rows.filter(({ heard }) => heard).length} of ${rows.length}, with a problem ${rows.filter(({ problems: p }) => p !== "").length} (${[...new Set(rows.map(({ problems: p }) => p))].filter(Boolean).join(" | ").slice(0, 200)}), values ${JSON.stringify([...counts])}, asked after ms ${JSON.stringify(rows.slice(0, 8).map(({ asked }) => asked))}`);
 }
 site.stop(true);
 process.exit(0);
