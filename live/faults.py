@@ -107,6 +107,11 @@ faults=[
 ('a page taken away counts as the site',K,'_tag === "NoAnswer" ? none() : undefined','none()',U),
 ('an older redirect counts',K,'redirects.delete(tab)','undefined',U),
 ('a redirect of another tab counts',K,'redirects.set(event.sessionId, {','redirects.set("s-1", {',U),
+('a page that did not load goes on',L,'if (status === notLoaded) stop("a page of the site did not load");','',U),
+('a page that is too slow goes on',L,'method === "Page.getNavigationHistory" && isSigningIn','method === "none"',U),
+('a slow page of a read ends the sign-in',L,'method === "Page.getNavigationHistory" && isSigningIn','method === "Page.getNavigationHistory"',U),
+('the engine gives the judgement up',K,'Effect.uninterruptibleMask((restore) => Effect.tap(restore(asks), judged))','Effect.tap(asks, judged)',U),
+('an empty page counts as the window',L,'isWatching ||= url !== undefined;','isWatching = true;',U),
 ]
 part,parts=map(int,sys.argv[2].split('/')); missed=0
 for test in (U,C):
