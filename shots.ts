@@ -17,12 +17,9 @@ const drawing = ({ nodes }: IconData) =>
 
 const linkedin = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"/><rect width="4" height="12" x="2" y="9"/><circle cx="4" cy="4" r="2"/></svg>';
 
-const sites = [
-  ["linkedin", "LinkedIn", linkedin],
-  ["whatsapp", "WhatsApp", drawing(icons.MessageCircleIcon)],
-] as const;
+const sites = [["fixture-site", "Test site", '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#2F6FDB"><title>Fixture site</title><path d="M4 4h16v12H8l-4 4z"/></svg>']] as const;
 
-const accounts = sites.map(([integration, name]) => ({ selector: `${integration}-1`, label: `alex-morgan ${name}`, integration, state: "active" }));
+const accounts = [{ selector: "ada-1", label: "Ada", integration: "fixture-site", state: "active" }];
 
 const now = Date.now();
 
@@ -123,12 +120,18 @@ const windowsEntry = { ...leftEntry, destination: "C:\\Users\\alex\\AppData\\Roa
 
 const toCheck = "Check the settings of Claude";
 
+const nothing = { profiles: [], setup: [] };
+
 const fromList = async (page: Page) => (await connect(page, "Claude"), await named(page, "Install OwnMCP in Claude"));
 
+const connected = { profiles: [profile("claude-desktop", used(0))], setup: [valid("claude-desktop")] };
+
 const scenes: Readonly<Record<string, Scene>> = {
-  "0-list": { state: codex, go: open },
-  "1-from-the-list": { state: { ...codex, connects: bundle }, go: fromList },
-  "4-from-the-list-installed": { state: { ...codex, connects: bundle }, go: async (page) => (await fromList(page), await change(page, claude), await named(page, "Added to Claude")) },
+  "0-first-start": { state: { ...nothing, without: true }, at: "/accounts" },
+  "1-the-list": { state: nothing, go: open },
+  "2-from-the-list": { state: { ...nothing, connects: bundle }, go: fromList },
+  "3-installed": { state: { ...nothing, connects: bundle }, go: async (page) => (await fromList(page), await change(page, connected), await named(page, "Added to Claude")) },
+  "4-disconnected": claudePage({ ...connected, undoes: left }, leave("Claude is disconnected")),
 };
 
 const ipc = await bundled(new URL(inApp("e2e/ipc.ts")));
@@ -149,11 +152,11 @@ for (const [name, { state, at = "/assistants", shown = null, go }] of Object.ent
           Object.assign(shell, { found: [], grants, access: { ...shell.access, accounts, integrations }, answering: true }, state);
           shell.phase({ phase: "running", since: Date.now(), episode: 1, version: "0.1.0" });
         },
-        { state: { found: all, ...state }, grants, accounts, integrations: Object.fromEntries(sites.map(([slug, label, logo]) => [slug, { label, logo, actions: [] }])) },
+        { state: { found: found("claude-desktop"), ...state }, grants, accounts: "without" in state ? [] : accounts, integrations: Object.fromEntries(sites.map(([slug, label, logo]) => [slug, { label, logo, actions: [] }])) },
       );
       const file = `${folder}/${name}-${width}-${colorScheme}-${label}.png`;
       try {
-        await (shown === null ? page.locator("[data-location]").getByText(/assistant/i) : page.locator("[data-location]").getByText(shown, { exact: true })).first().waitFor();
+        await (shown === null ? page.locator(`[data-location="${at}"]`).getByRole("button").first() : page.locator("[data-location]").getByText(shown, { exact: true }).first()).waitFor();
         await go?.(page);
         await page.mouse.move(0, 0);
         await page.waitForTimeout(400);
