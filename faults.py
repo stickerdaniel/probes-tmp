@@ -77,6 +77,7 @@ faults = {
     "a-full-disk-leaves-a-half-file": (FULL, [(MAKE, "        fs.rmSync(next, { force: true });\n      } catch", "      } catch")]),
     "a-closed-profile-hides-the-open-one": (BUNDLE, [(CONFIG, "yield* Effect.filter(ours, isOpen);", "ours;")]),
     "the-command-line-hides-the-other-entry": (REPORT, [(REPORTS, '"alsoLeft" in result && result.alsoLeft !== undefined ?', '"alsoLeft" in result && name === "" && result.alsoLeft !== undefined ?')]),
+    "msix-beside-ours-is-not-told": (CONNECT, [(CONFIG, "const beside = left === undefined ? {} : { alsoLeft: left };", "const beside = {};")]),
     "msix-is-not-read": (CONNECT, [(CONFIG, "...readOnly.flatMap((place)", "...readOnly.slice(1).flatMap((place)")]),
     "msix-unreadable-is-not-told": (CONNECT, [(CONFIG, 'if (decoded._tag === "Invalid") return [undefined];', 'if (decoded._tag === "Invalid") return [];')]),
     "msix-another-program-counts": (CONNECT, [(CONFIG, "return profileOf(entry) !== undefined && (named", "return (named")]),
