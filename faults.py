@@ -80,7 +80,7 @@ faults = {
 
 
 def sh(cmd):
-    return subprocess.run(["bash", "-c", cmd], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return subprocess.run([r"C:\Program Files\Git\bin\bash.exe" if os.name == "nt" else "bash", "-c", cmd], capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
 def read(path):

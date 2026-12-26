@@ -15,18 +15,16 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, lane: checks }
-          - { os: ubuntu-latest, lane: faults-ui-1 }
-          - { os: ubuntu-latest, lane: faults-ui-2 }
-          - { os: ubuntu-latest, lane: faults-ui-3 }
+          - { os: ubuntu-latest, lane: units }
+          - { os: ubuntu-latest, lane: interface }
+          - { os: ubuntu-latest, lane: pictures-before }
+          - { os: ubuntu-latest, lane: pictures-after }
           - { os: macos-latest, lane: engine }
-          - { os: macos-latest, lane: shell }
-          - { os: macos-latest, lane: connect-webkit }
           - { os: windows-latest, lane: engine }
-          - { os: windows-latest, lane: shell }
-          - { os: windows-latest, lane: faults-unit }
+          - { os: windows-latest, lane: faults-windows }
     name: ${{ matrix.lane }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,2,2,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[13,2,4,5,1,1,1,6,7,8,9,10,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,2,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[4,5,6,7,8,1,9,10,11,12,13,1,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60

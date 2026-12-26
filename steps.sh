@@ -50,6 +50,9 @@ case "$1" in
   faults-unit)
     step python3 ../probe/faults.py unit
     ;;
+  faults-windows)
+    step python3 ../probe/faults.py unit --only=only-the-first-place-is-read,an-unreadable-place-hides-the-readable-one,the-settings-hide-the-extension,a-bad-checksum
+    ;;
   faults-ui-*)
     (cd apps/desktop && bunx playwright install --with-deps chromium)
     step python3 ../probe/faults.py ui "${1#faults-ui-}/3"
