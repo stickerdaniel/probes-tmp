@@ -69,7 +69,7 @@ if (-not $window) { 'no window'; exit 1 }
 for ($i = 0; $i -lt 16; $i++) {
   try {
     if ($i -gt 0) { [Keys]::WithControl(84); Start-Sleep -Milliseconds 900 }
-    Write-Into @{ window = $window } (Address-Of $window) '${url}'
+    Write-Into @{ window = $window } (Address-Of $window) "${url}?n=$i"
     [Keys]::Press(13)
     Start-Sleep -Milliseconds 1800
   } catch { "round $i $($_.Exception.Message)" }

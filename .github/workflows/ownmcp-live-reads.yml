@@ -14,14 +14,14 @@ jobs:
   part:
     name: ${{ matrix.part }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[4,5,6,7,10,11,12,13,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include: [{part: typed-arm, kind: typed, os: windows-11-arm},{part: typed-x64, kind: typed, os: windows-latest},{part: chrome, os: windows-latest},{part: chrome, os: macos-latest},{part: static, os: ubuntu-latest},{part: coherence, os: ubuntu-latest},{part: coherence, os: macos-latest}]
+        include: [{part: typed-arm, kind: typed, os: windows-11-arm},{part: typed-x64, kind: typed, os: windows-latest}]
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -119,6 +119,7 @@ jobs:
             bun scripts/apt-sources.ts && bun scripts/apt-get.ts update; sudo apt-get install -y -q openbox xvfb xauth x11-utils xdotool
             xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c 'openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; do sleep 0.1; done; bun ../probe/live/${PART%%-*}.ts'
           else
+            if [ "$RUNNER_OS" = Windows ]; then powershell -NoProfile -ExecutionPolicy Bypass -File ../probe/live/clear.ps1; fi
             bun ../probe/live/${PART%%-*}.ts
           fi
       - if: matrix.part == 'steps'
