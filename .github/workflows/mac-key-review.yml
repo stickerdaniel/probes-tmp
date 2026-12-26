@@ -1,0 +1,56 @@
+name: mac key review ca592926
+on:
+  push:
+    branches: [probe/ownmcp-mac-key-review]
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  review:
+    concurrency:
+      group: slot-macos-1
+      queue: max
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ca592926537ef35904ddaf724b4c4f7d72a57fa9
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: probe-source
+          persist-credentials: false
+      - run: mv probe-source /tmp/probe-source
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: The layer with two Keychains
+        run: cp /tmp/probe-source/probe/review-layer.ts packages/mirror/test/ && bun packages/mirror/test/review-layer.ts 2>&1
+      - name: The addons
+        if: ${{ !cancelled() }}
+        run: bun packages/sqlcipher/build.ts build && bun packages/icu/build.ts fetch && bun packages/icu/build.ts build
+      - name: The product with two Keychains
+        if: ${{ !cancelled() }}
+        run: |
+          cp /tmp/probe-source/probe/review-product.ts apps/engine/test/
+          for step in "deletion, key in a Keychain that is away" "the default B is locked, all keys in the open A" "both locked at the start, then only A with the keys is unlocked" "the journal key in a Keychain that is away, A before B in the list"; do
+            echo; echo "## $step"
+            HOME=$(mktemp -d /tmp/ownmcp-review-XXXX) perl -e 'alarm 240; exec @ARGV' bun apps/engine/test/review-product.ts "$step" 2>&1 | grep -v "ERROR CORE"
+          done
+      - name: The faults
+        if: ${{ !cancelled() }}
+        run: bash /tmp/probe-source/probe/mutations.sh "$PWD" "$RUNNER_TEMP/results"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: review
+          path: ${{ runner.temp }}/results
+          if-no-files-found: ignore
