@@ -1,6 +1,6 @@
 import subprocess,sys,re
 root=sys.argv[1]
-L='apps/engine/test/live-reads.ts'; F='apps/engine/test/live-folder.ts'; U='./apps/engine/test/live-reads.test.ts'; C='./apps/engine/test/fixture/live-reads.ts'; G='packages/browser/page.ts'
+K='apps/engine/test/live-check.ts'; L='apps/engine/test/live-reads.ts'; F='apps/engine/test/live-folder.ts'; U='./apps/engine/test/live-reads.test.ts'; C='./apps/engine/test/fixture/live-reads.ts'; G='packages/browser/page.ts'
 faults=[
 ('an eleventh read is taken',L,'reads.length > readsAtMost','reads.length > 99',U),
 ('a write is taken',L,'summary.success.effect === "write"','summary.success.effect === "none"',U),
@@ -58,7 +58,7 @@ faults=[
 ('a request leaves before the status is known',L,'!("contextId" in params) && (','(',U),
 ('an unknown command reaches Chrome',L,'if (method !== "Runtime.evaluate") return ','if (method === "") return ',U),
 ('a page that loads slowly ends the run',L,'  "Page.getNavigationHistory",\n','',U),
-('a page is loaded after a stop',L,'() => unwatched), Effect.andThen(open, passed));','() => unwatched), passed);',U),
+('a page is loaded after a stop',L,'() => unwatched), Effect.andThen(loads, Effect.andThen(open, passed)));','() => unwatched), Effect.andThen(loads, passed));',U),
 ('a page that the engine has already is not heard',L,'Effect.catch(chrome.call("Log.enable", {}, sessionId), () => unwatched)','Effect.void',U),
 ('a page that cannot be heard goes on',L,'sessionId), () => unwatched), Effect','sessionId), () => Effect.void), Effect',U),
 ('the address of a refused page stands in the log of the engine',L,('          refuse(refusedPage(event));\n','`${engine.logs.join("\\n")}\\n`'),('          refuse(refusedPage(event));\n          if (Option.isSome(decodeFailed(event))) process.env["LAST"] = JSON.stringify(event);\n','`${engine.logs.join("\\n")}\\n${process.env["LAST"]}`'),C),
@@ -92,6 +92,18 @@ faults=[
 ('a foreign key is no reason to stop',F,'if (foreign.length > 0) throw','if (foreign.length > 99) throw',U),
 ('the keys are checked after the engine ran',L,'  keysToRemove(openFolder(given, seams.app));\n','',U),
 ('the sign-in has no date',L,'  noteSignIn(folder);\n','',C),
+('the check is not heard, Chrome',L,'const asked = isSigningIn &&','const asked = !isSigningIn &&',C),
+('the check is not heard',L,'const asked = isSigningIn &&','const asked = !isSigningIn &&',U),
+('no redirect is seen',L,'if (isSigningIn) check.sees(event);','',U),
+('a second page is allowed',L,'(isSigningIn && "url" in params ? check','(!isSigningIn && "url" in params ? check',U),
+('a read is judged as a check',L,'      isSigningIn = false;\n','',U),
+('signed out ends the run',K,'failure._tag === "Rejected" && failure.error === "SignedOut"','false',U),
+('a checkpoint goes on',K,'failure._tag === "Rejected" && failure.error === "SignedOut"','failure._tag === "Rejected"',U),
+('no id goes on',K,'(proof.subject ?? "") !== ""','true',U),
+('a missing cookie ends the run',K,'          if (kind === "cookie") return void unfinished.delete(origin);\n','',U),
+('an unseen redirect goes on',K,'if (reply === undefined) return none();','if (reply === undefined) return void unfinished.delete(origin);',U),
+('a failed call goes on',K,'_tag === "NoAnswer" ? none() : undefined','undefined',U),
+('a page taken away counts as the site',K,'_tag === "NoAnswer" ? none() : undefined','none()',U),
 ]
 part,parts=map(int,sys.argv[2].split('/')); missed=0
 for test in (U,C):
