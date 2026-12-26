@@ -27,13 +27,13 @@
   "jobs": {
     "lock_26": {
       "runs-on": "macos-26",
-      "timeout-minutes": 15,
+      "timeout-minutes": 25,
       "steps": [
         {
           "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
           "with": {
             "repository": "ownmcp/ownmcp",
-            "ref": "ca592926537ef35904ddaf724b4c4f7d72a57fa9",
+            "ref": "13718848a00435a4392dfbd36d68c9dab402ec10",
             "persist-credentials": false
           }
         },
@@ -74,6 +74,26 @@
           "run": "bun install --frozen-lockfile --ignore-scripts"
         },
         {
+          "name": "Describe the inputs of the SQLCipher addon",
+          "id": "sqlcipher",
+          "run": "if [ \"$RUNNER_OS\" = Windows ]; then export CC=clang; fi\nkey=$(bun packages/sqlcipher/build.ts key)\necho \"key=sqlcipher-$key\" >> \"$GITHUB_OUTPUT\"\n"
+        },
+        {
+          "id": "sqlcipher-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "packages/sqlcipher/build",
+            "key": "${{ steps.sqlcipher.outputs.key }}"
+          }
+        },
+        {
+          "name": "Build or verify the SQLCipher addon",
+          "env": {
+            "HIT": "${{ steps.sqlcipher-cache.outputs.cache-hit }}"
+          },
+          "run": "if [ \"$RUNNER_OS\" = Windows ]; then export CC=clang; fi\nif [ \"$HIT\" = true ]; then\n  bun packages/sqlcipher/build.ts verify\nelse\n  bun packages/sqlcipher/build.ts build --repeat\nfi\n"
+        },
+        {
           "name": "The status of the search",
           "run": "bash /tmp/probe-source/probe/status.sh \"$PWD\""
         },
@@ -92,7 +112,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-macos-1",
+        "group": "slot-macos-2",
         "queue": "max"
       }
     }
