@@ -14,14 +14,14 @@ jobs:
   part:
     name: ${{ matrix.part }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[8,9,10,11,12,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include: [{part: chrome, os: windows-latest},{part: chrome, os: macos-latest},{part: static, os: ubuntu-latest},{part: coherence, os: ubuntu-latest},{part: coherence, os: macos-latest}]
+        include: [{part: typed-arm, kind: typed, os: windows-11-arm},{part: typed-x64, kind: typed, os: windows-latest},{part: chrome, os: windows-latest},{part: chrome, os: macos-latest},{part: static, os: ubuntu-latest},{part: coherence, os: ubuntu-latest},{part: coherence, os: macos-latest}]
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -43,7 +43,7 @@ jobs:
           if [ "$PART" != coherence ]; then bash .github/chrome-stable.sh offline; fi
       - working-directory: repo
         run: git rev-parse HEAD && bun install --frozen-lockfile --ignore-scripts
-      - if: ${{ matrix.part != 'static' && !startsWith(matrix.part, 'ways') && !startsWith(matrix.part, 'ordinary') }}
+      - if: ${{ matrix.part != 'static' && !startsWith(matrix.part, 'ways') && !contains(fromJSON('["ordinary","typed"]'), matrix.kind) }}
         working-directory: repo
         run: |
           bun packages/sqlcipher/build.ts build
@@ -111,7 +111,7 @@ jobs:
           bash .github/chrome-stable.sh
           python3 -I ../probe/live/trace.py || python -I ../probe/live/trace.py
           for i in 1 2 3 4; do echo "ROUND $i"; bun test --timeout 300000 ./apps/engine/test/fixture/live-reads.ts -t 'a first page that refuses' || true; done
-      - if: startsWith(matrix.part, 'ways') || startsWith(matrix.part, 'ordinary')
+      - if: startsWith(matrix.part, 'ways') || contains(fromJSON('["ordinary","typed"]'), matrix.kind)
         working-directory: repo
         run: |
           bash .github/chrome-stable.sh || true
