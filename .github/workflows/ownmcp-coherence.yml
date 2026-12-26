@@ -14,22 +14,21 @@ defaults:
     shell: bash
 jobs:
   coherence:
-    if: vars.NEVER == 'yes'
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     name: coherence ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[2,1,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,2,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[13,1,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ownmcp/ownmcp
-          ref: b9e182c816ee7aafe2ee426e982b00fbad8a5b94
+          ref: 30df24277aa1857e79a79e1ddc467b507fd8c56f
           persist-credentials: false
       - name: Turn off the Google updater and record the Chrome build
         if: runner.os == 'macOS'
@@ -74,6 +73,14 @@ jobs:
       - name: Compare the Chrome build with the one at the job start
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: bash .github/chrome-stable.sh unchanged
+      - name: Registry tests on macOS
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          (bun packages/sqlcipher/build.ts build > "$RUNNER_TEMP/sqlcipher.log" 2>&1; echo $? > "$RUNNER_TEMP/sqlcipher.code") &
+          bun packages/icu/build.ts fetch && bun packages/icu/build.ts build
+          wait
+          tail -5 "$RUNNER_TEMP/sqlcipher.log"
+          test "$(cat "$RUNNER_TEMP/sqlcipher.code")" = 0 && bun test --timeout 60000 apps/engine/src/registry.test.ts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && steps.compare.outputs.clean == 'true' }}
         with:
@@ -86,10 +93,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, head: install, part: changed, tests: "locked keyring|keyring is locked" }
+          - { os: ubuntu-latest, head: install, part: checks }
+          - { os: ubuntu-latest, head: install, part: changed }
+          - { os: windows-latest, head: install, part: changed }
+          - { os: ubuntu-latest, head: install, part: faults, shard: 0, shards: 1, only: "keyring|unlock|refusing disk|older app|never loaded|cannot use|hides that a withdrawal" }
     name: ${{ matrix.head }} ${{ matrix.part }} ${{ matrix.shard }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,2,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -169,7 +179,7 @@ jobs:
       - name: Tests that changed after the full run
         if: matrix.part == 'changed' && !cancelled()
         working-directory: repo
-        run: bun test --timeout 60000 apps/engine/src/registry.test.ts ${{ matrix.tests && format('-t "{0}"', matrix.tests) }}
+        run: bun test --timeout 60000 apps/engine/src/registry.test.ts ${{ runner.os == 'Linux' && 'apps/engine/src/recipe-changes.test.ts apps/engine/src/supervisor-channel.test.ts apps/engine/src/supervised.test.ts apps/engine/src/client-profiles.test.ts apps/engine/src/connect.test.ts apps/engine/src/dispatch.test.ts apps/engine/src/doctor-route.test.ts apps/engine/src/account-turns.test.ts apps/engine/src/account-delete-repair.test.ts ./apps/engine/test/settings.test.ts ./apps/engine/test/stores.test.ts' || '' }}
       - name: Sign-in tests of the app, with pictures
         if: matrix.part == 'app' && !cancelled()
         working-directory: repo/apps/desktop

@@ -9,6 +9,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         await first.click();
         await press("Connect").click();
         await expect(dialog).toHaveAccessibleDescription(/this integration|This integration/);
+        await page.mouse.move(0, 0);
         await settle(page);
         await page.screenshot({ path: `${process.env["PICTURES"]}/${reason}-${colorScheme}-${project.name}.png`, animations: "disabled" });
       });
