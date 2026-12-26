@@ -54,17 +54,22 @@ faults = {
     "a-crash-blocks-the-next-file": (BUNDLE, [(MAKE, "recursive: true, mode: 0o700 });\n        fs.rmSync(next, { force: true });", "recursive: true, mode: 0o700 });")]),
     "the-old-file-stays": (BUNDLE, [(MAKE, "fs.renameSync(next, file);", "if (!fs.existsSync(file)) fs.renameSync(next, file);")]),
     "no-test-of-the-program": (BUNDLE, [(CONFIG, "yield* observedBy(id, preparedBy(ready, wanted));\n      const written", "yield* ready;\n      const written")]),
-    "the-file-outlives-a-disconnect": (BUNDLE, [(CONFIG, "if (extensionsOf(client).length > 0) yield* dropBundle(settings.bundle);", "")]),
-    "the-extension-is-not-seen": (BUNDLE, [(CONFIG, "const entry = decoded?.entry ?? (yield* extensionIn(client))?.entry;", "const entry = decoded?.entry;")]),
-    "only-the-first-place-is-read": (BUNDLE, [(CONFIG, "Effect.forEach(extensionsOf(client), (file)", "Effect.forEach(extensionsOf(client).slice(0, 1), (file)")]),
-    "an-extension-of-another-installation-counts": (BUNDLE, [(CONFIG, "if (!isOwn(held.entry)) return yield* Effect.fail", "if (held === null) return yield* Effect.fail")]),
+    "the-file-outlives-a-disconnect": (BUNDLE, [(CONFIG, "if (hasExtensions(client)) yield* dropBundle(settings.bundle);", "")]),
+    "the-extension-is-not-seen": (BUNDLE, [(CONFIG, "const entry = decoded?.entry ?? (yield* heldElsewhere(client, isOwn))?.entry;", "const entry = decoded?.entry;")]),
+    "only-the-first-place-is-read": (BUNDLE, [(CONFIG, "...extensions.flatMap((place)", "...extensions.slice(0, 1).flatMap((place)")]),
+    "an-extension-of-another-installation-counts": (BUNDLE, [(CONFIG, "if (!startsThis(held.entry)) return yield* Effect.fail", "if (held === null) return yield* Effect.fail")]),
     "a-disconnect-forgets-the-extension": (BUNDLE, [(CONFIG, "if (held === undefined) return undone;", "if (held !== null) return undone;")]),
     "a-removed-entry-hides-the-extension": (BUNDLE, [(CONFIG, 'if (undone.state !== "removed" && undone.state !== "already_absent") return', 'if (undone.state !== "already_absent") return')]),
     "an-installed-extension-is-made-again": (BUNDLE, [(CONFIG, "if (held !== undefined) return", "if (held === null) return")]),
-    "a-broken-extension-stops-the-connect": (BUNDLE, [(CONFIG, "const held = (yield* extensionsIn(client)).find(({ entry }) => entry !== undefined && isServed(entry, wanted.launch));", "yield* extensionIn(client);\n      const held = (yield* extensionsIn(client)).find(({ entry }) => entry !== undefined && isServed(entry, wanted.launch));")]),
+    "a-broken-extension-stops-the-connect": (BUNDLE, [(CONFIG, "const held = (yield* elsewhereIn(client)).find(", "yield* heldElsewhere(client, isOwn);\n      const held = (yield* elsewhereIn(client)).find(")]),
     "the-settings-hide-the-extension": (BUNDLE, [(CONFIG, "[Option.getOrUndefined(written), ...held.map(({ entry }) => entry)]", "[Option.getOrUndefined(written) ?? held[0]?.entry]")]),
     "a-place-that-cannot-be-read-is-not-told": (BUNDLE, [(CONFIG, "Option.isNone(written) || held.some(({ entry }) => entry === undefined)", "Option.isNone(written)")]),
-    "an-unreadable-place-hides-the-readable-one": (BUNDLE, [(CONFIG, "return own === undefined && held.some(", "return held.some(")]),
+    "an-unreadable-place-hides-the-readable-one": (BUNDLE, [(CONFIG, "return ours === undefined && held.some(", "return held.some(")]),
+    "msix-is-not-read": (CONNECT, [(CONFIG, "...readOnly.flatMap((place)", "...readOnly.slice(1).flatMap((place)")]),
+    "msix-unreadable-is-not-told": (CONNECT, [(CONFIG, 'if (decoded._tag === "Invalid") return [undefined];', 'if (decoded._tag === "Invalid") return [];')]),
+    "msix-another-program-counts": (CONNECT, [(CONFIG, "return profileOf(entry) !== undefined && (named", "return (named")]),
+    "msix-a-mark-at-the-start-stops-it": (CONNECT, [(CONFIG, 'text.replace(/^\\uFEFF/u, "")', "text")]),
+    "msix-a-comment-stops-it": (CONNECT, [(CONFIG, "decodeLoosely(client.format, text.replace", "decodeDocument(client.format, text.replace")]),
     "only-the-first-profile-of-a-program-ends": (CONNECT, [(PROFILES, "unionOf(given, entries[program] ?? [])", "unionOf(given, (entries[program] ?? []).slice(0, 1))")]),
     "the-command-line-names-no-file": (REPORT, [(REPORTS, 'if (reason === "extension") return', 'if (name === "") return')]),
     "the-command-line-forgets-the-extension": (REPORT, [(REPORTS, 'if (result.reason === "extension") return', 'if (name === "") return')]),
@@ -88,7 +93,7 @@ def read(path):
 
 
 if os.name != "nt" and not dry:
-    for name in ("only-the-first-place-is-read", "an-unreadable-place-hides-the-readable-one"):
+    for name in [name for name in faults if name.startswith("msix-") or name in ("only-the-first-place-is-read", "an-unreadable-place-hides-the-readable-one")]:
         faults.pop(name)
 
 

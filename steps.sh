@@ -51,8 +51,11 @@ case "$1" in
     step python3 ../probe/faults.py unit
     ;;
   msix-entry)
-    cp ../probe/msix-entry.test.ts apps/engine/src/
-    step bun test --timeout 60000 ./apps/engine/src/msix-entry.test.ts
+    step bun test --timeout 60000 ./apps/engine/src/client-connect.test.ts ./apps/engine/src/clients
+    git checkout -q f21038e74ab86f1a414e8b92f4014b4a9e065e7a -- apps/engine/src/clients/configurator.ts
+    bun test --timeout 60000 ./apps/engine/src/client-connect.test.ts -t "from the MSIX"; echo "RESULT WITHOUT THE CHANGE exit $?"
+    git checkout -q HEAD -- apps/engine/src/clients/configurator.ts
+    step python3 ../probe/faults.py unit --only=msix-is-not-read,msix-unreadable-is-not-told,msix-another-program-counts,msix-a-mark-at-the-start-stops-it,msix-a-comment-stops-it,only-the-first-place-is-read,an-unreadable-place-hides-the-readable-one,the-settings-hide-the-extension
     ;;
   faults-windows)
     step python3 ../probe/faults.py unit --only=only-the-first-place-is-read,an-unreadable-place-hides-the-readable-one,the-settings-hide-the-extension,a-bad-checksum

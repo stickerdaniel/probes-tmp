@@ -14,6 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { os: ubuntu-latest, lane: checks }
           - { os: windows-latest, lane: msix-entry }
     name: ${{ matrix.lane }} ${{ matrix.os }}
     concurrency:
