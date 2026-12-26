@@ -14,14 +14,14 @@ jobs:
   part:
     name: ${{ matrix.part }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[10,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include: [{part: trace-x64, os: windows-latest},{part: trace-arm, os: windows-11-arm}]
+        include: [{part: ways-x64, os: windows-latest},{part: ways-arm, os: windows-11-arm},{part: ways-linux, os: ubuntu-latest},{part: ways-mac, os: macos-latest}]
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -43,7 +43,7 @@ jobs:
           if [ "$PART" != coherence ]; then bash .github/chrome-stable.sh offline; fi
       - working-directory: repo
         run: git rev-parse HEAD && bun install --frozen-lockfile --ignore-scripts
-      - if: matrix.part != 'static'
+      - if: ${{ matrix.part != 'static' && !startsWith(matrix.part, 'ways') }}
         working-directory: repo
         run: |
           bun packages/sqlcipher/build.ts build
@@ -111,6 +111,16 @@ jobs:
           bash .github/chrome-stable.sh
           python3 -I ../probe/live/trace.py || python -I ../probe/live/trace.py
           for i in 1 2 3 4; do echo "ROUND $i"; bun test --timeout 300000 ./apps/engine/test/fixture/live-reads.ts -t 'a first page that refuses' || true; done
+      - if: startsWith(matrix.part, 'ways')
+        working-directory: repo
+        run: |
+          bash .github/chrome-stable.sh || true
+          if [ "$RUNNER_OS" = Linux ]; then
+            bun scripts/apt-sources.ts && bun scripts/apt-get.ts update; sudo apt-get install -y -q openbox xvfb xauth x11-utils
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c 'openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; do sleep 0.1; done; bun ../probe/live/ways.ts'
+          else
+            bun ../probe/live/ways.ts
+          fi
       - if: matrix.part == 'steps'
         working-directory: repo
         run: |
