@@ -1,0 +1,40 @@
+name: claude handover
+on: push
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { kind: msix, sha: E326EE83884570E70643DA1A87E19F128F3530CA4117310FAACA918605D2BF10 }
+          - { kind: exe, sha: 02B453A87187EF5A3EF0D542022804F584D848EF576F74C03C21F6DCF70A546E }
+    name: windows ${{ matrix.kind }}
+    concurrency:
+      group: ${{ format('slot-linux-{0}', fromJSON('[6,7,8,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      CLAUDE_VERSION: 19.39161.7
+      KIND: ${{ matrix.kind }}
+      CLAUDE_URL: https://downloads.claude.ai/releases/win32/x64/19.39161.7/Claude-8886f361d995f1da5d3c7526d77094a0002371a4.${{ matrix.kind }}
+      CLAUDE_SHA: ${{ matrix.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: "0345257dc8a6318b68e3ed26e02515740e69fa03", path: own, persist-credentials: false, sparse-checkout: apps/desktop/src-tauri/src }
+      - run: cp own/apps/desktop/src-tauri/src/claude.rs handover/src/claude.rs && sha256sum handover/src/claude.rs
+      - shell: pwsh
+        run: ./win.ps1
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: "shots-${{ matrix.kind }}", path: shots, retention-days: 5 }
