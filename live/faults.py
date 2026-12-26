@@ -98,10 +98,10 @@ faults=[
 ('a second page is allowed',L,'(isSigningIn && isWatching && "url" in params ? check','(!isSigningIn && "url" in params ? check',U),
 ('the page before the window counts',L,'(isSigningIn && isWatching && "url" in params ? check','(isSigningIn && "url" in params ? check',U),
 ('a read is judged as a check',L,'      isSigningIn = false;\n','',U),
-('signed out ends the run',K,'failure._tag === "Rejected" && failure.error === "SignedOut"','false',U),
+('signed out ends the run',K,'failure.error === "SignedOut" ? false : undefined','failure.error === "none" ? false : undefined',U),
 ('a checkpoint goes on',K,'failure._tag === "Rejected" && failure.error === "SignedOut"','failure._tag === "Rejected"',U),
-('no id goes on',K,'(proof.subject ?? "") !== ""','true',U),
-('a missing cookie ends the run',K,'          if (kind === "cookie") return void unfinished.delete(origin);\n','',U),
+('no id goes on',K,'(proof.subject ?? "") !== "" || undefined','true',U),
+('a missing cookie ends the run',K,'          if (kind === "cookie") return known(false);\n','',U),
 ('an unseen redirect goes on',K,'if (reply === undefined) return none();','if (reply === undefined) return void unfinished.delete(origin);',U),
 ('a failed call goes on',K,'_tag === "NoAnswer" ? none() : undefined','undefined',U),
 ('a page taken away counts as the site',K,'_tag === "NoAnswer" ? none() : undefined','none()',U),
@@ -116,6 +116,13 @@ faults=[
 ('going back to a sent form ends the sign-in',L,'.replace("ERR_CACHE_MISS", "")','',C),
 ('the engine gives the judgement up',K,'Effect.uninterruptibleMask((restore) => Effect.tap(restore(asks), judged))','Effect.tap(asks, judged)',U),
 ('an empty page counts as the window',L,'isWatching ||= url !== undefined;','isWatching = true;',U),
+('signed out never ends',L,'(noAccount += 1) === noAccountAtMost','false',U),
+('signed out never ends in Chrome',L,'(noAccount += 1) === noAccountAtMost','false',C),
+('the second signed out ends the run',L,'noAccountAtMost = 3','noAccountAtMost = 2',U),
+('the fourth signed out ends the run',L,'noAccountAtMost = 3','noAccountAtMost = 4',U),
+('each Chrome counts for itself',L,('(noAccount += 1) === noAccountAtMost','const check = makeAccountCheck('),('(noAccount += 1) === noAccountAtMost','noAccount = 0;\n      const check = makeAccountCheck('),C),
+('signed in counts',K,'if (!isIn) foundNone();','foundNone();',U),
+('a missing cookie does not count',K,'if (kind === "cookie") return known(false);','if (kind === "cookie") return known(true);',U),
 ]
 part,parts=map(int,sys.argv[2].split('/')); missed=0
 for test in (U,C):
