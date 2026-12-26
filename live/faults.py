@@ -95,7 +95,8 @@ faults=[
 ('the check is not heard, Chrome',L,'const asked = isSigningIn &&','const asked = !isSigningIn &&',C),
 ('the check is not heard',L,'const asked = isSigningIn &&','const asked = !isSigningIn &&',U),
 ('no redirect is seen',L,'if (isSigningIn) check.sees(event);','',U),
-('a second page is allowed',L,'(isSigningIn && "url" in params ? check','(!isSigningIn && "url" in params ? check',U),
+('a second page is allowed',L,'(isSigningIn && isWatching && "url" in params ? check','(!isSigningIn && "url" in params ? check',U),
+('the page before the window counts',L,'(isSigningIn && isWatching && "url" in params ? check','(isSigningIn && "url" in params ? check',U),
 ('a read is judged as a check',L,'      isSigningIn = false;\n','',U),
 ('signed out ends the run',K,'failure._tag === "Rejected" && failure.error === "SignedOut"','false',U),
 ('a checkpoint goes on',K,'failure._tag === "Rejected" && failure.error === "SignedOut"','failure._tag === "Rejected"',U),
@@ -104,6 +105,8 @@ faults=[
 ('an unseen redirect goes on',K,'if (reply === undefined) return none();','if (reply === undefined) return void unfinished.delete(origin);',U),
 ('a failed call goes on',K,'_tag === "NoAnswer" ? none() : undefined','undefined',U),
 ('a page taken away counts as the site',K,'_tag === "NoAnswer" ? none() : undefined','none()',U),
+('an older redirect counts',K,'redirects.delete(tab)','undefined',U),
+('a redirect of another tab counts',K,'redirects.set(event.sessionId, {','redirects.set("s-1", {',U),
 ]
 part,parts=map(int,sys.argv[2].split('/')); missed=0
 for test in (U,C):
