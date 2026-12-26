@@ -1,0 +1,179 @@
+name: ownmcp package
+on:
+  push:
+    branches: [probe/ownmcp-recipes-package]
+permissions:
+  contents: read
+concurrency:
+  group: ownmcp-recipes-package
+  cancel-in-progress: true
+env:
+  BUN_PIN: 1.4.5
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+defaults:
+  run:
+    shell: bash
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, bundles: deb, triple: x86_64-unknown-linux-gnu, zip: bun-linux-x64, sha: 94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb }
+    name: package ${{ matrix.os }}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[4,7,8,9,10,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      BUNDLES: ${{ matrix.bundles }}
+      TRIPLE: ${{ matrix.triple }}
+      BUN_ZIP: ${{ matrix.zip }}
+      BUN_SHA256: ${{ matrix.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: b41ca87c378e943789d8412e78ac22e1fcb71470
+          persist-credentials: false
+      - name: Download the pinned Bun and check its SHA-256
+        run: |
+          zip="$RUNNER_TEMP/$BUN_ZIP.zip"
+          curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 300 -o "$zip" "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_PIN/$BUN_ZIP.zip"
+          digest=$(openssl dgst -sha256 -r < "$zip" | cut -d ' ' -f 1)
+          if [ "$digest" != "$BUN_SHA256" ]; then
+            echo "::error file=.github/workflows/release.yml::$BUN_ZIP.zip of Bun $BUN_PIN has SHA-256 $digest, and this job requires $BUN_SHA256."
+            exit 1
+          fi
+          if [ "$RUNNER_OS" = Windows ]; then 7z x -bso0 -o"$RUNNER_TEMP" "$zip"; else unzip -q "$zip" -d "$RUNNER_TEMP"; fi
+          echo "$RUNNER_TEMP/$BUN_ZIP" >> "$GITHUB_PATH"
+      - name: Install the system libraries of the WebView
+        if: runner.os == 'Linux'
+        run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bun scripts/apt-get.ts install --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev xvfb dbus xdg-utils libglib2.0-bin desktop-file-utils
+      - name: Install the pinned Rust toolchain
+        run: bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Start the Debian 13 build container that builds the DEB
+        if: runner.os == 'Linux'
+        env:
+          IMAGE: mirror.gcr.io/library/debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+        run: |
+          docker run -d --name build -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -v "$RUNNER_TEMP:$RUNNER_TEMP" -v "$HOME/.cargo:$HOME/.cargo" -v "$HOME/.rustup:$HOME/.rustup" -v "$(readlink -f "$(command -v bun)"):/usr/local/bin/bun:ro" "$IMAGE" sleep infinity
+          docker exec -e DEBIAN_FRONTEND=noninteractive build sh -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl git gnupg unzip xz-utils build-essential binutils pkg-config file libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev > /dev/null && git config --global --add safe.directory "*"'
+          cat > "$RUNNER_TEMP/in-image" <<'EOF'
+          #!/bin/bash
+          docker exec -w "$PWD" -e HOME -e CI -e RUNNER_OS -e RUNNER_TEMP -e GITHUB_ENV -e GITHUB_WORKSPACE -e TRIPLE -e CARGO_TERM_COLOR -e CARGO_INCREMENTAL \
+            -e CARGO_HOME="$HOME/.cargo" -e RUSTUP_HOME="$HOME/.rustup" -e PATH="$HOME/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" build "$@"
+          status=$?
+          docker exec build chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" "$HOME/.cargo" "$HOME/.rustup"
+          exit $status
+          EOF
+          chmod +x "$RUNNER_TEMP/in-image"
+          echo "IN_IMAGE=$RUNNER_TEMP/in-image" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/in-image" bun scripts/release/deb.ts image
+      - name: Install the pinned NSIS 3.13 and hand it to the bundler through NSIS_PATH
+        if: runner.os == 'Windows'
+        run: |
+          nsis=$(bun scripts/release/nsis.ts install "$RUNNER_TEMP")
+          echo "NSIS_PATH=$nsis" >> "$GITHUB_ENV"
+      - name: Build the SQLCipher addon twice and keep the matching build
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          ${IN_IMAGE:-} bun packages/sqlcipher/build.ts build
+      - name: Fetch the ICU4C 79.1 assets, check them and build the ICU library twice
+        run: |
+          ${IN_IMAGE:-} bun packages/icu/build.ts fetch
+          ${IN_IMAGE:-} bun packages/icu/build.ts build
+      - name: Compare the addon digest with the carrier selection
+        run: bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json
+      - name: Compare the ICU library and data digests with the ICU selection
+        run: bun packages/mirror/selection.ts check-unicode packages/icu/build/*-*/build-record.json
+      - name: Build the engine with the build ID of this run
+        env:
+          OWNMCP_BUILD_ID: run-${{ github.run_id }}.attempt-${{ github.run_attempt }}.${{ env.TRIPLE }}
+        run: |
+          echo "Build ID: $OWNMCP_BUILD_ID" | tee -a "$GITHUB_STEP_SUMMARY"
+          bun run build:engine
+      - name: Place the engine as the shell's sidecar
+        run: |
+          triple=$(cd apps/desktop && rustc -vV | sed -n 's/^host: //p')
+          if [ "$triple" != "$TRIPLE" ]; then
+            echo "::error::The Rust host is $triple, and this job builds for $TRIPLE."
+            exit 1
+          fi
+          suffix=$([ "$RUNNER_OS" = Windows ] && echo .exe || true)
+          mkdir -p apps/desktop/src-tauri/binaries
+          cp "apps/engine/dist/ownmcp-engine$suffix" "apps/desktop/src-tauri/binaries/ownmcp-engine-$triple$suffix"
+      - name: Stage the addon, the ICU library and the ICU data as members of the positive package
+        run: |
+          case "$RUNNER_OS" in
+            macOS)
+              member=Contents/Frameworks/ownmcp-sqlcipher.node
+              library=libownmcp-icu.dylib
+              icu_library=Contents/Frameworks/libownmcp-icu.dylib
+              icu_data=Contents/Resources/icudt79l.dat
+              overlay='{"bundle":{"macOS":{"files":{"Frameworks/ownmcp-sqlcipher.node":"native/ownmcp-sqlcipher.node","Frameworks/libownmcp-icu.dylib":"native/libownmcp-icu.dylib","Resources/icudt79l.dat":"native/icudt79l.dat","MacOS/ownmcp":"native/ownmcp","MacOS/ownmcp-stdio":"native/ownmcp-stdio"}}}}' ;;
+            Windows)
+              member=ownmcp-sqlcipher.node
+              library=ownmcp-icu.dll
+              icu_library=ownmcp-icu.dll
+              icu_data=icudt79l.dat
+              overlay='{"bundle":{"resources":{"native/ownmcp-sqlcipher.node":"ownmcp-sqlcipher.node","native/ownmcp-icu.dll":"ownmcp-icu.dll","native/icudt79l.dat":"icudt79l.dat","native/ownmcp.exe":"ownmcp.exe","native/ownmcp-stdio.exe":"ownmcp-stdio.exe"}}}' ;;
+            Linux)
+              member=usr/lib/ownmcp/ownmcp-sqlcipher.node
+              library=libownmcp-icu.so
+              icu_library=usr/lib/ownmcp/libownmcp-icu.so
+              icu_data=usr/lib/ownmcp/icudt79l.dat
+              overlay='{"bundle":{"linux":{"deb":{"files":{"/usr/lib/ownmcp/ownmcp-sqlcipher.node":"native/ownmcp-sqlcipher.node","/usr/lib/ownmcp/libownmcp-icu.so":"native/libownmcp-icu.so","/usr/lib/ownmcp/icudt79l.dat":"native/icudt79l.dat","/usr/bin/ownmcp":"native/ownmcp","/usr/bin/ownmcp-stdio":"native/ownmcp-stdio"}}}}}' ;;
+          esac
+          mkdir -p apps/desktop/src-tauri/native
+          cp packages/sqlcipher/build/*/sqlcipher.node apps/desktop/src-tauri/native/ownmcp-sqlcipher.node
+          cp packages/icu/build/*-*/"$library" "apps/desktop/src-tauri/native/$library"
+          cp packages/icu/build/assets/icudt79l.dat apps/desktop/src-tauri/native/icudt79l.dat
+          suffix=$([ "$RUNNER_OS" = Windows ] && echo .exe || true)
+          for launcher in ownmcp ownmcp-stdio; do
+            cp "apps/engine/dist/$launcher$suffix" "apps/desktop/src-tauri/native/$launcher$suffix"
+          done
+          echo "$overlay" > "$RUNNER_TEMP/native.json"
+          {
+            echo "ADDON_MEMBER=$member"
+            echo "ICU_LIBRARY_MEMBER=$icu_library"
+            echo "ICU_DATA_MEMBER=$icu_data"
+          } >> "$GITHUB_ENV"
+      - name: Turn the macOS app icon into icon.icns
+        working-directory: apps/desktop
+        run: |
+          bun run tauri icon src-tauri/icons/macos/app-icon.png --output "$RUNNER_TEMP/macos-icons"
+          cp "$RUNNER_TEMP/macos-icons/icon.icns" src-tauri/icons/macos/icon.icns
+      - name: Sign the registry that the test packages trust
+        run: bun scripts/release/test-registry.ts "$RUNNER_TEMP/registry"
+      - name: Bundle the shell, the engine and the addon
+        working-directory: apps/desktop
+        run: |
+          read -ra bundles <<< "$BUNDLES"
+          features=(--features fixture-root)
+          sign=(--no-sign)
+          key=()
+          if [ "$RUNNER_OS" = macOS ]; then
+            sign=()
+            if [[ " ${features[*]} " == *" fixture-root "* ]]; then
+              file=$(mktemp -d "$RUNNER_TEMP/updater.XXXXXX")/throwaway.key
+              bun run tauri signer generate --ci -p '' -w "$file"
+              key=(env "TAURI_SIGNING_PRIVATE_KEY=$file")
+            fi
+          fi
+          "${key[@]}" ${IN_IMAGE:+"$IN_IMAGE"} bun run tauri build --ci "${sign[@]}" --config src-tauri/tauri.release.json --config "$RUNNER_TEMP/native.json" --bundles "${bundles[@]}" "${features[@]}" -- --locked
+      - name: Check the DEB against its inventory and the glibc floor of Debian 13
+        if: runner.os == 'Linux'
+        run: $IN_IMAGE bun scripts/release/deb.ts inventory apps/desktop/target/release/bundle/deb/*.deb
+      - name: Download the dependencies of the positive DEB
+        if: runner.os == 'Linux'
+        run: bun scripts/apt-get.ts download --no-install-recommends "$PWD"/apps/desktop/target/release/bundle/deb/*.deb
+      - name: Install the Secret Service for the installed lifecycle
+        if: runner.os == 'Linux'
+        run: bun scripts/apt-get.ts install --no-install-recommends gnome-keyring libsecret-1-0
+      - name: Install, update and withdraw a recipe in the installed app
+        timeout-minutes: 10
+        run: ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a' || '' }} bun apps/engine/test/installed-registry.ts apps/desktop/target/release/bundle "$RUNNER_TEMP/registry"
