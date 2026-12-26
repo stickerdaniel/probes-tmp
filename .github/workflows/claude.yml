@@ -1,0 +1,63 @@
+name: claude
+on: push
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  connect:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, lane: checks }
+          - { os: ubuntu-latest, lane: units }
+          - { os: ubuntu-latest, lane: command }
+          - { os: ubuntu-latest, lane: connect-chromium }
+          - { os: ubuntu-latest, lane: connect-webkit }
+          - { os: ubuntu-latest, lane: pictures-before }
+          - { os: ubuntu-latest, lane: pictures-after }
+    name: ${{ matrix.lane }} ${{ matrix.os }}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: probe, persist-credentials: false }
+      - id: base
+        run: echo "sha=$(cat probe/sha)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: "${{ matrix.sha || steps.base.outputs.sha }}", path: own, persist-credentials: false, fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = Windows ]; then echo "CC=clang" >> "$GITHUB_ENV"; fi
+      - working-directory: own
+        run: |
+          git log -1 --format='HEAD %H tree %T'
+          bun install --frozen-lockfile --ignore-scripts
+      - if: matrix.lane == 'command' || matrix.lane == 'planted-command' || matrix.lane == 'fixture' || matrix.lane == 'units' || matrix.lane == 'engine' || matrix.lane == 'msix-entry' || matrix.lane == 'faults-unit' || matrix.lane == 'interface' || matrix.lane == 'faults-real' || matrix.lane == 'assistants-real'
+        working-directory: own
+        run: |
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: matrix.lane == 'checks' || matrix.lane == 'units'
+        working-directory: own
+        run: |
+          sh ../probe/gen.sh "$(cat ../probe/base)"; git diff --stat; git diff --binary > ../generated.diff
+          if [ "${{ matrix.lane }}" = checks ]; then echo PATCH-BEGIN; gzip -c ../generated.diff | base64 -w 200; echo PATCH-END; fi
+      - working-directory: own
+        run: bash ../probe/steps.sh ${{ matrix.lane }}
+      - if: startsWith(matrix.lane, 'pictures') && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: "${{ matrix.lane }}", path: shots, retention-days: 3 }
