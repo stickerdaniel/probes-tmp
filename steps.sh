@@ -20,6 +20,11 @@ case "$1" in
     [ "$RUNNER_OS" = Linux ] && step cargo fmt --all --check
     step cargo clippy --locked -p ownmcp --all-targets
     step cargo test --locked -p ownmcp --bin ownmcp
+    if [ "$RUNNER_OS" = macOS ]; then
+      sed -i.bak 's/std::fs::symlink_metadata(&file)/std::fs::metadata(\&file)/' src-tauri/src/claude.rs
+      cargo test --locked -p ownmcp --bin ownmcp claude; echo "PLANTED LINK FAULT exit $?"
+      mv src-tauri/src/claude.rs.bak src-tauri/src/claude.rs && touch src-tauri/src/claude.rs && git diff --stat
+    fi
     (cd ../.. && step bun run build:engine)
     export WEBKIT_DISABLE_DMABUF_RENDERER=1
     grants="cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test grants"
