@@ -110,7 +110,10 @@ faults=[
 ('a page that did not load goes on',L,'if (status === notLoaded) stop("a page of the site did not load");','',U),
 ('a page that is too slow goes on',L,'method === "Page.getNavigationHistory" && isSigningIn','method === "none"',U),
 ('a slow page of a read ends the sign-in',L,'method === "Page.getNavigationHistory" && isSigningIn','method === "Page.getNavigationHistory"',U),
-('a question that the app never sends ends the sign-in',L,'return Effect.andThen(Effect.sync(() => stop("a page of the site did not open in time")), passed);','return (stop("a page of the site did not open in time"), passed);',U),
+('a question that the app never sends ends the sign-in',L,'return Effect.tapError(Effect.tap(passed, (reply) => Effect.sync(() => visited(reply))), () => Effect.sync(late));','return (late(), passed);',U),
+('a page of Chrome counts as late',L,'protocol === "chrome:" || ','',U),
+('a page on another site counts as late',L,'!recipe.origins.has(origin)','false',U),
+('going back to a sent form ends the sign-in',L,'.replace("ERR_CACHE_MISS", "")','',C),
 ('the engine gives the judgement up',K,'Effect.uninterruptibleMask((restore) => Effect.tap(restore(asks), judged))','Effect.tap(asks, judged)',U),
 ('an empty page counts as the window',L,'isWatching ||= url !== undefined;','isWatching = true;',U),
 ]
