@@ -17,47 +17,22 @@ defaults:
     shell: bash
 
 jobs:
-  package:
-    name: find the newest package
-    concurrency:
-      group: slot-linux-7
-      queue: max
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      run: ${{ steps.newest.outputs.run }}
-      sha: ${{ steps.newest.outputs.sha }}
-    steps:
-      - name: Find the newest nightly package of main
-        id: newest
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ownmcp/ownmcp
-        run: |
-          found=$(gh run list --workflow release.yml --branch main --event schedule --status success --limit 1 --json databaseId,headSha --jq '.[] | "run=\(.databaseId)\nsha=\(.headSha)"')
-          if [ -z "$found" ]; then
-            echo "::error::main has no nightly package."
-            exit 1
-          fi
-          echo "$found" | tee -a "$GITHUB_OUTPUT"
-
   connect:
     name: connect ${{ matrix.os }}
-    needs: package
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[9,12,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[5,1,6,7,9,10,12,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ownmcp/ownmcp
-          ref: ${{ needs.package.outputs.sha }}
+          ref: 64ffed2802d1352ba6f596fe18e2df910a636bec
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -68,7 +43,7 @@ jobs:
       - name: Download the package
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN: ${{ needs.package.outputs.run }}
+          RUN: "51943962351"
         run: gh run download "$RUN" --repo ownmcp/ownmcp --name "positive-$RUNNER_OS" --dir "$RUNNER_TEMP/bundle"
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Install the private display and the session bus
@@ -82,22 +57,22 @@ jobs:
       - name: Connect the newest Claude Code and Codex to the installed package
         timeout-minutes: 10
         run: ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a' || '' }} bun apps/engine/test/installed-assistants.ts "$RUNNER_TEMP/bundle" "$RUNNER_TEMP/assistants"
-
-  checks:
-    name: checks
-    concurrency:
-      group: slot-linux-12
-      queue: max
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 43f7d8691ad6f855caa432cb9aa2fd4aa84eccd9, persist-credentials: false, fetch-depth: 0 }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with: { bun-version: 1.4.5 }
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - run: |
-          failed=0
-          for each in "bun run typecheck" "bun run lint" "bun run check:boundaries" "bun test --timeout 60000 scripts"; do $each > out.log 2>&1; code=$?; echo "RESULT $code $each"; [ $code = 0 ] || { failed=1; tail -60 out.log; }; done
-          exit $failed
+      - if: ${{ !cancelled() }}
+        run: git config --global core.autocrlf false
+      - if: ${{ !cancelled() }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 0eff6a535c7bcc6989c85b7bc4286869608e5a32, persist-credentials: false }
+      - name: e2e:command at the head of 749
+        if: ${{ !cancelled() }}
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          git log -1 --format='HEAD %H tree %T'
+          bun install --frozen-lockfile --ignore-scripts
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+          bun run e2e:command; code=$?; echo "RESULT $code e2e:command"; exit $code
         shell: bash {0}
