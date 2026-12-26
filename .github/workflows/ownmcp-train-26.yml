@@ -1,5 +1,5 @@
 {
-  "name": "ownmcp joined 894b5fe1",
+  "name": "ownmcp joined afbc8b84",
   "on": {
     "push": {
       "branches": [
@@ -33,7 +33,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "894b5fe1c58a226adc3a7e561ab12de015a3b777"
+            "ref": "afbc8b8406764aaa2655861ec20b438ffbfae3e7"
           }
         },
         {
@@ -255,7 +255,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-check-linux-1",
+        "group": "slot-check-linux-3",
         "queue": "max"
       }
     },
@@ -269,7 +269,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "894b5fe1c58a226adc3a7e561ab12de015a3b777"
+            "ref": "afbc8b8406764aaa2655861ec20b438ffbfae3e7"
           }
         },
         {
@@ -393,7 +393,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-check-linux-2",
+        "group": "slot-check-linux-4",
         "queue": "max"
       }
     },
@@ -411,7 +411,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "894b5fe1c58a226adc3a7e561ab12de015a3b777"
+            "ref": "afbc8b8406764aaa2655861ec20b438ffbfae3e7"
           }
         },
         {
@@ -558,7 +558,7 @@
           "env": {
             "WEBKIT_DISABLE_DMABUF_RENDERER": "1"
           },
-          "run": "${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\"' || '' }} cargo test --locked -p ownmcp --features custom-protocol --test runtime --test owner"
+          "run": "${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\"' || '' }} cargo test --locked -p ownmcp --features custom-protocol --test runtime --test owner --test explorer"
         },
         {
           "name": "Check the command grants and a link burst in the system WebView",
@@ -664,7 +664,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-check-linux-3",
+        "group": "slot-check-linux-5",
         "queue": "max"
       }
     },
@@ -693,7 +693,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "894b5fe1c58a226adc3a7e561ab12de015a3b777"
+            "ref": "afbc8b8406764aaa2655861ec20b438ffbfae3e7"
           }
         },
         {
@@ -934,7 +934,7 @@
           "env": {
             "WEBKIT_DISABLE_DMABUF_RENDERER": "1"
           },
-          "run": "${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\"' || '' }} cargo test --locked -p ownmcp --features custom-protocol --test runtime --test owner"
+          "run": "${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\"' || '' }} cargo test --locked -p ownmcp --features custom-protocol --test runtime --test owner --test explorer"
         },
         {
           "name": "Check the command grants and a link burst in the system WebView",
