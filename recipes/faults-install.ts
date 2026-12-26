@@ -5,6 +5,8 @@ const registry = at("registry.test.ts");
 const table = at("registry-decision.test.ts");
 const decision = at("registry-decision.ts");
 const loop = at("registry.ts");
+const changes = at("recipe-changes.ts");
+const changesTest = at("recipe-changes.test.ts");
 const fenceTest = "packages/mirror/fence.test.ts";
 const fence = "packages/mirror/fence.ts";
 
@@ -37,6 +39,12 @@ const faults: ReadonlyArray<Fault> = [
   { name: "a repair replaces the proof", tests: [fenceTest, registry], edits: [[fence, "if (saved !== undefined) yield* proven(account, scope.probe);", "if (saved !== undefined) yield* Effect.andThen(sql`DELETE FROM proof WHERE account = ${account}`, proven(account, scope.probe));"]] },
   { name: "a return adds no proof", tests: [fenceTest], edits: [[fence, "        yield* proven(account, scope.probe);\n        yield* sql`UPDATE candidate SET account = ${account}, number", "        yield* sql`UPDATE candidate SET account = ${account}, number"]] },
   { name: "an earlier store has no proofs", tests: [fenceTest], edits: [[fence, "Effect.asVoid(sql`INSERT INTO proof (account, probe) VALUES (${account}, ${probe})`) });\n  }),", "Effect.void });\n  }),"]] },
+  { name: "the tool names are dropped at the start", tests: [registry], edits: [[loop, "tools: Object.entries(site.tools).map(([name, effect]): CurrentTool => ({ name, effect, integration: site.id }))", "tools: []"]] },
+  { name: "the copy holds the tools of its version alone", tests: [registry], edits: [[loop, "{ ...site?.tools, ...Object.fromEntries(", "{ ...Object.fromEntries("]] },
+  { name: "a recipe takes its place without the list of accounts", tests: [changesTest], edits: [[changes, "yield* accountsOf([integration])", "yield* Effect.orElseSucceed(accountsOf([integration]), () => [])"]] },
+  { name: "a withdrawal before the install is overwritten", tests: [changesTest], edits: [[changes, "(withdrawnAt.get(next.recipe) ?? 0) < begun", "begun > 0"]] },
+  { name: "sign-ins wait while the disk refuses", tests: [registry], edits: [[loop, "Effect.map(deciding(integration), (decided)", "Effect.map(Effect.retry(deciding(integration), storeEvery), (decided)"]] },
+  { name: "the recipe changes under a running repair", tests: [registry], edits: [[at("connect.ts"), "if (running.length > 0) return", "if (running.length < 0) return"]] },
 ];
 
 await planted(faults);
