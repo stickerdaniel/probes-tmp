@@ -51,7 +51,7 @@ case "$1" in
     ;;
   pictures-*)
     label=${1#pictures-}
-    if [ "$label" = before ]; then git checkout -q "$(cat ../probe/base)" && bun install --frozen-lockfile --ignore-scripts; fi
+    if [ "$label" = before ]; then git checkout -q "$(cat ../probe/old)" && bun install --frozen-lockfile --ignore-scripts; fi
     git log -1 --format="PICTURES $label %H tree %T"
     mkdir -p ../shots
     cd apps/desktop

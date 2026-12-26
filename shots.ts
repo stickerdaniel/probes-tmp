@@ -49,7 +49,7 @@ const moved = (client: string) => ({ client, registration: { state: "other_insta
 
 const applied = { state: "applied", receipt: "0190f3a0-0000-7000-8000-000000000001", destination: "/home/alex/.claude.json", readiness: "unverified", next: step.after };
 
-const grants = Object.fromEntries(["claude-code", "codex-cli"].map((name) => [name, { principal: { entry: "stdio", profile: name }, selection: { kind: "allAccounts", defaultLevel: "read" }, newTools: "level", known: [], entries: [] }]));
+const grants = Object.fromEntries(["claude-code", "claude-desktop", "codex-cli"].map((name) => [name, { principal: { entry: "stdio", profile: name }, selection: { kind: "allAccounts", defaultLevel: "read" }, newTools: "level", known: [], entries: [] }]));
 
 const codex = { profiles: [profile("codex-cli", used(day))], setup: [valid("codex-cli")] };
 
@@ -95,54 +95,35 @@ const shared = refused("InputInvalid", { details: [{ origin: "core", text: "" }]
 
 const press = (page: Page, name: string) => dialog(page).locator("[data-slot=dialog-footer]").getByRole("button", { name, exact: true }).click();
 
-const ask = async (page: Page) => {
-  await page.locator("header").getByRole("button", { name: "Disconnect", exact: true }).click();
-  await named(page, "Disconnect Claude Code?");
-};
-
-const yes = async (page: Page) => (await ask(page), await press(page, "Disconnect"));
-
-const without = { profiles: [profile("claude-code", { ...used(2), disconnected: true }), ...codex.profiles], setup: [{ client: "claude-code", registration: { state: "absent" } }, ...codex.setup] };
-
-const endedWith = (registration: object, title = "Claude Code is disconnected") => async (page: Page) => (await yes(page), await named(page, title), await change(page, { ...without, setup: [{ client: "claude-code", registration }, ...codex.setup] }), await page.locator("[data-location]").getByText("Codex", { exact: true }).first().waitFor());
-
-const ended = endedWith({ state: "absent" });
-
-const entryStays = endedWith({ state: "valid", profile: "claude-code" });
-
-const toCheck = "Check the settings of Claude Code";
-
 type Scene = { readonly state: State; readonly at?: string; readonly shown?: string; readonly go?: (page: Page) => Promise<unknown> };
 
-const held = { profiles: [profile("claude-code", used(2)), ...codex.profiles], setup: [valid("claude-code"), ...codex.setup] };
+const bundle = { state: "client_managed", destination: "/home/alex/OwnMCP.mcpb", reason: "extension", step: { kind: "add", key: "OwnMCP", after: "" } };
 
-const onPage = (state: State, go?: Scene["go"]): Scene => ({ state: { ...held, ...state }, at: "/assistant/claude-code", shown: "Claude Code", ...(go === undefined ? {} : { go }) });
+const byEntry = { state: "client_managed", destination: "/Users/alex/Library/Application Support/Claude/claude_desktop_config.json", reason: "existing_file", step: { kind: "add", key: "mcpServers.ownmcp", entry: '{\n  "mcpServers": {\n    "ownmcp": {\n      "command": "/Applications/OwnMCP.app/Contents/MacOS/ownmcp-stdio"\n    }\n  }\n}\n', after: "" } };
 
-const running = async (page: Page) => (await yes(page), await dialog(page).getByText("Disconnecting", { exact: true }).waitFor());
+const left = { state: "client_managed", destination: "/home/alex/manifest.json", reason: "extension", step: { kind: "remove", key: "OwnMCP", after: "" } };
 
-const twice = async (page: Page) => (await yes(page), await named(page, "Disconnect Claude Code and Codex?"));
+const leftEntry = { ...managed, destination: byEntry.destination, step: keyOnly };
+
+const claude = { profiles: [profile("claude-desktop", used(2)), ...codex.profiles], setup: [valid("claude-desktop"), ...codex.setup] };
+
+const gone = { profiles: [profile("claude-desktop", { ...used(day * 3), disconnected: true }), ...codex.profiles], setup: [{ client: "claude-desktop", registration: { state: "absent" } }, ...codex.setup] };
+
+const claudePage = (state: State, go?: Scene["go"]): Scene => ({ state, at: "/assistant/claude-desktop", shown: "Claude", ...(go === undefined ? {} : { go }) });
+
+const old = label === "before";
+
+const again = (title: string) => async (page: Page) => (await page.getByRole("button", { name: "Connect again" }).click(), await named(page, title));
+
+const install = again(old ? "Add OwnMCP to Claude" : "Install OwnMCP in Claude");
+
+const leave = async (page: Page) => (await page.locator("header").getByRole("button", { name: "Disconnect", exact: true }).click(), await named(page, "Disconnect Claude?"), await press(page, "Disconnect"), await named(page, "Claude is disconnected"));
 
 const scenes: Readonly<Record<string, Scene>> = {
-  "1-page": onPage({}),
-  "2-ask": onPage({}, ask),
-  "3-running": onPage({ holding: ["client undo"] }, running),
-  "4-running-late": onPage({ holding: ["client undo"] }, async (page) => (await running(page), await dialog(page).getByText("This can take about a minute.").waitFor())),
-  "5-others-first-second": onPage({ undoes: shared }, twice),
-  "6-others": onPage({ undoes: shared }, async (page) => (await twice(page), await dialog(page).locator("button[aria-disabled=true]").waitFor({ state: "detached" }))),
-  "7-done": onPage({ undoes: removed }, ended),
-  "8-done-with-others": onPage({ undoes: { ...removed, alsoDisconnected: ["codex-cli"] } }, async (page) => (await yes(page), await named(page, "Claude Code is disconnected"), await change(page, { profiles: [profile("claude-code", { disconnected: true, programs: ["claude-code", "codex-cli"] })], setup: ["claude-code", "codex-cli"].map((client) => ({ client, registration: { state: "absent" } })) }), await page.locator("[data-location]").getByText("Connect your first assistant").waitFor())),
-  "9-left-command": onPage({ undoes: managed }, entryStays),
-  "10-left-command-shown": onPage({ undoes: managed }, async (page) => (await entryStays(page), await dialog(page).getByRole("button", { name: "Show the text" }).click())),
-  "11-left-no-command": onPage({ undoes: { ...managed, step: keyOnly } }, entryStays),
-  "12-changed": onPage({ undoes: { state: "entry_left", reason: "changed" } }, endedWith({ state: "changed" }, toCheck)),
-  "13-unreadable": onPage({ undoes: { state: "entry_left", reason: "unreadable" } }, endedWith({ state: "unknown" }, toCheck)),
-  "14-failed": onPage({ undoes: { state: "entry_left", reason: "failed" } }, entryStays),
-  "15-failed-again": onPage({ undoes: { state: "entry_left", reason: "failed" } }, async (page) => (await entryStays(page), await change(page, { holding: ["client undo"] }), await press(page, "Try again"), await dialog(page).getByText("Disconnecting", { exact: true }).waitFor())),
-  "16-by-hand": onPage({ undoes: { ...removed, maybeByHand: "default" } }, ended),
-  "17-failure": onPage({ undoes: refused("EngineStopped") }, async (page) => (await yes(page), await dialog(page).getByRole("alert").waitFor())),
-  "19-lost-answer-of-two": onPage({ undoes: shared }, async (page) => (await twice(page), await change(page, { undoes: refused("OutcomeUnknown") }), await dialog(page).locator("button[aria-disabled=true]").waitFor({ state: "detached" }), await press(page, "Disconnect"), await dialog(page).getByRole("alert").waitFor())),
-  "20-another-entry": onPage({ undoes: { state: "unresolved", operation: "1", destination: "/home/alex/.claude.json", observed: "foreign_entry", step: removal } }, endedWith({ state: "changed" }, toCheck)),
-  "18-page-after": onPage({ ...without }),
+  "1-connect": claudePage({ ...gone, connects: old ? byEntry : bundle }, install),
+  "2-connect-steps": claudePage({ ...gone, connects: old ? byEntry : bundle }, async (page) => (await install(page), await dialog(page).getByRole("button", { name: old ? "Show the text" : "If Claude does not ask" }).click())),
+  ...(old ? {} : { "3-not-opened": claudePage({ ...gone, connects: bundle, opensClaude: false }, install), "4-installed": claudePage({ ...gone, connects: bundle }, async (page) => (await install(page), await change(page, claude), await named(page, "Added to Claude"))) }),
+  "5-disconnected": claudePage({ ...claude, undoes: old ? leftEntry : left }, leave),
 };
 
 const ipc = await bundled(new URL(inApp("e2e/ipc.ts")));
@@ -151,7 +132,6 @@ const browser = await chromium.launch();
 const views = [[1120, "light"], [1120, "dark"], [600, "light"]] as const;
 
 for (const [name, { state, at = "/assistants", shown = null, go }] of Object.entries(scenes)) {
-  if (label === "before" && go !== undefined) continue;
   await Promise.all(
     views.map(async ([width, colorScheme]) => {
       const page = await browser.newPage({ viewport: { width, height: 720 }, colorScheme, deviceScaleFactor: 2 });
