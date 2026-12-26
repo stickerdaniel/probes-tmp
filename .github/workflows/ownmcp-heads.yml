@@ -16,13 +16,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "activity-interface", "os": "ubuntu-latest", "sha": "32baf0ddaac9e7abf4f5e90c667f52f4f2217be7", "native": true}
-          - {"name": "activity-interface-faults", "os": "ubuntu-latest", "sha": "32baf0ddaac9e7abf4f5e90c667f52f4f2217be7", "native": true}
-          - {"name": "activity-view-faults-4-static", "os": "ubuntu-latest", "sha": "32baf0ddaac9e7abf4f5e90c667f52f4f2217be7", "native": false}
-          - {"name": "activity-static", "os": "ubuntu-latest", "sha": "32baf0ddaac9e7abf4f5e90c667f52f4f2217be7", "native": false}
+          - {"name": "activity-interface", "os": "ubuntu-latest", "sha": "f9c6c30180fe64f16cff54cea0b952bb0bd19a5b", "native": true}
+          - {"name": "activity-interface-faults", "os": "ubuntu-latest", "sha": "f9c6c30180fe64f16cff54cea0b952bb0bd19a5b", "native": true}
+          - {"name": "activity-static", "os": "ubuntu-latest", "sha": "f9c6c30180fe64f16cff54cea0b952bb0bd19a5b", "native": false}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[5,6,9,10,11,12,13,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[8,9,10,11,12,13,1,2,3,4,5,6,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
