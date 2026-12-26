@@ -47,6 +47,16 @@ case "$1" in
     bash .github/chrome-stable.sh
     step xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c "openbox & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done; bun run e2e:interface --workers=4"
     ;;
+  command)
+    step bun run e2e:command
+    step bun run e2e:agent-setup
+    step bun test --timeout 60000 ./apps/engine/src/clients/bundle.test.ts ./apps/engine/src/installation-check.test.ts
+    ;;
+  planted-command)
+    sed -i.bak 's/mcp_config: { command, args } }/mcp_config: { command: `${command}-gone`, args } }/' apps/engine/src/clients/bundle.ts
+    git diff --stat
+    bun run e2e:command > ../planted.log 2>&1; echo "PLANTED COMMAND FAULT exit $?"; grep -cE '^PASS' ../planted.log; grep -E '^FAIL' ../planted.log | cut -c1-400
+    ;;
   fixture)
     bash .github/chrome-stable.sh
     step bun run e2e:fixture
