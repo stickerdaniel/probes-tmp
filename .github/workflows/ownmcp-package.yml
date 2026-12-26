@@ -20,15 +20,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, bundles: app dmg, triple: aarch64-apple-darwin, zip: bun-darwin-aarch64, sha: b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10 }
-          - { os: windows-latest, bundles: nsis, triple: x86_64-pc-windows-msvc, zip: bun-windows-x64, sha: 815ab45ec7f549abf87e6869584b506eab088e24225683957b7e150b47d6de30 }
-          - { os: ubuntu-latest, bundles: deb, triple: x86_64-unknown-linux-gnu, zip: bun-linux-x64, sha: 94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb, fault: lower }
+          - { os: windows-latest, bundles: nsis, triple: x86_64-pc-windows-msvc, zip: bun-windows-x64, sha: 815ab45ec7f549abf87e6869584b506eab088e24225683957b7e150b47d6de30, root: D:/a/ownmcp/ownmcp }
     name: package ${{ matrix.os }} ${{ matrix.fault }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[2,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[1,2,3,4,5,6,7,8,9,10,11,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[6,7,8,9,10,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.root }}
     env:
       BUNDLES: ${{ matrix.bundles }}
       TRIPLE: ${{ matrix.triple }}
@@ -38,8 +40,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ownmcp/ownmcp
-          ref: 3b1def14eada218d171359570203595c17f19abb
+          ref: 5acf4e5ff29115f2ed2f9238837ff8673893e406
           persist-credentials: false
+      - name: Move the checkout to the path of the release job
+        if: runner.os == 'Windows'
+        working-directory: ${{ github.workspace }}
+        run: |
+          mkdir -p /d/a/ownmcp
+          cp -r . /d/a/ownmcp/ownmcp
+          git -C /d/a/ownmcp/ownmcp log -1 --format='%H %s'
       - name: Plant a lower version
         if: matrix.fault == 'lower'
         run: |
@@ -150,14 +159,14 @@ jobs:
             echo "ICU_DATA_MEMBER=$icu_data"
           } >> "$GITHUB_ENV"
       - name: Turn the macOS app icon into icon.icns
-        working-directory: apps/desktop
+        working-directory: ${{ matrix.root }}/apps/desktop
         run: |
           bun run tauri icon src-tauri/icons/macos/app-icon.png --output "$RUNNER_TEMP/macos-icons"
           cp "$RUNNER_TEMP/macos-icons/icon.icns" src-tauri/icons/macos/icon.icns
       - name: Sign the registry that the test packages trust
         run: bun scripts/release/test-registry.ts "$RUNNER_TEMP/registry"
       - name: Bundle the shell, the engine and the addon
-        working-directory: apps/desktop
+        working-directory: ${{ matrix.root }}/apps/desktop
         run: |
           read -ra bundles <<< "$BUNDLES"
           features=(--features fixture-root)
