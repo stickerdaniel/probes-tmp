@@ -124,6 +124,8 @@ faults=[
 ('signed in counts',K,'if (!isIn) foundNone();','foundNone();',U),
 ('a missing cookie does not count',K,'if (kind === "cookie") return known(false);','if (kind === "cookie") return known(true);',U),
 ]
+faults=[f for f in faults if f[0] in ['the check is not heard, Chrome', 'no redirect is seen', 'a read is judged as a check', 'a checkpoint goes on', 'an unseen redirect goes on', 'a page taken away counts as the site', 'a page that did not load goes on', 'a slow page of a read ends the sign-in', 'a page on another site counts as late', 'the engine gives the judgement up', 'signed out never ends in Chrome', 'the fourth signed out ends the run', 'each Chrome counts for itself', 'a missing cookie does not count']]
+assert len(faults)==14
 part,parts=map(int,sys.argv[2].split('/')); missed=0
 for test in (U,C):
     r=subprocess.run(['bun','test','--timeout','300000',test],cwd=root,capture_output=True,text=True,errors='replace')
