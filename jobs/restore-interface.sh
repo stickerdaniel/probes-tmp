@@ -15,4 +15,5 @@ plant() {
 }
 plant the-engine-restores-an-old-change packages/core/limit-store.ts '/const restore = /,/const \[pair\]/{s/if (tokenOf(stamp, request, before.revision) !== request.expectedRevision) return yield\* conflict();//;s/source === undefined || source.after !== before.revision/source === undefined/}'
 plant the-page-names-no-change apps/desktop/src/effect/activity-restore.ts 's/reverses: change };/reverses: "" };/'
+plant active-times-send-nothing apps/desktop/src/effect/activity-restore.ts 's/return rule === null ? Effect.void :/return rule !== null ? Effect.void :/'
 exit $e
