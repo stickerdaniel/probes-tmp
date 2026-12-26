@@ -3,9 +3,9 @@ import path from "node:path";
 import { Carrier } from "@ownmcp/mirror/carrier";
 import { credentialId, Credentials, layerFor } from "@ownmcp/mirror/credential";
 import { Unicode } from "@ownmcp/mirror/unicode";
-import { Context, Effect, Layer, Result } from "effect";
+import { Context, Effect, Layer, Result, Scope } from "effect";
 import { Reactivity } from "effect/reactivity";
-import { keychainOf, lock, newDefaultKeychain, newDefaultOf, privateKeychain, security, unlock } from "../../../packages/mirror/test/keychain.ts";
+import { keychainOf, lock, newDefaultOf, privateKeychain, security, unlock } from "../../../packages/mirror/test/keychain.ts";
 import { layerAccountRegistry } from "../src/account-registry.ts";
 import { AccountRegistry } from "../src/accounts.ts";
 import { DeviceStores, DispatchJournal, layerPlatform } from "../src/platform.ts";
@@ -22,7 +22,7 @@ const say = (step: string, value: unknown) => console.log(`${step}: ${JSON.strin
 const credentials = dry ? Layer.succeed(Credentials)(fileCredentials(root)) : layerFor();
 const place = { ...placeAt(root), journalServices: Layer.mergeAll(Layer.succeed(Carrier)(nativeCarrier), credentials, Reactivity.layer) };
 type Services = DeviceStores | DispatchJournal;
-const registry = Effect.runSync(Effect.scoped(Effect.map(Layer.build(layerAccountRegistry(root)), (context) => Context.get(context, AccountRegistry))));
+const registry = Effect.runSync(Scope.provide(Effect.map(Layer.build(layerAccountRegistry(root)), (context) => Context.get(context, AccountRegistry)), Scope.makeUnsafe()));
 const platform = <A>(use: (context: Context.Context<Services>) => Effect.Effect<A>) =>
   Effect.runPromise(Effect.scoped(Effect.flatMap(Layer.build(layerPlatform(place).pipe(Layer.provide(Layer.succeed(AccountRegistry)(registry)))), use)).pipe(Effect.provideService(Unicode, unicode)));
 const told = <A>(work: Effect.Effect<A, unknown>) => Effect.map(Effect.result(work), (result) => (Result.isFailure(result) ? { failed: result.failure } : (result.success ?? "done")));
@@ -32,18 +32,25 @@ const connect = (context: Context.Context<Services>, account: string) =>
   told(Effect.gen(function* () {
     const stores = Context.get(context, DeviceStores);
     yield* stores.create(account, "g1");
-    yield* registry.enrol(account, "not-installed", "several");
+    const enrolled = yield* registry.enrol(account, "not-installed", "several");
+    if (enrolled._tag !== "Done") return yield* Effect.fail(enrolled);
     yield* stores.admit(account, "g1");
   }));
 const erase = (context: Context.Context<Services>, account: string) =>
   told(Effect.gen(function* () {
-    yield* registry.apply(account, { _tag: "Disconnect" });
-    yield* registry.apply(account, { _tag: "Delete" });
+    say("disconnect", yield* told(registry.apply(account, { _tag: "Disconnect" })));
+    say("delete", yield* told(registry.apply(account, { _tag: "Delete" })));
     return yield* Context.get(context, DeviceStores).erase(account, ["mirror", "browser"]);
   }));
 const inFile = async (file: string, account: string) => ((await security(home, "find-generic-password", "-s", "dev.ownmcp.desktop", "-a", credentialId({ purpose: "mirror", account, generation: "g1" }), file)).code === 0 ? "there" : "not there");
-const listed = (...files: ReadonlyArray<string>) => security(home, "list-keychains", "-d", "user", "-s", ...files);
 const defaulted = (file: string) => security(home, "default-keychain", "-d", "user", "-s", file);
+const newDefaultKeychain = async (home: string) => {
+  await security(home, "create-keychain", "-p", "ownmcp-test", B);
+  await security(home, "set-keychain-settings", B);
+  await security(home, "default-keychain", "-d", "user", "-s", B);
+  await security(home, "unlock-keychain", "-p", "ownmcp-test", B);
+  say("search list that macOS made", (await security(home, "list-keychains", "-d", "user")).stdout.trim().split("\n").map((line) => path.basename(line.trim().replaceAll('"', ""))));
+};
 const later = (step: string) => Bun.spawn([process.execPath, import.meta.path, step], { stdout: "inherit", stderr: "inherit" }).exited;
 
 const scenarios: Record<string, () => Promise<unknown>> = {
@@ -55,6 +62,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     say("erase", yield* erase(context, b));
   })),
   start: () => platform((context) => Effect.gen(function* () { say("  look", yield* looked(context)); say("  call", yield* call(context)); })),
+  connectTwo: () => platform((context) => Effect.gen(function* () { say("connect", yield* connect(context, a)); say("connect", yield* connect(context, b)); })),
   eraseB: () => platform((context) => Effect.gen(function* () { say("  look", yield* looked(context)); say("  delete the data of the second account", yield* erase(context, b)); })),
   renewJournal: () => platform((context) => Effect.gen(function* () { say("  look", yield* looked(context)); say("  start without it", yield* told(Context.get(context, DeviceStores).renew("journal"))); say("  look", yield* looked(context)); })),
   "deletion, key in a Keychain that is away": async () => {
@@ -63,7 +71,6 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     await newDefaultKeychain(home);
     await platform((context) => Effect.gen(function* () { say("connect 2 with default B", yield* connect(context, b)); }));
     await defaulted(A);
-    await listed(A, B);
     say("key of account 2 in A, B", [await inFile(A, b), await inFile(B, b)]);
     renameSync(B, `${B}.away`);
     await later("eraseB");
@@ -107,7 +114,6 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     await privateKeychain(home);
     await platform((context) => Effect.gen(function* () { say("connect 1", yield* connect(context, a)); }));
     await newDefaultKeychain(home);
-    await listed(A, B);
     renameSync(A, `${A}.away`);
     await later("renewJournal");
     renameSync(`${A}.away`, A);

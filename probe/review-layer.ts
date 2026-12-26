@@ -47,3 +47,11 @@ await world("another program of the user reads the key with no window", async (h
   const read = Bun.spawnSync(["/bin/sh", "-c", `/usr/bin/security find-generic-password -s dev.ownmcp.desktop -a ${credentialId({ purpose: "mirror", account: "a", generation: "g1" })} -w | wc -c`], { env: { ...process.env, HOME: home } });
   say("characters", read.stdout.toString().trim());
 });
+
+await world("A and B both hold an item for the same key", async (home) => {
+  say("made", await steps(home, "create:a:1"));
+  await newDefaultKeychain(home);
+  await security(home, "add-generic-password", ...item("a"), "-w", "0".repeat(64), newDefaultOf(home));
+  say("removed", await steps(home, "lookup:a", "remove:a", "lookup:a"));
+  say("the tool finds the item in A, B with code", [await inFile(home, keychainOf(home)), await inFile(home, newDefaultOf(home))]);
+});

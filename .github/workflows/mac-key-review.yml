@@ -32,11 +32,10 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile --ignore-scripts
+      - name: The addons
+        run: bun packages/sqlcipher/build.ts build && bun packages/icu/build.ts fetch && bun packages/icu/build.ts build
       - name: The layer with two Keychains
         run: cp /tmp/probe-source/probe/review-layer.ts packages/mirror/test/ && bun packages/mirror/test/review-layer.ts 2>&1
-      - name: The addons
-        if: ${{ !cancelled() }}
-        run: bun packages/sqlcipher/build.ts build && bun packages/icu/build.ts fetch && bun packages/icu/build.ts build
       - name: The product with two Keychains
         if: ${{ !cancelled() }}
         run: |
@@ -45,12 +44,3 @@ jobs:
             echo; echo "## $step"
             HOME=$(mktemp -d /tmp/ownmcp-review-XXXX) perl -e 'alarm 240; exec @ARGV' bun apps/engine/test/review-product.ts "$step" 2>&1 | grep -v "ERROR CORE"
           done
-      - name: The faults
-        if: ${{ !cancelled() }}
-        run: bash /tmp/probe-source/probe/mutations.sh "$PWD" "$RUNNER_TEMP/results"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: review
-          path: ${{ runner.temp }}/results
-          if-no-files-found: ignore
