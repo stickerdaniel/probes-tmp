@@ -58,7 +58,7 @@ for name, (edits, only) in mine:
     before = {path: read(path) for path, _, _ in edits}
     for path, old, new in edits:
         write(path, read(path).replace(old, new))
-    run = sh(only)
+    run = sh(re.escape(only))
     for path, text in before.items():
         write(path, text)
     output = run.stdout + run.stderr
