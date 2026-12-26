@@ -27,7 +27,7 @@ jobs:
           - { os: ubuntu-latest, head: install, part: faults, shard: 2, shards: 3 }
     name: ${{ matrix.head }} ${{ matrix.part }} ${{ matrix.shard }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,1,1,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[11,1,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,1,1,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[11,1,12,13,1,2,3,4,5,6,7,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -115,6 +115,27 @@ jobs:
           while IFS= read -r file; do files+=("$file"); done < <(find apps/engine -name '*.test.ts' -not -path '*/node_modules/*' | sort | awk -v shard="$SHARD" -v shards="$SHARDS" 'NR % shards == shard { print "./" $0 }')
           echo "${#files[@]} files"
           bun test --timeout 60000 "${files[@]}"
+      - name: Sign-in tests of the app, with pictures
+        if: matrix.part == 'whole' && !cancelled()
+        working-directory: repo/apps/desktop
+        env:
+          PICTURES: ${{ runner.temp }}/pictures
+        run: |
+          mkdir -p "$PICTURES"
+          bun run build
+          (cd ../.. && bun run test apps/desktop)
+          bunx playwright install webkit chromium
+          code=0
+          bunx playwright test sign-in.e2e.ts || code=1
+          cat ../../../probe/recipes/pictures.ts >> e2e/sign-in.e2e.ts
+          bunx playwright test sign-in.e2e.ts --project webkit -g pictures || code=1
+          git checkout -q e2e/sign-in.e2e.ts
+          exit $code
+      - if: matrix.part == 'whole' && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/pictures
       - name: Generated files
         if: matrix.head == 'install' && matrix.part == 'checks' && !cancelled()
         working-directory: repo
