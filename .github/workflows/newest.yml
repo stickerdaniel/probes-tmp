@@ -1,0 +1,162 @@
+name: newest assistants
+
+on: push
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  BUN_PIN: 1.4.5
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  package:
+    name: find the newest package
+    concurrency:
+      group: slot-linux-10
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.newest.outputs.run }}
+      sha: ${{ steps.newest.outputs.sha }}
+    steps:
+      - name: Find the newest nightly package of main
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ownmcp/ownmcp
+        run: |
+          found=$(gh run list --workflow release.yml --branch main --event schedule --status success --limit 1 --json databaseId,headSha --jq '.[] | "run=\(.databaseId)\nsha=\(.headSha)"')
+          if [ -z "$found" ]; then
+            echo "::error::main has no nightly package."
+            exit 1
+          fi
+          echo "$found" | tee -a "$GITHUB_OUTPUT"
+      - name: Own run with contents read alone
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run list -R stickerdaniel/probes-tmp --limit 2 --json databaseId
+          gh run download 51941174071 -R stickerdaniel/probes-tmp -n warning-shots -D "$RUNNER_TEMP/own" && ls "$RUNNER_TEMP/own" && echo "RESULT own artifact with contents read: yes"
+
+  connect:
+    name: connect ${{ matrix.os }}
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            kind: deb
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ needs.package.outputs.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_PIN }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Download the package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ needs.package.outputs.run }}
+          KIND: ${{ matrix.kind }}
+        run: gh run download "$RUN" --repo ownmcp/ownmcp --name "positive-$RUNNER_OS" --dir "$RUNNER_TEMP/bundle/$KIND"
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Install the private display and the session bus
+        if: runner.os == 'Linux'
+        run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bun scripts/apt-get.ts install --no-install-recommends xvfb dbus
+      - name: Download the newest Claude Code and Codex
+        run: |
+          npm install --global --prefix "$RUNNER_TEMP/assistants" --ignore-scripts --no-audit --no-fund @anthropic-ai/claude-code@latest @openai/codex@latest
+          node "$(npm root --global --prefix "$RUNNER_TEMP/assistants")/@anthropic-ai/claude-code/install.cjs"
+          npm list --global --prefix "$RUNNER_TEMP/assistants" --depth 0
+      - name: Connect the newest Claude Code and Codex to the installed package
+        timeout-minutes: 10
+        run: ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a' || '' }} bun apps/engine/test/installed-assistants.ts "$RUNNER_TEMP/bundle" "$RUNNER_TEMP/assistants"
+
+  editor:
+    name: protocol of the Grok Build editor
+    concurrency:
+      group: slot-linux-3
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ac348a41dddd3fd57c3c367e6a2be74a12b82f9c
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_PIN }}
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Install the newest editor and the private display
+        run: |
+          curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 300 -o "$RUNNER_TEMP/editor.deb" https://api2.cursor.sh/updates/download/golden/linux-x64-deb/cursor/latest
+          bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bun scripts/apt-get.ts install --no-install-recommends xvfb "$RUNNER_TEMP/editor.deb"
+      - name: Read the first message of the editor
+        run: xvfb-run -a bun apps/engine/test/editor-protocol.ts
+
+  planted:
+    name: planted editor on the new revision
+    concurrency:
+      group: slot-linux-4
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ac348a41dddd3fd57c3c367e6a2be74a12b82f9c
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_PIN }}
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Install the newest editor and the private display
+        run: |
+          curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 300 -o "$RUNNER_TEMP/editor.deb" https://api2.cursor.sh/updates/download/golden/linux-x64-deb/cursor/latest
+          bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bun scripts/apt-get.ts install --no-install-recommends xvfb "$RUNNER_TEMP/editor.deb"
+      - name: Read the first message of the editor
+        run: |
+          sed -i 's/protocolRevision = "2026-07-28"/protocolRevision = "2025-11-25"/' packages/actions/clients.ts; git diff --stat
+          xvfb-run -a bun apps/engine/test/editor-protocol.ts; echo "PLANTED new revision: exit $?"
+
+  checks:
+    name: checks
+    concurrency:
+      group: slot-linux-5
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: ac348a41dddd3fd57c3c367e6a2be74a12b82f9c, persist-credentials: false, fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          failed=0
+          for each in "bun run typecheck" "bun run lint" "bun run check:boundaries" "bun test --timeout 60000 scripts"; do $each > out.log 2>&1; code=$?; echo "RESULT $code $each"; [ $code = 0 ] || { failed=1; tail -60 out.log; }; done
+          exit $failed
+        shell: bash {0}
