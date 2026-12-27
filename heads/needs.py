@@ -21,7 +21,7 @@ faults = {
     "the-dot-stays-in-the-open-sidebar": ([(A, "shown || model.needs === 0", "model.needs === 0")], SIDE, "leave the opener with the dot"),
     "the-dot-opens-accounts": ([(A, "return $.evolve({ sidebar: next.sidebar, apps: next.apps }).run(persist(next));", "const changed = $.evolve({ sidebar: next.sidebar, apps: next.apps }).run(persist(next));\n        return open && $.model.needs > 0 ? changed.run(Navigate.make({ href: accounts.href, replace: false }).pipe(Command.asNoop)) : changed;")], SIDE, "leave the opener with the dot"),
     "the-text-has-no-link": ([(E, "account === undefined ? [] : engineText(`This link", "account !== undefined ? [] : engineText(`This link")], ERR, "is named by"),
-    "the-field-is-required": ([(E, "const Named = { account: Schema.optionalKey(Schema.String) };", "const Named = { account: Schema.String };")], ERR, "is named by"),
+    "the-field-is-required": ([(E, "    SignedOut: { account: Schema.optionalKey(Schema.String) },", "    SignedOut: { account: Schema.String },")], ERR, "is named by"),
     "the-link-leads-elsewhere": ([(E, "`ownmcp://accounts/${encodeURIComponent(selector)}`", "`ownmcp://account/${encodeURIComponent(selector)}`")], ROU, "names the account"),
     "the-link-is-not-escaped": ([(E, "`ownmcp://accounts/${encodeURIComponent(selector)}`", "`ownmcp://accounts/${selector}`")], ROU, "names the account"),
     "the-engine-names-no-account": ([(D, END, END.replace("Effect.mapError(", "", 1).replace(", named);", ";"))], DIS, "names the account, and a grant revoked"),
