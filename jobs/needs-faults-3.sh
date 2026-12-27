@@ -1,2 +1,2 @@
 (cd apps/desktop && bunx playwright install --with-deps chromium)
-SHARE=1/2 python3 -I "$PROBE/heads/repair.py"
+SHARE=3/3 python3 -I "$PROBE/heads/needs.py"
