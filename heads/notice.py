@@ -17,6 +17,7 @@ FRAMES = "apps/desktop/src-tauri/tests/frames.rs"
 FRAME, WORDS = "the_system_title_bar", "a_toast_keeps_the_words"
 WITHDRAW = "fine.iter().for_each(|account| report(service.withdraw(account)));"
 ONCE, LABEL, FAILED, AGAIN, NAME = "once after the start", "only while its site has several", "a failed read", "did not take", "another name"
+LATE = (MAIN, "    if decision == Check::Focus {\n", "    let decision = if decision == Check::Focus && attempt.is_some_and(|at| at.deadline > Instant::now() + FOCUS_WITHIN.saturating_sub(Duration::from_millis(700))) { Check::Wait } else { decision };\n    if decision == Check::Focus {\n")
 NEW = "!in_front && lacks(&before, &now.account)"
 faults = {
     "every-change-is-told": ([(E, "    if (next === told) return;\n", "")], T, ONCE),
@@ -30,7 +31,7 @@ faults = {
     "the-engine-tells-nothing": ([(G, "layerPlatformDispatcher, layerNeeds)", "layerPlatformDispatcher)")], S, "accounts in need after its start"),
     "only-the-first-is-told": ([(NEED, NEW + ").collect();", NEW + ").take(1).collect();")], NEED, "each_account_that_comes"),
     "a-told-account-is-told-again": ([(NEED, NEW, "!in_front")], NEED, "each_account_that_comes"),
-    "the-first-list-is-told": ([(NEED, "            return Change::default();", "            return Change { told: accounts, fine: Vec::new() };")], NEED, "when_the_app_starts"),
+    "the-first-list-is-told": ([(NEED, "            return Change::default();", "            return Change { told: accounts, ..Change::default() };")], NEED, "when_the_app_starts"),
     "the-front-is-not-asked": ([(NEED, NEW, "(in_front || !in_front) && lacks(&before, &now.account)")], NEED, "in_front_of_the_person"),
     "the-words-count": ([(NEED, "lacks(&before, &now.account)", "before.iter().all(|need| need.account != now.account || need.title != now.title)")], NEED, "changes_its_words"),
     "an-account-stays-in-need": ([(NEED, ".filter(|known| lacks(&accounts, &known.account))", ".filter(|_| accounts.is_empty())")], NEED, "leaves_the_list"),
@@ -49,13 +50,15 @@ faults = {
     "the-tray-keeps-its-words": ([(MAIN, "need.as_deref().unwrap_or(label(phase))", "label(phase)")], TRAY, APP),
     "the-need-covers-the-pause": ([(MAIN, "need.filter(|_| names_the_need(phase))", "need.filter(|_| names_the_need(phase) || phase == Phase::Paused)")], TRAY, APP),
     "the-entry-opens-the-app-alone": ([(MAIN, "phase if names_the_need(phase) && app", "phase if phase == Phase::Paused && app")], TRAY, APP),
-    "an-ended-service-keeps-its-numbers": ([(NOTICE, "            service = service.filter(Service::is_there);\n", "")], TRAY, SERVICE),
+    "an-ended-service-keeps-its-numbers": ([(NOTICE, ".filter(Service::is_there)", "")], TRAY, SERVICE),
     "every-service-may-press": ([(NOTICE, ".sender(owner.as_str())?", ".sender(SERVICE)?")], TRAY, SERVICE),
     "a-refused-close-ends-the-change": ([(NOTICE, WITHDRAW, "if fine.iter().any(|account| service.withdraw(account).is_err()) { continue; }")], TRAY, SERVICE),
     "a-closed-notification-is-held": ([(NOTICE, "                shown.list().remove(&number);", "                let _ = number;")], TRAY, SERVICE),
     "the-notification-outlives-the-app": ([(MAIN, "            take_notices_back(app);\n", "")], TRAY, SERVICE),
+    "a-late-focus-and-a-test-that-yields": ([LATE, (TRAY, 'desk.hide();\n    desk.drive("need b2=Home,c3=Club");', 'desk.yield_focus();\n    std::thread::sleep(Duration::from_secs(1));\n    desk.drive("need b2=Home,c3=Club");')], TRAY, SERVICE),
+    "green: a-late-focus-and-a-test-that-hides": ([LATE, (TRAY, 'desk.hide();\n    desk.drive("need b2=Home,c3=Club");', 'desk.hide();\n    std::thread::sleep(Duration::from_secs(1));\n    desk.drive("need b2=Home,c3=Club");')], TRAY, SERVICE),
+    "quit-waits-for-the-service": ([(MAIN, "ended.recv_timeout(Duration::from_secs(1))", "ended.recv()")], TRAY, APP),
     "the-keyring-is-not-awaited": ([(E, "Stream.merge(Stream.merge(registry.changes, recipes.changes), Stream.fromEffect(opened))", "Stream.merge(registry.changes, recipes.changes)")], T, "once the keyring opens"),
-    "the-page-takes-the-front": ([(MAIN, ".hwnd()\n        .is_ok_and(|handle| handle.0 == unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() })", ".is_focused().unwrap_or(false)")], FRAMES, FRAME),
     "a-link-breaks-the-toast": ([(TOAST, "escaped(&need.link)", "need.link")], TOAST, WORDS),
     "a-title-breaks-the-toast": ([(TOAST, "escaped(&need.title)", "need.title")], TOAST, WORDS),
 }
@@ -92,7 +95,7 @@ def sh(file, only):
 
 
 share, shares = (int(part) for part in os.environ.get("SHARE", "1/1").split("/"))
-mine = [item for item in faults.items() if item[0] in (os.environ.get("NAMES") or " ".join(faults)).split() and ("ts" if item[1][1].endswith(".ts") else "windows" if item[1][1] in (TOAST, FRAMES) else "rust") in os.environ.get("ONLY", "ts rust").split()][share - 1 :: shares]
+mine = [item for item in faults.items() if item[0] in (os.environ["NAMES"].split(",") if os.environ.get("NAMES") else faults) and ("ts" if item[1][1].endswith(".ts") else "windows" if item[1][1] in (TOAST, FRAMES) else "rust") in os.environ.get("ONLY", "ts rust").split()][share - 1 :: shares]
 missed = []
 for file, only in sorted({(file, only) for _, (_, file, only) in mine}):
     control = sh(file, only)
@@ -102,6 +105,12 @@ for file, only in sorted({(file, only) for _, (_, file, only) in mine}):
     if control.returncode != 0 or not passed or passed[-1] == "0":
         missed.append(f"control {only}")
         print(output[-4000:], flush=True)
+for number in range(int(os.environ.get("ROUNDS") or 0)):
+    again = sh(TRAY, SERVICE)
+    print("round", number + 1, again.returncode, flush=True)
+    if again.returncode != 0:
+        missed.append(f"round {number + 1}")
+        print((again.stdout + again.stderr)[-3000:], flush=True)
 for name, (edits, file, only) in mine:
     before = {path: read(path) for path, _, _ in edits}
     for path, old, new in edits:
@@ -111,8 +120,10 @@ for name, (edits, file, only) in mine:
         write(path, text)
     output = run.stdout + run.stderr
     failed = re.findall(r"(\d+) fail(?:ed)?", output)
+    print(*re.findall(r"no notifications.*|NoticeFailed.*", output)[:3], sep="\n", flush=True)
     print(f"{name}: exit {run.returncode}, {failed[-1] if failed else 0} red", flush=True)
-    if run.returncode == 0 or not failed or failed[-1] == "0":
+    green = name.startswith("green: ")
+    if (run.returncode != 0) if green else (run.returncode == 0 or not failed or failed[-1] == "0"):
         missed.append(name)
         print(output[-2500:], flush=True)
 print("missed:", missed)
