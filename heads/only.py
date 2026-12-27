@@ -17,7 +17,7 @@ faults = {
     "the-account-stands-twice": ([(F, "account === null && severalOf(known, row)", "severalOf(known, row)")], "the menu of an account opens"),
     "the-cross-leads-nowhere": ([(F, "href: AppRoute.Activity.href(),", "href: AppRoute.AccountActivity.href({ params: { account } }),")], "the cross brings"),
     "a-restore-reads-every-account": ([(F, "further, only: $.props.account }", "further, only: model.restoring === null ? $.props.account : null }")], "a restore on the page of one account"),
-    "a-second-read-has-every-account": ([(F, "further: null, only: $.props.account }", "further: null, only: null }")], "a restore on the page of one account"),
+    "a-second-read-has-every-account": ([(F, "further: null, only: $.props.account }", "further: null, only: null }")], "a restore during a read of one account"),
     "a-gone-account-is-silent": ([(F, 'children(kept ? activityCopy.goneKept : activityCopy.goneText) : null,', 'children("") : null,')], "an account that is gone says so"),
     "a-gone-account-is-a-failure": ([(R, "(error) => only !== null && missingAccount(error)", "() => false")], "an account that is gone says so"),
     "a-gone-account-has-its-identifier": ([(F, "(gone ? activityCopy.removedAccount :", "(gone ? account :")], "an account that is gone says so"),
