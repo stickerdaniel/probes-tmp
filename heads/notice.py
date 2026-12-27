@@ -27,7 +27,7 @@ faults = {
     "a-told-account-is-told-again": ([(NEED, NEW, "!in_front")], NEED, "each_account_that_comes"),
     "the-first-list-is-told": ([(NEED, "            return Change::default();", "            return Change { told: accounts, fine: Vec::new() };")], NEED, "when_the_app_starts"),
     "the-front-is-not-asked": ([(NEED, NEW, "(in_front || !in_front) && lacks(&before, &now.account)")], NEED, "in_front_of_the_person"),
-    "the-words-count": ([(NEED, "lacks(&before, &now.account)", "before.iter().all(|need| need != now)")], NEED, "changes_its_words"),
+    "the-words-count": ([(NEED, "lacks(&before, &now.account)", "before.iter().all(|need| need.account != now.account || need.title != now.title)")], NEED, "changes_its_words"),
     "an-account-stays-in-need": ([(NEED, ".filter(|known| lacks(&accounts, &known.account))", ".filter(|_| accounts.is_empty())")], NEED, "leaves_the_list"),
     "a-window-behind-is-in-front": ([(NEED, "visible && !minimized && focused", "visible && !minimized && (focused || !focused)")], NEED, "only_a_visible"),
     "the-text-counts-one": ([(NEED, "Some([one]) => Some(one.title.clone()),\n", "")], NEED, "the_words_for_the_tray"),
