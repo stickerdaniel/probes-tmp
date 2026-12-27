@@ -13,7 +13,7 @@ defaults:
 jobs:
   tests:
     concurrency:
-      group: slot-linux-3
+      group: slot-linux-7
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -32,7 +32,7 @@ jobs:
         run: "bun run typecheck & a=$!; bun run lint & b=$!; bun run check:boundaries & c=$!\nr=0; for p in $a $b $c; do wait $p || r=1; done; exit $r"
       - name: browsers
         working-directory: apps/desktop
-        run: "bun ../../scripts/apt-sources.ts && bun ../../scripts/apt-get.ts update && bun ../../scripts/apt-get.ts install --no-install-recommends libasound2t64 libavif16 libevent-2.1-7t64 libgraphene-1.0-0 libgstreamer-plugins-bad1.0-0 libgtk-4-1 libmanette-0.2-0 libx264-165 fonts-wqy-microhei libopus0 libharfbuzz-icu0 libwayland-server0 libsecret-1-0 libhyphen0\nbun ../../scripts/time-limit.ts 120 bunx playwright install webkit chromium"
+        run: "bun ../../scripts/apt-sources.ts && bun ../../scripts/apt-get.ts update && bun ../../scripts/apt-get.ts install --no-install-recommends libasound2t64 libavif16 libevent-2.1-7t64 libgraphene-1.0-0 libgstreamer-plugins-bad1.0-0 libgtk-4-1 libmanette-0.2-0 libx264-165 fonts-wqy-microhei libopus0 libharfbuzz-icu0 libwayland-server0 libsecret-1-0 libhyphen0\nbunx playwright install webkit chromium"
       - name: planted fault
         working-directory: apps/desktop
         run: "t() { bun run e2e --workers=4 e2e/sidebar.e2e.ts -g \"without corners or shadow\" > out.txt 2>&1 && c=0 || c=$?; echo \"FAULT $1 status $c $(grep -E '^ *[✓✘]|passed|failed' out.txt | cut -c1-60 | tr '\\n' '|')\"; }\nt \"none, new test\"\npython3 - <<'P'\np='src/effect/ui/sidebar.ts'; s=open(p).read(); a=' md:peer-data-[variant=inset]:peer-data-[collapsible=offcanvas]:shadow-none\"'; assert s.count(a)==1; open(p,'w').write(s.replace(a,'\"'))\nP\nt \"the closed panel keeps its shadow, new test\"\nsed -i '/test.use({ pageShadow: true });/d' e2e/sidebar.e2e.ts\nt \"the closed panel keeps its shadow, without the pageShadow line\"\ngit checkout -q . && git status --short"
@@ -41,7 +41,7 @@ jobs:
         run: "s=$SECONDS; bun run e2e --workers=4 && c=0 || c=$?; echo \"STEP status $c $((SECONDS-s)) s\"; exit $c"
   window:
     concurrency:
-      group: slot-linux-4
+      group: slot-linux-8
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 60
