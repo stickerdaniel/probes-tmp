@@ -11,7 +11,7 @@ defaults:
 jobs:
   shadow:
     concurrency:
-      group: slot-linux-4
+      group: slot-linux-8
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -24,7 +24,7 @@ jobs:
         working-directory: repo
       - working-directory: repo/apps/desktop
         run: |
-          bun ../../scripts/apt-sources.ts && bun ../../scripts/apt-get.ts update && bun ../../scripts/apt-get.ts install --no-install-recommends libasound2t64 libavif16 libevent-2.1-7t64 libgraphene-1.0-0 libgstreamer-plugins-bad1.0-0 libgtk-4-1 libmanette-0.2-0 libx264-165 fonts-wqy-microhei
+          bun ../../scripts/apt-sources.ts && bun ../../scripts/apt-get.ts update && bun ../../scripts/apt-get.ts install --no-install-recommends libasound2t64 libavif16 libevent-2.1-7t64 libgraphene-1.0-0 libgstreamer-plugins-bad1.0-0 libgtk-4-1 libmanette-0.2-0 libx264-165 fonts-wqy-microhei libopus0 libharfbuzz-icu0 libwayland-server0 libsecret-1-0 libhyphen0
           bun ../../scripts/time-limit.ts 120 bunx playwright install webkit chromium
           python3 - <<'P'
           p='e2e/fixture.ts'; s=open(p).read(); a='    await page.addInitScript({ content: ipc });\n'; assert s.count(a)==1
@@ -65,7 +65,7 @@ jobs:
           mkdir -p ../../../times
           n=0
           t() { local form=$1 css=$2 project=$3 s=$SECONDS; n=$((n+1)); local out=../../../times/$n-$project-$form.txt; PROBE_STYLE="$css" bun run e2e --workers=4 --project="$project" --shard=1/2 e2e/tool.e2e.ts > $out 2>&1 && c=0 || c=$?; echo "$n $project $form status $c $((SECONDS-s)) s $(grep -E '[0-9]+ (passed|failed)' $out | tr -s ' \n' ' ')"; }
-          f() { echo "$2 $1 $(PROBE_STYLE="$3" bun run e2e --workers=1 --project="$2" e2e/frame.e2e.ts 2>&1 | grep -E 'FRAME|failed|Error' | head -3)"; }
+          f() { PROBE_STYLE="$3" bun run e2e --workers=1 --project="$2" e2e/frame.e2e.ts > frame.txt 2>&1 || { tail -40 frame.txt; echo "no frame in $2"; exit 1; }; echo "$2 $1 $(grep FRAME frame.txt)"; }
           for project in webkit chromium; do f shadows $project ""; f nopage $project "$page"; f none $project "$all"; done
           t shadows "" chromium
           t shadows "" webkit; t nopage "$page" webkit; t none "$all" webkit
