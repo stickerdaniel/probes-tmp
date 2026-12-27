@@ -1,4 +1,3 @@
-bun packages/actions/control-document.ts
 set +e
 bun run typecheck; t=$?
 bun packages/actions/clients-document.ts; g=$?
