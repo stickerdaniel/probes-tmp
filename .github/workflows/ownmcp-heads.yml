@@ -16,18 +16,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "needs-static", "os": "ubuntu-latest", "sha": "8d7468111e9bd9b91dd4813a4e6ed17a8c47bd19", "native": false}
-          - {"name": "needs-suite-1", "os": "ubuntu-latest", "sha": "8d7468111e9bd9b91dd4813a4e6ed17a8c47bd19", "native": true}
-          - {"name": "needs-suite-2", "os": "ubuntu-latest", "sha": "8d7468111e9bd9b91dd4813a4e6ed17a8c47bd19", "native": true}
-          - {"name": "needs-suite-3", "os": "ubuntu-latest", "sha": "8d7468111e9bd9b91dd4813a4e6ed17a8c47bd19", "native": true}
-          - {"name": "needs-interface", "os": "ubuntu-latest", "sha": "8d7468111e9bd9b91dd4813a4e6ed17a8c47bd19", "native": true}
-          - {"name": "needs-executor", "os": "ubuntu-latest", "sha": "8d7468111e9bd9b91dd4813a4e6ed17a8c47bd19", "native": true}
-          - {"name": "needs-faults-1", "os": "ubuntu-latest", "sha": "8d7468111e9bd9b91dd4813a4e6ed17a8c47bd19", "native": true}
-          - {"name": "needs-faults-2", "os": "ubuntu-latest", "sha": "8d7468111e9bd9b91dd4813a4e6ed17a8c47bd19", "native": true}
-          - {"name": "needs-faults-3", "os": "ubuntu-latest", "sha": "8d7468111e9bd9b91dd4813a4e6ed17a8c47bd19", "native": true}
+          - {"name": "notice-static", "os": "ubuntu-latest", "sha": "e99a41b955333124416f92300d7c90aea08722cd", "native": false}
+          - {"name": "notice-files", "os": "ubuntu-latest", "sha": "e99a41b955333124416f92300d7c90aea08722cd", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[6,7,8,9,10,11,12,13,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[1,2,3,4,5,6,7,8,9,10,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -65,5 +58,5 @@ jobs:
         env:
           REPO: ${{ github.workspace }}/repo
           PROBE: ${{ github.workspace }}/probe
-          BASE: "8e0ddf7d3e18030aa07eb2b82099d7e5a5957471"
+          BASE: "b90992d611f9928670f5c8417b8fcee266eb40d9"
         run: bash "$PROBE/jobs/${{ matrix.name }}.sh"
