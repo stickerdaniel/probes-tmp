@@ -1,0 +1,95 @@
+name: ownmcp page shadow ways
+"on": push
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  BUN_PIN: 1.4.5
+defaults:
+  run:
+    shell: bash
+jobs:
+  ways:
+    concurrency:
+      group: slot-linux-12
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 4ff9ace739da0a1820f631850c151b9c352573a0
+          persist-credentials: false
+      - name: Require the lockfile and an exact Bun pin
+        run: "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "${{ env.BUN_PIN }}"
+      - name: Compare the installed Bun with the pin
+        run: "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+      - name: Describe the packages of the WebView
+        id: webview-debs
+        if: "runner.os == 'Linux'"
+        run: "bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh describe platform >> \"$GITHUB_OUTPUT\""
+      - id: webview-debs-cache
+        if: "runner.os == 'Linux'"
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: "${{ steps.webview-debs.outputs.path }}"
+          key: "${{ steps.webview-debs.outputs.key }}"
+          restore-keys: "${{ steps.webview-debs.outputs.prefix }}"
+      - name: Install the system libraries of the WebView
+        if: "runner.os == 'Linux'"
+        run: bash .github/apt-packages.sh install platform
+      - name: Install the pinned Rust toolchain
+        run: bun scripts/rust-toolchain.ts
+      - id: bun-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.bun/install/cache
+          key: "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}"
+          restore-keys: "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
+      - id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: "~/.cargo/registry/index\n~/.cargo/registry/cache\n~/.cargo/git/db\n"
+          key: "cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/rust-toolchain.toml', 'apps/desktop/Cargo.lock') }}"
+          restore-keys: "cargo-${{ runner.os }}-${{ runner.arch }}-"
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build the interface
+        run: bun run --cwd apps/desktop build
+      - name: Describe the inputs of the compiled debug dependencies
+        id: compiled
+        run: bun scripts/cargo-inputs.ts
+      - name: Restore the compiled debug dependencies
+        id: compiled-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: apps/desktop/target/debug
+          key: "${{ steps.compiled.outputs.key }}"
+      - name: tools for the pictures
+        run: bun scripts/apt-get.ts install --no-install-recommends imagemagick python3-numpy python3-pil && command -v import
+      - name: write the scripts
+        working-directory: apps/desktop
+        run: "cat > ways.js <<'P'\n(() => {\n  if (window.__OWNMCP_PROBE_MODE__ !== \"driver\") return;\n  const image = \"@@IMAGE@@\";\n  const main = '[data-slot=\"sidebar-inset\"]', closed = '[data-slot=\"sidebar\"][data-collapsible=\"fade\"] ~ [data-slot=\"sidebar-inset\"]';\n  const sm = \"0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)\";\n  const rings = \"0 1px 0 0 rgb(0 0 0 / 0.0507), 0 1px 0 1px rgb(0 0 0 / 0.0274), 0 1px 0 2px rgb(0 0 0 / 0.0116), 0 1px 0 3px rgb(0 0 0 / 0.005)\";\n  const own = (shown, hidden, property) => `${main} { box-shadow: none !important; overflow: visible !important; } [data-slot=\"sidebar-panel\"] { overflow: hidden; border-radius: inherit; } @media (min-width: 768px) { ${main}::before { content: \"\"; position: absolute; pointer-events: none; transition: ${property} var(--sidebar-duration) var(--sidebar-ease); ${shown} } ${closed}::before { ${hidden} } }`;\n  const drawn = `inset: -6px; border: 26px solid transparent; border-image: url(${image}) 52 / 26px stretch;`;\n  const ways = [\n    \"\",\n    `${main} { box-shadow: ${sm}; } ${closed} { box-shadow: 0 0 0 0 transparent, 0 0 0 0 transparent !important; }`,\n    own(`inset: 0; z-index: -1; border-radius: inherit; will-change: transform; box-shadow: ${sm};`, \"box-shadow: 0 0 0 0 transparent, 0 0 0 0 transparent;\", \"box-shadow\"),\n    `${main} { box-shadow: ${rings}; } ${closed} { box-shadow: 0 0 0 0 transparent, 0 0 0 0 transparent, 0 0 0 0 transparent, 0 0 0 0 transparent !important; }`,\n    own(drawn, \"opacity: 0;\", \"opacity\"),\n    own(`${drawn} will-change: opacity;`, \"opacity: 0;\", \"opacity\"),\n    `${main} { box-shadow: none !important; }`,\n  ];\n  const frame = () => new Promise((done) => requestAnimationFrame(done));\n  const wait = (ms) => new Promise((done) => setTimeout(done, ms));\n  const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];\n  const sheet = new CSSStyleSheet();\n  let state = \"loading\";\n  const area = () => document.querySelector(main), trigger = () => document.querySelector('[data-sidebar=\"trigger\"]');\n  const open = () => document.querySelector('[data-slot=\"sidebar\"]').dataset.collapsible !== \"fade\";\n  const settled = async () => { await wait(50); for (const one of document.getAnimations()) if (one instanceof CSSTransition) one.finish(); await frame(); await frame(); };\n  const setOpen = async (wanted) => { if (open() !== wanted) { trigger().click(); await frame(); await frame(); await settled(); } };\n  const repaint = async () => {\n    const taken = [];\n    await frame(); await frame();\n    for (let step = 0; step < 15; step += 1) { const start = performance.now(); area().style.outline = `1px solid ${step % 2 ? \"red\" : \"blue\"}`; await frame(); taken.push(performance.now() - start); }\n    area().style.outline = \"\";\n    return middle(taken);\n  };\n  const move = async () => {\n    const gaps = []; await frame(); let last = performance.now(); const end = last + 600;\n    trigger().click();\n    while (last < end) { await frame(); const now = performance.now(); gaps.push(now - last); last = now; }\n    await wait(150);\n    return { frames: gaps.length, longest: Math.max(...gaps) };\n  };\n  const measure = async (way) => {\n    sheet.replaceSync(ways[way]);\n    document.documentElement.classList.remove(\"dark\");\n    await setOpen(true);\n    await wait(400);\n    await repaint(); await move(); await move();\n    const page = [await repaint(), await repaint()], moves = [];\n    for (let turn = 0; turn < 4; turn += 1) moves.push(await move());\n    state = { page: page.map(Math.round), longest: moves.map((one) => Math.round(one.longest)), frames: moves.map((one) => one.frames), shadow: getComputedStyle(area()).boxShadow.length };\n  };\n  const picture = async (way, kind) => {\n    sheet.replaceSync(ways[way]);\n    document.documentElement.classList.toggle(\"dark\", kind % 2 === 1);\n    const half = kind >= 4;\n    await setOpen(half || kind < 2);\n    await settled();\n    if (half) {\n      trigger().click();\n      await frame(); await frame();\n      for (const one of document.getAnimations()) if (one instanceof CSSTransition) { one.pause(); one.currentTime = Number(one.effect.getComputedTiming().duration) / 2; }\n    }\n    for (const one of document.getAnimations()) if (!(one instanceof CSSTransition)) { one.pause(); one.currentTime = 0; }\n    await frame(); await frame(); await wait(300);\n    const box = area().getBoundingClientRect();\n    state = { box: [box.x, box.y, box.width, box.height].map((one) => Math.round(one * 100) / 100), transitions: document.getAnimations().filter((one) => one instanceof CSSTransition).length };\n  };\n  const run = (work) => { state = \"busy\"; work.catch((error) => (state = `failed ${error}`)); };\n  window.__DO__ = (way, kind) => {\n    if (kind === 1) run(measure(way));\n    else if (kind >= 10) run(picture(way, kind - 10));\n    return state;\n  };\n  const start = async () => {\n    while (area() === null || trigger() === null) await wait(200);\n    document.adoptedStyleSheets.push(sheet);\n    await wait(6000);\n    state = \"ready\";\n  };\n  if (document.readyState === \"loading\") document.addEventListener(\"DOMContentLoaded\", start); else void start();\n})();\nP\ncat > ways.py <<'P'\nimport json,os,statistics as st,subprocess,sys,tempfile,threading,time\napp=sys.argv[1]; out=sys.argv[2]; os.makedirs(out,exist_ok=True)\nnames=['today','two layers','own element','rings','image','image own layer','none']\nkinds=['light-open','dark-open','light-closed','dark-closed','light-half','dark-half']\ndef compare(a,b):\n    import numpy as np\n    from PIL import Image\n    x=np.asarray(Image.open(a).convert('RGB')).astype(int); y=np.asarray(Image.open(b).convert('RGB')).astype(int)\n    if x.shape!=y.shape: return 'shape'\n    d=abs(x-y).max(axis=2); return f'max {d.max()} over0 {(d>0).sum()} over1 {(d>1).sum()} over3 {(d>3).sum()} over8 {(d>8).sum()}'\ndef run(mode,label,size,extra):\n    home=tempfile.mkdtemp()\n    env={**os.environ,'HOME':home,'XDG_DATA_HOME':home+'/data','XDG_CONFIG_HOME':home+'/config','XDG_CACHE_HOME':home+'/cache','OWNMCP_PROBE_MODE':'driver',**extra}\n    p=subprocess.Popen([app],env=env,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True)\n    lines=[]; threading.Thread(target=lambda:[lines.append(l.rstrip()) for l in p.stderr],daemon=True).start()\n    def ask(way,kind):\n        n=len(lines); p.stdin.write(f'hit {way} {kind}\\n'); p.stdin.flush(); end=time.time()+15\n        while time.time()<end:\n            for l in lines[n:]:\n                if l.startswith('driver hit '): return json.loads(l[11:])\n            if p.poll() is not None: raise SystemExit(f'{mode} the app ended {p.poll()} {lines[-15:]}')\n            time.sleep(.02)\n        return 'no answer'\n    def until(first,limit):\n        end=time.time()+limit; got=first\n        while time.time()<end:\n            if isinstance(got,dict) or got=='ready': return got\n            if isinstance(got,str) and got.startswith('failed'): break\n            time.sleep(.15); got=ask(0,0)\n        raise SystemExit(f'{mode} {label} stuck: {got} {lines[-15:]}')\n    time.sleep(3)\n    if size: p.stdin.write('size '+size+'\\n'); p.stdin.flush(); time.sleep(1)\n    until(ask(0,0),60)\n    T={n:{'page':[],'longest':[],'frames':[]} for n in names}\n    for turn in range(3):\n        order=list(range(7)); order=order[turn*2:]+order[:turn*2]\n        if turn==1: order.reverse()\n        for way in order:\n            ask(way,1); got=until('busy',60)\n            for k in T[names[way]]: T[names[way]][k]+=got[k]\n    for n in names:\n        v=T[n]; print('WAY',mode,label,'|',n,'| page',st.median(v['page']),v['page'],'| longest median',st.median(v['longest']),'max',max(v['longest']),v['longest'],'| frames',st.median(v['frames']))\n    for kind,kname in enumerate(kinds):\n        base=None\n        for way in [0,1,2,3,4,5,6,0]:\n            ask(way,10+kind); got=until('busy',30)\n            tag='again' if way==0 and base else names[way].replace(' ','_')\n            f=f'{out}/{mode}-{label}-{kname}-{tag}.png'\n            subprocess.run(['import','-silent','-window','root',f],check=True)\n            if base is None: base=f; box=got['box']\n            else: print('PICTURE',mode,label,kname,'|',tag,'|',compare(base,f),'| box',got['box']==box or got['box'],'transitions',got['transitions'])\n    p.kill(); p.wait(); sys.stdout.flush()\nfor mode,extra in (('cimode',{'WEBKIT_DISABLE_DMABUF_RENDERER':'1'}),('default',{})):\n    run(mode,'1800x1000','1800 1000',extra)\n    run(mode,'normal','',extra)\nP\ncat > tile.py <<'P'\nimport base64,io,sys\nimport numpy as np\nfrom PIL import Image\nk=8; n=54*k\ndef rounded(left,top,right,bottom,radius):\n    y,x=np.mgrid[0:n,0:n]; x=(x+.5)/k; y=(y+.5)/k\n    dx=np.maximum(np.maximum(left+radius-x,x-(right-radius)),0); dy=np.maximum(np.maximum(top+radius-y,y-(bottom-radius)),0)\n    return ((dx*dx+dy*dy<=radius*radius)&(x>=left)&(x<=right)&(y>=top)&(y<=bottom)).astype(float)\ndef blur(a,sigma):\n    s=sigma*k; r=int(4*s); w=np.exp(-np.arange(-r,r+1)**2/(2*s*s)); w/=w.sum()\n    a=np.pad(a,r); a=np.apply_along_axis(lambda v:np.convolve(v,w,'same'),0,a); a=np.apply_along_axis(lambda v:np.convolve(v,w,'same'),1,a); return a[r:-r,r:-r]\nbox=rounded(6,6,48,48,14)\nalpha=(1-(1-.1*blur(rounded(6,7,48,49,14),1.5))*(1-.1*blur(rounded(7,8,47,48,13),1)))*(1-box)\nq=k//2; small=alpha.reshape(108,q,108,q).mean(axis=(1,3))\nrgba=np.zeros((108,108,4),np.uint8); rgba[...,3]=np.round(small*255)\nb=io.BytesIO(); Image.fromarray(rgba).save(b,'PNG',optimize=True)\nurl='data:image/png;base64,'+base64.b64encode(b.getvalue()).decode()\np=sys.argv[1]; s=open(p).read(); assert s.count('@@IMAGE@@')==1; open(p,'w').write(s.replace('@@IMAGE@@',url)); print('tile bytes',len(b.getvalue()),'max alpha',rgba[...,3].max())\nP\n/usr/bin/python3 tile.py ways.js\ncat ways.js >> src-tauri/src/probe.js\npython3 - <<'P'\np='src-tauri/src/probe.rs'; s=open(p).read(); a='JSON.stringify(window.__OWNMCP_PROBE__.hit({x}, {y}))'; assert s.count(a)==1; open(p,'w').write(s.replace(a,\"JSON.stringify(window.__DO__?.({x}, {y}) ?? 'loading')\"))\nP"
+      - name: build the shell
+        working-directory: apps/desktop
+        run: "cargo build --locked -p ownmcp --features custom-protocol,webview-probe"
+      - name: measure
+        working-directory: apps/desktop
+        timeout-minutes: 25
+        run: "dbus-run-session -- xvfb-run -a -s \"-screen 0 1920x1080x24 -noreset\" /usr/bin/python3 ways.py \"$PWD/target/debug/ownmcp\" \"$RUNNER_TEMP/pictures\""
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: pictures
+          path: "${{ runner.temp }}/pictures"
+          retention-days: 3
+          if-no-files-found: ignore
+      - name: WebKit of Playwright
+        if: always()
+        working-directory: apps/desktop
+        run: "bun ../../scripts/apt-get.ts install --no-install-recommends libasound2t64 libavif16 libevent-2.1-7t64 libgraphene-1.0-0 libgstreamer-plugins-bad1.0-0 libgtk-4-1 libmanette-0.2-0 libx264-165 fonts-wqy-microhei libopus0 libharfbuzz-icu0 libwayland-server0 libsecret-1-0 libhyphen0\nbunx playwright install webkit\ncat > e2e/ways.e2e.ts <<'P'\nimport { readFileSync } from \"node:fs\";\nimport { test } from \"./fixture.ts\";\ntest.use({ pageShadow: true });\nfor (const [width, height] of [[1800, 1000], [1120, 720]] as const)\n  test(`the ways at ${width}`, async ({ page }) => {\n    test.setTimeout(240000);\n    await page.setViewportSize({ width, height });\n    await page.addInitScript({ content: 'window.__OWNMCP_PROBE_MODE__ = \"driver\";' + readFileSync(\"ways.js\", \"utf8\") });\n    await page.goto(\"/\");\n    const act = (way: number, kind: number) => page.evaluate(([a, b]) => (window as any).__DO__?.(a, b) ?? \"loading\", [way, kind]);\n    const result = async () => { for (;;) { const got = await act(0, 0); if (typeof got === \"object\" || got === \"ready\") return got; if (String(got).startsWith(\"failed\")) throw new Error(String(got)); await page.waitForTimeout(150); } };\n    await result();\n    for (const way of [0, 1, 2, 3, 4, 5, 6, 0]) { await act(way, 1); console.log(\"PLAYWRIGHT\", width, \"way\", way, JSON.stringify(await result())); }\n  });\nP\nbun run e2e --workers=1 --project=webkit e2e/ways.e2e.ts"
