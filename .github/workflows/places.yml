@@ -1,0 +1,50 @@
+name: ownmcp windows places
+on: push
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    name: tests ${{ matrix.os }}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[11,12,1,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 8951d7e0a651334c6800dffbc41f872e78a9d049, path: repo, persist-credentials: false, fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+        working-directory: repo
+      - if: runner.os == 'Linux'
+        working-directory: repo
+        run: |
+          bun run typecheck & a=$!; bun run lint & b=$!; bun run check:boundaries & c=$!
+          r=0; for p in $a $b $c; do wait $p || r=1; done; exit $r
+      - if: always()
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build && bun packages/icu/build.ts fetch && bun packages/icu/build.ts build
+      - name: compare
+        if: always()
+        working-directory: repo
+        run: |
+          t() { bun run test "$@" > ../out.txt 2>&1 && echo "status 0" || echo "status $?"; grep -E '^\(fail\)|^ +[0-9]+ (pass|skip|fail)$|error:' ../out.txt | sort | uniq -c | head -30; }
+          echo "== new, all client tests"; t apps/engine/src/client-connect.test.ts apps/engine/src/clients apps/engine/src/client-profiles.test.ts
+          git status --short | head
+          sed -i 's/client.systems\[system\].readOnly ?? \[\]/[]/; s/const extensions: ReadonlyArray<Place> = client.systems\[system\].extensions ?? \[\]/const extensions: ReadonlyArray<Place> = (client.systems[system].extensions ?? []).slice(0, 1)/' apps/engine/src/clients/configurator.ts; git diff --stat | cat; git diff | grep '^[+-] '
+          echo "== new tests, planted fault: the file of the MSIX and the second place are not read"; t apps/engine/src/client-connect.test.ts apps/engine/src/clients/bundle.test.ts
+          git checkout -q 6d319d7ab041d415ebc29814765a520019ef848d -- apps/engine/src/client-connect.test.ts apps/engine/src/clients/bundle.test.ts apps/engine/test/configurator-fixture.ts
+          echo "== old tests, the same fault"; t apps/engine/src/client-connect.test.ts apps/engine/src/clients/bundle.test.ts
