@@ -6,6 +6,8 @@ A = "apps/desktop/src/effect/App.ts"
 C = "apps/desktop/src/effect/connecting.ts"
 E = "packages/contracts/errors.ts"
 D = "packages/core/dispatcher.ts"
+N = "apps/engine/src/dispatch.ts"
+P = "apps/desktop/src/effect/pages/Account.ts"
 SIDE, GATE = "sidebar.e2e.ts", "gate.e2e.ts"
 ERR, DIS, OUT, ROU = "packages/contracts/errors.test.ts", "packages/core/dispatcher.test.ts", "apps/engine/src/signed-out.test.ts", "apps/desktop/src/effect/routes.test.ts"
 RULE = "(needsPerson(held.state) ? [{ ...held, state: held.state }] : [])"
@@ -28,11 +30,14 @@ faults = {
     "a-check-names-no-account": ([(D, '(error._tag === "SignedOut" || error._tag === "AccountCheckpoint" ? { ...error, account', '(error._tag === "SignedOut" ? { ...error, account')], DIS, "names the account, and a grant revoked"),
     "a-right-that-ended-still-names-it": ([(D, VERIFIED, 'Result.isFailure(result) && (result.failure._tag === "SignedOut" || result.failure._tag === "AccountCheckpoint") ? Effect.void : ' + VERIFIED)], DIS, "names the account, and a grant revoked"),
     "an-assistant-without-the-right-learns-it": ([(D, "const verified = (tool: string, effect: Access, rights = session.authorities): Effect.Effect<void, ToolResultError> =>\n      Effect.mapError(", "const verified = (tool: string, effect: Access, rights = session.authorities): Effect.Effect<void, ToolResultError> =>\n      Effect.andThen(Effect.mapError(unmarked, catalogErrorOf), Effect.mapError("), (D, '(error) => (error._tag === "Expired" ? storeLocked : grantDenied));', '(error) => (error._tag === "Expired" ? storeLocked : grantDenied)));')], OUT, "with a link to the account"),
-    "the-link-starts-the-repair": ([(A, "opened.run(LeaveUnknownAccount.make({ selector: account }).pipe(Command.asNoop));", "opened.run(LeaveUnknownAccount.make({ selector: account }).pipe(Command.asNoop), AskSignIn.make({ target: { integration: \"whatsapp\", account }, opener: \"\" }).pipe(Command.asNoop));")], GATE, "a link to an account that came"),
-    "every-link-opens-the-list": ([(A, "const unknown = Result.isSuccess(read) && ", "const unknown = Result.isSuccess(read) || ")], GATE, "a link to an account that came"),
+    "every-account-in-need-is-named": ([(N, "          explained(tool, chosen, afterSend),\n", "          explained(tool, chosen, afterSend),\n          Effect.catch((error) => (error._tag === \"SignedOut\" || error._tag === \"AccountCheckpoint\" ? Effect.flatMap(Effect.orElseSucceed(known, () => []), (rows) => Effect.fail({ ...error, account: rows.filter((row) => markOf(row.held) !== undefined).map((row) => row.account).join(\", \") })) : Effect.fail(error))),\n")], OUT, "with a link to the account"),
+    "the-link-starts-the-repair": ([(A, "import { change, known as knowns, now, readAccounts }", "import { change, known as knowns, now, readAccounts, start }"), (A, "        return leaves;\n", "        if (!leaves) yield* start({ integration: \"whatsapp\", account: selector }, \"\");\n        return leaves;\n")], GATE, "a link to an account that came"),
+    "every-link-opens-the-list": ([(A, "const unknown = Result.isSuccess(read) && absent;", "const unknown = Result.isSuccess(read);")], GATE, "a link to an account that came"),
     "an-unknown-account-keeps-its-page": ([(A, "if (leaves) yield* router.navigate", "if (!leaves) yield* router.navigate")], GATE, "a link to an account this device does not have"),
     "the-empty-page-stays-behind": ([(A, "yield* router.navigate(AppRoute.Accounts.href(), { replace: true });", "yield* router.navigate(AppRoute.Accounts.href(), { replace: false });")], GATE, "a link to an account this device does not have"),
-    "a-failed-read-knows-nobody": ([(A, "Result.isSuccess(read) && !read.success.accounts.some((held) => held.selector === selector);", "!(Result.isSuccess(read) && read.success.accounts.some((held) => held.selector === selector));")], GATE, "a link to an account stays on its page"),
+    "a-failed-read-knows-nobody": ([(A, "const unknown = Result.isSuccess(read) && absent;", "const unknown = absent;")], GATE, "a link to an account stays on its page"),
+    "a-failed-read-is-not-told": ([(A, "if (Result.isFailure(read) && absent) yield*", "if (false) yield*")], GATE, "a link to an account stays on its page"),
+    "the-page-still-calls-it-gone": ([(P, "found: failure !== null && before?.account === null ? null : before }", "found: before }")], GATE, "a link to an account stays on its page"),
     "the-old-list-decides": ([(A, "const read = yield* Effect.result(readAccounts);", "const read = Result.succeed({ accounts: (yield* Effect.map(Stream.runHead(knowns), Option.getOrThrow)).accounts ?? [] });")], GATE, "a link to an account that came"),
 }
 
