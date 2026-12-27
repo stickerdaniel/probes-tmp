@@ -24,8 +24,13 @@ for (let round = 0; round < 5; round += 1)
             const act = Effect.gen(function* () {
               yield* page.evaluate(`document.body.append(${link})`);
               const at = Date.now(); const seen: Array<string> = [];
-              for (const type of ["mousePressed", "mouseReleased"]) yield* browser.call("Input.dispatchMouseEvent", { type, x: 50, y: 50, clickCount: 1, ...click }, page.sessionId);
-              seen.push(`click ${Date.now() - at}`);
+              yield* page.evaluate(`globalThis.hits = []; for (const name of ["mousedown", "mouseup", "click", "auxclick"]) addEventListener(name, (event) => void hits.push(name + ":" + event.target.localName), true)`);
+              for (let tries = 0; tries < 20; tries += 1) {
+                for (const type of ["mousePressed", "mouseReleased"]) yield* browser.call("Input.dispatchMouseEvent", { type, x: 50, y: 50, clickCount: 1, ...click }, page.sessionId);
+                const hits = String(yield* page.evaluate(`hits.join()`));
+                seen.push(`click ${Date.now() - at} [${hits}]`);
+                if (hits.includes("click")) break;
+              }
               let last = 0; let tab = "";
               while (Date.now() - at < 20000 && last < 5) {
                 const { requests } = yield* site.count("status");
