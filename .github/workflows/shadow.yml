@@ -1,0 +1,88 @@
+name: ownmcp page shadow
+on: push
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  shadow:
+    concurrency:
+      group: slot-linux-4
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 54d43acddb9522aec27992b1840ec94542a1443e, path: repo, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+        working-directory: repo
+      - working-directory: repo/apps/desktop
+        run: |
+          bun ../../scripts/apt-sources.ts && bun ../../scripts/apt-get.ts update && bun ../../scripts/apt-get.ts install --no-install-recommends libasound2t64 libavif16 libevent-2.1-7t64 libgraphene-1.0-0 libgstreamer-plugins-bad1.0-0 libgtk-4-1 libmanette-0.2-0 libx264-165 fonts-wqy-microhei
+          bun ../../scripts/time-limit.ts 120 bunx playwright install webkit chromium
+          python3 - <<'P'
+          p='e2e/fixture.ts'; s=open(p).read(); a='    await page.addInitScript({ content: ipc });\n'; assert s.count(a)==1
+          s=s.replace(a,a+'    const css = process.env["PROBE_STYLE"];\n    if (css) await page.addInitScript((text) => document.addEventListener("DOMContentLoaded", () => { const style = document.createElement("style"); style.textContent = text; document.head.append(style); }), css);\n')
+          open(p,'w').write(s)
+          P
+      - name: compare
+        working-directory: repo/apps/desktop
+        run: |
+          cat > e2e/frame.e2e.ts <<'P'
+          import { settle, test } from "./fixture.ts";
+          test("the time of a drawn frame", async ({ page }) => {
+            await settle(page);
+            const times = await page.evaluate(async () => {
+              const area = document.querySelector<HTMLElement>('[data-slot="sidebar-inset"]')!;
+              const dot = document.createElement("div");
+              dot.style.cssText = "position:absolute;top:20px;left:20px;width:10px;height:10px";
+              area.append(dot);
+              const frame = () => new Promise((done) => requestAnimationFrame(done));
+              const measure = async (change: (step: number) => void) => {
+                const taken: number[] = [];
+                await frame();
+                for (let step = 0; step < 30; step += 1) {
+                  const start = performance.now();
+                  change(step);
+                  await frame();
+                  taken.push(performance.now() - start);
+                }
+                return Math.round(taken.sort((a, b) => a - b)[15]! * 10) / 10;
+              };
+              return { shadow: getComputedStyle(area).boxShadow.slice(0, 60), dot: await measure((step) => (dot.style.background = step % 2 ? "red" : "blue")), page: await measure((step) => (area.style.outline = `1px solid ${step % 2 ? "red" : "blue"}`)) };
+            });
+            console.log("FRAME", JSON.stringify(times));
+          });
+          P
+          page='[data-slot="sidebar-inset"] { box-shadow: none !important }'
+          all='*, *::before, *::after { box-shadow: none !important }'
+          mkdir -p ../../../times
+          n=0
+          t() { local form=$1 css=$2 project=$3 s=$SECONDS; n=$((n+1)); local out=../../../times/$n-$project-$form.txt; PROBE_STYLE="$css" bun run e2e --workers=4 --project="$project" --shard=1/2 e2e/tool.e2e.ts > $out 2>&1 && c=0 || c=$?; echo "$n $project $form status $c $((SECONDS-s)) s $(grep -E '[0-9]+ (passed|failed)' $out | tr -s ' \n' ' ')"; }
+          f() { echo "$2 $1 $(PROBE_STYLE="$3" bun run e2e --workers=1 --project="$2" e2e/frame.e2e.ts 2>&1 | grep -E 'FRAME|failed|Error' | head -3)"; }
+          for project in webkit chromium; do f shadows $project ""; f nopage $project "$page"; f none $project "$all"; done
+          t shadows "" chromium
+          t shadows "" webkit; t nopage "$page" webkit; t none "$all" webkit
+          t none "$all" webkit; t nopage "$page" webkit; t shadows "" webkit
+          t shadows "" chromium
+          t nopage "$page" webkit; t shadows "" webkit; t none "$all" webkit
+          t shadows "" chromium
+          python3 - <<'P'
+          import re,glob,statistics as st
+          D={}
+          for n in glob.glob('../../../times/*.txt'):
+              _,project,form=n.split('/')[-1][:-4].split('-')
+              for l in open(n):
+                  m=re.search(r'› e2e/([\w.-]+:\d+):\d+ › (.*?) \((\d+(?:\.\d+)?)(ms|s|m)\)\s*$',l)
+                  if m: D.setdefault((project,form),{}).setdefault(m[1]+m[2],[]).append(float(m[3])*{'ms':.001,'s':1,'m':60}[m[4]])
+          base={k:st.median(v) for k,v in D[('chromium','shadows')].items()}
+          for (project,form),T in sorted(D.items()):
+              r=[st.median(v)/base[k] for k,v in T.items() if k in base]
+              print('RESULT',project,form,'tests',len(r),'rounds',min(len(v) for v in T.values()),'median time %.2f s'%st.median(st.median(v) for v in T.values()),'median ratio to chromium %.2f'%st.median(r),'p10 %.2f p90 %.2f'%(sorted(r)[len(r)//10],sorted(r)[len(r)*9//10]))
+          P
