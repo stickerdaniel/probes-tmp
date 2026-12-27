@@ -1,5 +1,5 @@
 {
-  "name": "ownmcp joined 6f6fc4cb",
+  "name": "ownmcp joined 4da56574",
   "on": {
     "push": {
       "branches": [
@@ -33,7 +33,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "6f6fc4cb387855024ed1ca99f2c3ae05c60e5410"
+            "ref": "4da56574fe7717785c09a48e1da78bdf39dd6d4a"
           }
         },
         {
@@ -269,7 +269,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "6f6fc4cb387855024ed1ca99f2c3ae05c60e5410"
+            "ref": "4da56574fe7717785c09a48e1da78bdf39dd6d4a"
           }
         },
         {
@@ -411,7 +411,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "6f6fc4cb387855024ed1ca99f2c3ae05c60e5410"
+            "ref": "4da56574fe7717785c09a48e1da78bdf39dd6d4a"
           }
         },
         {
@@ -579,7 +579,7 @@
           "env": {
             "WEBKIT_DISABLE_DMABUF_RENDERER": "1"
           },
-          "run": "test=\"cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test launch -- --nocapture\"\nif [ \"$RUNNER_OS\" = Linux ]; then\n  dbus-run-session -- xvfb-run -a -s \"-screen 0 1024x768x24 -noreset\" bash ../../.github/with-openbox.sh $test\nelse\n  $test\nfi\n"
+          "run": "test=(cargo test --locked -p ownmcp --features \"custom-protocol,webview-probe\" --test launch -- --nocapture)\nif [ \"$RUNNER_OS\" = Linux ]; then\n  dbus-run-session -- xvfb-run -a -s \"-screen 0 1024x768x24 -noreset\" bash ../../.github/with-openbox.sh \"${test[@]}\"\nelse\n  \"${test[@]}\"\nfi\n"
         },
         {
           "name": "Switch the display to its largest mode",
@@ -693,7 +693,7 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "6f6fc4cb387855024ed1ca99f2c3ae05c60e5410"
+            "ref": "4da56574fe7717785c09a48e1da78bdf39dd6d4a"
           }
         },
         {
@@ -955,7 +955,7 @@
           "env": {
             "WEBKIT_DISABLE_DMABUF_RENDERER": "1"
           },
-          "run": "test=\"cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test launch -- --nocapture\"\nif [ \"$RUNNER_OS\" = Linux ]; then\n  dbus-run-session -- xvfb-run -a -s \"-screen 0 1024x768x24 -noreset\" bash ../../.github/with-openbox.sh $test\nelse\n  $test\nfi\n"
+          "run": "test=(cargo test --locked -p ownmcp --features \"custom-protocol,webview-probe\" --test launch -- --nocapture)\nif [ \"$RUNNER_OS\" = Linux ]; then\n  dbus-run-session -- xvfb-run -a -s \"-screen 0 1024x768x24 -noreset\" bash ../../.github/with-openbox.sh \"${test[@]}\"\nelse\n  \"${test[@]}\"\nfi\n"
         },
         {
           "name": "Switch the display to its largest mode",
