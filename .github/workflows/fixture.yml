@@ -1,0 +1,107 @@
+name: ownmcp page shadow fixture
+"on": push
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  BUN_PIN: 1.4.5
+defaults:
+  run:
+    shell: bash
+jobs:
+  tests:
+    concurrency:
+      group: slot-linux-13
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          &with
+          repository: ownmcp/ownmcp
+          ref: 4ff9ace739da0a1820f631850c151b9c352573a0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "${{ env.BUN_PIN }}"
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: "types, lint, boundaries"
+        run: "bun run typecheck & a=$!; bun run lint & b=$!; bun run check:boundaries & c=$!\nr=0; for p in $a $b $c; do wait $p || r=1; done; exit $r"
+      - name: browsers
+        working-directory: apps/desktop
+        run: "bun ../../scripts/apt-sources.ts && bun ../../scripts/apt-get.ts update && bun ../../scripts/apt-get.ts install --no-install-recommends libasound2t64 libavif16 libevent-2.1-7t64 libgraphene-1.0-0 libgstreamer-plugins-bad1.0-0 libgtk-4-1 libmanette-0.2-0 libx264-165 fonts-wqy-microhei libopus0 libharfbuzz-icu0 libwayland-server0 libsecret-1-0 libhyphen0\nbun ../../scripts/time-limit.ts 120 bunx playwright install webkit chromium"
+      - name: planted fault
+        working-directory: apps/desktop
+        run: "t() { bun run e2e --workers=4 e2e/sidebar.e2e.ts -g \"without corners or shadow\" > out.txt 2>&1 && c=0 || c=$?; echo \"FAULT $1 status $c $(grep -E '^ *[✓✘]|passed|failed' out.txt | cut -c1-60 | tr '\\n' '|')\"; }\nt \"none, new test\"\npython3 - <<'P'\np='src/effect/ui/sidebar.ts'; s=open(p).read(); a=' md:peer-data-[variant=inset]:peer-data-[collapsible=offcanvas]:shadow-none\"'; assert s.count(a)==1; open(p,'w').write(s.replace(a,'\"'))\nP\nt \"the closed panel keeps its shadow, new test\"\nsed -i '/test.use({ pageShadow: true });/d' e2e/sidebar.e2e.ts\nt \"the closed panel keeps its shadow, without the pageShadow line\"\ngit checkout -q . && git status --short"
+      - name: all tests
+        working-directory: apps/desktop
+        run: "s=$SECONDS; bun run e2e --workers=4 && c=0 || c=$?; echo \"STEP status $c $((SECONDS-s)) s\"; exit $c"
+  window:
+    concurrency:
+      group: slot-linux-1
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          *with
+      - name: Require the lockfile and an exact Bun pin
+        run: "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "${{ env.BUN_PIN }}"
+      - name: Compare the installed Bun with the pin
+        run: "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+      - name: Describe the packages of the WebView
+        id: webview-debs
+        if: "runner.os == 'Linux'"
+        run: "bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh describe platform >> \"$GITHUB_OUTPUT\""
+      - id: webview-debs-cache
+        if: "runner.os == 'Linux'"
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: "${{ steps.webview-debs.outputs.path }}"
+          key: "${{ steps.webview-debs.outputs.key }}"
+          restore-keys: "${{ steps.webview-debs.outputs.prefix }}"
+      - name: Install the system libraries of the WebView
+        if: "runner.os == 'Linux'"
+        run: bash .github/apt-packages.sh install platform
+      - name: Install the pinned Rust toolchain
+        run: bun scripts/rust-toolchain.ts
+      - id: bun-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.bun/install/cache
+          key: "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}"
+          restore-keys: "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
+      - id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: "~/.cargo/registry/index\n~/.cargo/registry/cache\n~/.cargo/git/db\n"
+          key: "cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/rust-toolchain.toml', 'apps/desktop/Cargo.lock') }}"
+          restore-keys: "cargo-${{ runner.os }}-${{ runner.arch }}-"
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build the interface
+        run: bun run --cwd apps/desktop build
+      - name: Describe the inputs of the compiled debug dependencies
+        id: compiled
+        run: bun scripts/cargo-inputs.ts
+      - name: Restore the compiled debug dependencies
+        id: compiled-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: apps/desktop/target/debug
+          key: "${{ steps.compiled.outputs.key }}"
+      - name: patch the probe
+        working-directory: apps/desktop/src-tauri
+        run: "cat >> src/probe.js <<'P'\n(() => {\n  if (window.__OWNMCP_PROBE_MODE__ !== \"driver\") return;\n  window.__FRAMES__ = \"waiting\";\n  const frame = () => new Promise((done) => requestAnimationFrame(done));\n  const wait = (ms) => new Promise((done) => setTimeout(done, ms));\n  const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];\n  const run = async () => {\n    const find = () => [document.querySelector('[data-slot=\"sidebar-inset\"]'), document.querySelector('[data-sidebar=\"trigger\"]')];\n    while (find().some((found) => found === null)) await wait(200);\n    await wait(5000);\n    const [area, trigger] = find();\n    const add = (style) => { const part = document.createElement(\"div\"); part.style.cssText = `position:absolute;${style}`; area.append(part); return part; };\n    const dot = add(\"top:20px;left:20px;width:10px;height:10px\"), row = add(\"top:200px;left:40px;width:500px;height:40px\");\n    const sheet = new CSSStyleSheet();\n    document.adoptedStyleSheets.push(sheet);\n    const measure = async (change) => {\n      const taken = [];\n      await frame(); await frame();\n      for (let step = 0; step < 15; step += 1) { const start = performance.now(); change(step % 2 ? \"red\" : \"blue\"); await frame(); taken.push(performance.now() - start); }\n      return middle(taken);\n    };\n    const toggle = async () => {\n      const gaps = []; let last = performance.now(); const end = last + 700;\n      trigger.click();\n      while (last < end) { await frame(); const now = performance.now(); gaps.push(now - last); last = now; }\n      return { frames: gaps.length, longest: Math.max(...gaps) };\n    };\n    const results = {};\n    const box = area.getBoundingClientRect();\n    const state = { area: [box.x, box.y, box.width, box.height], shadow: getComputedStyle(area).boxShadow, visible: document.visibilityState, scale: devicePixelRatio };\n    for (const forms of [[\"shadow\", \"none\"], [\"none\", \"shadow\"], [\"shadow\", \"none\"]])\n      for (const form of forms) {\n        sheet.replaceSync(form === \"none\" ? '[data-slot=\"sidebar-inset\"] { box-shadow: none !important; }' : \"\");\n        await wait(1000);\n        const found = (results[form] ??= { dot: [], row: [], page: [], frames: [], longest: [] });\n        found.dot.push(await measure((color) => (dot.style.background = color)));\n        found.row.push(await measure((color) => (row.style.background = color)));\n        found.page.push(await measure((color) => (area.style.outline = `1px solid ${color}`)));\n        const closing = await toggle(); await wait(500); const opening = await toggle(); await wait(500);\n        found.frames.push(closing.frames, opening.frames); found.longest.push(closing.longest, opening.longest);\n      }\n    window.__FRAMES__ = { state, results: Object.fromEntries(Object.entries(results).map(([form, found]) => [form, Object.fromEntries(Object.entries(found).map(([name, list]) => [name, { median: Math.round(middle(list)), all: list.map(Math.round) }]))])) };\n  };\n  const start = () => run().catch((error) => (window.__FRAMES__ = `failed ${error}`));\n  if (document.readyState === \"loading\") document.addEventListener(\"DOMContentLoaded\", start); else void start();\n})();\nP\npython3 - <<'P'\np='src/probe.rs'; s=open(p).read(); a='JSON.stringify(window.__OWNMCP_PROBE__.header())'; assert s.count(a)==1; open(p,'w').write(s.replace(a,'JSON.stringify(window.__FRAMES__)'))\nP"
+      - name: build the shell
+        working-directory: apps/desktop
+        run: "cargo build --locked -p ownmcp --features custom-protocol,webview-probe"
+      - name: measure
+        working-directory: apps/desktop
+        run: "cat > frames.py <<'P'\nimport json,os,subprocess,sys,tempfile,threading,time\napp=sys.argv[1]\ndef run(name,size,extra):\n    home=tempfile.mkdtemp()\n    env={**os.environ,'HOME':home,'XDG_DATA_HOME':home+'/data','XDG_CONFIG_HOME':home+'/config','XDG_CACHE_HOME':home+'/cache','OWNMCP_PROBE_MODE':'driver',**extra}\n    p=subprocess.Popen([app],env=env,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True)\n    lines=[]; threading.Thread(target=lambda:[lines.append(l.rstrip()) for l in p.stderr],daemon=True).start()\n    def say(t): p.stdin.write(t+'\\n'); p.stdin.flush()\n    time.sleep(3)\n    if size: say('size '+size)\n    end=time.time()+240; got=None\n    while time.time()<end and got is None and p.poll() is None:\n        time.sleep(4); say('header')\n        for l in list(lines):\n            if l.startswith('driver header ') and 'results' in l or 'failed' in l: got=l\n    if got is None or 'results' not in got: print(name,'NO RESULT',p.poll(),lines[-15:]); ok=False\n    else:\n        r=json.loads(got[len('driver header '):]); print('WINDOW',name,json.dumps(r['state'])); ok=True\n        for form,v in r['results'].items(): print('WINDOW',name,form,' '.join(f\"{k} {x['median']} {x['all']}\" for k,x in v.items()))\n    p.kill(); sys.stdout.flush(); return ok\nsoft={'WEBKIT_DISABLE_DMABUF_RENDERER':'1'}\nall_=[run('default size, as in CI','',soft),run('default size, as at home','',{}),run('1800x1000, as in CI','1800 1000',soft),run('1800x1000, as at home','1800 1000',{})]\nsys.exit(not all(all_[:1]))\nP\nls -d target/debug/ownmcp src-tauri/target/debug/ownmcp 2>/dev/null\ndbus-run-session -- xvfb-run -a -s \"-screen 0 1920x1080x24 -noreset\" python3 frames.py \"$(ls -d $PWD/target/debug/ownmcp $PWD/src-tauri/target/debug/ownmcp 2>/dev/null | head -1)\""
