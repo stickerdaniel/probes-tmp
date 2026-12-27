@@ -16,11 +16,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "slow-linux", "os": "ubuntu-latest", "sha": "d152deccc713dc2143b35264a7f8c1fd518676e8", "native": true}
-          - {"name": "slow-macos", "os": "macos-latest", "sha": "d152deccc713dc2143b35264a7f8c1fd518676e8", "native": true}
+          - {"name": "recorder-static", "os": "ubuntu-latest", "sha": "b471c99e7629dcc2154ab754fa59400cb07bc8f8", "native": false}
+          - {"name": "recorder-suite-1", "os": "ubuntu-latest", "sha": "b471c99e7629dcc2154ab754fa59400cb07bc8f8", "native": true}
+          - {"name": "recorder-suite-2", "os": "ubuntu-latest", "sha": "b471c99e7629dcc2154ab754fa59400cb07bc8f8", "native": true}
+          - {"name": "recorder-suite-3", "os": "ubuntu-latest", "sha": "b471c99e7629dcc2154ab754fa59400cb07bc8f8", "native": true}
+          - {"name": "recorder-linux", "os": "ubuntu-latest", "sha": "b471c99e7629dcc2154ab754fa59400cb07bc8f8", "native": true}
+          - {"name": "recorder-macos", "os": "macos-latest", "sha": "b471c99e7629dcc2154ab754fa59400cb07bc8f8", "native": true}
+          - {"name": "recorder-windows", "os": "windows-latest", "sha": "b471c99e7629dcc2154ab754fa59400cb07bc8f8", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[11,1,12,13,1,3,4,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,2,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[5,6,7,8,9,1,11,12,13,1,2,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
