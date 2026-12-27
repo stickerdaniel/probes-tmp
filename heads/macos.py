@@ -26,12 +26,16 @@ faults = {
     "a-disconnected-account-counts": ([(E, 'known.some(({ state }) => state !== "disconnected" && state !== "deleting")', "known.length > 0")], T, LEARNS),
     "an-account-in-need-does-not-count": ([(E, 'state !== "disconnected" && state', 'state !== "disconnected" && !needsPerson(state) && state')], T, LEARNS),
     "the-shell-hears-the-opposite": ([(CONTROL, "shell.need(accounts, connected)", "shell.need(accounts, !connected)")], CONTROL, "the_shell_dispatches_exactly"),
-    "the-first-message-asks": ([(NEED, "due.is_some() && connected", "connected")], NEED, "when_the_app_starts_brings"),
-    "the-question-outlives-the-account": ([(NEED, "due.is_some() && connected", "due.is_some_and(|due| due || connected)")], NEED, "after_the_last_account"),
-    "the-question-is-lost-behind": ([(NEED, "Some(is_due && !in_front)", "Some(false)")], NEED, "waits_for_the_window"),
-    "the-question-comes-again-in-front": ([(NEED, "Some(is_due && !in_front)", "Some(is_due)")], NEED, "at_once_in_front"),
-    "the-question-never-comes-at-once": ([(NEED, "        is_due && in_front\n", "        is_due && in_front && !connected\n")], NEED, "at_once_in_front"),
-    "the-question-stays-due": ([(NEED, "is_some_and(std::mem::take)", "is_some_and(|due| *due)")], NEED, "waits_for_the_window"),
+    "the-first-message-brings-no-question": ([(NEED, "Question(Mutex<Asking>);", "Question(Mutex<Asking>, std::sync::atomic::AtomicBool);"), (NEED, "        self.asks(|before| match before {\n", "        let first = !self.1.swap(true, std::sync::atomic::Ordering::SeqCst);\n        self.asks(|before| match before {\n            _ if first => Asking::Unneeded,\n")], NEED, "waits_for_the_window"),
+    "the-first-message-in-front-brings-no-question": ([(NEED, "Question(Mutex<Asking>);", "Question(Mutex<Asking>, std::sync::atomic::AtomicBool);"), (NEED, "        self.asks(|before| match before {\n", "        let first = !self.1.swap(true, std::sync::atomic::Ordering::SeqCst);\n        self.asks(|before| match before {\n            _ if first => Asking::Unneeded,\n")], NEED, "at_once_in_front"),
+    "the-question-comes-without-an-account": ([(NEED, "            _ if !connected => Asking::Unneeded,\n", "")], NEED, "before_an_account_is_connected"),
+    "the-question-outlives-the-account": ([(NEED, "_ if !connected => Asking::Unneeded", "Asking::Unneeded if !connected => Asking::Unneeded")], NEED, "after_the_last_account"),
+    "the-question-is-lost-behind": ([(NEED, "_ => Asking::Due,", "_ => Asking::Unneeded,")], NEED, "waits_for_the_window"),
+    "the-question-only-waits": ([(NEED, "_ if in_front => Asking::Asked", "_ if in_front => Asking::Due")], NEED, "at_once_in_front"),
+    "a-message-asks-again": ([(NEED, "            Asking::Asked => Asking::Asked,\n", "")], NEED, "waits_for_the_window"),
+    "the-question-comes-with-each-front": ([(NEED, "before != Asking::Asked && *asking == Asking::Asked", "*asking == Asking::Asked")], NEED, "waits_for_the_window"),
+    "a-press-without-a-link-opens-nothing": ([(NEED, ".unwrap_or_else(|| ACCOUNTS.to_owned())", ".unwrap_or_default()")], NEED, "without_a_link_of_ours"),
+    "a-foreign-link-is-taken": ([(NEED, "link.filter(|link| link.starts_with(crate::links::SCHEME))", "link")], NEED, "without_a_link_of_ours"),
 }
 
 

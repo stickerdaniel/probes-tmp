@@ -1,0 +1,2 @@
+bun test --timeout 120000 ./packages/mirror/capture.test.ts ./packages/mirror/fence.test.ts ./packages/mirror/credential.test.ts ./packages/mirror/storage.test.ts ./apps/engine/src/doctor-storage.test.ts ./apps/engine/src/capture-deletion.test.ts ./apps/engine/src/account-data.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/storage-actions.test.ts ./apps/engine/src/grant-actions.test.ts
+(cd apps/engine && bun test --timeout 300000 src/full-deletion.test.ts -t recordings)
