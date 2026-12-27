@@ -1,0 +1,35 @@
+name: ownmcp page shadow fault
+"on": push
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  BUN_PIN: 1.4.5
+defaults:
+  run:
+    shell: bash
+jobs:
+  tests:
+    concurrency:
+      group: slot-linux-13
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 4ff9ace739da0a1820f631850c151b9c352573a0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "${{ env.BUN_PIN }}"
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: browsers
+        working-directory: apps/desktop
+        run: "bun ../../scripts/apt-sources.ts && bun ../../scripts/apt-get.ts update && bun ../../scripts/apt-get.ts install --no-install-recommends libasound2t64 libavif16 libevent-2.1-7t64 libgraphene-1.0-0 libgstreamer-plugins-bad1.0-0 libgtk-4-1 libmanette-0.2-0 libx264-165 fonts-wqy-microhei libopus0 libharfbuzz-icu0 libwayland-server0 libsecret-1-0 libhyphen0\nbunx playwright install webkit chromium"
+      - name: planted fault
+        working-directory: apps/desktop
+        run: "t() { bun run e2e --workers=4 e2e/sidebar.e2e.ts -g \"without corners or shadow\" > out.txt 2>&1 && c=0 || c=$?; echo \"FAULT $1 status $c $(grep -E '^ *[✓✘]|passed|failed' out.txt | cut -c1-60 | tr '\\n' '|')\"; }\nt \"none, new test\"\npython3 - <<'P'\np='src/effect/ui/sidebar.ts'; s=open(p).read(); a=' md:peer-data-[variant=inset]:peer-data-[collapsible=fade]:shadow-none\"'; assert s.count(a)==1; open(p,'w').write(s.replace(a,'\"'))\nP\nt \"the closed panel keeps its shadow, new test\"\nsed -i '/test.use({ pageShadow: true });/d' e2e/sidebar.e2e.ts\nt \"the closed panel keeps its shadow, without the pageShadow line\"\ngit checkout -q . && git status --short"
