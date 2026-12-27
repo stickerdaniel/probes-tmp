@@ -11,6 +11,11 @@ NOTICE = "apps/desktop/src-tauri/src/notice.rs"
 MAIN = "apps/desktop/src-tauri/src/main.rs"
 TRAY = "apps/desktop/src-tauri/tests/tray.rs"
 APP = "an_account_in_need_marks"
+SERVICE = "a_notification_belongs"
+TOAST = "apps/desktop/src-tauri/src/toast.rs"
+FRAMES = "apps/desktop/src-tauri/tests/frames.rs"
+FRAME, WORDS = "the_system_title_bar", "a_toast_keeps_the_words"
+WITHDRAW = "fine.iter().for_each(|account| report(service.withdraw(account)));"
 ONCE, LABEL, FAILED, AGAIN, NAME = "once after the start", "only while its site has several", "a failed read", "did not take", "another name"
 NEW = "!in_front && lacks(&before, &now.account)"
 faults = {
@@ -38,12 +43,21 @@ faults = {
     "a-press-opens-the-list": ([(NOTICE, "Some(shown.list().get(&number)?.link.clone())", "shown.list().get(&number).map(|_| crate::need::ACCOUNTS.to_owned())")], TRAY, APP),
     "any-action-opens": ([(NOTICE, ".filter(|(_, action)| action == PRESSED)", ".filter(|(_, action)| !action.is_empty())")], TRAY, APP),
     "the-text-goes-out-as-markup": ([(NOTICE, "if self.reads_markup { escaped", "if !self.reads_markup { escaped")], TRAY, APP),
-    "the-notification-stays": ([(NOTICE, "        service.withdraw(&account)?;\n", "        let _ = account;\n")], TRAY, APP),
-    "a-missing-service-ends-the-notices": ([(NOTICE, '                eprintln!("NoticeFailed: {error}");\n', '                eprintln!("NoticeFailed: {error}");\n                return;\n')], TRAY, APP),
+    "the-notification-stays": ([(NOTICE, WITHDRAW, "let _ = (service, &fine);")], TRAY, APP),
+    "a-missing-service-ends-the-notices": ([(NOTICE, 'report(show(&mut service, need, &open));', 'if let Err(error) = show(&mut service, need, &open) { eprintln!("NoticeFailed: {error}"); return; }')], TRAY, APP),
     "the-tray-has-no-mark": ([(MAIN, "phase == Phase::Stopped || need.is_some()", "phase == Phase::Stopped")], TRAY, APP),
     "the-tray-keeps-its-words": ([(MAIN, "need.as_deref().unwrap_or(label(phase))", "label(phase)")], TRAY, APP),
     "the-need-covers-the-pause": ([(MAIN, "need.filter(|_| names_the_need(phase))", "need.filter(|_| names_the_need(phase) || phase == Phase::Paused)")], TRAY, APP),
     "the-entry-opens-the-app-alone": ([(MAIN, "phase if names_the_need(phase) && app", "phase if phase == Phase::Paused && app")], TRAY, APP),
+    "an-ended-service-keeps-its-numbers": ([(NOTICE, "            service = service.filter(Service::is_there);\n", "")], TRAY, SERVICE),
+    "every-service-may-press": ([(NOTICE, ".sender(owner.as_str())?", ".sender(SERVICE)?")], TRAY, SERVICE),
+    "a-refused-close-ends-the-change": ([(NOTICE, WITHDRAW, "if fine.iter().any(|account| service.withdraw(account).is_err()) { continue; }")], TRAY, SERVICE),
+    "a-closed-notification-is-held": ([(NOTICE, "                shown.list().remove(&number);", "                let _ = number;")], TRAY, SERVICE),
+    "the-notification-outlives-the-app": ([(MAIN, "            take_notices_back(app);\n", "")], TRAY, SERVICE),
+    "the-keyring-is-not-awaited": ([(E, "Stream.merge(Stream.merge(registry.changes, recipes.changes), Stream.fromEffect(opened))", "Stream.merge(registry.changes, recipes.changes)")], T, "once the keyring opens"),
+    "the-page-takes-the-front": ([(MAIN, ".hwnd()\n        .is_ok_and(|handle| handle.0 == unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() })", ".is_focused().unwrap_or(false)")], FRAMES, FRAME),
+    "a-link-breaks-the-toast": ([(TOAST, "escaped(&need.link)", "need.link")], TOAST, WORDS),
+    "a-title-breaks-the-toast": ([(TOAST, "escaped(&need.title)", "need.title")], TOAST, WORDS),
 }
 
 
@@ -52,7 +66,7 @@ def read(path):
 
 
 def write(path, text):
-    open(path, "w", encoding="utf-8").write(text)
+    open(path, "w", encoding="utf-8", newline="\n").write(text)
 
 
 wrong = [(name, path, read(path).count(old)) for name, (edits, _, _) in faults.items() for path, old, _ in edits if read(path).count(old) != 1]
@@ -68,7 +82,9 @@ def sh(file, only):
     if file.endswith(".test.ts"):
         return subprocess.run(["bun", "test", "--timeout", "120000", f"./{file}", "-t", only], capture_output=True, text=True)
     cargo = ["cargo", "test", "--manifest-path", "apps/desktop/Cargo.toml", "-p", "ownmcp"]
-    if file == NEED:
+    if file == FRAMES:
+        return subprocess.run([*cargo, "--features", "custom-protocol,webview-probe", "--test", "frames", only, "--", "--nocapture"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if file in (NEED, TOAST):
         return subprocess.run([*cargo, "--bin", "ownmcp", only], capture_output=True, text=True)
     if file == TRAY:
         return subprocess.run(["dbus-run-session", "--", "xvfb-run", "-a", "-s", "-screen 0 1280x1024x24 -noreset", *cargo, "--features", "custom-protocol,webview-probe", "--test", "tray", only], capture_output=True, text=True, env={**os.environ, "WEBKIT_DISABLE_DMABUF_RENDERER": "1"})
@@ -76,7 +92,7 @@ def sh(file, only):
 
 
 share, shares = (int(part) for part in os.environ.get("SHARE", "1/1").split("/"))
-mine = [item for item in faults.items() if ("ts" if item[1][1].endswith(".ts") else "rust") in os.environ.get("ONLY", "ts rust").split()][share - 1 :: shares]
+mine = [item for item in faults.items() if item[0] in (os.environ.get("NAMES") or " ".join(faults)).split() and ("ts" if item[1][1].endswith(".ts") else "windows" if item[1][1] in (TOAST, FRAMES) else "rust") in os.environ.get("ONLY", "ts rust").split()][share - 1 :: shares]
 missed = []
 for file, only in sorted({(file, only) for _, (_, file, only) in mine}):
     control = sh(file, only)
