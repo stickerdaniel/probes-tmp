@@ -11,7 +11,7 @@ jobs:
   mac:
     name: real security mac
     concurrency:
-      group: slot-macos-2
+      group: slot-macos-1
       queue: max
     runs-on: macos-latest
     timeout-minutes: 12
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ownmcp/ownmcp
-          ref: d848fb3e8e5856a6d8fd1be661120321c564019e
+          ref: e060fbff2a1d5b651876f52b5b8928a817a8e8c0
           persist-credentials: false
           path: repo
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6

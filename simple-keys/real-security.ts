@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 const repo = path.resolve(process.argv[2]!);
@@ -31,6 +31,18 @@ const [back] = await macbook.heldIn("vault", "registry");
 check("check wrote the vault copy back", back?.text === lost.text);
 for (const line of lines) output += await keys(`renew ${line} --root --online`);
 output += await keys("check");
+for (const line of lines) {
+  const name = await nameOf(line);
+  const entry = (await macbook.heldIn("vault", line)).find((held: { name: string }) => held.name === name);
+  await writeFile(path.join(entry.place, "password"), "garbage");
+  const said = await keys("check", 1);
+  output += said;
+  const reference = /bw:\/\/\S+\/password/u.exec(said)?.[0];
+  check(`${line}: the error names the entry`, said.includes(name) && reference !== undefined, said);
+  check(`${line}: the command of the README ends with 0`, (await macbook.shell(`security find-generic-password -s "${name}" -w | vault-run edit ${reference} --password-stdin`)) === 0);
+  check(`${line}: the vault has the key of the current root again, beside an older one`, (await readFile(path.join(entry.place, "password"), "utf8")) === entry.text);
+  output += await keys("check");
+}
 output += await keys("make", 1);
 check("two roots for each line", (await Promise.all(lines.map(async (line: string) => (await reviewedRoots(path.join(macbook.release[line], "roots"))).length))).join() === "2,2");
 watch.kill();
