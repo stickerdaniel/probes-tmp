@@ -16,12 +16,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "taken-static", "os": "ubuntu-latest", "sha": "81507b75641e335ef534ac19d99948dcdeb1cf5f", "native": false}
-          - {"name": "taken-files", "os": "ubuntu-latest", "sha": "81507b75641e335ef534ac19d99948dcdeb1cf5f", "native": true}
-          - {"name": "taken-linux-chrome", "os": "ubuntu-latest", "sha": "81507b75641e335ef534ac19d99948dcdeb1cf5f", "native": true}
+          - {"name": "taken-static", "os": "ubuntu-latest", "sha": "53da5b87cd780cfb789e3ac145e14e482b616c59", "native": false}
+          - {"name": "taken-files", "os": "ubuntu-latest", "sha": "53da5b87cd780cfb789e3ac145e14e482b616c59", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[12,13,1,2,3,5,6,7,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[8,9,10,11,12,13,1,2,3,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
