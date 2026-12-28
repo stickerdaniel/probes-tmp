@@ -31,9 +31,9 @@ cp /tmp/new-helper.ts $T; git checkout packages/core/journal.ts
 python3 - <<'P'
 p='apps/engine/src/journal-migration.test.ts'
 s=open(p).read()
-a='yield* old`INSERT OR REPLACE INTO ${old(name)} ${old.insert(row)}`;'
+a='of (yield* tablesOf(old)).filter('
 assert s.count(a)==1
-open(p,'w').write(s.replace(a,'yield* Effect.succeed(row);'))
+open(p,'w').write(s.replace(a,'of (yield* tablesOf(old)).slice(0, 0).filter('))
 P
 run "fault: no row copied"
 cp /tmp/new-helper.ts $T
