@@ -1,0 +1,1 @@
+bun test --timeout 120000 ./packages/browser/authoring ./packages/browser/proof.test.ts ./packages/core ./packages/mirror/capture.test.ts ./packages/contracts ./fixtures/site ./apps/engine/src/recorded-capture.test.ts
