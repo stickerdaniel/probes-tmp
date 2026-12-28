@@ -67,7 +67,7 @@ for name, file, old, new, t in mine:
     ran = subprocess.run(words, capture_output=True, text=True, timeout=300)
     open(file, "w").write(text)
     out = ran.stdout + ran.stderr
-    fails = [re.sub(r" \[.*", "", l)[:150] for l in out.splitlines() if l.startswith(("(fail)", "FAIL", "keys.ts "))]
+    fails = [re.sub(r" \[.*", "", l)[:150] for l in out.splitlines() if l.startswith(("(fail)", "FAIL")) or re.search(r"error: keys\.ts ", l)]
     ok = ran.returncode != 0 and fails; bad += not ok
-    print("red  " if ok else "GREEN", name, "|", " & ".join(dict.fromkeys(fails)) or out[-300:].replace("\n", " "), flush=True)
+    print("red  " if ok else "GREEN", name, "| exit", ran.returncode, "|", " & ".join(dict.fromkeys(fails)) or out[-300:].replace("\n", " "), flush=True)
 print(f"ALL RED {len(mine)}" if bad == 0 else f"{bad} NOT RED"); sys.exit(bad != 0)
