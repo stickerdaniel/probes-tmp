@@ -14,7 +14,7 @@ jobs:
   lint:
     name: types and lint
     concurrency:
-      group: slot-linux-12
+      group: slot-linux-4
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ownmcp/ownmcp
-          ref: e060fbff2a1d5b651876f52b5b8928a817a8e8c0
+          ref: 1bb8c3c6e3339351e44db3292589daadfd818529
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -38,7 +38,7 @@ jobs:
   tests:
     name: tests and faults
     concurrency:
-      group: slot-linux-3
+      group: slot-linux-5
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -46,7 +46,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ownmcp/ownmcp
-          ref: e060fbff2a1d5b651876f52b5b8928a817a8e8c0
+          ref: 1bb8c3c6e3339351e44db3292589daadfd818529
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -62,7 +62,7 @@ jobs:
   drill:
     name: drill
     concurrency:
-      group: slot-linux-5
+      group: slot-linux-3
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -70,7 +70,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ownmcp/ownmcp
-          ref: e060fbff2a1d5b651876f52b5b8928a817a8e8c0
+          ref: 1bb8c3c6e3339351e44db3292589daadfd818529
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
