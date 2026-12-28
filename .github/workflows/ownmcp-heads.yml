@@ -16,12 +16,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "later-proof", "os": "ubuntu-latest", "sha": "96de44a14c39338e41c82516a2187c24a9b1ba3a", "native": true}
-          - {"name": "later-macos", "os": "macos-latest", "sha": "96de44a14c39338e41c82516a2187c24a9b1ba3a", "native": true}
-          - {"name": "later-windows", "os": "windows-latest", "sha": "96de44a14c39338e41c82516a2187c24a9b1ba3a", "native": true}
+          - {"name": "eight-static", "os": "ubuntu-latest", "sha": "814a78fec8b19973e139a87fcaed11f1d64bb431", "native": false}
+          - {"name": "eight-faults", "os": "ubuntu-latest", "sha": "814a78fec8b19973e139a87fcaed11f1d64bb431", "native": true}
+          - {"name": "eight-linux", "os": "ubuntu-latest", "sha": "814a78fec8b19973e139a87fcaed11f1d64bb431", "native": true}
+          - {"name": "eight-macos", "os": "macos-latest", "sha": "814a78fec8b19973e139a87fcaed11f1d64bb431", "native": true}
+          - {"name": "eight-windows", "os": "windows-latest", "sha": "814a78fec8b19973e139a87fcaed11f1d64bb431", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[3,1,4,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[7,10,11,1,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
