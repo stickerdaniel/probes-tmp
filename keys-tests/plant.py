@@ -45,6 +45,7 @@ F = {
     'any commit signs': (publish, 'if [ "$READ" != "$GITHUB_SHA" ]; then', "if false; then", test("workflows", "names the commit of its own build")),
     'a start without the input signs': (publish, " && inputs.commit != ''", "", test("workflows", "signed on a start by hand alone")),
     'the summary names no commit': (publish, 'echo "Commit $(git -C registry rev-parse HEAD)"; echo; ', "", test("approval", "")),
+    'characters after a signature pass': ("release/registry/root.ts", 'sig: Buffer.from(found.sig, "hex").toString("hex")', "sig: found.sig", test("root", "is the exact text of keys.ts")),
     'an entry with a user name is overlooked': (keys, r"(?:\\n {2}.*)*?", "", test("keys", "are found in the vault beside")),
 }
 import re, subprocess, sys
