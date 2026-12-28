@@ -1,0 +1,1 @@
+bun test --timeout 120000 ./packages/mirror/store.test.ts ./apps/engine/src/journal-migration.test.ts ./apps/engine/src/full-disk.test.ts ./apps/engine/src/missing-store.test.ts ./apps/engine/test/stores.test.ts

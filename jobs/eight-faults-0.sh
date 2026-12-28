@@ -1,3 +1,4 @@
+export SHARD=0
 cat > /tmp/eight.py <<"PY"
 import subprocess,re
 D='packages/core/dispatcher.ts'; J='packages/core/journal.ts'
@@ -13,7 +14,20 @@ F=[
 ('9 cooldown check left out',D,'Effect.result(Effect.andThen(uncooled, handed(notAfter)))','Effect.result(handed(notAfter))'),
 ('10 cooldown check at the lookup alone',D,[('Effect.result(Effect.andThen(uncooled, handed(notAfter)))','Effect.result(handed(notAfter))'),('permitted(action.tool, () => journal.chainPosition(claim))','permitted(action.tool, () => Effect.andThen(Effect.catchTag(journal.cooled(account, "https://fixture.test"), "CoolingDown", (cooling) => Effect.fail(catalogErrorOf(cooling))), journal.chainPosition(claim)))')],None),
 ('11 origin of the cooldown ignored',D,'journal.cooled(account, mark.origin)','Effect.flatMap(journal.longestCooldown([account]), (found) => (found === undefined ? Effect.void : Effect.fail({ _tag: "CoolingDown", ...found })))'),
+('12 comparison outside the transaction',J,'''sql.withTransaction(
+      Effect.gen(function* () {
+        const position = yield* chainPosition(action);''','''((work: any) => work)(
+      Effect.gen(function* () {
+        const position = yield* chainPosition(action);'''),
+('13 the same without UNIQUE',J,[('''sql.withTransaction(
+      Effect.gen(function* () {
+        const position = yield* chainPosition(action);''','''((work: any) => work)(
+      Effect.gen(function* () {
+        const position = yield* chainPosition(action);'''),("""disposition IN ('pending', 'complete', 'lost')),
+      UNIQUE (session, after)""","""disposition IN ('pending', 'complete', 'lost'))""")],None),
 ]
+import os
+k=int(os.environ.get('SHARD','0')); F=[f for i,f in enumerate(F) if i%3==k]
 bad=0
 def run():
     r=subprocess.run(['bun','test','--timeout','120000','./packages/core/dispatcher.test.ts','-t','the author chain'],capture_output=True,text=True)
