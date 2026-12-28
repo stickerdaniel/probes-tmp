@@ -37,8 +37,8 @@ for (const line of lines) {
   await writeFile(path.join(entry.place, "password"), "garbage");
   const said = await keys("check", 1);
   output += said;
-  const reference = /bw:\/\/\S+\/password/u.exec(said)?.[0];
-  check(`${line}: the error names the entry`, said.includes(name) && reference !== undefined, said);
+  const reference = said.split(`The vault entry ${name}, `)[1]?.split(", holds no key.")[0];
+  check(`${line}: the error names the entry`, reference === `bw://${path.basename(entry.place)}/password`, said);
   check(`${line}: the command of the README ends with 0`, (await macbook.shell(`security find-generic-password -s "${name}" -w | vault-run edit ${reference} --password-stdin`)) === 0);
   check(`${line}: the vault has the key of the current root again, beside an older one`, (await readFile(path.join(entry.place, "password"), "utf8")) === entry.text);
   output += await keys("check");
