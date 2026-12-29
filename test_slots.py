@@ -248,6 +248,44 @@ esac"""
         chosen, _ = self.choose(script, "linux", slots.COUNT["linux"])
         self.assertEqual(len(set(chosen)), slots.COUNT["linux"])
 
+    def refused(self, runs, text):
+        """Answer like GitHub while it refuses the list of slots, with one active run of `text`."""
+        names = [{"databaseId": 200 - i, "name": name, "status": status} for i, (name, status) in enumerate(reversed(runs))]
+        suites = [
+            {"status": "IN_PROGRESS", "workflowRun": {"file": {"path": ".github/workflows/a.yml"}}, "checkRuns": {"nodes": names}},
+            {"status": "COMPLETED", "workflowRun": {"file": {"path": ".github/workflows/old.yml"}}, "checkRuns": {"nodes": names}},
+            {"status": "QUEUED", "workflowRun": None, "checkRuns": {"nodes": []}},
+        ]
+        branches = [{"target": {"oid": "0f5e", "checkSuites": {"nodes": suites}}}]
+        listed = {"data": {"repository": {"refs": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": branches}}}}
+        files = {"data": {"repository": {"f0": {"text": text}}}}
+        return f"""[ "$2" = graphql ] || {{ echo '{{"message":"too many requests","status":"429"}}'; exit 1; }}
+case "$4" in
+*'refs('*) cat <<'JSON'
+{json.dumps(listed)}
+JSON
+;;
+*0f5e:.github/workflows/a.yml*) cat <<'JSON'
+{json.dumps(files)}
+JSON
+;;
+*) exit 1;;
+esac"""
+
+    def lengths(self, runs, text):
+        with self.gh(self.refused(runs, text)):
+            queues = slots.live_queues(False)
+        return {f"{kind}-{i + 1}": length for kind, found in queues.lengths.items() for i, length in enumerate(found) if length}
+
+    def test_active_runs_tell_the_slots_while_the_list_is_refused(self):
+        text = "jobs:\n  a:\n    name: build ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, macos-latest, ubuntu-latest]\n    concurrency:\n      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[4,1,6]')[strategy.job-index] || 1) }}\n      queue: max\n    runs-on: ${{ matrix.os }}\n  b:\n    concurrency:\n      group: slot-linux-9\n      queue: max\n    runs-on: ubuntu-latest\n"
+        runs = [("build windows-latest", "IN_PROGRESS"), ("build macos-latest", "QUEUED"), ("build ubuntu-latest", "COMPLETED"), ("b", "PENDING")]
+        self.assertEqual(self.lengths(runs, text), {"linux-4": 1, "macos-2": 1, "linux-9": 1})
+
+    def test_unnamed_matrix_jobs_are_found_by_the_name_of_github(self):
+        text = "jobs:\n  a:\n    strategy:\n      matrix:\n        part: [1, 2]\n    concurrency:\n      group: ${{ format('slot-linux-{0}', fromJSON('[4,7]')[strategy.job-index] || 1) }}\n      queue: max\n    runs-on: ubuntu-latest\n"
+        self.assertEqual(self.lengths([("a (1)", "COMPLETED"), ("a (2)", "IN_PROGRESS")], text), {"linux-7": 1})
+
     def test_command_works_without_an_answer(self):
         for script in ("exit 1", "echo '{\"message\":\"Bad credentials\",\"status\":\"401\"}'; exit 1", "sleep 30"):
             with self.gh(script), mock.patch.object(slots, "PATIENCE", 0.3):

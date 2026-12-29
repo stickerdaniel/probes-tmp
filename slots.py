@@ -54,8 +54,9 @@ class Unreadable(Exception):
 
 
 class Job:
-    def __init__(self, name, runs_on, uses, matrix, concurrency, read_axes=None):
+    def __init__(self, name, runs_on, uses, matrix, concurrency, read_axes=None, title=None):
         self.name = name
+        self.title = title
         self.runs_on = runs_on
         self.uses = uses
         self.matrix = matrix
@@ -182,7 +183,7 @@ def parse(text):
     if text.lstrip().startswith("{"):
         data = json.loads(text)
         return [
-            Job(name, json.dumps(job["runs-on"]) if "runs-on" in job else None, job.get("uses"), "strategy" in job, job.get("concurrency"), functools.partial(job.get("strategy", {}).get, "matrix"))
+            Job(name, json.dumps(job["runs-on"]) if "runs-on" in job else None, job.get("uses"), "strategy" in job, job.get("concurrency"), functools.partial(job.get("strategy", {}).get, "matrix"), job.get("name"))
             for name, job in data["jobs"].items()
         ]
     lines = text.replace("\r\n", "\n").split("\n")
@@ -206,7 +207,7 @@ def parse(text):
             runs_on = "\n".join([scalar(inline)] + [line for line in lines[start + 1 : stop] if not blank(line)])
             if re.search(r"(^|[\s\[,])\*\w", re.sub(r"\$\{\{.*?\}\}", "", runs_on, flags=re.S)):
                 raise Unreadable(f"job {name} takes its `runs-on` from a YAML alias, write the label out")
-        job = Job(name, runs_on, scalar(parts["uses"][1]) if "uses" in parts else None, "strategy" in parts, held, functools.partial(matrix_of, lines, parts.get("strategy")))
+        job = Job(name, runs_on, scalar(parts["uses"][1]) if "uses" in parts else None, "strategy" in parts, held, functools.partial(matrix_of, lines, parts.get("strategy")), scalar(parts["name"][1]) if "name" in parts else None)
         anchor = parts.get("runs-on") or parts["uses"]
         job.insert_at, job.indent = anchor[2], anchor[4]
         if held is not None:
@@ -339,6 +340,18 @@ def problems(path, branch, read, seen=()):
 
 FAILURES = (OSError, http.client.HTTPException)
 
+GITHUB_ACTIONS = 15368
+BRANCHES = f"""query($owner: String!, $name: String!, $after: String) {{
+  repository(owner: $owner, name: $name) {{
+    refs(refPrefix: "refs/heads/", first: 100, after: $after) {{
+      pageInfo {{ hasNextPage endCursor }}
+      nodes {{ target {{ ... on Commit {{ oid checkSuites(last: 5, filterBy: {{appId: {GITHUB_ACTIONS}}}) {{
+        nodes {{ status workflowRun {{ file {{ path }} }} checkRuns(first: 50) {{ nodes {{ databaseId name status }} }} }}
+      }} }} }} }}
+    }}
+  }}
+}}"""
+
 
 def fetch(request, attempts):
     for attempt in range(1, attempts + 1):
@@ -424,8 +437,8 @@ def guard(only):
     return 1 if failed else 0
 
 
-def groups_at(path):
-    command = ["gh", "api", f"repos/{REPOSITORY}/actions/concurrency_groups{path}"]
+def ask(*arguments):
+    command = ["gh", "api", *arguments]
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
     try:
         output, _ = process.communicate(timeout=PATIENCE)
@@ -436,6 +449,65 @@ def groups_at(path):
     return json.loads(output)
 
 
+def groups_at(path):
+    return ask(f"repos/{REPOSITORY}/actions/concurrency_groups{path}")
+
+
+def graphql(query, **variables):
+    owner, name = REPOSITORY.split("/")
+    fields = [part for key, value in {"owner": owner, "name": name, **variables}.items() for part in ("-f", f"{key}={value}")]
+    return ask("graphql", "-f", f"query={query}", *fields)["data"]["repository"]
+
+
+def active_suites():
+    """Yield the commit, the workflow file and the jobs of every active run, in the order of their ids."""
+    after = {}
+    while True:
+        refs = graphql(BRANCHES, **after)["refs"]
+        for branch in refs["nodes"]:
+            for suite in branch["target"]["checkSuites"]["nodes"]:
+                if suite["status"] != "COMPLETED" and suite["workflowRun"]:
+                    jobs = sorted(suite["checkRuns"]["nodes"], key=lambda job: job["databaseId"])
+                    yield f"{branch['target']['oid']}:{suite['workflowRun']['file']['path']}", jobs
+        if not refs["pageInfo"]["hasNextPage"]:
+            return
+        after = {"after": refs["pageInfo"]["endCursor"]}
+
+
+def titles(job):
+    """Match the names that GitHub gives to the jobs of one entry under `jobs:`."""
+    if job.title:
+        return re.compile(".*".join(map(re.escape, re.split(r"\$\{\{.*?\}\}", job.title))))
+    return re.compile(re.escape(job.name) + (r"( \(.*\))?" if job.matrix else ""))
+
+
+def slots_in(text, runs):
+    """Yield the kind and the number of the slot of every job that has not ended."""
+    for job in parse(text):
+        if not job.owns_slot():
+            continue
+        choices = {kind.removeprefix("check-"): (kind, [int(n) for n in (one or many).split(",")]) for kind, one, many in SLOT.findall(job.concurrency["group"])}
+        systems = kinds(job.runs_on, job.read_axes()) if job.matrix else None
+        for index, run in enumerate(run for run in runs if titles(job).fullmatch(run["name"])):
+            system = systems[index] if systems and index < len(systems) else next(iter(choices)) if len(choices) == 1 else "macos" if "macos" in run["name"].lower() else "linux"
+            kind, numbers = choices[system]
+            if run["status"] != "COMPLETED":
+                yield kind, numbers[index] if index < len(numbers) else 1
+
+
+def queues_of_active_runs():
+    """Count the jobs in every slot from the active runs and their workflow files."""
+    suites = list(active_suites())
+    lengths = {kind: [0] * count for kind, count in COUNT.items()}
+    if suites:
+        files = " ".join(f"f{i}: object(expression: {json.dumps(place)}) {{ ... on Blob {{ text }} }}" for i, (place, _) in enumerate(suites))
+        texts = graphql(f"query($owner: String!, $name: String!) {{ repository(owner: $owner, name: $name) {{ {files} }} }}")
+        for i, (_, runs) in enumerate(suites):
+            for kind, number in slots_in(texts[f"f{i}"]["text"], runs):
+                lengths[kind][number - 1] += 1
+    return lengths
+
+
 def queue_length(name):
     answer = groups_at(f"/{name}")
     return 0 if answer.get("status") == "404" else answer["total_count"]
@@ -443,7 +515,7 @@ def queue_length(name):
 
 def live_queues(check):
     """Ask GitHub which slots are held, or return None without an answer. Ask for the queues of a kind only once it has no empty slot left."""
-    failures = (OSError, subprocess.SubprocessError, ValueError, KeyError, AttributeError)
+    failures = (OSError, subprocess.SubprocessError, ValueError, LookupError, AttributeError, TypeError, Unreadable)
     asked = [kind for kind in COUNT if kind.startswith("check-") == check]
     held, page = set(), 1
     try:
@@ -454,8 +526,11 @@ def live_queues(check):
                 break
             page += 1
     except failures:
-        print("slots.py: GitHub did not say which slots are empty, chosen without it", file=sys.stderr)
-        return None
+        try:
+            return Queues(queues_of_active_runs(), random.randrange(1000))
+        except failures:
+            print("slots.py: GitHub did not say which slots are empty, chosen without it", file=sys.stderr)
+            return None
     unmeasured = {kind: [i for i in range(COUNT[kind]) if f"slot-{kind}-{i + 1}" in held] for kind in asked}
 
     class LiveQueues(Queues):
