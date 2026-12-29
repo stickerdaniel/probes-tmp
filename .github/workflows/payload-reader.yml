@@ -15,10 +15,12 @@ jobs:
     steps:
       - env:
           LISTED: ${{ contains(github.event.workflow_run.pull_requests.*.head.sha, github.event.workflow_run.head_sha) }}
+          COND: ${{ github.event.workflow_run.event != 'push' && (github.event.workflow_run.pull_requests[0].head.sha == github.event.workflow_run.head_sha || (github.event.workflow_run.pull_requests[0] == null && github.event.workflow_run.name != 'Preview Cleanup')) }}
+          CLEANUP: ${{ github.event.workflow_run.pull_requests[0].head.sha == github.event.workflow_run.head_sha || (github.event.workflow_run.pull_requests[0] == null && github.event.workflow_run.name != 'payload source') }}
           EVENT: ${{ github.event.workflow_run.event }}
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           HEAD: ${{ github.event.workflow_run.head_sha }}
           HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
           PULLS: ${{ toJSON(github.event.workflow_run.pull_requests) }}
         run: |
-          echo "PROBE event=$EVENT conclusion=$CONCLUSION head=${HEAD:0:8} repo=$HEAD_REPO listed=$LISTED pulls=$(jq -c 'map({number, sha: .head.sha[0:8]})' <<< "$PULLS")"
+          echo "PROBE event=$EVENT conclusion=$CONCLUSION head=${HEAD:0:8} repo=$HEAD_REPO listed=$LISTED cond=$COND cleanup=$CLEANUP pulls=$(jq -c 'map({number, sha: .head.sha[0:8]})' <<< "$PULLS")"
