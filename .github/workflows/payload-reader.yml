@@ -1,0 +1,24 @@
+name: payload reader
+on:
+  workflow_run:
+    workflows: [payload source]
+    types: [completed]
+permissions: {}
+jobs:
+  read:
+    name: read
+    concurrency:
+      group: slot-linux-7
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - env:
+          LISTED: ${{ contains(github.event.workflow_run.pull_requests.*.head.sha, github.event.workflow_run.head_sha) }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          HEAD: ${{ github.event.workflow_run.head_sha }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          PULLS: ${{ toJSON(github.event.workflow_run.pull_requests) }}
+        run: |
+          echo "PROBE event=$EVENT conclusion=$CONCLUSION head=${HEAD:0:8} repo=$HEAD_REPO listed=$LISTED pulls=$(jq -c 'map({number, sha: .head.sha[0:8]})' <<< "$PULLS")"
