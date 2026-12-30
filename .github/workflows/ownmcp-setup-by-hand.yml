@@ -1,12 +1,12 @@
 name: setup by hand
 on:
   push:
-    branches: [probe/ownmcp-engine-alone]
+    branches: [probe/ownmcp-setup-by-hand]
 permissions:
   actions: read
   contents: read
 concurrency:
-  group: probe/ownmcp-engine-alone
+  group: probe/ownmcp-setup-by-hand
   cancel-in-progress: true
 env:
   CARGO_TERM_COLOR: never
@@ -21,15 +21,16 @@ jobs:
       matrix:
         setups:
           - none
-          - engine-kept command-one-longer folder-one-longer
+          - page-over-an-older-version no-page-over-the-same-version older-over-newer
+          - refused-in-silence-alone refused-at-the-first-installation path-before-the-reason
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[13,1,5,6,7,9,10,11,12,13,1,2,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[9,2,4,5,7,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 474f8ba7cccec79905f5b300c609d66e7d3fffc6, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 3ef7c6d7a3adc81bf0f4838d102e912468eb869e, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: .probe, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -65,14 +66,6 @@ jobs:
         run: |
           status=0
           if [ "${{ matrix.setups }}" != none ]; then python "$RUNNER_TEMP/probe/only-updates.py" apps/engine/test/installed.ts; fi
-          python - <<'END'
-          import pathlib
-          p = pathlib.Path("apps/engine/test/installed.ts")
-          t = p.read_text(encoding="utf-8")
-          line = "  await setupByHandCase(target, setup);\n"
-          assert t.count(line) == 1
-          p.write_text(t.replace(line, ""), encoding="utf-8")
-          END
           for setup in ${{ matrix.setups }}; do
             (
               cd apps/desktop
@@ -92,10 +85,10 @@ jobs:
             if [ "$setup" != none ] && [ $code = 0 ]; then echo "::error title=$setup::The tests miss the fault."; status=1; fi
           done
           exit $status
-      - name: Take a picture of the refusal
+      - name: Take pictures of the messages
         if: ${{ !cancelled() && matrix.setups == 'none' }}
         shell: pwsh
-        run: '& "$env:RUNNER_TEMP/probe/picture.ps1" (Get-Item bundles/none/nsis/*-setup.exe).FullName "$env:RUNNER_TEMP/refusal.png"'
+        run: '& "$env:RUNNER_TEMP/probe/picture.ps1" (Get-Item bundles/none/nsis/*-setup.exe).FullName "$env:RUNNER_TEMP/pictures"'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: ${{ !cancelled() && matrix.setups == 'none' }}
-        with: { name: refusal, path: '${{ runner.temp }}/refusal.png', retention-days: 5 }
+        with: { name: pictures, path: '${{ runner.temp }}/pictures', retention-days: 5 }
