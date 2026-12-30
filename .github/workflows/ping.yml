@@ -1,0 +1,64 @@
+name: ping
+on:
+  push:
+    branches: [probe/ownmcp-ping-review]
+concurrency:
+  group: probe/ownmcp-ping-review
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  BUN_PIN: 1.4.5
+defaults:
+  run:
+    shell: bash
+jobs:
+  windows:
+    concurrency:
+      group: slot-linux-13
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      ZIP: bun-windows-x64
+      BUN_SHA256: 815ab45ec7f549abf87e6869584b506eab088e24225683957b7e150b47d6de30
+      CC: clang
+    steps: &steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe-files
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 5d907017689c2052e6f7f5aab27610ef7934b0ec
+          path: ownmcp
+          persist-credentials: false
+      - name: Install the pinned Bun
+        run: |
+          curl -fsSL --retry 3 -o bun.zip "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_PIN/$ZIP.zip"
+          if command -v sha256sum > /dev/null; then echo "$BUN_SHA256  bun.zip" | sha256sum --check; else echo "$BUN_SHA256  bun.zip" | shasum -a 256 --check; fi
+          unzip -q bun.zip
+          if [ "$RUNNER_OS" = Windows ]; then cygpath -w "$PWD/$ZIP"; else echo "$PWD/$ZIP"; fi >> "$GITHUB_PATH"
+      - name: Build the native parts
+        working-directory: ownmcp
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: Run the probe
+        working-directory: ownmcp
+        run: |
+          cp ../probe-files/probe/*.ts apps/engine/test/
+          bun apps/engine/test/ping-probe.ts
+  macos:
+    concurrency:
+      group: slot-macos-2
+      queue: max
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      ZIP: bun-darwin-aarch64
+      BUN_SHA256: b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10
+    steps: *steps
