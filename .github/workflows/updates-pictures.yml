@@ -17,7 +17,7 @@ defaults:
 jobs:
   pictures-linux:
     concurrency:
-      group: slot-linux-1
+      group: slot-linux-10
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -68,7 +68,7 @@ jobs:
         working-directory: apps/desktop
         run: "export TAURI_SIGNING_PRIVATE_KEY=\"$RUNNER_TEMP/trusted.key\" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=\"\"\nexport OWNMCP_DRILL_ROOT=\"$RUNNER_TEMP/tuf/metadata/root.json\"\nexport OWNMCP_DRILL_METADATA=\"http://127.0.0.1:$DRILL_PORT/tuf/metadata/\"\nexport OWNMCP_DRILL_TARGETS=\"http://127.0.0.1:$DRILL_PORT/tuf/targets/\"\nsuffix=$([ \"$RUNNER_OS\" = Windows ] && echo .exe || true)\nread -ra bundles <<< \"$BUNDLES\"\nmkdir -p src-tauri/binaries\nfor version in \"$DRILL_FROM\"; do\n  OWNMCP_BUILD_ID=\"drill-$version\" bun run --cwd ../.. build:engine\n  cp \"../engine/dist/ownmcp-engine$suffix\" \"src-tauri/binaries/ownmcp-engine-$TRIPLE$suffix\"\n  jq -n --arg version \"$version\" --arg pubkey \"$(cat \"$RUNNER_TEMP/trusted.key.pub\")\" --arg endpoint \"http://127.0.0.1:$DRILL_PORT/feed\" \\\n    '{version: $version, plugins: {updater: {pubkey: $pubkey, endpoints: [$endpoint], dangerousInsecureTransportProtocol: true}}}' > \"$RUNNER_TEMP/drill-$version.json\"\n  rm -rf target/release/bundle\n  bun run tauri build --ci --config src-tauri/tauri.release.json --config \"$RUNNER_TEMP/native.json\" --config \"$RUNNER_TEMP/drill-$version.json\" --bundles \"${bundles[@]}\" --features update-drill,fixture-root -- --locked\n  mv target/release/bundle \"$RUNNER_TEMP/$version\"\ndone\n"
       - name: Take the pictures
-        run: "sudo apt-get install -y --no-install-recommends \"$RUNNER_TEMP\"/0.1.0/deb/*.deb xfce4-notifyd imagemagick adwaita-icon-theme gnome-keyring openbox x11-xserver-utils libglib2.0-bin >/dev/null\nmkdir -p \"$RUNNER_TEMP/pictures\"\ncat > \"$RUNNER_TEMP/take.sh\" <<'EOF'\nopenbox & xsetroot -solid '#3b4252' || true\nfor try in $(seq 30); do\n  gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.GetServerInformation && ready=yes && break\n  sleep 1\ndone\n[ \"${ready:-}\" = yes ] || exit 1\nownmcp-desktop --background > \"$RUNNER_TEMP/pictures/log.txt\" 2>&1 & sleep 5\nfor at in $(seq 10 32); do import -window root \"$RUNNER_TEMP/pictures/$at.png\"; sleep 4; done\nEOF\ndbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' bash \"$RUNNER_TEMP/take.sh\""
+        run: "sudo apt-get install -y --no-install-recommends \"$RUNNER_TEMP\"/0.1.0/deb/*.deb xfce4-notifyd imagemagick adwaita-icon-theme gnome-keyring openbox x11-xserver-utils libglib2.0-bin >/dev/null\nmkdir -p \"$RUNNER_TEMP/pictures\"\ncat > \"$RUNNER_TEMP/take.sh\" <<'EOF'\nopenbox & xsetroot -solid '#3b4252' || true\nfor try in $(seq 30); do\n  gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.GetServerInformation && ready=yes && break\n  sleep 1\ndone\n[ \"${ready:-}\" = yes ] || exit 1\nownmcp-desktop --background > \"$RUNNER_TEMP/pictures/log.txt\" 2>&1 & sleep 5\nfor at in $(seq 10 32); do import -window root \"$RUNNER_TEMP/pictures/$at.png\"; sleep 4; done\nEOF\nxvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session -- bash \"$RUNNER_TEMP/take.sh\""
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
