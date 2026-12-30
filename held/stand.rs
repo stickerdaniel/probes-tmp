@@ -22,7 +22,9 @@ fn main() {
         log(&format!("desktop starts {args:?}"));
         if TcpStream::connect(("127.0.0.1", port())).is_ok() { log("desktop finds a running one"); exit(0); }
         let mut child = Command::new(beside("ownmcp-engine.exe")).arg("daemon").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(quiet).spawn().unwrap();
+        let kept = child.stdin.take();
         let _ = child.wait();
+        drop(kept);
         log("desktop: engine ended");
         loop { std::thread::sleep(Duration::from_secs(60)); }
     }

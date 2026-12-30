@@ -14,7 +14,7 @@ const say = (...parts) => { const line = parts.map((p) => (typeof p === "string"
 const ps = (script) => { try { return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim(); } catch (e) { return `FAILS ${String(e.stderr).trim().slice(0, 300)}`; } };
 const setup = async (name, ...flags) => {
   const began = Date.now();
-  const child = spawn(join(setups, `${name}.exe`), flags, { stdio: "ignore" });
+  const child = spawn(join(setups, `${name}.exe`), flags, { stdio: "ignore", windowsVerbatimArguments: true });
   const code = await Promise.race([new Promise((ok) => child.once("exit", ok)), delay(90000).then(() => "NO END")]);
   return { code, ms: Date.now() - began };
 };
@@ -92,7 +92,7 @@ const cases = {
     const before = programs.map(own).join("");
     const lock = spawn("powershell.exe", ["-NoProfile", "-Command", `$f = [IO.File]::Open('${join(at, "ownmcp-stdio.exe")}', 'Open', 'Read', 'Read'); 'locked'; Start-Sleep 60`], { stdio: ["ignore", "pipe", "ignore"] });
     await new Promise((ok) => lock.stdout.once("data", ok));
-    const child = spawn(join(setups, `${kind}-2.exe`), [...update.slice(0, 4), "--background", `/D=${at}`], { stdio: "ignore" });
+    const child = spawn(join(setups, `${kind}-2.exe`), [...update.slice(0, 4), "--background", `/D=${at}`], { stdio: "ignore", windowsVerbatimArguments: true });
     for (let i = 0; i < 400 && olds(at).length < 2; i++) await delay(50);
     child.kill(); lock.kill(); await delay(1000); killAll();
     const between = programs.map(own).join("");
@@ -113,21 +113,34 @@ const cases = {
     const steps = [
       ...outward.map((file, k) => ({ at: `aside ${k}`, file: join(root, file), reached: () => existsSync(join(root, "put-back-1.cmd")) && olds().length === k && runOnce().length > 0 })),
       ...inward.map((file, k) => ({ at: `in ${k}`, file: join(root, "new", file), reached: () => olds().length === 7 && inward.every((f, i) => here(f) === i < k) })),
+      { at: "after the last, then the logon", file: join(root, "put-back-1.cmd"), wanted: "v2", reached: () => olds().length === 7 && inward.every(here) },
+      { at: "after the last, then a setup that fails", file: join(root, "put-back-1.cmd"), wanted: "v2", fails: true, reached: () => olds().length === 7 && inward.every(here) },
+      ...inward.map((file, k) => ({ at: `back ${k}`, file: join(root, `${file}.1.old`), extra: join(root, "new", "ownmcp-desktop.exe"), back: true, reached: () => olds().length === 7 - k && existsSync(join(root, "new", "ownmcp-engine.exe")) && inward.every((f, i) => here(f) === i < k) })),
     ];
-    for (const { at, file, reached } of steps) {
+    for (const { at, file, reached, wanted = "v1", extra, fails, back: isBack } of steps) {
       if (files() !== "1111111") await reset(kind);
-      const blocker = holds(file, "ReadWrite");
+      const blockers = [file, extra].filter(Boolean).map((f) => holds(f, "ReadWrite"));
+      await delay(700);
       const child = spawn(join(setups, `${kind}-2.exe`), update, { stdio: "ignore" });
       const until = Date.now() + 40000;
-      while (Date.now() < until && child.exitCode === null && !reached()) await delay(20);
-      const isReached = reached();
-      child.kill(); blocker.kill(); await delay(300);
+      let passed = !isBack;
+      while (Date.now() < until && child.exitCode === null && !(passed && reached())) { passed ||= olds().length === 7 && here("ownmcp-engine.exe"); await delay(20); }
+      const isReached = passed && reached();
+      child.kill(); for (const b of blockers) b.kill(); await delay(300);
       const between = files();
       const safe = marker("ownmcp-desktop.exe") === "ENOENT" || /^(1{7}|2{7})$/.test(between);
       const commands = runOnce().map((v) => v.split(" = ").slice(1).join(" = "));
-      for (const command of commands) ps(`(New-Object -ComObject WScript.Shell).Run('${command.replaceAll("'", "''")}', 0, $true)`);
-      const back = await answers("v1");
-      say("CUT", at, isReached ? "" : "NOT REACHED", between.replaceAll("ENOENT", "-"), safe ? "safe" : "MIXED", `commands ${commands.length}`, files(), back, readdirSync(root).filter((f) => /old$|cmd$|^new$/.test(f)));
+      if (fails) {
+        const blocker = holds(join(root, "icudt79l.dat"), "ReadWrite");
+        await delay(1500);
+        say("CUT", at, "the failing setup", await setup(`${kind}-2`, ...update));
+        blocker.kill();
+      } else {
+        if (existsSync(join(root, "ownmcp-desktop.exe"))) { start(join(root, "ownmcp-desktop.exe")).unref(); await answers(wanted); }
+        for (const command of commands) ps(`(New-Object -ComObject WScript.Shell).Run('${command.replaceAll("'", "''")}', 0, $true)`);
+      }
+      const back = await answers(wanted);
+      say("CUT", at, isReached ? "" : "NOT REACHED", between.replaceAll("ENOENT", "-"), safe ? "safe" : "MIXED", `commands ${commands.length}`, files(), back === wanted && files() === wanted[1].repeat(7) ? "GOOD" : `WRONG ${back}`, readdirSync(root).filter((f) => /old$|cmd$|^new$/.test(f)));
       for (const v of runOnce()) ps(`Remove-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce -Name '${v.split(" = ")[0]}'`);
       killAll(); await delay(200);
     }
@@ -159,7 +172,7 @@ const cases = {
   },
   "a long folder": async (kind, name) => {
     if (kind === "today") return;
-    for (const length of [120, 126, 127, 128, 129, 130, 131, 132, 140]) {
+    for (const length of [60, 118, 119, 120, 200]) {
       const base = join(temp, "l");
       const at = join(base, "x".repeat(length - base.length - 1));
       const done = await setup(`${kind}-1`, "/S", `/D=${at}`);
