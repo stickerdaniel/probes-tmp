@@ -26,11 +26,13 @@ faults = {
     "busydeletion": ("apps/engine/src/busy.ts", "SubscriptionRef.get(writes)", "Effect.succeed(0)"),
     "busyassistant": ("apps/engine/src/daemon.ts", "yield* during(serveMcp({ ...duplex, readable }, routed.value))", "yield* serveMcp({ ...duplex, readable }, routed.value)"),
     "busycut": ("apps/engine/src/busy.ts", "Effect.acquireUseRelease(SubscriptionRef.update(count, (held) => held + 1), () => work, () => SubscriptionRef.update(count, (held) => held - 1))", "Effect.andThen(SubscriptionRef.update(count, (held) => held + 1), Effect.tap(work, () => SubscriptionRef.update(count, (held) => held - 1)))"),
-    "busyretry": ("apps/engine/src/busy.ts", "Effect.retry(Effect.flatMap(isBusy, busy), tellAgain)", "Effect.ignore(Effect.flatMap(isBusy, busy))"),
-    "busycurrent": ("apps/engine/src/busy.ts", "Effect.retry(Effect.flatMap(isBusy, busy), tellAgain)", "Effect.flatMap(isBusy, (value) => Effect.retry(busy(value), tellAgain))"),
     "busytimeout": ("apps/engine/src/supervised.ts", "Effect.timeout(client(\"engine.busy\", { busy }), busyWithin)", "client(\"engine.busy\", { busy })"),
     "busyend": ("apps/engine/src/daemon.ts", "yield* during(serveMcp({ ...duplex, readable }, routed.value))", "yield* during(Effect.andThen(serveMcp({ ...duplex, readable }, routed.value), Effect.never))"),
     "busyoauth": ("apps/engine/src/tailscale-route/issuer/codes.ts", "        yield* issued;\n", ""),
+    "busyretry": ("apps/engine/src/busy.ts", "Effect.retry(tell, tellAgain)", "Effect.ignore(tell)"),
+    "busycurrent": ("apps/engine/src/busy.ts", "Effect.retry(tell, tellAgain)", "Effect.retry(Effect.tap(busy(now), () => Effect.sync(() => void (taken = now))), tellAgain)"),
+    "busypulse": ("apps/engine/src/busy.ts", " || (running > 0 && !now)", ""),
+    "busystale": ("apps/engine/src/busy.ts", "  let taken: boolean | undefined;\n  const tell = Effect.flatMap(isBusy, (now) => Effect.tap(busy(now), () => Effect.sync(() => void (taken = now))));\n  yield* Stream.runForEach(Stream.merge(SubscriptionRef.changes(count), SubscriptionRef.changes(writes)), (running) =>\n    Effect.flatMap(isBusy, (now) => (now !== taken || (running > 0 && !now) ? Effect.retry(tell, tellAgain) : Effect.void)),\n  );\n", "  const told = Effect.retry(Effect.flatMap(isBusy, busy), tellAgain);\n  const changes = Stream.zipLatestWith(SubscriptionRef.changes(count), SubscriptionRef.changes(writes), (held, running) => held + running > 0);\n  yield* Stream.runForEach(Stream.changes(changes), () => told);\n"),
 }
 file, old, new = faults[sys.argv[1]]
 text = open(file).read()
