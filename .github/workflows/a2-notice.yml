@@ -17,7 +17,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04]
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[1,5,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[7,3,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -52,11 +52,15 @@ jobs:
           press() { dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24 -noreset" "$GITHUB_WORKSPACE/probe/token/x11.sh" "$1" cargo test "${args[@]}" notification -- --nocapture; }
           sed -i 's/    window.maximize();/    window.set_default_size(1280, 700);/' src-tauri/tests/sessions.rs
           git diff --stat; git diff --quiet src-tauri/tests && exit 1
+          sed -i 's/let hints = HashMap::<&str, Value>::new();/let hints = HashMap::from([("desktop-entry", Value::from("ownmcp"))]);/' src-tauri/src/notice.rs
+          git diff --quiet src-tauri/src/notice.rs && exit 1
+          cargo fmt --all --check
           cargo test "${args[@]}" --no-run
           result=0
           for round in 1 2 3; do if press "token-$round"; then echo "X11 token $round green"; else echo "X11 token $round red"; result=1; fi; done
+          for round in 1 2; do if dbus-run-session -- bash ../../.github/with-gnome.sh cargo test "${args[@]}" notification -- --nocapture; then echo "WAYLAND hint $round green"; else echo "WAYLAND hint $round red"; result=1; fi; done
           sed -i 's/press.hold(token, Instant::now());/press.hold(token.filter(|_| false), Instant::now());/' src-tauri/src/main.rs
-          git diff --quiet src-tauri/src && exit 1
+          git diff --quiet src-tauri/src/main.rs && exit 1
           cargo test "${args[@]}" --no-run
           if press dropped; then echo "X11 dropped green"; else echo "X11 dropped red"; fi
           exit $result
