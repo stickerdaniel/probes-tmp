@@ -25,7 +25,7 @@ const answer = (port = 47321) => new Promise((ok) => { const s = connect(port, "
 const answers = async (wanted) => { let got; for (let i = 0; i < 60; i++) { got = await answer(); if (got === wanted) return got; await delay(100); } return got; };
 const start = (file, args = [], env = {}) => spawn(file, args, { stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, ...env } });
 const killAll = () => { ps("Get-Process ownmcp* -ErrorAction SilentlyContinue | Stop-Process -Force"); };
-const runOnce = () => ps("$k = Get-Item HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce -ErrorAction SilentlyContinue; if ($k) { $k.GetValueNames() | Where-Object { $_ -like 'OwnMCP*' } | ForEach-Object { $_ + ' = ' + $k.GetValue($_) } }").split(/\r?\n/).filter(Boolean);
+const runOnce = () => ps("$k = Get-Item HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce -ErrorAction SilentlyContinue; if ($k) { $k.GetValueNames() | Where-Object { $_ -like '*OwnMCP*' } | ForEach-Object { $_ + ' = ' + $k.GetValue($_) } }").split(/\r?\n/).filter(Boolean);
 const paths = () => ps("Get-CimInstance Win32_Process -Filter \"Name LIKE 'ownmcp%'\" | ForEach-Object { \"$($_.Name) | $($_.ExecutablePath) | $((Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).Path)\" }").split(/\r?\n/).filter(Boolean);
 const reset = async (kind) => {
   killAll();
@@ -84,6 +84,26 @@ const cases = {
     await report(kind, name, done, "v1", { lockAlive: lock.exitCode === null, log: lines().slice(-4) });
     lock.kill();
   },
+  "a folder with a space, % and an umlaut, cut off in the middle, then the command of the next logon": async (kind, name) => {
+    const at = join(temp, "\u00dc 100% te st", "OwnMCP");
+    const first = await setup(`${kind}-1`, "/S", `/D=${at}`);
+    const own = (f) => { try { return /HELDVERSION-(\d)/.exec(readFileSync(join(at, f), "latin1"))?.[1] ?? "?"; } catch (e) { return e.code; } };
+    const before = programs.map(own).join("");
+    const lock = spawn("powershell.exe", ["-NoProfile", "-Command", `$f = [IO.File]::Open('${join(at, "ownmcp-stdio.exe")}', 'Open', 'Read', 'Read'); 'locked'; Start-Sleep 60`], { stdio: ["ignore", "pipe", "ignore"] });
+    await new Promise((ok) => lock.stdout.once("data", ok));
+    const child = spawn(join(setups, `${kind}-2.exe`), [...update.slice(0, 4), "--background", `/D=${at}`], { stdio: "ignore" });
+    for (let i = 0; i < 200 && olds(at).length < 4; i++) await delay(50);
+    child.kill(); lock.kill(); await delay(1000); killAll();
+    const between = programs.map(own).join("");
+    const commands = runOnce().map((v) => v.split(" = ").slice(1).join(" = "));
+    const once = spawn("runonce.exe", ["/AlternateShellStartup"], { stdio: "ignore" });
+    await Promise.race([new Promise((ok) => once.once("exit", ok)), delay(10000)]);
+    await delay(2000);
+    const byWindows = programs.map(own).join("");
+    if (byWindows !== before) for (const command of commands) ps(`(New-Object -ComObject WScript.Shell).Run('${command.replaceAll("'", "''")}', 0, $true)`);
+    say(kind, "|", name, "|", { first, before, between, commands, lengths: commands.map((c) => c.length), byWindows, after: programs.map(own).join(""), answers: await answers("v1"), left: readdirSync(at) });
+    once.kill();
+  },
   "the same names in another folder": async (kind, name) => {
     const other = join(temp, "other");
     mkdirSync(other, { recursive: true });
@@ -116,6 +136,32 @@ const cases = {
     }
   },
 };
+const logonFacts = async () => {
+  const once = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce";
+  const often = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+  const key = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce";
+  for (const how of ["/Explorer", "/AlternateShellStartup"]) {
+    const out = join(temp, `logon${how.slice(1, 4)}`);
+    mkdirSync(out, { recursive: true });
+    const folder = join(out, "\u00dc 100% te st");
+    mkdirSync(folder, { recursive: true });
+    ps(`if (-not (Test-Path '${once}')) { $null = New-Item '${once}' -Force }`);
+    const put = (at, name, command) => ps(`Set-ItemProperty '${at}' -Name '${name}' -Value '${command.replaceAll("'", "''")}'`);
+    put(once, "probeplain", `cmd /d /c reg query ${key} /v probeplain > "${out}\\plain.txt" 2>&1`);
+    put(once, "!probekept", `cmd /d /c reg query ${key} /v !probekept > "${out}\\kept.txt" 2>&1`);
+    put(once, "probefolder", `cmd /d /c cd /d "${folder}" && (for %f in (1) do echo %f > here.txt)`);
+    for (const length of [255, 260, 261, 300, 600]) { const start = `cmd /d /c echo ${length}> "${out}\\${length}.txt" & rem `; put(once, `probe${length}`, start + "x".repeat(length - start.length)); }
+    put(often, "probeoften", `cmd /d /c echo often > "${out}\\often.txt"`);
+    const child = spawn("runonce.exe", [how], { stdio: "ignore" });
+    await Promise.race([new Promise((ok) => child.once("exit", ok)), delay(20000)]);
+    await delay(3000);
+    const seen = readdirSync(out).map((f) => { try { return `${f}=${readFileSync(join(out, f), "utf8").trim().replace(/\s+/g, " ").slice(-60)}`; } catch { return `${f}/${readdirSync(join(out, f)).join()}`; } });
+    const left = ps(`(Get-Item '${once}').GetValueNames() -like '*probe*' -join ','`);
+    say("LOGON", how, { seen, left });
+    ps(`Remove-ItemProperty '${once}' -Name '*probe*' -ErrorAction SilentlyContinue; Remove-ItemProperty '${often}' -Name probeoften -ErrorAction SilentlyContinue`);
+    child.kill();
+  }
+};
 const facts = async () => {
   await reset("today");
   await app();
@@ -126,6 +172,7 @@ const facts = async () => {
   say("FACT delete of the running renamed file", ps(`Remove-Item '${engine}.1.old' -ErrorAction Stop; 'deleted'`));
   killAll(); await delay(500);
 };
+try { await logonFacts(); } catch (e) { say("STOPPED logon", String(e)); }
 try { await facts(); } catch (e) { say("STOPPED facts", String(e)); process.exitCode = 1; }
 for (const kind of ["today", "draft"])
   for (const [name, act] of Object.entries(cases)) {
