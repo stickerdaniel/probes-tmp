@@ -35,11 +35,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "341882c2b23b653c6d98d9bf2eb756cde0040a2c"
+            "ref": "14a2484efe8e466d1e6562df9c9e95f2dc131290"
           }
         },
         {
-          "run": "test \"$(git rev-parse HEAD)\" = 341882c2b23b653c6d98d9bf2eb756cde0040a2c"
+          "run": "test \"$(git rev-parse HEAD)\" = 14a2484efe8e466d1e6562df9c9e95f2dc131290"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -83,7 +83,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-9",
+        "group": "slot-linux-3",
         "queue": "max"
       }
     },
@@ -97,11 +97,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "341882c2b23b653c6d98d9bf2eb756cde0040a2c"
+            "ref": "14a2484efe8e466d1e6562df9c9e95f2dc131290"
           }
         },
         {
-          "run": "test \"$(git rev-parse HEAD)\" = 341882c2b23b653c6d98d9bf2eb756cde0040a2c"
+          "run": "test \"$(git rev-parse HEAD)\" = 14a2484efe8e466d1e6562df9c9e95f2dc131290"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -145,7 +145,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-10",
+        "group": "slot-linux-4",
         "queue": "max"
       }
     },
@@ -159,11 +159,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "341882c2b23b653c6d98d9bf2eb756cde0040a2c"
+            "ref": "14a2484efe8e466d1e6562df9c9e95f2dc131290"
           }
         },
         {
-          "run": "test \"$(git rev-parse HEAD)\" = 341882c2b23b653c6d98d9bf2eb756cde0040a2c"
+          "run": "test \"$(git rev-parse HEAD)\" = 14a2484efe8e466d1e6562df9c9e95f2dc131290"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -202,7 +202,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-4",
+        "group": "slot-linux-10",
         "queue": "max"
       }
     }
