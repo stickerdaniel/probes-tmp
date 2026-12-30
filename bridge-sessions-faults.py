@@ -85,6 +85,7 @@ FAULTS = [
     ("26 leaves old pages to a reader", [(STORE, "return log?.busy === 0 ?", "return log !== undefined ?")], DELETION, "is held while a reader"),
     ("27 leaves the session of a replaced store", [(STORE, "store !== null && !lifetimes", "store === null && !lifetimes")], DELETION, "in a replaced store"),
     ("21 reads no formats of a folder", [(CONNECTIONS, "yield* folderFormats(development)", "formats[bridge]")], CONNECTED, "as one of the release does"),
+    ("28 leaves the account closed when its session could not be ended", [("apps/engine/src/account-turns.ts", ".pipe(Effect.ensuring(reopened));", ".pipe(Effect.tapError(() => reopened), Effect.andThen(reopened));")], "apps/engine/src/account-turns.test.ts", "whose session could not be ended"),
 ]
 
 
