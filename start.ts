@@ -9,6 +9,9 @@ const kernel = dlopen("kernel32.dll", {
   OpenProcess: { args: ["u32", "i32", "u32"], returns: "ptr" },
   TerminateProcess: { args: ["ptr", "u32"], returns: "i32" },
   CloseHandle: { args: ["ptr"], returns: "i32" },
+  CreateJobObjectW: { args: ["ptr", "ptr"], returns: "ptr" },
+  SetInformationJobObject: { args: ["ptr", "i32", "ptr", "u32"], returns: "i32" },
+  AssignProcessToJobObject: { args: ["ptr", "ptr"], returns: "i32" },
 }).symbols;
 const nt = dlopen("ntdll.dll", { NtSuspendProcess: { args: ["ptr"], returns: "i32" }, NtResumeProcess: { args: ["ptr"], returns: "i32" } }).symbols;
 void CString;
@@ -60,9 +63,9 @@ const clean = async (fresh: boolean) => {
       }
 };
 
-const start = () => {
+const start = (args: string[] = []) => {
   const at = performance.now();
-  const child = Bun.spawn([app], { stdin: "ignore", stdout: "ignore", stderr: "pipe" });
+  const child = Bun.spawn([app, ...args], { stdin: "ignore", stdout: "ignore", stderr: "pipe" });
   const lines: string[] = [];
   void (async () => {
     let rest = "";
@@ -162,6 +165,89 @@ if (mode === "ended") {
     const ok = await only.wait(10_000);
     console.log(`::notice title=browser ended after ${wait} ms::started ${ok} exit ${only.child.exitCode} ${JSON.stringify(only.lines)}`);
     if (!ok && only.child.exitCode === null) describe(only.child.pid, true);
+  }
+}
+
+const suspend = (pid: number) => withProcess(pid, (handle) => nt.NtSuspendProcess(handle));
+const resume = (pid: number) => withProcess(pid, (handle) => nt.NtResumeProcess(handle));
+const browserOf = async (pid: number) => {
+  for (const limit = performance.now() + 20_000; performance.now() < limit; await Bun.sleep(5)) {
+    const own = webviews().find(({ parent }) => parent === pid);
+    if (own) return own.pid;
+  }
+  return 0;
+};
+const say = (title: string, text: string) => console.log(`::notice title=${title}::${text}`);
+const held = async (args: string[] = []) => {
+  await clean(false);
+  const hanging = start(args);
+  const browser = await browserOf(hanging.child.pid);
+  suspend(browser);
+  const ok = await hanging.wait(5_000);
+  return { hanging, browser, ok };
+};
+
+if (mode === "click") {
+  const { hanging, browser, ok } = await held(["--background"]);
+  for (const args of [[], ["--background"], ["ownmcp://settings"]]) {
+    const second = start(args);
+    const at = performance.now();
+    const code = await Promise.race([second.child.exited, Bun.sleep(12_000).then(() => "none")]);
+    say(`second start ${JSON.stringify(args)} while the first hangs (started ${ok})`, `exit ${code} after ${Math.round(performance.now() - at)} ms ${JSON.stringify(second.lines)}, first ${JSON.stringify(hanging.lines)}, apps ${processes().filter(({ name }) => name === "ownmcp-desktop.exe").length}`);
+  }
+  kill(hanging.child.pid);
+  await hanging.child.exited;
+  const again = start();
+  const early = await again.wait(5_000);
+  kill(browser);
+  const later = await again.wait(12_000);
+  say("suspended browser, hanging app gone, new start", `started ${early} while the browser is suspended, ${later} after its end ${JSON.stringify(again.lines)}`);
+  kill(again.child.pid);
+  await again.child.exited;
+  const last = start();
+  say("start after both are gone", `${await last.wait(12_000)} ${JSON.stringify(last.lines)}`);
+}
+
+if (mode === "recipe") {
+  const how = process.argv[4];
+  const results: string[] = [];
+  for (const wait of [0, 50, 100, 150, 200, 250, 300, 350, 400, 500]) {
+    await clean(false);
+    const only = start();
+    const browser = await browserOf(only.child.pid);
+    await Bun.sleep(wait);
+    if (how === "hold") {
+      suspend(browser);
+      await Bun.sleep(1_500);
+    }
+    const before = only.lines.length > 0;
+    kill(browser);
+    const ok = await only.wait(4_000);
+    let more = "";
+    if (!ok) {
+      kill(only.child.pid);
+      await only.child.exited;
+      const again = start();
+      more = ` then ${await again.wait(8_000)} ${again.lines[0] ?? ""}`;
+    }
+    results.push(`${wait}: ${before ? "stood before" : ok ? "recovers" : "HANG"}${more}`);
+  }
+  say(`browser ended, ${how}`, results.join(", "));
+}
+
+if (mode === "slow") {
+  for (const [percent, fresh] of [[100, true], [25, true], [10, true], [5, true], [5, false], [2.5, true]] as const) {
+    await clean(fresh);
+    const job = kernel.CreateJobObjectW(null, null);
+    const rate = Buffer.alloc(8);
+    rate.writeUInt32LE(5, 0);
+    rate.writeUInt32LE(percent * 100, 4);
+    const set = kernel.SetInformationJobObject(job, 15, ptr(rate), 8);
+    const only = start();
+    let joined = 0;
+    withProcess(only.child.pid, (handle) => (joined = kernel.AssignProcessToJobObject(job, handle)));
+    const ok = await only.wait(100_000);
+    say(`first start with ${percent} % of ${navigator.hardwareConcurrency} cores, new profile ${fresh}`, `limited ${set} ${joined}, started ${ok} ${only.lines.find((line) => line.endsWith(": started"))}`);
   }
 }
 await clean(false);

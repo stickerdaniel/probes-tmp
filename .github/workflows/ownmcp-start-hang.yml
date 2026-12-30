@@ -14,7 +14,7 @@ defaults:
 jobs:
   start:
     concurrency:
-      group: slot-linux-6
+      group: slot-linux-12
       queue: max
     runs-on: windows-latest
     timeout-minutes: 40
@@ -29,8 +29,10 @@ jobs:
           MSYS_NO_PATHCONV=1 "$RUNNER_TEMP"/built/*-setup.exe /S
           ls "$LOCALAPPDATA/OwnMCP"
           powershell -NoProfile -Command "(Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}').pv"
-      - run: bun start.ts suspended 1
+      - run: bun start.ts click 1
       - if: always()
-        run: bun start.ts ended 1
+        run: bun start.ts recipe 2 end
       - if: always()
-        run: bun start.ts sweep 4
+        run: bun start.ts recipe 2 hold
+      - if: always()
+        run: bun start.ts slow 3
