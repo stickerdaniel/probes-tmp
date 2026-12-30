@@ -1,0 +1,219 @@
+{
+  "name": "ownmcp-device-busy",
+  "on": {
+    "push": {
+      "branches": [
+        "probe/ownmcp-device-busy"
+      ]
+    }
+  },
+  "concurrency": {
+    "group": "probe/ownmcp-device-busy",
+    "cancel-in-progress": true
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "env": {
+    "BUN_PIN": "1.4.5",
+    "GIT_HTTP_LOW_SPEED_LIMIT": 1000,
+    "GIT_HTTP_LOW_SPEED_TIME": 30
+  },
+  "defaults": {
+    "run": {
+      "shell": "bash"
+    }
+  },
+  "jobs": {
+    "api": {
+      "runs-on": "ubuntu-latest",
+      "timeout-minutes": 25,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "timeout-minutes": 3,
+          "with": {
+            "persist-credentials": false,
+            "repository": "ownmcp/ownmcp",
+            "ref": "01713c0a7eaa49b562e91541131e9e409664b564"
+          }
+        },
+        {
+          "run": "test \"$(git rev-parse HEAD)\" = 01713c0a7eaa49b562e91541131e9e409664b564"
+        },
+        {
+          "name": "Require the lockfile and an exact Bun pin",
+          "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "name": "Keep temporary files on the workspace volume",
+          "run": "echo \"TEMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\necho \"TMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\n"
+        },
+        {
+          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "with": {
+            "bun-version": "${{ env.BUN_PIN }}"
+          }
+        },
+        {
+          "name": "Compare the installed Bun with the pin",
+          "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "id": "bun-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.bun/install/cache",
+            "key": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}",
+            "restore-keys": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
+          }
+        },
+        {
+          "run": "bun install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "name": "Write the reports",
+          "run": "bun scripts/check-boundaries-api.ts --write-api-reports; echo PATCH-BEGIN; git diff | gzip -9 | base64 -w 0; echo; echo PATCH-END"
+        },
+        {
+          "name": "api",
+          "if": "always()",
+          "run": "bun run check:api"
+        },
+        {
+          "name": "boundaries",
+          "if": "always()",
+          "run": "bun run check:boundaries"
+        }
+      ],
+      "concurrency": {
+        "group": "slot-linux-7",
+        "queue": "max"
+      }
+    },
+    "types": {
+      "runs-on": "ubuntu-latest",
+      "timeout-minutes": 25,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "timeout-minutes": 3,
+          "with": {
+            "persist-credentials": false,
+            "repository": "ownmcp/ownmcp",
+            "ref": "01713c0a7eaa49b562e91541131e9e409664b564"
+          }
+        },
+        {
+          "run": "test \"$(git rev-parse HEAD)\" = 01713c0a7eaa49b562e91541131e9e409664b564"
+        },
+        {
+          "name": "Require the lockfile and an exact Bun pin",
+          "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "name": "Keep temporary files on the workspace volume",
+          "run": "echo \"TEMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\necho \"TMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\n"
+        },
+        {
+          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "with": {
+            "bun-version": "${{ env.BUN_PIN }}"
+          }
+        },
+        {
+          "name": "Compare the installed Bun with the pin",
+          "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "id": "bun-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.bun/install/cache",
+            "key": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}",
+            "restore-keys": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
+          }
+        },
+        {
+          "run": "bun install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "name": "typecheck",
+          "if": "always()",
+          "run": "bun run typecheck"
+        },
+        {
+          "name": "desktop",
+          "if": "always()",
+          "run": "bun run check:desktop"
+        }
+      ],
+      "concurrency": {
+        "group": "slot-linux-8",
+        "queue": "max"
+      }
+    },
+    "lint": {
+      "runs-on": "ubuntu-latest",
+      "timeout-minutes": 25,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "timeout-minutes": 3,
+          "with": {
+            "persist-credentials": false,
+            "repository": "ownmcp/ownmcp",
+            "ref": "01713c0a7eaa49b562e91541131e9e409664b564"
+          }
+        },
+        {
+          "run": "test \"$(git rev-parse HEAD)\" = 01713c0a7eaa49b562e91541131e9e409664b564"
+        },
+        {
+          "name": "Require the lockfile and an exact Bun pin",
+          "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "name": "Keep temporary files on the workspace volume",
+          "run": "echo \"TEMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\necho \"TMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\n"
+        },
+        {
+          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "with": {
+            "bun-version": "${{ env.BUN_PIN }}"
+          }
+        },
+        {
+          "name": "Compare the installed Bun with the pin",
+          "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "id": "bun-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.bun/install/cache",
+            "key": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}",
+            "restore-keys": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
+          }
+        },
+        {
+          "run": "bun install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "name": "lint",
+          "if": "always()",
+          "run": "bun run lint"
+        },
+        {
+          "name": "tests",
+          "if": "always()",
+          "run": "bun test --timeout 60000 ./packages/contracts ./packages/front ./packages/format ./packages/actions/client.test.ts"
+        }
+      ],
+      "concurrency": {
+        "group": "slot-linux-9",
+        "queue": "max"
+      }
+    }
+  }
+}
