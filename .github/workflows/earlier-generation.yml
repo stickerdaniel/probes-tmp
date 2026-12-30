@@ -1,0 +1,39 @@
+name: earlier-generation
+on:
+  push:
+    branches: [probe/ownmcp-earlier-generation]
+concurrency:
+  group: probe/ownmcp-earlier-generation
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        base: [main, heartbeat]
+        part: [stalls, load-1, load-2, suite]
+        include:
+          - { base: main, sha: 003411539a6f0ee74cfd750cc16e1ae7d1fd49de }
+          - { base: heartbeat, sha: 2580862e25a6928ef1118b55f29c4b75a7f0ff28 }
+    concurrency:
+      group: ${{ format('slot-linux-{0}', fromJSON('[5,6,7,5,6,7,9,10,11,1,3,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: "${{ matrix.sha }}", path: source, persist-credentials: false }
+      - if: matrix.part != 'suite'
+        run: python3 lab/lab.py ${{ matrix.part }} ${{ matrix.base }}
+      - if: matrix.part == 'suite'
+        run: |
+          git -C source apply ../lab/test.patch
+          cd source/apps/desktop
+          cargo test --locked -p ownmcp-supervisor -- --test-threads=4
