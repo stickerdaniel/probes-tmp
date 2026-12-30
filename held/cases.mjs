@@ -40,6 +40,7 @@ const app = async () => { start(join(root, "ownmcp-desktop.exe")).unref(); const
 const lines = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split(/\r?\n/).map((l) => l.split(" ").slice(1).join(" ")) : []);
 const update = ["/S", "/UPDATE", "/R", "/ARGS", "--background"];
 const report = async (kind, name, done, wanted, more = {}) => say(kind, "|", name, "|", { ...done, files: files(), answers: await answers(wanted), olds: olds(), runOnce: runOnce().length, ...more });
+const holds = (file, sharing) => spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `$f = $null; $end = (Get-Date).AddSeconds(90); while ($f -eq $null -and (Get-Date) -lt $end) { try { $f = [IO.File]::Open('${file}', 'Open', 'Read', '${sharing}') } catch {} }; Start-Sleep 90`], { stdio: "ignore" });
 const cases = {
   "nothing runs": async (kind, name) => report(kind, name, await setup(`${kind}-2`, ...update), "v2"),
   "a click with a connected assistant": async (kind, name) => {
@@ -92,7 +93,7 @@ const cases = {
     const lock = spawn("powershell.exe", ["-NoProfile", "-Command", `$f = [IO.File]::Open('${join(at, "ownmcp-stdio.exe")}', 'Open', 'Read', 'Read'); 'locked'; Start-Sleep 60`], { stdio: ["ignore", "pipe", "ignore"] });
     await new Promise((ok) => lock.stdout.once("data", ok));
     const child = spawn(join(setups, `${kind}-2.exe`), [...update.slice(0, 4), "--background", `/D=${at}`], { stdio: "ignore" });
-    for (let i = 0; i < 200 && olds(at).length < 4; i++) await delay(50);
+    for (let i = 0; i < 400 && olds(at).length < 2; i++) await delay(50);
     child.kill(); lock.kill(); await delay(1000); killAll();
     const between = programs.map(own).join("");
     const commands = runOnce().map((v) => v.split(" = ").slice(1).join(" = "));
@@ -103,6 +104,67 @@ const cases = {
     if (byWindows !== before) for (const command of commands) ps(`(New-Object -ComObject WScript.Shell).Run('${command.replaceAll("'", "''")}', 0, $true)`);
     say(kind, "|", name, "|", { first, before, between, commands, lengths: commands.map((c) => c.length), byWindows, after: programs.map(own).join(""), answers: await answers("v1"), left: readdirSync(at) });
     once.kill();
+  },
+  "cut at each step": async (kind, name) => {
+    if (kind === "today") return;
+    const inward = ["ownmcp-sqlcipher.node", "ownmcp-icu.dll", "icudt79l.dat", "ownmcp.exe", "ownmcp-stdio.exe", "ownmcp-engine.exe", "ownmcp-desktop.exe"];
+    const outward = inward.toReversed();
+    const here = (f) => existsSync(join(root, f));
+    const steps = [
+      ...outward.map((file, k) => ({ at: `aside ${k}`, file: join(root, file), reached: () => existsSync(join(root, "put-back-1.cmd")) && olds().length === k && runOnce().length > 0 })),
+      ...inward.map((file, k) => ({ at: `in ${k}`, file: join(root, "new", file), reached: () => olds().length === 7 && inward.every((f, i) => here(f) === i < k) })),
+    ];
+    for (const { at, file, reached } of steps) {
+      if (files() !== "1111111") await reset(kind);
+      const blocker = holds(file, "ReadWrite");
+      const child = spawn(join(setups, `${kind}-2.exe`), update, { stdio: "ignore" });
+      const until = Date.now() + 40000;
+      while (Date.now() < until && child.exitCode === null && !reached()) await delay(20);
+      const isReached = reached();
+      child.kill(); blocker.kill(); await delay(300);
+      const between = files();
+      const safe = marker("ownmcp-desktop.exe") === "ENOENT" || /^(1{7}|2{7})$/.test(between);
+      const commands = runOnce().map((v) => v.split(" = ").slice(1).join(" = "));
+      for (const command of commands) ps(`(New-Object -ComObject WScript.Shell).Run('${command.replaceAll("'", "''")}', 0, $true)`);
+      const back = await answers("v1");
+      say("CUT", at, isReached ? "" : "NOT REACHED", between.replaceAll("ENOENT", "-"), safe ? "safe" : "MIXED", `commands ${commands.length}`, files(), back, readdirSync(root).filter((f) => /old$|cmd$|^new$/.test(f)));
+      for (const v of runOnce()) ps(`Remove-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce -Name '${v.split(" = ")[0]}'`);
+      killAll(); await delay(200);
+    }
+  },
+  "an old file held while the setup puts back": async (kind, name) => {
+    if (kind === "today") return;
+    for (const then of ["the next logon", "a new setup"]) {
+      await reset(kind); await app();
+      const last = holds(join(root, "new", "ownmcp-desktop.exe"), "ReadWrite");
+      const old = holds(join(root, "ownmcp.exe.1.old"), "ReadWrite");
+      const done = await setup(`${kind}-2`, ...update);
+      const state = { files: files(), olds: olds(), rest: readdirSync(root).filter((f) => /cmd$|^new$/.test(f)), runOnce: runOnce().length };
+      const again = await setup(`${kind}-2`, ...update);
+      const later = { files: files(), olds: olds() };
+      last.kill(); old.kill(); await delay(500);
+      if (then === "a new setup") say(kind, "|", name, "|", then, { done, state, again, later, third: await setup(`${kind}-2`, ...update), after: files(), answers: await answers("v2"), left: readdirSync(root) });
+      else {
+        for (const v of runOnce()) ps(`(New-Object -ComObject WScript.Shell).Run('${v.split(" = ").slice(1).join(" = ").replaceAll("'", "''")}', 0, $true)`);
+        say(kind, "|", name, "|", then, { done, state, again, later, after: files(), answers: await answers("v1"), left: readdirSync(root) });
+      }
+    }
+  },
+  "a new file that nobody can flush": async (kind, name) => {
+    if (kind === "today") return;
+    await app();
+    const reader = holds(join(root, "new", "ownmcp-icu.dll"), "Read,Delete");
+    await report(kind, name, await setup(`${kind}-2`, ...update), "v1");
+    reader.kill();
+  },
+  "a long folder": async (kind, name) => {
+    if (kind === "today") return;
+    for (const length of [120, 126, 127, 128, 129, 130, 131, 132, 140]) {
+      const base = join(temp, "l");
+      const at = join(base, "x".repeat(length - base.length - 1));
+      const done = await setup(`${kind}-1`, "/S", `/D=${at}`);
+      say("LONG", at.length, done, existsSync(at) ? readdirSync(at).length : "no folder");
+    }
   },
   "the same names in another folder": async (kind, name) => {
     const other = join(temp, "other");
