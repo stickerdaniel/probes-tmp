@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -318,34 +317,51 @@ test("replaces its tab when Chrome discarded it or it shows an error", withChrom
   }
 }));
 
-test("PROBE drag", withChrome(async (world) => {
-  const { chrome, first } = world;
+test.each(["request", "leave", "create", "navigate"] as const)("PROBE %s", (scene) => withChrome(async (world) => {
+  const { chrome, first, second } = world;
   const page = await signedIn(world, first.origin);
-  await connected(world);
+  const connection = await connected(world);
   await chrome.release(page, first.origin);
   await page.goTo("about:blank").catch(() => undefined);
   await chrome.open("about:blank");
-  const run = (command: string) => { try { return execFileSync("bash", ["-c", command], { encoding: "utf8" }).trim(); } catch (error) { return String(error); } };
-  const editable = () => chrome.inWorker(`chrome.tabs.query({ active: false }).then(([tab]) => chrome.tabs.move(tab.id, { index: tab.index })).then(() => "editable", ({ message }) => message)`);
-  const strip = () => chrome.inWorker(`chrome.tabs.query({}).then((all) => all.map(({ index, active, width, windowId }) => [index, active, width, windowId].join(":")).join(" "))`);
-  console.log("PROBE windows", run(`for w in $(xdotool search --onlyvisible --class chrome); do xdotool getwindowgeometry --shell $w | tr '\\n' ' '; xdotool getwindowname $w; done`), await strip());
-  for (const [name, y, steps, pause] of [["as in the test", 20, [110, 125, 140, 160, 180], 60], ["slower", 20, [104, 110, 118, 126, 140, 160, 180, 200, 220], 200], ["lower", 28, [104, 110, 118, 126, 140, 160, 180, 200, 220], 200]] as const) {
-    mouse("mousemove", "100", String(y), "mousedown", "1");
-    for (const x of steps) {
-      mouse("mousemove", String(x), String(y + 2));
-      await Bun.sleep(pause);
-      console.log("PROBE", name, x, run("xdotool getmouselocation"), await editable());
+  const other = await chrome.open("about:blank#other");
+  await chrome.open("about:blank#last");
+  expect(await connection.request(first.origin, "/api/conversations")).toMatchObject({ kind: "reply", status: 200 });
+  const own = await ownTab(world, first.origin);
+  if (scene === "request") await breakPage(world, own, `${first.origin}/next`);
+  await chrome.inWorker(`(() => {
+    globalThis.seen = [];
+    const start = Date.now();
+    globalThis.note = (...parts) => void globalThis.seen.push([Date.now() - start, ...parts].join(" "));
+    for (const name of ["remove", "create"]) {
+      const real = chrome.tabs[name].bind(chrome.tabs);
+      chrome.tabs[name] = (...given) => { note(name, "asked", JSON.stringify(given)); const made = real(...given); made.then((value) => note(name, "done", value?.id ?? ""), ({ message }) => note(name, "refused", message)); return made; };
     }
-    run(`import -window root /tmp/drag-${y}-${pause}.png`);
-    for (const wait of [300, 1000, 2500]) {
-      await Bun.sleep(wait);
-      console.log("PROBE", name, "after", wait, await editable(), await strip());
-    }
-    mouse("mouseup", "1");
-    await Bun.sleep(500);
-    console.log("PROBE", name, "let go", await editable());
-  }
-}));
+    chrome.tabs.onRemoved.addListener((id) => note("removed", id));
+    chrome.tabs.onCreated.addListener(({ id }) => note("created", id));
+    chrome.tabs.onMoved.addListener((id) => note("moved", id));
+    chrome.tabs.onActivated.addListener(({ tabId }) => note("activated", tabId));
+    return true;
+  })()`);
+  const look = async (name: string) => chrome.inWorker(`chrome.tabs.query({}).then(async (all) => { const last = all.at(-1); note(${JSON.stringify(name)}, await chrome.tabs.move(last.id, { index: last.index }).then(() => "editable", () => "dragging"), all.map(({ id, active }) => id + (active ? "*" : "")).join(" ")); return true; })`);
+  mouse("mousemove", "100", "20", "mousedown", "1");
+  for (const x of [110, 125, 140, 160, 180]) { mouse("mousemove", String(x), "22"); await Bun.sleep(60); }
+  await look("dragged");
+  if (scene === "request") console.log("PROBE request during the drag", JSON.stringify(await connection.request(first.origin, "/api/conversations", { timeLimit: 15_000 })).slice(0, 160));
+  if (scene === "leave") await own.goTo(`${second.origin}/home`);
+  if (scene === "create") await chrome.inWorker(`chrome.tabs.create({ url: "about:blank#new", active: false }).then(() => true)`);
+  if (scene === "navigate") await other.goTo(`${second.origin}/home`).catch(() => undefined);
+  await look("acted");
+  for (const x of [200, 230, 260]) { mouse("mousemove", String(x), "22"); await Bun.sleep(100); }
+  await look("moved on");
+  await Bun.sleep(2_500);
+  await look("waited");
+  mouse("mouseup", "1");
+  await Bun.sleep(2_500);
+  await look("let go");
+  console.log("PROBE", scene, await chrome.inWorker("JSON.stringify(globalThis.seen, null, 1)"));
+  if (scene === "request" || scene === "leave") console.log("PROBE", scene, "later", JSON.stringify(await connection.request(first.origin, "/api/conversations", { timeLimit: 15_000 })).slice(0, 160), (await tabsAt(world, first.origin)).length, "tabs at the site, port open", connection.isOpen());
+})());
 
 test.each([["closes its tab after its worker ended", false], ["leaves the tab to the person who was in it, after its worker ended", true]] as const)("%s", (_, isVisited) =>
   withChrome(async (world) => {

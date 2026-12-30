@@ -14,7 +14,7 @@ jobs:
   chrome:
     name: extension in Chrome
     concurrency:
-      group: slot-linux-12
+      group: slot-linux-9
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -40,9 +40,4 @@ jobs:
       - run: cp probe/drag.ts apps/extension/test/drag.ts && rm -rf probe
       - name: Drag
         run: |
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c 'openbox >/dev/null 2>&1 & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; do sleep 0.1; done; bun test --timeout 120000 ./apps/extension/test/drag.ts -t "PROBE drag"'
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: drag
-          path: /tmp/drag-*.png
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c 'openbox >/dev/null 2>&1 & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; do sleep 0.1; done; bun test --timeout 120000 ./apps/extension/test/drag.ts -t "PROBE"'
