@@ -11,9 +11,9 @@ defaults:
   run:
     shell: bash
 jobs:
-  stall:
+  ready:
     concurrency:
-      group: slot-linux-10
+      group: slot-linux-7
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ownmcp/ownmcp
-          ref: 5918a07e9d55328781185bc1d93341eab619e732
+          ref: a2c5a200b639893dea6c704518a576fcef7a703f
           fetch-depth: 0
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -41,4 +41,35 @@ jobs:
           rm out.txt; exit $end
       - name: Tests
         if: success() || failure()
-        run: bun run test ./packages/actions ./apps/engine/src/rpc.test.ts ./apps/engine/src/stop-answer.test.ts
+        run: bun run test ./apps/engine/test/engine-lines.test.ts ./apps/engine/src/log.test.ts
+  stall:
+    concurrency:
+      group: slot-linux-5
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 5026b977e5179302d35c79d56f35a43e7a8868a5
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - name: Build the native parts
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: Quick checks
+        if: success() || failure()
+        run: |
+          end=0
+          for c in lint typecheck check:api check:boundaries check:desktop; do bun run $c >out.txt 2>&1 && echo "ok $c" || { echo "RED $c"; tail -40 out.txt; end=1; }; done
+          rm out.txt; exit $end
+      - name: Tests
+        if: success() || failure()
+        run: bun run test ./packages/actions/client.test.ts
