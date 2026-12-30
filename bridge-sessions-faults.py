@@ -1,0 +1,121 @@
+"""Usage: python3 sessions-faults.py <repository root> [part of a fault name]
+
+Plants each fault, runs its test and restores the file. A fault holds one or more changes (file, old text, new text).
+Exit code 0: every fault turned its test red through a failed assertion or a timeout, and every test is green without it.
+"""
+import pathlib
+import re
+import subprocess
+import sys
+
+B = "apps/engine/src/bridge/"
+STORE, REMOTE, SERVING, WIRE, MIGRATE = (B + n for n in ("session-store.ts", "remote.ts", "serving.ts", "wire.ts", "migrate.ts"))
+WORKER, POOL = B + "worker.ts", B + "pool.ts"
+ERASERS = "apps/engine/src/account-erasers.ts"
+SAVED, DELETION, CHAT = (B + n for n in ("session-store.test.ts", "session-deletion.test.ts", "chat.test.ts"))
+
+ONE_FRAME = [
+    (WIRE, "for (let from = 0; from < total; from += limits.frameBytes) {", "for (let from = 0; from < total; from += total) {"),
+    (WIRE, "body.subarray(from, from + limits.frameBytes)", "body.subarray(from, from + total)"),
+]
+
+# name, changes, test file, test name
+FAULTS = [
+    ("1 checks the address at the start alone", [(STORE, "json_each(${JSON.stringify(keys)})) AND EXISTS (SELECT 1 FROM bridge_session WHERE kind = 'site' AND value = ${site})`", "json_each(${JSON.stringify(keys)}))`")], SAVED, "is read for no other address"),
+    ("1 opens the session of another address", [(STORE, "if (savedAt !== site) return yield* new SessionClosed", "if (false) return yield* new SessionClosed")], SAVED, "is read for no other address"),
+    ("1 writes over the session of another address", [(STORE, "(format !== formats.writes || savedAt !== site)", "format !== formats.writes")], SAVED, "takes no change from a keeper of another address"),
+    ("2 deletes the session with the worker", [(STORE, "      yield* heldOpen;\n", "      yield* Effect.addFinalizer(() => Effect.ignore(inStore((sql) => sql`DELETE FROM bridge_session`)));\n      yield* heldOpen;\n")], SAVED, "is there after a disconnect"),
+    ("3 sends 3 MiB as one frame", ONE_FRAME, SAVED, "takes a change of 3 MiB whole"),
+    ("3 has no limit for a session", [(STORE, ".bytes > limits.sessionBytes", ".bytes > Infinity")], SAVED, "refuses a change above its limit"),
+    ("4 opens the database for each save", [(STORE, "      yield* heldOpen;\n", "")], SAVED, "is written after its key store was locked"),
+    ("4 names a locked key store as disconnected", [(STORE, 'isLocked ? "locked" : "disconnected"', '"disconnected"')], SAVED, "behind a locked key store"),
+    ("4 counts a start behind a locked key store", [
+        (POOL, "        const session = yield* Effect.result(Scope.provide(keeper.opened, slot.scope));\n        if (Result.isFailure(session)) return session.failure.health;\n", ""),
+        (POOL, "        held.generation += 1;\n", "        held.generation += 1;\n        const session = yield* Effect.result(Scope.provide(keeper.opened, slot.scope));\n        if (Result.isFailure(session)) return session.failure.health;\n"),
+    ], SAVED, "behind a locked key store"),
+    ("5 answers a failed commit with success", [(STORE, "Effect.fail(error) : unsaved)", "Effect.fail(error) : Effect.succeed(undefined as never))")], SAVED, "on a full disk"),
+    ("6 leaves out the number of the format", [(STORE, '          yield* put(sql, "format", "", format);\n', "")], SAVED, "saves its format with its first key"),
+    ("6 takes keys without a number as current", [(STORE, "migrationPath(formats, format ?? 0)", "migrationPath(formats, format ?? formats.writes)")], SAVED, "without a number"),
+    ("7 deletes the folder of Chrome alone", [(ERASERS, "versions.some(({ id }) => id === row.integration)", "false")], DELETION, "alone leaves its messages"),
+    ("7 forgets that a session is left", [(ERASERS, "(hasSession ? session.present(scope) : Effect.succeed(false))", "Effect.succeed(hasSession && false)")], DELETION, "is named as open"),
+    ("8 holds a file whose key is gone", [(STORE, 'looked.failure.reason === "KeyMissing" ? 0', 'looked.failure.reason === "KeyMissing" && false ? 0')], DELETION, "in a file whose key is gone"),
+    ("8 asks for the file of a deleted class", [(STORE, "entry.isDirectory() && existsSync(fileOf(store, entry.name)) ? [", "entry.isDirectory() ? ["), (STORE, "          : [],\n", '          : [{ store, generation: "g1", file: fileOf(store, "g1") }],\n'), (STORE, 'looked.failure.reason === "KeyMissing" ? 0', 'looked.failure.reason === "KeyMissing" && false ? 0')], DELETION, "after the messages"),
+    ("8 names a locked key store as a broken file", [(STORE, '!== "Ready") return yield* new ClassHeld({ cause: "locked" })', '!== "Ready") return yield* new ClassHeld({ cause: "fileError" })')], DELETION, "is held as locked"),
+    ("8 deletes nothing", [(STORE, "      yield* sql`DELETE FROM bridge_session`;\n", "")], DELETION, "that a kill cut short"),
+    ("9 runs two changes side by side", [(SERVING, "        oneAtATime.withPermit(", "        ((work: Effect.Effect<never, never>) => work)(")], SAVED, "takes two changes of one value"),
+    ("10 saves outside of one transaction", [(STORE, '          yield* put(sql, "format", "", format);\n', '          yield* put(sql, "format", "", format);\n          yield* sql`COMMIT`;\n          yield* sql`BEGIN`;\n'), (STORE, "yield* stored(sql, set);\n", "yield* Effect.void;\n"), (STORE, "          if (!isCurrent()) return", "          yield* change(sql, yield* headOf(sql));\n          if (!isCurrent()) return")], SAVED, "is the old one after a kill"),
+    ("11 leaves out the check of the worker", [(STORE, "if (!isCurrent()) return yield* new WriterRetired();", "isCurrent();")], SAVED, "takes no change of a retired worker"),
+    ("12 answers before the commit", [(REMOTE, "Effect.map(keeper.save({ set: unpacked(question), remove: question.remove }, () => !isRetired()), ()", "Effect.map(Effect.forkDetach(keeper.save({ set: unpacked(question), remove: question.remove }, () => !isRetired())), ()")], CHAT, "renews a token once for two workers"),
+    ("13 saves the number before the content", [(STORE, "          yield* change(sql, yield* headOf(sql));\n          yield* put(sql, \"format\", \"\", format);\n", "          yield* put(sql, \"format\", \"\", format);\n          yield* change(sql, yield* headOf(sql));\n")], SAVED, "is changed over each format"),
+    ("13 changes only the first step", [(MIGRATE, "steps.reduce(", "steps.slice(0, 1).reduce(")], SAVED, "is changed over each format"),
+    ("14 saves after each step", [(SERVING, '        const next = migrated(state, steps, yield* read(yield* names("")));\n', '        for (const step of steps.slice(0, -1)) {\n          const partly = migrated(state, [step], yield* read(yield* names("")));\n          if (partly !== undefined) yield* ask((number) => ({ _tag: "Convert", ask: number, ...packed(partly) }));\n        }\n        const next = migrated(state, steps.slice(-1), yield* read(yield* names("")));\n')], SAVED, "whose worker is killed in its last step"),
+    ("14 starts again after a step that throws", [(POOL, '  if (end === "session format") return { state: "incompatible", symptom: "session_format_change_failed" };\n', "")], SAVED, "whose step throws"),
+    ("14 has no deadline for a step", [(B + "supervisor.ts", "receiving, exitOf(worker), Deferred.await(broken), tooLate]", "receiving, exitOf(worker), Deferred.await(broken)]")], SAVED, "whose step never ends"),
+    ("15 saves an unreadable result", [(MIGRATE, "next.size > 0 && state.opens(next) ? next : undefined", "next.size > 0 ? next : undefined")], SAVED, "whose step unreadable"),
+    ("15 sends an empty result", [(MIGRATE, "next.size > 0 && state.opens(next) ? next : undefined", "state.opens(next) ? next : undefined")], SAVED, "whose step empties"),
+    ("16 runs the steps before the lock", [
+        (WORKER, '      if (steps.length > 0) {\n        const isConverted = yield* Effect.mapError(serving.convert(state, steps), () => new Fault({ reason: "session" }));\n        if (!isConverted) return yield* new Fault({ reason: "session format" });\n      }\n', ""),
+        (WORKER, "    const isLocked = yield*", '    if (steps.length > 0) yield* Effect.orDie(serving.convert((yield* Effect.orDie(Effect.scoped(open({ root, folders, wasm })))).state, steps));\n    const isLocked = yield*'),
+    ], SAVED, "waits for the lock"),
+    ("17 sends a changed session of 3 MiB as one frame", ONE_FRAME, SAVED, "of 3 MiB is changed whole"),
+    ("18 saves the number in a second transaction", [(STORE, '          yield* put(sql, "format", "", format);\n', ""), (STORE, "          if (!isCurrent()) return yield* new WriterRetired();\n        }),\n      ),\n", '          if (!isCurrent()) return yield* new WriterRetired();\n        }),\n      ).pipe(Effect.andThen(put(sql, "format", "", format)), Effect.asVoid),\n')], SAVED, "is whole on one side of the commit"),
+    ("19 opens a newer format as readable", [(STORE, "if (Result.isFailure(steps)) return yield* new SessionClosed", "if (Result.isFailure(steps)) return [];\n      if (Result.isFailure(steps)) return yield* new SessionClosed")], SAVED, "of a newer app"),
+]
+
+
+def run(root, file, name):
+    pattern = re.escape(name)
+    try:
+        done = subprocess.run(["bun", "test", "./" + file, "-t", pattern], cwd=root, capture_output=True, text=True, timeout=300)
+        return done.returncode, done.stdout + done.stderr
+    except subprocess.TimeoutExpired as error:
+        return 124, str(error)
+
+
+def planted(root, changes):
+    texts = {}
+    for file, old, new in changes:
+        text = texts.get(file) or (root / file).read_text()
+        if text.count(old) != 1:
+            raise SystemExit(f"{file}: found {text.count(old)} times: {old!r}")
+        texts[file] = text.replace(old, new)
+    return texts
+
+
+def main():
+    root = pathlib.Path(sys.argv[1]).resolve()
+    chosen = FAULTS[int(sys.argv[2])::int(sys.argv[3])]
+    for _, changes, _, _ in chosen:
+        planted(root, changes)
+    if "--check" in sys.argv:
+        return 0
+    missed = []
+    green = {}
+    for name, changes, file, test in chosen:
+        if (file, test) not in green:
+            code, output = run(root, file, test)
+            green[(file, test)] = code == 0
+            if code != 0:
+                print(f"RED WITHOUT A FAULT {file} {test}\n{output[-3000:]}")
+        if not green[(file, test)]:
+            missed.append(name)
+            continue
+        before = {path: (root / path).read_text() for path in {change[0] for change in changes}}
+        try:
+            for path, text in planted(root, changes).items():
+                (root / path).write_text(text)
+            code, output = run(root, file, test)
+        finally:
+            for path, text in before.items():
+                (root / path).write_text(text)
+        proof = next((line.strip() for line in output.splitlines() if re.search(r"error: expect|^\s*[-+] {2,}|timed out|AssertionError", line)), "no failed assertion found")
+        print(f"{'red ' if code != 0 else 'MISSED'} {name}: {proof[:160]}", flush=True)
+        if code == 0 or proof.startswith("no failed"):
+            missed.append(name)
+            if code != 0:
+                print(output[-3000:])
+    print(f"{len(chosen) - len(missed)} of {len(chosen)} proven, open: {missed}")
+    return 1 if missed else 0
+
+
+sys.exit(main())
