@@ -1,0 +1,39 @@
+name: old webview
+on:
+  push:
+    branches: [probe/ownmcp-old-webview]
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: probe/ownmcp-old-webview
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  wait:
+    concurrency:
+      group: slot-linux-7
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 24ca899ee2f38191ef34ddc698b5776a4754ae51, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: .probe, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version-file: package.json }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: { name: setup-none, path: '${{ runner.temp }}/built', run-id: 52825735803, github-token: '${{ github.token }}' }
+      - run: |
+          bun install --frozen-lockfile --ignore-scripts
+          MSYS_NO_PATHCONV=1 "$RUNNER_TEMP"/built/*-setup.exe /S
+          bun .probe/old-webview.ts wait
+      - if: always()
+        name: The same without the wait
+        run: |
+          sed -i 's/if (process.platform === "win32") {/if (process.platform === "aix") {/' apps/engine/test/installed-targets.ts
+          git diff --stat
+          bun .probe/old-webview.ts without
