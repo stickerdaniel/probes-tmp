@@ -14,7 +14,7 @@ jobs:
   held:
     name: held files
     concurrency:
-      group: slot-linux-7
+      group: slot-linux-2
       queue: max
     runs-on: windows-latest
     timeout-minutes: 60
@@ -63,3 +63,11 @@ jobs:
       - name: Run the cases
         timeout-minutes: 35
         run: node probe/held/cases.mjs "$(cygpath -w "$PWD/setups")" "$(cygpath -w "$RUNNER_TEMP")"
+      - name: Install by hand into a long folder
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force pictures | Out-Null; ./probe/held/long.ps1 "$PWD/setups/draft-1.exe" "$PWD/pictures"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() }}
+        with: { name: long-folder, path: pictures, retention-days: 5 }
