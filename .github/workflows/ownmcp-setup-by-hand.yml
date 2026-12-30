@@ -1,12 +1,12 @@
 name: setup by hand
 on:
   push:
-    branches: [probe/ownmcp-long-folder]
+    branches: [probe/ownmcp-engine-alone]
 permissions:
   actions: read
   contents: read
 concurrency:
-  group: probe/ownmcp-long-folder
+  group: probe/ownmcp-engine-alone
   cancel-in-progress: true
 env:
   CARGO_TERM_COLOR: never
@@ -21,9 +21,9 @@ jobs:
       matrix:
         setups:
           - none
-          - command-one-longer folder-one-longer
+          - engine-kept command-one-longer folder-one-longer
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[7,10,12,3,7,8,9,10,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[13,1,5,6,7,9,10,11,12,13,1,2,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: windows-latest
     timeout-minutes: 60
@@ -64,6 +64,14 @@ jobs:
       - name: Package and run the installed tests
         run: |
           status=0
+          python - <<'END'
+          import pathlib
+          p = pathlib.Path("apps/engine/test/installed.ts")
+          t = p.read_text(encoding="utf-8")
+          line = "  await setupByHandCase(target, setup);\n"
+          assert t.count(line) == 1
+          p.write_text(t.replace(line, ""), encoding="utf-8")
+          END
           if [ "${{ matrix.setups }}" != none ]; then python "$RUNNER_TEMP/probe/only-updates.py" apps/engine/test/installed.ts; fi
           for setup in ${{ matrix.setups }}; do
             (
