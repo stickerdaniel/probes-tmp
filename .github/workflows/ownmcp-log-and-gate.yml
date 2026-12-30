@@ -1,0 +1,120 @@
+name: ownmcp log and gate
+on:
+  push:
+    branches: [probe/ownmcp-log-and-gate]
+permissions:
+  contents: read
+concurrency:
+  group: ownmcp-log-and-gate
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+jobs:
+  mirror:
+    name: mirror
+    concurrency:
+      group: slot-linux-5
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 3a070cd3db34cb19103f5e9360b6ab789c523697
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: |
+          test "$(git rev-parse HEAD)" = 3a070cd3db34cb19103f5e9360b6ab789c523697
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+          bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: always()
+        run: bun run test ./packages/mirror
+  gate:
+    name: gate
+    concurrency:
+      group: slot-linux-7
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 5cf1c0e1aca8c702612bd14be22ab040a56b3d89
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: |
+          test "$(git rev-parse HEAD)" = 5cf1c0e1aca8c702612bd14be22ab040a56b3d89
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+          bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: always()
+        run: bun run test ./apps/engine/src/profiles.test.ts ./apps/engine/src/gate.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/grant-actions.test.ts ./apps/engine/src/grant-generation.test.ts ./apps/engine/src/client-connect.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/test/stores.test.ts ./apps/engine/test/tailscale-route/
+  checks:
+    name: checks
+    concurrency:
+      group: slot-linux-4
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 5cf1c0e1aca8c702612bd14be22ab040a56b3d89
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: |
+          test "$(git rev-parse HEAD)" = 5cf1c0e1aca8c702612bd14be22ab040a56b3d89
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+          bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: always()
+        run: bun run lint
+      - if: always()
+        run: bun run typecheck
+      - if: always()
+        run: bun run check:api
+      - if: always()
+        run: bun run check:boundaries
+      - if: always()
+        run: bun run check:desktop
