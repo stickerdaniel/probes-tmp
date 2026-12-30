@@ -112,6 +112,7 @@ const startChrome = async (before = () => {}, folder) => {
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
     return r.result.value;
   };
+  for (let i = 0; i < 200 && !(await ev("typeof globalThis.shut === 'function'").catch(() => false)); i++) await delay(25);
   return { child, id, send, ev, worker, sessionId, profile, errors: () => errors.split("\n").filter((l) => /native|host/i.test(l)).slice(-5) };
 };
 const end = async (chrome) => {
@@ -181,7 +182,7 @@ const bytes = async (way) => {
         got = (await chrome.ev("seen"))[from];
         if (!got) await delay(10);
       }
-      const length = size < 24 ? size - 8 : size - 19;
+      const length = size < 24 ? size - 8 : size - 18;
       say("DOWN", way, size, got ? { same: got.length === length && got.clean === true, gone: got.gone, ms: got.at - began } : "NO MESSAGE");
     }
     engine.reply(1048577);

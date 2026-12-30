@@ -1,7 +1,7 @@
-name: ownmcp host in chrome
+name: ownmcp host in chrome 2
 on:
   push:
-    branches: [probe/ownmcp-host-in-chrome]
+    branches: [probe/ownmcp-host-in-chrome-2]
 permissions:
   contents: read
 concurrency:
@@ -11,7 +11,7 @@ defaults:
   run:
     shell: bash
 env:
-  REF: 7ee395680fd00466a60b531643bf1d296851050a
+  REF: 91f89945467260828b4ea24b9bc443b75ec8c0f6
   GIT_HTTP_LOW_SPEED_LIMIT: 1000
   GIT_HTTP_LOW_SPEED_TIME: 30
 jobs:
@@ -21,9 +21,12 @@ jobs:
       fail-fast: false
       matrix:
         part: [events, idle, tests]
-        os: [ubuntu-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        exclude:
+          - { part: idle, os: ubuntu-latest }
+          - { part: tests, os: ubuntu-latest }
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[2,12,13,2,8,9,11,12,13,2,3,4,5,6,7,8,9,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[2,2,2,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[7,9,4,5,6,7,8,9,10,12,13,1,2,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
