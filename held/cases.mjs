@@ -28,12 +28,14 @@ const killAll = () => { ps("Get-Process ownmcp* -ErrorAction SilentlyContinue | 
 const at = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const runOnce = () => ps(`foreach ($k in Get-Item '${at}', '${at}Once' -ErrorAction SilentlyContinue) { $k.GetValueNames() | Where-Object { $_ -like 'OwnMCP *' } | ForEach-Object { $_ + ' = ' + $k.GetValue($_) } }`).split(/\r?\n/).filter(Boolean);
 const clear = () => ps(`Remove-ItemProperty '${at}', '${at}Once' -Name 'OwnMCP *' -ErrorAction SilentlyContinue`);
+const forget = () => ps("Remove-Item 'HKCU:\\Software\\Example', 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\OwnMCP' -Recurse -ErrorAction SilentlyContinue");
 const paths = () => ps("Get-CimInstance Win32_Process -Filter \"Name LIKE 'ownmcp%'\" | ForEach-Object { \"$($_.Name) | $($_.ExecutablePath) | $((Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).Path)\" }").split(/\r?\n/).filter(Boolean);
 const reset = async (kind) => {
   killAll();
   await delay(500);
   rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   clear();
+  forget();
   rmSync(log, { force: true });
   const done = await setup(`${kind}-1`, "/S");
   if (done.code !== 0 || files() !== "1111111") throw new Error(`install: ${JSON.stringify([done, files()])}`);

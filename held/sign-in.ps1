@@ -18,14 +18,17 @@ $who = [pscredential]::new("$env:COMPUTERNAME\signer", $secret)
 @'
 param($what)
 $env:TEMP = 'C:\signin\tmp'; $env:TMP = $env:TEMP
+$env:USERPROFILE = 'C:\Users\signer'; $env:LOCALAPPDATA = 'C:\Users\signer\AppData\Local'; $env:APPDATA = 'C:\Users\signer\AppData\Roaming'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 if ($what -eq 'old') {
-  Start-Process C:\signin\draft-1.exe '/S' -Wait
+  Start-Process C:\signin\draft-1.exe '/S /D=C:\Users\signer\AppData\Local\OwnMCP' -Wait
   if (-not (Test-Path $run)) { $null = New-Item $run -Force }
-  Set-ItemProperty $run 'OwnMCP' "`"$([Environment]::GetFolderPath('LocalApplicationData'))\OwnMCP\ownmcp-desktop.exe`" --background"
+  Set-ItemProperty $run 'OwnMCP' "`"C:\Users\signer\AppData\Local\OwnMCP\ownmcp-desktop.exe`" --background"
 }
 if ($what -eq 'new') { Start-Process C:\signin\draft-2.exe '/S /UPDATE /R /ARGS --background' -Wait }
 if ($what -eq 'arm') { Set-ItemProperty $run 'OwnMCP ownmcp-put-back-1.cmd' (Get-Content C:\signin\armed.txt -Raw).Trim() }
+if ($what -eq 'who') { "$(whoami) | known '$([Environment]::GetFolderPath('LocalApplicationData'))' | there $(Test-Path $env:LOCALAPPDATA) | $((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders').'Local AppData')" | Set-Content C:\signin\who.txt }
+if (-not (Test-Path $run)) { $null = New-Item $run -Force }
 $key = Get-Item $run
 $key.GetValueNames() | ForEach-Object { "$_ = $($key.GetValue($_))" } | Set-Content "C:\signin\run-$what.txt"
 '@ | Set-Content "$out\as-signer.ps1"
@@ -50,6 +53,8 @@ $steps = @(
   @{ at = 'before the new app'; hold = "$root\ownmcp-new\ownmcp-desktop.exe"; reached = { (Olds) -eq 7 -and (Test-Path "$root\ownmcp-engine.exe") }; wanted = 'v1' },
   @{ at = 'after the last'; hold = "$root\ownmcp-put-back-1.cmd"; reached = { (Olds) -eq 7 -and (Test-Path "$root\ownmcp-desktop.exe") }; wanted = 'v2'; arm = $true }
 )
+As 'who'
+Say "WHO $(Get-Content "$out\who.txt" -ErrorAction SilentlyContinue) | profiles $((Get-ChildItem C:\Users).Name -join ',')"
 foreach ($step in $steps) {
   Get-Process ownmcp* -ErrorAction SilentlyContinue | Stop-Process -Force
   As 'old'
