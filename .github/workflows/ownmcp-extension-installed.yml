@@ -21,7 +21,7 @@ jobs:
   windows:
     name: extension on windows
     concurrency:
-      group: slot-linux-13
+      group: slot-linux-12
       queue: max
     runs-on: windows-latest
     timeout-minutes: 75
@@ -35,7 +35,7 @@ jobs:
       timeout-minutes: 3
       with:
         repository: ownmcp/ownmcp
-        ref: 8ad430a71420be77a2579cef8b947b3458b393c9
+        ref: ce18c6fd4804016cea4ce60c7b8c9b419d3ed0a3
         persist-credentials: false
     - name: Require the lockfile and an exact Bun pin
       run: |
@@ -293,7 +293,7 @@ jobs:
   linux:
     name: extension on linux
     concurrency:
-      group: slot-linux-1
+      group: slot-linux-13
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 75
@@ -307,7 +307,7 @@ jobs:
       timeout-minutes: 3
       with:
         repository: ownmcp/ownmcp
-        ref: 8ad430a71420be77a2579cef8b947b3458b393c9
+        ref: ce18c6fd4804016cea4ce60c7b8c9b419d3ed0a3
         persist-credentials: false
     - name: Require the lockfile and an exact Bun pin
       run: |
@@ -565,7 +565,7 @@ jobs:
   macos:
     name: extension on macos
     concurrency:
-      group: slot-macos-1
+      group: slot-macos-2
       queue: max
     runs-on: macos-latest
     timeout-minutes: 75
@@ -579,7 +579,7 @@ jobs:
       timeout-minutes: 3
       with:
         repository: ownmcp/ownmcp
-        ref: 8ad430a71420be77a2579cef8b947b3458b393c9
+        ref: ce18c6fd4804016cea4ce60c7b8c9b419d3ed0a3
         persist-credentials: false
     - name: Require the lockfile and an exact Bun pin
       run: |
