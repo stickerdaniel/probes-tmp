@@ -16,6 +16,9 @@ defaults:
     shell: bash
 jobs:
   pictures-linux:
+    concurrency:
+      group: slot-linux-1
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 50
     env:
