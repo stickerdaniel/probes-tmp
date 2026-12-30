@@ -1,0 +1,1596 @@
+diff --git a/api/actions.json b/api/actions.json
+index 527f35a2639a8bb05c38fb632152ea32112446f4..346bd76fe57ce080988aa8a4742bb46d05eb3b7f 100644
+--- a/api/actions.json
++++ b/api/actions.json
+@@ -4251,6 +4251,641 @@
+         "additionalProperties": false
+       }
+     },
++    "attempt check": {
++      "effect": "read",
++      "mcp": "client",
++      "audience": "client",
++      "input": {
++        "anyOf": [
++          {
++            "type": "object",
++            "properties": {
++              "tool": {
++                "type": "string"
++              },
++              "account": {
++                "type": "string"
++              },
++              "intentId": {
++                "type": "string",
++                "pattern": "^[A-Za-z0-9_-]{1,128}$"
++              },
++              "attemptId": {
++                "not": {}
++              }
++            },
++            "required": [
++              "tool",
++              "account",
++              "intentId"
++            ],
++            "additionalProperties": false
++          },
++          {
++            "type": "object",
++            "properties": {
++              "attemptId": {
++                "type": "string",
++                "pattern": "^[A-Za-z0-9_-]{1,128}$"
++              },
++              "tool": {
++                "not": {}
++              },
++              "account": {
++                "not": {}
++              },
++              "intentId": {
++                "not": {}
++              }
++            },
++            "required": [
++              "attemptId"
++            ],
++            "additionalProperties": false
++          }
++        ]
++      },
++      "output": {
++        "anyOf": [
++          {
++            "type": "object",
++            "properties": {
++              "state": {
++                "type": "string",
++                "enum": [
++                  "pending"
++                ]
++              },
++              "principal": {
++                "anyOf": [
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "owner"
++                        ]
++                      }
++                    },
++                    "required": [
++                      "entry"
++                    ],
++                    "additionalProperties": false
++                  },
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "stdio"
++                        ]
++                      },
++                      "profile": {
++                        "type": "string",
++                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
++                      }
++                    },
++                    "required": [
++                      "entry",
++                      "profile"
++                    ],
++                    "additionalProperties": false
++                  },
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "desktop"
++                        ]
++                      },
++                      "profile": {
++                        "not": {}
++                      }
++                    },
++                    "required": [
++                      "entry"
++                    ],
++                    "additionalProperties": false
++                  },
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "tailscale"
++                        ]
++                      },
++                      "issuer": {
++                        "type": "string",
++                        "pattern": "^https:\\/\\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.ts\\.net(?::[1-9][0-9]{0,4})?$"
++                      },
++                      "clientId": {
++                        "type": "string",
++                        "pattern": "^[A-Za-z0-9_-]{22}$"
++                      },
++                      "profile": {
++                        "not": {}
++                      }
++                    },
++                    "required": [
++                      "entry",
++                      "issuer",
++                      "clientId"
++                    ],
++                    "additionalProperties": false
++                  }
++                ]
++              }
++            },
++            "required": [
++              "state",
++              "principal"
++            ],
++            "additionalProperties": false
++          },
++          {
++            "type": "object",
++            "properties": {
++              "state": {
++                "type": "string",
++                "enum": [
++                  "not_sent"
++                ]
++              },
++              "retry": {
++                "type": "string",
++                "enum": [
++                  "as_is",
++                  "never"
++                ]
++              },
++              "principal": {
++                "anyOf": [
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "owner"
++                        ]
++                      }
++                    },
++                    "required": [
++                      "entry"
++                    ],
++                    "additionalProperties": false
++                  },
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "stdio"
++                        ]
++                      },
++                      "profile": {
++                        "type": "string",
++                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
++                      }
++                    },
++                    "required": [
++                      "entry",
++                      "profile"
++                    ],
++                    "additionalProperties": false
++                  },
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "desktop"
++                        ]
++                      },
++                      "profile": {
++                        "not": {}
++                      }
++                    },
++                    "required": [
++                      "entry"
++                    ],
++                    "additionalProperties": false
++                  },
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "tailscale"
++                        ]
++                      },
++                      "issuer": {
++                        "type": "string",
++                        "pattern": "^https:\\/\\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.ts\\.net(?::[1-9][0-9]{0,4})?$"
++                      },
++                      "clientId": {
++                        "type": "string",
++                        "pattern": "^[A-Za-z0-9_-]{22}$"
++                      },
++                      "profile": {
++                        "not": {}
++                      }
++                    },
++                    "required": [
++                      "entry",
++                      "issuer",
++                      "clientId"
++                    ],
++                    "additionalProperties": false
++                  }
++                ]
++              },
++              "settledAt": {
++                "type": "string"
++              }
++            },
++            "required": [
++              "state",
++              "retry",
++              "principal",
++              "settledAt"
++            ],
++            "additionalProperties": false
++          },
++          {
++            "type": "object",
++            "properties": {
++              "state": {
++                "type": "string",
++                "enum": [
++                  "maybe_committed"
++                ]
++              },
++              "retry": {
++                "type": "string",
++                "enum": [
++                  "check_first"
++                ]
++              },
++              "principal": {
++                "anyOf": [
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "owner"
++                        ]
++                      }
++                    },
++                    "required": [
++                      "entry"
++                    ],
++                    "additionalProperties": false
++                  },
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "stdio"
++                        ]
++                      },
++                      "profile": {
++                        "type": "string",
++                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
++                      }
++                    },
++                    "required": [
++                      "entry",
++                      "profile"
++                    ],
++                    "additionalProperties": false
++                  },
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "desktop"
++                        ]
++                      },
++                      "profile": {
++                        "not": {}
++                      }
++                    },
++                    "required": [
++                      "entry"
++                    ],
++                    "additionalProperties": false
++                  },
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "tailscale"
++                        ]
++                      },
++                      "issuer": {
++                        "type": "string",
++                        "pattern": "^https:\\/\\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.ts\\.net(?::[1-9][0-9]{0,4})?$"
++                      },
++                      "clientId": {
++                        "type": "string",
++                        "pattern": "^[A-Za-z0-9_-]{22}$"
++                      },
++                      "profile": {
++                        "not": {}
++                      }
++                    },
++                    "required": [
++                      "entry",
++                      "issuer",
++                      "clientId"
++                    ],
++                    "additionalProperties": false
++                  }
++                ]
++              },
++              "settledAt": {
++                "type": "string"
++              }
++            },
++            "required": [
++              "state",
++              "retry",
++              "principal",
++              "settledAt"
++            ],
++            "additionalProperties": false
++          },
++          {
++            "type": "object",
++            "properties": {
++              "state": {
++                "type": "string",
++                "enum": [
++                  "committed"
++                ]
++              },
++              "receipt": {
++                "type": "string"
++              },
++              "value": {},
++              "continuation": {},
++              "principal": {
++                "anyOf": [
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "owner"
++                        ]
++                      }
++                    },
++                    "required": [
++                      "entry"
++                    ],
++                    "additionalProperties": false
++                  },
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "stdio"
++                        ]
++                      },
++                      "profile": {
++                        "type": "string",
++                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
++                      }
++                    },
++                    "required": [
++                      "entry",
++                      "profile"
++                    ],
++                    "additionalProperties": false
++                  },
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "desktop"
++                        ]
++                      },
++                      "profile": {
++                        "not": {}
++                      }
++                    },
++                    "required": [
++                      "entry"
++                    ],
++                    "additionalProperties": false
++                  },
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "tailscale"
++                        ]
++                      },
++                      "issuer": {
++                        "type": "string",
++                        "pattern": "^https:\\/\\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.ts\\.net(?::[1-9][0-9]{0,4})?$"
++                      },
++                      "clientId": {
++                        "type": "string",
++                        "pattern": "^[A-Za-z0-9_-]{22}$"
++                      },
++                      "profile": {
++                        "not": {}
++                      }
++                    },
++                    "required": [
++                      "entry",
++                      "issuer",
++                      "clientId"
++                    ],
++                    "additionalProperties": false
++                  }
++                ]
++              },
++              "settledAt": {
++                "type": "string"
++              },
++              "valueTooLarge": {
++                "type": "boolean",
++                "enum": [
++                  true
++                ]
++              }
++            },
++            "required": [
++              "state",
++              "receipt",
++              "value",
++              "continuation",
++              "principal",
++              "settledAt"
++            ],
++            "additionalProperties": false
++          },
++          {
++            "type": "object",
++            "properties": {
++              "state": {
++                "type": "string",
++                "enum": [
++                  "rejected"
++                ]
++              },
++              "retry": {
++                "type": "string",
++                "enum": [
++                  "as_is",
++                  "never"
++                ]
++              },
++              "principal": {
++                "anyOf": [
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "owner"
++                        ]
++                      }
++                    },
++                    "required": [
++                      "entry"
++                    ],
++                    "additionalProperties": false
++                  },
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "stdio"
++                        ]
++                      },
++                      "profile": {
++                        "type": "string",
++                        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
++                      }
++                    },
++                    "required": [
++                      "entry",
++                      "profile"
++                    ],
++                    "additionalProperties": false
++                  },
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "desktop"
++                        ]
++                      },
++                      "profile": {
++                        "not": {}
++                      }
++                    },
++                    "required": [
++                      "entry"
++                    ],
++                    "additionalProperties": false
++                  },
++                  {
++                    "type": "object",
++                    "properties": {
++                      "entry": {
++                        "type": "string",
++                        "enum": [
++                          "tailscale"
++                        ]
++                      },
++                      "issuer": {
++                        "type": "string",
++                        "pattern": "^https:\\/\\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.ts\\.net(?::[1-9][0-9]{0,4})?$"
++                      },
++                      "clientId": {
++                        "type": "string",
++                        "pattern": "^[A-Za-z0-9_-]{22}$"
++                      },
++                      "profile": {
++                        "not": {}
++                      }
++                    },
++                    "required": [
++                      "entry",
++                      "issuer",
++                      "clientId"
++                    ],
++                    "additionalProperties": false
++                  }
++                ]
++              },
++              "settledAt": {
++                "type": "string"
++              }
++            },
++            "required": [
++              "state",
++              "retry",
++              "principal",
++              "settledAt"
++            ],
++            "additionalProperties": false
++          },
++          {
++            "type": "object",
++            "properties": {
++              "state": {
++                "type": "string",
++                "enum": [
++                  "absent"
++                ]
++              },
++              "journalSince": {
++                "type": "string"
++              }
++            },
++            "required": [
++              "state"
++            ],
++            "additionalProperties": false
++          }
++        ]
++      }
++    },
+     "tool call": {
+       "effect": "write",
+       "mcp": "none",
+diff --git a/apps/engine/src/actions.ts b/apps/engine/src/actions.ts
+index 480b9334f12d054133c33535a52d41f367b073fd..38643cab8399c522ffd85cc8233d0c347cf896fe 100644
+--- a/apps/engine/src/actions.ts
++++ b/apps/engine/src/actions.ts
+@@ -5,7 +5,7 @@ import { type CatalogError, isToolResultError, type ToolResultError } from "@own
+ import type { AccountChange, Principal as GrantPrincipal, Registration } from "@ownmcp.dev/contracts/grant";
+ import type { RouteShown } from "@ownmcp.dev/contracts/tailscale";
+ import type { JsonObject, ToolDefinition } from "@ownmcp.dev/core/tool";
+-import { accountConnect, accountDeleteData, accountDisconnect, accountList, accountPause, accountResume, captureDelete, type ActionName, actions, activityDevice, activityList, activityWrites, admittedWrite, attemptList, attemptShow, catalogCall, catalogList, type ClientProfile, type ClientRegistration, clientAccess, clientConnect, clientDetect, clientGrant, clientGroup, clientList, clientRemove, clientSetup, clientUndo, effectOf, type Input, integrationActions, integrationList, integrationRefresh, layerRunningWrites, limitSet, limitShow, mcpNameOf, mcpOf, type Output, type RegistrationsUnread, revisionReadOf, schema, scheduleOff, scheduleSet, scheduleShow, settingsExport, settingsImport, settingsSet, settingsShow, statusShow, storageCheck, storageReclaim, storageRenew, storageShow, tailscaleRoute, tailscaleShow, toolCall } from "@ownmcp.dev/actions/registry";
++import { accountConnect, accountDeleteData, accountDisconnect, accountList, accountPause, accountResume, captureDelete, type ActionName, actions, activityDevice, activityList, activityWrites, admittedWrite, attemptCheck, attemptList, attemptShow, catalogCall, catalogList, type ClientProfile, type ClientRegistration, clientAccess, clientConnect, clientDetect, clientGrant, clientGroup, clientList, clientRemove, clientSetup, clientUndo, effectOf, type Input, integrationActions, integrationList, integrationRefresh, layerRunningWrites, limitSet, limitShow, mcpNameOf, mcpOf, type Output, type RegistrationsUnread, revisionReadOf, schema, scheduleOff, scheduleSet, scheduleShow, settingsExport, settingsImport, settingsSet, settingsShow, statusShow, storageCheck, storageReclaim, storageRenew, storageShow, tailscaleRoute, tailscaleShow, toolCall } from "@ownmcp.dev/actions/registry";
+ import { Context, DateTime, Duration, Effect, Fiber, Layer, Option, Result, Schema } from "effect";
+ import { OpenRpc, type Rpc } from "effect/rpc";
+ import { type ClosedProfile, defaultProfile } from "@ownmcp.dev/contracts/profile";
+@@ -391,6 +391,17 @@ const handlers = {
+       const journal = yield* WriteJournal;
+       return yield* readingWrites(yield* Principal, (fenced) => listAttempts(fenced, { tool, account, limit: limit ?? 20 }, journal));
+     }),
++  "attempt check": (request) =>
++    Effect.gen(function* () {
++      yield* accountsRead;
++      const journal = yield* WriteJournal;
++      const caller = yield* Principal;
++      const shown = readingWrites(caller, (fenced) => readAttempt(fenced, request, journal));
++      const before = yield* shown;
++      if (before.state !== "maybe_committed") return before;
++      yield* (yield* PlatformDispatcher).check(request, caller);
++      return yield* shown;
++    }),
+   "tool call": (request) => Principal.use((caller) => runTool(caller, request)),
+   "catalog list": () => listTools(desktop),
+   "catalog call": (request) => callTool(desktop, request),
+@@ -499,6 +510,7 @@ const toolsOf = (services: Context.Context<AdmissionServices>): { readonly [A in
+   "integration actions": toolOf(integrationActions, handlers["integration actions"]),
+   "attempt show": toolOf(attemptShow, (request) => Effect.provideContext(handlers["attempt show"](request), services)),
+   "attempt list": toolOf(attemptList, (request) => Effect.provideContext(handlers["attempt list"](request), services)),
++  "attempt check": toolOf(attemptCheck, (request) => Effect.provideContext(handlers["attempt check"](request), services)),
+   "tool call": toolOf(toolCall, handlers["tool call"]),
+   "catalog list": toolOf(catalogList, () => Effect.provideContext(handlers["catalog list"](), services)),
+   "catalog call": toolOf(catalogCall, (request) => Effect.provideContext(handlers["catalog call"](request), services)),
+diff --git a/apps/engine/src/attempt-check.test.ts b/apps/engine/src/attempt-check.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e49d4ac4447edf6180e8645e731dfb0a13c7c33b
+--- /dev/null
++++ b/apps/engine/src/attempt-check.test.ts
+@@ -0,0 +1,234 @@
++import { afterEach, describe, expect, onTestFinished, test } from "bun:test";
++import path from "node:path";
++import { ChatError } from "@ownmcp.dev/bridge-sdk";
++import type { Level } from "@ownmcp.dev/contracts/grant";
++import { Deferred, Duration, Effect, Schema } from "effect";
++import { scratch } from "../test/harness.ts";
++import { foundOf, lookupEnrolment, lookupService, Messages, sendingAgain, writing } from "../test/lookup-integration.ts";
++import { actionOver, callAction, grantOver, integration, scriptedLease, servesFrom } from "../test/platform-engine.ts";
++import { answerOf, assistantAt, closeAll, enrolmentWith, gate, grantedIn, joinedIn, startedOn } from "../test/registered-accounts.ts";
++import type { Endpoint } from "./endpoint.ts";
++import { stdio } from "./profiles.ts";
++
++afterEach(closeAll);
++
++const listed = Schema.decodeUnknownSync(Schema.Struct({ attempts: Schema.Array(Schema.Struct({ attemptId: Schema.String, state: Schema.String })) }));
++
++const maybe = expect.objectContaining({ state: "maybe_committed", retry: "check_first" });
++
++const committed = (value: unknown) => expect.objectContaining({ state: "committed", value });
++
++const speaking = async (target: Endpoint, account: string) => {
++  const { outcome } = await assistantAt(target);
++  const attempt = (intentId: string) => ({ tool: writing, account, intentId });
++  return {
++    target,
++    outcome,
++    send: (intentId: string, text = "hello") => outcome(writing, { account, conversation: "c-1", text, intentId }),
++    check: (intentId: string) => outcome("ownmcp_attempt_check", attempt(intentId)),
++    show: (intentId: string) => outcome("ownmcp_attempt_show", attempt(intentId)),
++    owner: { send: (intentId: string) => answerOf(actionOver(target, "tool call", { tool: writing, account, input: { conversation: "c-1", text: "hello" }, intentId })), check: (intentId: string) => answerOf(actionOver(target, "attempt check", attempt(intentId))) },
++    idOf: async () => listed(await outcome("ownmcp_attempt_list", { tool: writing, account })).attempts[0]?.attemptId ?? "",
++  };
++};
++
++const installed = async (label: string) => {
++  const root = scratch(`attempt-check-${label}`);
++  const [account = ""] = await joinedIn(root, 1);
++  grantedIn(root, { [account]: "readWrite" });
++  return { root, account, service: lookupService() };
++};
++
++const started = async (label: string, lookup?: Parameters<typeof lookupEnrolment>[1]) => {
++  const { root, account, service } = await installed(label);
++  const engine = await startedOn(root, lookupEnrolment(service, lookup));
++  return { root, account, service, ...engine, ...(await speaking(engine.target, account)) };
++};
++
++const counted = ({ reads, sends }: ReturnType<typeof lookupService>) => ({ reads: reads(), sends: sends() });
++
++const granting = (target: Endpoint, account: string, level: Level) =>
++  grantOver(target, { principal: stdio("default"), selection: { kind: "namedAccounts" }, newTools: "level", known: [], entries: [{ kind: "account", account, integration, level, exceptions: [] }] });
++
++describe("a check of a write with an unclear end", () => {
++  test("settles it with the id, the chat and the time of the message that arrived, reads once and sends nothing", async () => {
++    const { service, send, check, show, outcome, idOf } = await started("arrived");
++    service.script.ends = "lost";
++    const sent = await send("i-1");
++    const before = await show("i-1");
++    const checked = await check("i-1");
++    const [message] = service.messages;
++    if (message === undefined) throw new Error("The service holds no message.");
++    const settled = { counts: counted(service), shown: await show("i-1"), byId: await outcome("ownmcp_attempt_check", { attemptId: await idOf() }), again: await check("i-1"), after: counted(service), messages: service.messages.length };
++    const end = committed(foundOf(message));
++    expect({ sent, before, checked, ...settled }).toEqual({ sent: "OutcomeUnknown", before: maybe, checked: end, counts: { reads: 1, sends: 1 }, shown: end, byId: end, again: end, after: { reads: 1, sends: 1 }, messages: 1 });
++  });
++
++  test("answers by attempt id for the message of that write, also beside another one with the same text", async () => {
++    const { service, send, outcome, idOf } = await started("same-text");
++    service.script.ends = "lost";
++    await send("i-1");
++    const first = await idOf();
++    await send("i-2");
++    const second = await idOf();
++    const checked = [await outcome("ownmcp_attempt_check", { attemptId: second }), await outcome("ownmcp_attempt_check", { attemptId: first })];
++    const [one, two] = service.messages;
++    if (one === undefined || two === undefined) throw new Error("The service holds fewer than two messages.");
++    expect({ checked, texts: service.messages.map(({ text }) => text), counts: counted(service) }).toEqual({ checked: [committed(foundOf(two)), committed(foundOf(one))], texts: ["hello", "hello"], counts: { reads: 2, sends: 2 } });
++  });
++
++  test("leaves it unclear when the site has no message, after one read and without a send", async () => {
++    const { service, send, check, show } = await started("dropped");
++    service.script.ends = "dropped";
++    const sent = await send("i-1");
++    expect({ sent, checked: await check("i-1"), shown: await show("i-1"), counts: counted(service) }).toEqual({ sent: "OutcomeUnknown", checked: maybe, shown: maybe, counts: { reads: 1, sends: 1 } });
++  });
++
++  test("answers a failed read with its error and leaves the write unclear, and a wait of the site holds back the next read", async () => {
++    const { service, send, check, show } = await started("failed");
++    const { script } = service;
++    const failing = (reason: ChatError.ChatErrorReason) => Effect.fail(new ChatError.ChatError({ platform: "lookup", op: "findPost", reason }));
++    script.ends = "lost";
++    await send("i-1");
++    script.answer = failing(new ChatError.Transport({ retry: "retry" }));
++    const lost = await check("i-1");
++    script.answer = Effect.succeed({ id: "m-1" });
++    const unreadable = await check("i-1");
++    const between = await show("i-1");
++    script.answer = failing(new ChatError.RateLimited({ retryAfter: Duration.minutes(5) }));
++    const limited = [await check("i-1"), await check("i-1")];
++    expect({ lost, unreadable, between, limited, shown: await show("i-1"), counts: counted(service) }).toEqual({ lost: "NetworkUnavailable", unreadable: "UpstreamChanged", between: maybe, limited: ["Cooldown", "Cooldown"], shown: maybe, counts: { reads: 3, sends: 1 } });
++  });
++
++  test("answers both of two checks at once with the one stored value", async () => {
++    const { service, send, check, show } = await started("both");
++    const both = Deferred.makeUnsafe<void>();
++    service.script.ends = "lost";
++    await send("i-1");
++    service.script.looking = Effect.suspend(() => (service.reads() === 2 ? Effect.asVoid(Deferred.succeed(both, undefined)) : Deferred.await(both)));
++    const checked = await Promise.all([check("i-1"), check("i-1")]);
++    const [message] = service.messages;
++    const end = message === undefined ? undefined : committed(foundOf(message));
++    expect({ checked, shown: await show("i-1"), counts: counted(service) }).toEqual({ checked: [end, end], shown: end, counts: { reads: 2, sends: 1 } });
++  });
++
++  test("cannot send through the lookup", async () => {
++    const { service, send, check, show } = await started("sends", ({ attempt }) => sendingAgain(attempt));
++    service.script.ends = "lost";
++    await send("i-1");
++    service.script.ends = "accepted";
++    expect({ checked: await check("i-1"), shown: await show("i-1"), counts: counted(service), messages: service.messages.length }).toEqual({ checked: "AttemptRejected", shown: maybe, counts: { reads: 0, sends: 1 }, messages: 1 });
++  });
++});
++
++describe("a check that reads nothing", () => {
++  test.each([
++    ["declares no lookup", "none"],
++    ["has no lookup for the tool", () => undefined],
++  ] as const)("answers with the stored state when the integration %s", async (_, lookup) => {
++    const { service, send, check } = await started("declares-none", lookup);
++    service.script.ends = "lost";
++    await send("i-1");
++    expect({ checked: await check("i-1"), counts: counted(service) }).toEqual({ checked: maybe, counts: { reads: 0, sends: 1 } });
++  });
++
++  test("answers with the state of a write that still runs, and of one that is settled", async () => {
++    const { service, send, check } = await started("runs");
++    const { reached, open, wait } = gate();
++    service.script.sending = wait;
++    const sending = send("i-1");
++    await reached;
++    const running = await check("i-1");
++    open();
++    const sent = await sending;
++    expect({ running, sent, settled: await check("i-1"), counts: counted(service) }).toEqual({ running: expect.objectContaining({ state: "pending" }), sent: { id: "m-1" }, settled: committed({ id: "m-1" }), counts: { reads: 0, sends: 1 } });
++  });
++
++  test("answers AccountPaused for a paused account, GrantDenied without the right to write, and AccountDisconnected after a disconnect", async () => {
++    const { target, account, service, send, check, owner, show } = await started("refused");
++    service.script.ends = "lost";
++    await send("i-1");
++    await owner.send("i-2");
++    await callAction(target, "account pause", { account });
++    const paused = [await check("i-1"), await owner.check("i-2")];
++    await callAction(target, "account resume", { account });
++    await granting(target, account, "read");
++    const readOnly = await check("i-1");
++    await granting(target, account, "readWrite");
++    await callAction(target, "account disconnect", { account });
++    const disconnected = [await check("i-1"), await owner.check("i-2")];
++    expect({ paused, readOnly, disconnected, shown: await show("i-1"), counts: counted(service) }).toEqual({
++      paused: ["AccountPaused", "AccountPaused"],
++      readOnly: "GrantDenied",
++      disconnected: ["AccountDisconnected", "AccountDisconnected"],
++      shown: maybe,
++      counts: { reads: 0, sends: 2 },
++    });
++  });
++
++  test("answers with the stored state for an account that is deleted", async () => {
++    const { target, account, service, send, check } = await started("deleted");
++    service.script.ends = "lost";
++    await send("i-1");
++    await callAction(target, "account disconnect", { account });
++    const deleted = await callAction(target, "account delete-data", { account, classes: ["mirror"] });
++    expect({ deleted, checked: await check("i-1"), counts: counted(service) }).toEqual({ deleted: expect.objectContaining({ state: "erased" }), checked: maybe, counts: { reads: 0, sends: 1 } });
++  });
++
++  test("answers with the stored state after the integration left", async () => {
++    const { root, account, service, send, stop } = await started("left");
++    service.script.ends = "lost";
++    await send("i-1");
++    await stop();
++    const { target } = await startedOn(root, enrolmentWith(scriptedLease(() => Effect.die(new Error("No integration is installed."))).lease, new Map()));
++    const { check } = await speaking(target, account);
++    expect({ checked: await check("i-1"), counts: counted(service) }).toEqual({ checked: maybe, counts: { reads: 0, sends: 1 } });
++  });
++
++  test("answers another caller as for an id that nobody has", async () => {
++    const { service, send, idOf, owner, target } = await started("scope");
++    service.script.ends = "lost";
++    await send("i-1");
++    const byId = (attemptId: string) => answerOf(actionOver(target, "attempt check", { attemptId }));
++    const [others, invented] = [[await owner.check("i-1"), await byId(await idOf())], [await owner.check("i-9"), await byId("invented")]];
++    expect({ others, invented, counts: counted(service) }).toEqual({ others: [{ state: "absent" }, { state: "absent" }], invented: others, counts: { reads: 0, sends: 1 } });
++  });
++});
++
++test("a caller that loses its right to write during the read gets GrantDenied, and the write stays unclear", async () => {
++  const { target, account, service, send, check, show } = await started("revoked");
++  const { reached, open, wait } = gate();
++  service.script.ends = "lost";
++  await send("i-1");
++  service.script.looking = wait;
++  const checking = check("i-1");
++  await reached;
++  await granting(target, account, "read");
++  open();
++  const checked = await checking;
++  await granting(target, account, "readWrite");
++  expect({ checked, shown: await show("i-1"), counts: counted(service) }).toEqual({ checked: "GrantDenied", shown: maybe, counts: { reads: 1, sends: 1 } });
++});
++
++test("an engine that ends between the read and the record leaves the write unclear, and the next check settles it", async () => {
++  const { root, account, service, send, stop } = await started("cut");
++  service.script.ends = "lost";
++  await send("i-1");
++  await stop();
++  const kept = Schema.encodeSync(Messages)(service.messages);
++  const child = Bun.spawn([process.execPath, path.join(import.meta.dir, "../test/attempt-check-child.ts"), root, scratch("attempt-check-child"), kept], { stdin: "ignore", stdout: "pipe", stderr: "inherit" });
++  onTestFinished(async () => {
++    child.kill("SIGKILL");
++    await child.exited;
++  });
++  const line = new TextDecoder().decode((await child.stdout.getReader().read()).value);
++  const target: Endpoint = JSON.parse(line);
++  servesFrom(target, root);
++  const cut = (await speaking(target, account)).check("i-1");
++  const ended = await Promise.race([child.exited, cut.then(() => "answered", () => child.exited)]);
++  const { target: next } = await startedOn(root, lookupEnrolment(service));
++  const { check, show } = await speaking(next, account);
++  const [message] = service.messages;
++  const end = message === undefined ? undefined : committed(foundOf(message));
++  expect({ ended: ended !== "answered" && ended !== 0, shown: await show("i-1"), checked: await check("i-1"), counts: counted(service) }).toEqual({ ended: true, shown: maybe, checked: end, counts: { reads: 1, sends: 1 } });
++});
+diff --git a/apps/engine/src/bridge/reconcile.test.ts b/apps/engine/src/bridge/reconcile.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3e7fb67778f218b21ad8bbd5a447ed633ed064fe
+--- /dev/null
++++ b/apps/engine/src/bridge/reconcile.test.ts
+@@ -0,0 +1,30 @@
++import { expect, test } from "bun:test";
++import { ChatError } from "@ownmcp.dev/bridge-sdk";
++import { SessionLocked } from "@ownmcp.dev/bridge-sdk/session-store";
++import { DateTime, Result } from "effect";
++import { reconciled } from "./reconcile.ts";
++
++const thread = { platform: "chat", account: "a", id: "c-1" };
++
++const timestamp = DateTime.makeUnsafe("2026-01-02T03:04:05.000Z");
++
++const refused = new ChatError.ChatError({ platform: "chat", op: "findPost", reason: new ChatError.Unauthenticated({}) });
++
++const locked = new SessionLocked();
++
++const unreadable = { _tag: "Failed", error: "unreadable" } as const;
++
++test.each([
++  ["a post", Result.succeed({ id: "m-1", thread, timestamp }), { _tag: "Found", value: { request: "w-1", id: "m-1", thread, timestamp: "2026-01-02T03:04:05.000Z" } }],
++  ["a post with a field that the contract lacks", Result.succeed({ id: "m-1", thread, timestamp, text: "hello" }), { _tag: "Found", value: { request: "w-1", id: "m-1", thread, timestamp: "2026-01-02T03:04:05.000Z" } }],
++  ["no post", Result.succeed(null), { _tag: "NotFound" }],
++  ["no answer at all", Result.succeed(undefined), unreadable],
++  ["a post without an id", Result.succeed({ thread, timestamp }), unreadable],
++  ["a post with an empty id", Result.succeed({ id: "", thread, timestamp }), unreadable],
++  ["a post without a chat", Result.succeed({ id: "m-1", timestamp }), unreadable],
++  ["a post whose time is text", Result.succeed({ id: "m-1", thread, timestamp: "2026-01-02T03:04:05.000Z" }), unreadable],
++  ["a refusal of the provider", Result.fail(refused), { _tag: "Failed", error: refused }],
++  ["a session store that is locked", Result.fail(locked), { _tag: "Failed", error: locked }],
++] as const)("an answer with %s", (_, answer, expected) => {
++  expect<unknown>(reconciled("w-1", answer)).toEqual(expected);
++});
+diff --git a/apps/engine/src/bridge/reconcile.ts b/apps/engine/src/bridge/reconcile.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..604854e8737962c77f2513faf2e0a5a21cf97177
+--- /dev/null
++++ b/apps/engine/src/bridge/reconcile.ts
+@@ -0,0 +1,17 @@
++import type { BridgeFailure } from "@ownmcp.dev/bridge-sdk/connect";
++import { Posted } from "@ownmcp.dev/bridge-sdk/post";
++import { Result, Schema } from "effect";
++
++const isPosted = Schema.is(Posted);
++
++export const FoundPost = Schema.Struct({ request: Schema.String, ...Posted.fields });
++
++const encoded = Schema.encodeSync(Schema.toCodecJson(FoundPost));
++
++export type Reconciled = { readonly _tag: "Found"; readonly value: Schema.Json } | { readonly _tag: "NotFound" } | { readonly _tag: "Failed"; readonly error: BridgeFailure | "unreadable" };
++
++export const reconciled = (request: string, answer: Result.Result<unknown, BridgeFailure>): Reconciled => {
++  if (Result.isFailure(answer)) return { _tag: "Failed", error: answer.failure };
++  if (answer.success === null) return { _tag: "NotFound" };
++  return isPosted(answer.success) ? { _tag: "Found", value: encoded({ request, ...answer.success }) } : { _tag: "Failed", error: "unreadable" };
++};
+diff --git a/apps/engine/src/catalog-actions.test.ts b/apps/engine/src/catalog-actions.test.ts
+index c3c3ba86671441a1f685ac1d66a02b8c17e1edeb..ee270dccee8301a40c2d8a1a3abc65b8080d7445 100644
+--- a/apps/engine/src/catalog-actions.test.ts
++++ b/apps/engine/src/catalog-actions.test.ts
+@@ -193,6 +193,7 @@ describe("tool call", () => {
+         Effect.provideService(PlatformDispatcher, {
+           definitionOf: () => Effect.succeedSome(definition),
+           refusalOf: () => Effect.succeed({ _tag: "GrantDenied" }),
++          check: () => Effect.void,
+           call: () => Effect.succeed({ value: { message: "m-1" }, ...(attemptId === undefined ? {} : { attemptId }) }),
+         }),
+       ),
+diff --git a/apps/engine/src/client-profiles.test.ts b/apps/engine/src/client-profiles.test.ts
+index 69c53893f2598f0e47d9d90b96a55e24d2839828..96f8e332b53a291a7a5006a78fa046617c6a3eab 100644
+--- a/apps/engine/src/client-profiles.test.ts
++++ b/apps/engine/src/client-profiles.test.ts
+@@ -155,7 +155,7 @@ const eventually = async <A>(read: () => Promise<A>, wanted: A) => {
+ 
+ const idsOf = (output: unknown) => (output as { readonly profiles: readonly ClientProfile[] }).profiles.map(({ id }) => id);
+ 
+-const everyProfile = ["ownmcp_attempt_list", "ownmcp_attempt_show"];
++const everyProfile = ["ownmcp_attempt_check", "ownmcp_attempt_list", "ownmcp_attempt_show"];
+ 
+ const listedWithDesktopControl = ["ownmcp_account_connect", "ownmcp_account_disconnect", "ownmcp_account_list", "ownmcp_account_pause", "ownmcp_account_resume", "ownmcp_activity_list", ...everyProfile, "ownmcp_client_list", "ownmcp_integration_list", "ownmcp_limit_set", "ownmcp_limit_show", "ownmcp_schedule_off", "ownmcp_schedule_set", "ownmcp_schedule_show", "ownmcp_schema", "ownmcp_settings_set", "ownmcp_settings_show", "ownmcp_status_show", "ownmcp_storage_reclaim", "ownmcp_storage_show"];
+ 
+diff --git a/apps/engine/src/dispatch.ts b/apps/engine/src/dispatch.ts
+index 679e9cfeffc6495ba70e54db30422b6fd6b62709..56899379de2616c3f22a9d13c5f53107d2596dae 100644
+--- a/apps/engine/src/dispatch.ts
++++ b/apps/engine/src/dispatch.ts
+@@ -1,4 +1,5 @@
+ import { ChromeRefused } from "@ownmcp.dev/browser/errors";
++import type { AttemptRequest } from "@ownmcp.dev/contracts/attempt";
+ import { type Controls, readControlProperties } from "@ownmcp.dev/contracts/controls";
+ import { CatalogError, type ToolResultError } from "@ownmcp.dev/contracts/errors";
+ import { markOf } from "@ownmcp.dev/core/account";
+@@ -13,7 +14,7 @@ import { Clock, Context, Deferred, type Duration, Effect, Exit, Fiber, type Json
+ import { AccountTurns } from "./account-turns.ts";
+ import { AccountRegistry, AccountSource, type Enrolled, Installed, Recipes } from "./accounts.ts";
+ import { ConnectionLimit } from "./log.ts";
+-import { type DispatcherFor, type Offer, Offered, type Provider } from "./offered.ts";
++import { type DispatcherFor, type Offer, Offered, type Provider, type ProviderDispatcher, type WriteAt } from "./offered.ts";
+ import { DispatchJournal } from "./platform.ts";
+ import { connectionFor, fencedFor, fencedOverKnown, principalFor } from "./policy.ts";
+ import { SettingsStores } from "./settings.ts";
+@@ -70,10 +71,11 @@ type Platform = {
+   readonly call: (call: PlatformCall, caller: Caller) => Effect.Effect<Dispatched, ToolResultError>;
+   readonly definitionOf: (tool: string) => Effect.Effect<Option.Option<ToolDefinition>>;
+   readonly refusalOf: (call: Pick<PlatformCall, "tool" | "account">, caller: Caller) => Effect.Effect<ToolResultError>;
++  readonly check: (attempt: AttemptRequest, caller: Caller) => Effect.Effect<void, CatalogError>;
+ };
+ 
+ export const PlatformDispatcher = Context.Reference<Platform>("ownmcp/engine/PlatformDispatcher", {
+-  defaultValue: () => ({ call: () => Effect.fail(grantDenied), definitionOf: () => Effect.succeedNone, refusalOf: () => Effect.succeed(grantDenied) }),
++  defaultValue: () => ({ call: () => Effect.fail(grantDenied), definitionOf: () => Effect.succeedNone, refusalOf: () => Effect.succeed(grantDenied), check: () => Effect.fail(grantDenied) }),
+ });
+ 
+ const storeLocked: ToolResultError = { _tag: "StoreLocked" };
+@@ -98,11 +100,11 @@ const selected = (choices: ReadonlyArray<string>, attempted: ReadonlyArray<strin
+   return first === undefined && others.length === 0 ? Effect.succeed(only) : Effect.fail({ _tag: "AccountRequired", choices: offered });
+ };
+ 
+-type Request = { readonly tool: string; readonly input: Schema.Json };
++type Ask = (dispatcher: ProviderDispatcher) => Effect.Effect<Dispatched, ToolResultError>;
+ 
+ class SessionClosed extends Schema.TaggedError<SessionClosed>()("SessionClosed", {}) {}
+ 
+-type Kept = { readonly dispatch: (enrolled: Enrolled, provider: Provider, request: Request) => Effect.Effect<Dispatched, ToolResultError | SessionClosed>; readonly close: Effect.Effect<void> };
++type Kept = { readonly dispatch: (enrolled: Enrolled, provider: Provider, ask: Ask) => Effect.Effect<Dispatched, ToolResultError | SessionClosed>; readonly close: Effect.Effect<void> };
+ 
+ const callsAtOnce = Number.MAX_SAFE_INTEGER;
+ 
+@@ -169,9 +171,9 @@ export const layerPlatformDispatcher = Layer.effect(PlatformDispatcher)(
+         const dispatcherFor = yield* Scope.provide(build, scope);
+         const running = yield* Semaphore.make(callsAtOnce);
+         let closed = false;
+-        const dispatch: Kept["dispatch"] = (enrolled, provider, request) =>
++        const dispatch: Kept["dispatch"] = (enrolled, provider, ask) =>
+           running.withPermit(
+-            Effect.suspend((): Effect.Effect<Dispatched, ToolResultError | SessionClosed> => (closed || enrolled.connection !== connection ? Effect.fail(new SessionClosed()) : Effect.flatMap(dispatcherFor(provider, enrolled), (dispatcher) => dispatcher.dispatch(request)))),
++            Effect.suspend((): Effect.Effect<Dispatched, ToolResultError | SessionClosed> => (closed || enrolled.connection !== connection ? Effect.fail(new SessionClosed()) : Effect.flatMap(dispatcherFor(provider, enrolled), ask))),
+           );
+         const close = running.withPermits(callsAtOnce)(Effect.andThen(Effect.sync(() => (closed = true)), Scope.close(scope, Exit.void)));
+         return { dispatch, close } satisfies Kept;
+@@ -226,7 +228,7 @@ export const layerPlatformDispatcher = Layer.effect(PlatformDispatcher)(
+ 
+     const refusalOf: Platform["refusalOf"] = ({ tool, account }, caller) => Effect.flatMap(Effect.provideContext(fencedOverKnown(caller), policy), (everKnown) => refusalOver(tool, account, everKnown));
+ 
+-    const call = ({ tool, account, input, controls }: PlatformCall, caller: Caller) =>
++    const actingFor = (caller: Caller) =>
+       Effect.gen(function* () {
+         const principal = principalFor(caller);
+         if (Result.isFailure(principal)) return yield* Effect.fail(principal.failure);
+@@ -234,37 +236,71 @@ export const layerPlatformDispatcher = Layer.effect(PlatformDispatcher)(
+         const afterSend = yield* Effect.provideContext(fencedOverKnown(caller), policy);
+         const fenced = yield* Effect.provideContext(fencedFor(caller), policy);
+         const connection = yield* Effect.provideContext(connectionFor(caller), policy);
++        return { principal: principal.success, scope, fenced, afterSend, connection };
++      });
++
++    const asked = ({ principal, scope, fenced, afterSend, connection }: Effect.Success<ReturnType<typeof actingFor>>, tool: string, account: string, journal: Journal, ask: Ask) => {
++      const key = JSON.stringify([account, scope, principal]);
++      const sent = (): Effect.Effect<Dispatched, ToolResultError> =>
++        Effect.gen(function* () {
++          const { enrolled, offer, reads } = yield* enrolledFor(account, tool);
++          const session = yield* sessionOf(key, enrolled.connection, opened(enrolled, offer.provider, scope, { authorities: fenced, afterSend }, journal));
++          return yield* session.dispatch(enrolled, offer.provider, ask).pipe(
++            Effect.provideService(CallConnection, connection),
++            Effect.provideService(CallRecipe, offer),
++            Effect.updateContext((current: Context.Context<never>) => Context.pick(...ofTheRuntime)(current)),
++            Effect.catchTag("SessionClosed", sent),
++            Effect.filterOrFail(
++              () => !reads || !offer.isWithdrawn(),
++              () => recipeRemoved,
++            ),
++            explained(tool, account, afterSend, offer),
++          );
++        });
++      return sent().pipe(
++        explained(tool, account, afterSend),
++        Effect.mapError((error) => (error._tag === "AccountPaused" && !connection.open() ? grantDenied : error)),
++      );
++    };
++
++    const call = ({ tool, account, input, controls }: PlatformCall, caller: Caller) =>
++      Effect.gen(function* () {
++        const acting = yield* actingFor(caller);
++        const { scope, fenced, afterSend } = acting;
+         const chosen = account ?? (yield* accountFor(tool, controls.intentId, scope, fenced).pipe(explained(tool, undefined, afterSend)));
+-        return yield* journals.use((journal) =>
++        return yield* journals.use((journal) => asked(acting, tool, chosen, journal, ({ dispatch }) => dispatch({ tool, input: { ...input, ...controls } })));
++      });
++
++    const attemptIn = (journal: Journal, scope: CallerScope, request: AttemptRequest) =>
++      request.attemptId === undefined
++        ? Effect.map(journal.attemptByIntent(request.account, scope, request.intentId), Option.map((found) => ({ ...found, account: request.account })))
++        : Effect.map(journal.attemptInScope(scope, request.attemptId), Option.map((found) => ({ ...found, id: request.attemptId })));
++
++    const lookupOf = (write: WriteAt) =>
++      Effect.map(source.known, (rows) => {
++        const row = rows.find((held) => held.account === write.account && held.state !== "deleting" && held.state !== "erased");
++        return row === undefined ? undefined : Option.getOrUndefined(installed.integrationOf(row.integration))?.lookup?.(write);
++      });
++
++    const check: Platform["check"] = (request, caller) =>
++      Effect.gen(function* () {
++        const acting = yield* actingFor(caller);
++        yield* journals.use((journal) =>
+           Effect.gen(function* () {
+-            const key = JSON.stringify([chosen, scope, principal.success]);
+-            const sent = (): Effect.Effect<Dispatched, ToolResultError> =>
+-              Effect.gen(function* () {
+-                const { enrolled, offer, reads } = yield* enrolledFor(chosen, tool);
+-                const session = yield* sessionOf(key, enrolled.connection, opened(enrolled, offer.provider, scope, { authorities: fenced, afterSend }, journal));
+-                return yield* session.dispatch(enrolled, offer.provider, { tool, input: { ...input, ...controls } }).pipe(
+-                  Effect.provideService(CallConnection, connection),
+-                  Effect.provideService(CallRecipe, offer),
+-                  Effect.updateContext((current: Context.Context<never>) => Context.pick(...ofTheRuntime)(current)),
+-                  Effect.catchTag("SessionClosed", sent),
+-                  Effect.filterOrFail(
+-                    () => !reads || !offer.isWithdrawn(),
+-                    () => recipeRemoved,
+-                  ),
+-                  explained(tool, chosen, afterSend, offer),
+-                );
+-              });
+-            return yield* sent();
++            const found = Option.getOrUndefined(yield* Effect.orDie(attemptIn(journal, acting.scope, request)));
++            if (found === undefined || found.tool === null || found.attempt.state !== "maybe_committed") return;
++            const { id, tool, account } = found;
++            const lookup = yield* lookupOf({ tool, account, attempt: id });
++            if (lookup === undefined) return;
++            const { value } = yield* asked(acting, tool, account, journal, ({ lookUp }) => lookUp(tool, lookup));
++            if (value !== null) yield* journal.settle(id, { outcome: "committed", value }, "succeeded").pipe(Effect.catchTag("NotSettleable", () => Effect.void), Effect.orDie);
+           }),
+-        ).pipe(
+-          explained(tool, chosen, afterSend),
+-          Effect.mapError((error) => (error._tag === "AccountPaused" && !connection.open() ? grantDenied : error)),
+         );
+       });
+ 
+     const definitionOf = (tool: string) => Effect.map(offered.current, (offers) => Option.fromUndefinedOr(definitionsIn(offers).find(({ name }) => name === tool)));
+ 
+-    const platform: Platform = { call, definitionOf, refusalOf };
++    const platform: Platform = { call, definitionOf, refusalOf, check };
+     return platform;
+   }),
+ );
+diff --git a/apps/engine/src/faces.test.ts b/apps/engine/src/faces.test.ts
+index 86450209d243aeccb23c3ff876d73cc2ca520d9c..81823cef5ab900769e25f2b363dab03fc455cda9 100644
+--- a/apps/engine/src/faces.test.ts
++++ b/apps/engine/src/faces.test.ts
+@@ -218,7 +218,7 @@ describe("one action on every face", () => {
+     const described = JSON.parse((await cli(shell.env, ["schema", "--action", "settings set", "--json"])).stdout);
+     const listed = (await within((await mcp(shell.env)).listTools())).tools.map((tool) => [tool.name, tool.annotations]);
+     expect({ names, described: [described.name, described.effect, described.input.required, described.input.additionalProperties], listed }).toEqual({
+-      names: { names: ["schema", "status show", "settings show", "settings set", "client list", "client group", "client access", "client grant", "client remove", "client detect", "client setup", "client connect", "client undo", "account list", "account pause", "account resume", "account disconnect", "account connect", "account delete-data", "capture delete", "integration list", "integration refresh", "integration actions", "attempt show", "attempt list", "tool call", "catalog list", "catalog call", "schedule show", "schedule set", "schedule off", "limit show", "limit set", "settings export", "settings import", "activity list", "activity device", "activity writes", "storage show", "storage check", "storage reclaim", "storage renew", "tailscale show", "tailscale route"] },
++      names: { names: ["schema", "status show", "settings show", "settings set", "client list", "client group", "client access", "client grant", "client remove", "client detect", "client setup", "client connect", "client undo", "account list", "account pause", "account resume", "account disconnect", "account connect", "account delete-data", "capture delete", "integration list", "integration refresh", "integration actions", "attempt show", "attempt list", "attempt check", "tool call", "catalog list", "catalog call", "schedule show", "schedule set", "schedule off", "limit show", "limit set", "settings export", "settings import", "activity list", "activity device", "activity writes", "storage show", "storage check", "storage reclaim", "storage renew", "tailscale show", "tailscale route"] },
+       described: ["settings set", "write", ["autostart"], false],
+       listed: [
+         ["ownmcp_schema", reads],
+@@ -234,6 +234,7 @@ describe("one action on every face", () => {
+         ["ownmcp_integration_list", reads],
+         ["ownmcp_attempt_show", reads],
+         ["ownmcp_attempt_list", reads],
++        ["ownmcp_attempt_check", reads],
+         ["ownmcp_schedule_show", reads],
+         ["ownmcp_schedule_set", { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }],
+         ["ownmcp_schedule_off", { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }],
+@@ -266,7 +267,7 @@ describe("one action on every face", () => {
+     const shell = await desktop();
+     const client = await mcp(shell.env);
+     const { tools } = await within(client.listTools());
+-    const names = ["schema", "status show", "settings show", "settings set", "client list", "account list", "account pause", "account resume", "account disconnect", "account connect", "integration list", "attempt show", "attempt list", "schedule show", "schedule set", "schedule off", "limit show", "limit set", "activity list", "storage show", "storage reclaim"];
++    const names = ["schema", "status show", "settings show", "settings set", "client list", "account list", "account pause", "account resume", "account disconnect", "account connect", "integration list", "attempt show", "attempt list", "attempt check", "schedule show", "schedule set", "schedule off", "limit show", "limit set", "activity list", "storage show", "storage reclaim"];
+     const viaCli = await Promise.all(names.map(async (name) => JSON.parse((await cli(shell.env, ["schema", "--action", name, "--json"])).stdout)));
+     const viaMcp = await Promise.all(names.map(async (name) => (await within(client.callTool({ name: "ownmcp_schema", arguments: { action: name } }))).structuredContent));
+     expect({ viaMcp, listed: tools.map((tool) => ({ input: tool.inputSchema, output: tool.outputSchema })) }).toEqual({
+@@ -290,10 +291,10 @@ describe("the MCP tool list of a profile", () => {
+     expect((await mcp(shell.env)).getInstructions()).toContain("in the OwnMCP app");
+   });
+ 
+-  test("F5: holds attempt show, attempt list and integration list and none of client access, client grant, client group, integration actions, catalog list and catalog call", async () => {
++  test("F5: holds attempt show, attempt list, attempt check and integration list and none of client access, client grant, client group, integration actions, catalog list and catalog call", async () => {
+     const shell = await desktop();
+     const listed = (await within((await mcp(shell.env)).listTools())).tools.map((tool) => tool.name);
+-    const named = ["ownmcp_client_access", "ownmcp_client_grant", "ownmcp_client_group", "ownmcp_integration_list", "ownmcp_integration_actions", "ownmcp_catalog_list", "ownmcp_catalog_call", "ownmcp_attempt_show", "ownmcp_attempt_list"];
++    const named = ["ownmcp_client_access", "ownmcp_client_grant", "ownmcp_client_group", "ownmcp_integration_list", "ownmcp_integration_actions", "ownmcp_catalog_list", "ownmcp_catalog_call", "ownmcp_attempt_show", "ownmcp_attempt_list", "ownmcp_attempt_check"];
+     expect(named.map((name) => [name, listed.includes(name)])).toEqual([
+       ["ownmcp_client_access", false],
+       ["ownmcp_client_grant", false],
+@@ -304,6 +305,7 @@ describe("the MCP tool list of a profile", () => {
+       ["ownmcp_catalog_call", false],
+       ["ownmcp_attempt_show", true],
+       ["ownmcp_attempt_list", true],
++      ["ownmcp_attempt_check", true],
+     ]);
+   });
+ });
+diff --git a/apps/engine/src/grant-actions.test.ts b/apps/engine/src/grant-actions.test.ts
+index c33961648296ae4510a091b406a3dc238d5c12fa..8a2ed71840428e69f097c3c35d6f468f1a3871fb 100644
+--- a/apps/engine/src/grant-actions.test.ts
++++ b/apps/engine/src/grant-actions.test.ts
+@@ -324,7 +324,7 @@ describe("attempt show", () => {
+       }).pipe(Effect.provide(layerProfiles(file).pipe(Layer.provideMerge(seams)))),
+     );
+     expect(observed).toEqual({
+-      withoutDesktopControl: ["ownmcp_attempt_show", "ownmcp_attempt_list"],
++      withoutDesktopControl: ["ownmcp_attempt_show", "ownmcp_attempt_list", "ownmcp_attempt_check"],
+       readOnly: "GrantDenied",
+       lookupsReadOnly: 0,
+       granted: shown("default"),
+diff --git a/apps/engine/src/offered.ts b/apps/engine/src/offered.ts
+index e8586668201c8b832f5b6d5861954194d2d1121f..808cf063d6cc26be0da728668e7a80c2a2d8cfdc 100644
+--- a/apps/engine/src/offered.ts
++++ b/apps/engine/src/offered.ts
+@@ -1,6 +1,7 @@
+ import type { IntegrationAction, IntegrationList } from "@ownmcp.dev/contracts/grant";
+ import { type Binding, type Dispatcher, makeSession } from "@ownmcp.dev/core/dispatcher";
+ import type { CurrentTool } from "@ownmcp.dev/core/grant";
++import type { ReadOperation } from "@ownmcp.dev/core/kernel";
+ import { said } from "@ownmcp.dev/core/log";
+ import { type CompiledTools, compileRecipe } from "@ownmcp.dev/core/recipe";
+ import type { ToolDefinition } from "@ownmcp.dev/core/tool";
+@@ -11,7 +12,11 @@ import type { AccountSource, Enrolled, Recipes } from "./accounts.ts";
+ import type { RecipeLimits } from "./settings.ts";
+ import { type RefusedView, viewsOf, withView } from "./views.ts";
+ 
+-export type DispatcherFor = (provider: Provider, enrolled: Enrolled) => Effect.Effect<Dispatcher>;
++export type WriteAt = { readonly tool: string; readonly account: string; readonly attempt: string };
++
++export type ProviderDispatcher = Dispatcher & { readonly lookUp: (tool: string, lookup: ReadOperation) => ReturnType<Dispatcher["dispatch"]> };
++
++export type DispatcherFor = (provider: Provider, enrolled: Enrolled) => Effect.Effect<ProviderDispatcher>;
+ 
+ type Opened = ReturnType<typeof makeSession>;
+ 
+@@ -23,6 +28,7 @@ export type Provider = {
+   readonly limits: RecipeLimits;
+   readonly tools: ReadonlyArray<CurrentTool>;
+   readonly offer: (device: string) => Result.Result<ReadonlyArray<ToolDefinition>, string>;
++  readonly lookup?: (write: WriteAt) => ReadOperation | undefined;
+   readonly session: (device: string, ...opened: Parameters<typeof makeSession>) => Effect.Effect<DispatcherFor, Effect.Error<Opened>, Effect.Services<Opened>>;
+   readonly withView: (definition: ToolDefinition) => ToolDefinition;
+   readonly refusedViews: () => ReadonlyArray<RefusedView>;
+@@ -55,6 +61,8 @@ const boundFor = (enrolled: Enrolled, recipe: CompiledRecipe, device: string) =>
+ 
+ const recipeBehind = new WeakMap<Provider, CompiledRecipe>();
+ 
++const lookUp: ProviderDispatcher["lookUp"] = (tool) => Effect.die(new Error(`A recipe looks up no write of ${tool}.`));
++
+ const recipeSession: Provider["session"] = (device, ...opened) =>
+   Effect.map(makeSession(...opened), (dispatcherOf) => {
+     const kept = new WeakMap<Provider, { readonly signedIn: string; readonly bindings: ToolBindings }>();
+@@ -64,10 +72,10 @@ const recipeSession: Provider["session"] = (device, ...opened) =>
+         if (recipe === undefined) return yield* Effect.die(new Error(`The session of ${enrolled.account} runs recipes, and ${provider.id} is none.`));
+         const signedIn = JSON.stringify(enrolled.bindings);
+         const known = kept.get(provider);
+-        if (known?.signedIn === signedIn) return dispatcherOf<never>(known.bindings);
++        if (known?.signedIn === signedIn) return { ...dispatcherOf<never>(known.bindings), lookUp };
+         const bindings = yield* boundFor(enrolled, recipe, device);
+         kept.set(provider, { signedIn, bindings });
+-        return dispatcherOf<never>(bindings);
++        return { ...dispatcherOf<never>(bindings), lookUp };
+       });
+   });
+ 
+diff --git a/apps/engine/src/policy.test.ts b/apps/engine/src/policy.test.ts
+index 8c37fc1a9409fb76f62abf2f7ecd03428f572b6c..137572524c0a7c976b30032d9cbb1c04cc31b2c6 100644
+--- a/apps/engine/src/policy.test.ts
++++ b/apps/engine/src/policy.test.ts
+@@ -624,6 +624,7 @@ const validInputs: { readonly [tool: string]: Schema.Json } = {
+   ownmcp_account_disconnect: { account: session.account },
+   ownmcp_account_connect: { account: session.account },
+   ownmcp_attempt_show: { attemptId: "h1" },
++  ownmcp_attempt_check: { attemptId: "h1" },
+   ownmcp_attempt_list: { tool: send.name, account: session.account },
+   ownmcp_schedule_show: { account: session.account },
+   ownmcp_schedule_set: { account: session.account, rules: [], on: false, expectedRevision: "r" },
+@@ -638,7 +639,7 @@ describe("a desktop bound as the principal of an engine tool", () => {
+   test("P13: is GrantDenied by every action tool and by a platform tool for a valid input, and reaches no handler and no platform dispatch", async () => {
+     const bound: Caller = desktop;
+     const dispatched: Array<string> = [];
+-    const recording = { call: (_: unknown, caller: Caller) => Effect.sync(() => (dispatched.push(caller._tag), { value: {} })), definitionOf: () => Effect.succeedNone, refusalOf: () => Effect.succeed({ _tag: "GrantDenied" as const }) };
++    const recording = { call: (_: unknown, caller: Caller) => Effect.sync(() => (dispatched.push(caller._tag), { value: {} })), definitionOf: () => Effect.succeedNone, refusalOf: () => Effect.succeed({ _tag: "GrantDenied" as const }), check: (_: unknown, caller: Caller) => Effect.sync(() => void dispatched.push(caller._tag)) };
+     const outcomes = await Effect.runPromise(
+       Effect.gen(function* () {
+         const tools = [...(yield* actionTools), yield* platformToolOf(read)];
+diff --git a/apps/engine/src/registration.test.ts b/apps/engine/src/registration.test.ts
+index a570811a47418d96bb3742c845b4bda011a16ade..12b87b6dcdcd58ce27777d7c9d373dbfe0c8c545 100644
+--- a/apps/engine/src/registration.test.ts
++++ b/apps/engine/src/registration.test.ts
+@@ -83,6 +83,7 @@ const everyRead = (client: Client) =>
+     "attempt show": asked(client["attempt show"]({ attemptId: "h1" })),
+     "attempt show by intent": asked(client["attempt show"]({ tool: send.name, account: "a1", intentId: "k1" })),
+     "attempt list": asked(client["attempt list"]({ tool: send.name, account: "a1" })),
++    "attempt check": asked(client["attempt check"]({ attemptId: "h1" })),
+     "activity list": asked(client["activity list"]({ account: "a1" })),
+     "activity writes": asked(client["activity writes"]({})),
+     "activity device": asked(client["activity device"]({})),
+@@ -116,6 +117,7 @@ describe("a registration that this device knows", () => {
+       "attempt show": "answered",
+       "attempt show by intent": "answered",
+       "attempt list": "answered",
++      "attempt check": "answered",
+       "activity list": "answered",
+       "activity writes": "GrantDenied",
+       "activity device": "GrantDenied",
+@@ -123,9 +125,9 @@ describe("a registration that this device knows", () => {
+       "client access": "InputInvalid",
+       "client grant": "InputInvalid",
+     });
+-    expect([answers["attempt show"], answers["attempt show by intent"], answers["attempt list"]]).toEqual([{ state: "absent" }, { state: "absent" }, { attempts: [] }]);
++    expect([answers["attempt show"], answers["attempt show by intent"], answers["attempt list"], answers["attempt check"]]).toEqual([{ state: "absent" }, { state: "absent" }, { attempts: [] }, { state: "absent" }]);
+     expect(answers["activity list"]).toMatchObject({ changes: [{ by: { kind: "otherAssistant" } }] });
+-    expect(["attempt_show", "attempt_list", "activity_list", "activity_writes", "activity_device", "client_list", "client_access", "client_grant"].filter((name) => mcpTools.includes(`ownmcp_${name}`))).toEqual(["attempt_show", "attempt_list", "activity_list", "client_list"]);
++    expect(["attempt_show", "attempt_list", "attempt_check", "activity_list", "activity_writes", "activity_device", "client_list", "client_access", "client_grant"].filter((name) => mcpTools.includes(`ownmcp_${name}`))).toEqual(["attempt_show", "attempt_list", "attempt_check", "activity_list", "client_list"]);
+     expect({ lines: lines.length, naming: lines.filter(names) }).toEqual({ lines: 2, naming: [] });
+   });
+ 
+diff --git a/apps/engine/src/rpc.test.ts b/apps/engine/src/rpc.test.ts
+index bedbad41cd4ad215387dafab8203f505b3bb9535..b8dc9f0170b7aed913c8e5102a0c0bc0e3d571dd 100644
+--- a/apps/engine/src/rpc.test.ts
++++ b/apps/engine/src/rpc.test.ts
+@@ -85,6 +85,7 @@ const engine = Effect.gen(function* () {
+     "integration actions": ({ integration }) => Effect.succeed({ integration, label: integration, logo: "", actions: [] }),
+     "attempt show": () => Effect.succeed({ state: "absent" as const }),
+     "attempt list": () => Effect.succeed({ attempts: [] }),
++    "attempt check": () => Effect.succeed({ state: "absent" as const }),
+     "tool call": ({ input }) => Effect.succeed({ result: input }),
+     "catalog list": () => Effect.succeed({ tools: [] }),
+     "catalog call": ({ input }) => Effect.succeed({ result: input }),
+diff --git a/apps/engine/test/attempt-check-child.ts b/apps/engine/test/attempt-check-child.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..87b73f0822081e08b77acdaf2d396f74f29ba180
+--- /dev/null
++++ b/apps/engine/test/attempt-check-child.ts
+@@ -0,0 +1,20 @@
++import { Schema } from "effect";
++import { journalFile } from "../src/platform.ts";
++import { lookupEnrolment, lookupService, Messages } from "./lookup-integration.ts";
++import { platformAt, runDaemon, testEndpoint } from "./platform-engine.ts";
++
++const [root = "", sockets = "", kept = "[]"] = Bun.argv.slice(2);
++const service = lookupService(Schema.decodeUnknownSync(Messages)(kept));
++const journal = journalFile(root);
++let settled = 0;
++const { place } = platformAt(root, {
++  executed: (file, statement) => {
++    if (file !== journal || !/^\s*UPDATE claim SET state = \?, outcome = \?/u.test(statement)) return;
++    settled += 1;
++    if (settled === 2) process.kill(process.pid, "SIGKILL");
++  },
++});
++const target = testEndpoint(sockets);
++const daemon = runDaemon(place, target, undefined, lookupEnrolment(service));
++await daemon.announced;
++process.stdout.write(`${JSON.stringify(target)}\n`);
+diff --git a/apps/engine/test/lookup-integration.ts b/apps/engine/test/lookup-integration.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..67f60bb954dffa50565026907ea86b80607933c5
+--- /dev/null
++++ b/apps/engine/test/lookup-integration.ts
+@@ -0,0 +1,127 @@
++import type { BridgeFailure } from "@ownmcp.dev/bridge-sdk/connect";
++import { MessageId, ThreadId } from "@ownmcp.dev/bridge-sdk/identity";
++import type { Posted } from "@ownmcp.dev/bridge-sdk/post";
++import { type Host, type HostedExecutor, OriginDenied, ReplyLost, SessionExecutor, Throttled, UpstreamChanged } from "@ownmcp.dev/core/executor";
++import { Admitted } from "@ownmcp.dev/core/journal";
++import { makeSession, type Operation, type ReadOperation } from "@ownmcp.dev/core/kernel";
++import { DateTime, Duration, Effect, Option, Result, Schema } from "effect";
++import type { Enrolment } from "../src/engine.ts";
++import { type Provider, providerIn } from "../src/offered.ts";
++import { reconciled } from "../src/bridge/reconcile.ts";
++import { siteRecipeWith } from "./edited-recipe.ts";
++import { fixtureLogo, integration, scriptedLease } from "./platform-engine.ts";
++import { enrolmentWith } from "./registered-accounts.ts";
++
++export const writing = "send_message";
++
++const Message = Schema.Struct({ request: Schema.String, account: Schema.String, chat: Schema.String, text: Schema.String, id: Schema.String, at: Schema.String });
++
++export type Message = typeof Message.Type;
++
++export const Messages = Schema.fromJsonString(Schema.Array(Message));
++
++const Written = Schema.Struct({ conversation: Schema.String, text: Schema.String });
++
++const Asked = Schema.Struct({ request: Schema.String });
++
++type Ends = "accepted" | "lost" | "dropped";
++
++const postedOf = ({ account, chat, id, at }: Message): Posted => ({ id: MessageId.make(id), thread: { platform: "lookup", account, id: ThreadId.make(chat) }, timestamp: DateTime.makeUnsafe(at) });
++
++export const foundOf = ({ request, account, chat, id, at }: Message) => ({ request, id, thread: { platform: "lookup", account, id: chat }, timestamp: at });
++
++export const lookupService = (kept: ReadonlyArray<Message> = []) => {
++  const messages = [...kept];
++  const counts = { reads: 0, sends: 0 };
++  const script: { ends: Ends; sending: Effect.Effect<void>; looking: Effect.Effect<void>; answer?: Effect.Effect<unknown, BridgeFailure> } = { ends: "accepted", sending: Effect.void, looking: Effect.void };
++  const found = (request: string) => Effect.sync((): unknown => {
++    const message = messages.find((held) => held.request === request);
++    return message === undefined ? null : postedOf(message);
++  });
++  const failed = (operation: string, error: BridgeFailure | "unreadable") => {
++    if (error === "unreadable" || !("reason" in error)) return Effect.fail(new UpstreamChanged({ operation }));
++    const { reason } = error;
++    const wait = reason._tag === "RateLimited" ? reason.retryAfter : undefined;
++    return wait === undefined ? Effect.fail(new ReplyLost({ operation })) : Effect.map(DateTime.now, (now) => new Throttled({ operation, until: DateTime.toEpochMillis(now) + Duration.toMillis(wait), untilOrigin: "provider", zeroEffect: false })).pipe(Effect.flatMap(Effect.fail));
++  };
++  const host: Host = {
++    read: ({ operation, input, unpaused }) =>
++      Effect.gen(function* () {
++        const { request } = Schema.decodeUnknownSync(Asked)(input);
++        yield* unpaused;
++        counts.reads += 1;
++        yield* script.looking;
++        const answer = reconciled(request, yield* Effect.result(script.answer ?? found(request)));
++        if (answer._tag === "Failed") return yield* failed(operation, answer.error);
++        return answer._tag === "Found" ? answer.value : null;
++      }),
++    write: ({ operation, input, account }) =>
++      Effect.gen(function* () {
++        const { claim } = yield* Admitted;
++        const { conversation, text } = Schema.decodeUnknownSync(Written)(input);
++        const { ends } = script;
++        counts.sends += 1;
++        yield* script.sending;
++        const id = `m-${messages.length + 1}`;
++        if (ends !== "dropped") messages.push({ request: claim, account, chat: conversation, text, id, at: `2026-01-02T03:04:0${messages.length}.000Z` });
++        return ends === "accepted" ? { id } : yield* new ReplyLost({ operation });
++      }),
++  };
++  return { host, script, messages, reads: () => counts.reads, sends: () => counts.sends };
++};
++
++export type LookupService = ReturnType<typeof lookupService>;
++
++const common = (operation: string, effect: "read" | "write") => {
++  const names = effect === "read" ? { class: "read", route: "api" } : { class: "message", route: "send" };
++  return {
++    operation,
++    origin: "lookup:site",
++    ...names,
++    weight: 1,
++    plan: [{ role: effect === "read" ? "operation" : "write", operation, ...names, weight: 1, multiplicity: 1, attempts: 1, handoffs: 1, unit: "call" }],
++    bounds: { requests: 0, calls: 1, operations: { [operation]: 1 } },
++  } as const;
++};
++
++const inHost = Effect.flatMap(SessionExecutor, ({ host }) => (host === undefined ? Effect.die(new Error("The session has no host.")) : Effect.succeed(host)));
++
++const posting: Operation = {
++  ...common("post", "write"),
++  effect: "write",
++  output: Schema.Struct({ id: Schema.String }),
++  needs: () => ["post"],
++  write: (content, handoff) => handoff(Effect.flatMap(inHost, (host) => host.write({ operation: "post", input: content }))),
++};
++
++const finding = (request: string): ReadOperation => ({
++  ...common("findPost", "read"),
++  effect: "read",
++  output: Schema.Struct({}),
++  read: () => Effect.map(Effect.flatMap(inHost, (host) => host.read({ operation: "findPost", input: { request } })), (value) => ({ value })),
++});
++
++export const sendingAgain = (request: string): ReadOperation => ({
++  ...common("post", "read"),
++  read: () => Effect.map(Effect.flatMap(inHost, (host) => Effect.provideService(host.write({ operation: "post", input: { conversation: "c-1", text: "again" } }), Admitted, { claim: request, account: "" })), (value) => ({ value })),
++  effect: "read",
++  output: Schema.Struct({}),
++});
++
++const session: Provider["session"] = (_, ...opened) =>
++  Effect.map(makeSession(...opened), (dispatcherOf) => () =>
++    Effect.succeed({
++      ...dispatcherOf((tool) => (tool === writing ? Effect.succeed(posting) : Effect.die(new Error(`The lookup integration has no tool ${tool}.`)))),
++      lookUp: (tool, lookup) => dispatcherOf(() => Effect.succeed(lookup)).dispatch({ tool, input: {} }),
++    }),
++  );
++
++const offSite = ({ operation }: { readonly operation: string }) => Effect.fail(new OriginDenied({ operation }));
++
++export const lookupEnrolment = ({ host }: LookupService, lookup: Provider["lookup"] | "none" = ({ tool, attempt }) => (tool === writing ? finding(attempt) : undefined)): Enrolment => {
++  const recipe = siteRecipeWith({});
++  const executor: HostedExecutor = { prepare: offSite, read: offSite, write: offSite, host };
++  const provider = Option.getOrThrow(providerIn({ of: () => Option.some(recipe), logoOf: () => Option.some(fixtureLogo) }, integration));
++  Object.assign(provider, { session, ...(lookup === "none" ? {} : { lookup }) });
++  return enrolmentWith(scriptedLease(() => Effect.succeed(executor)).lease, new Map([[integration, recipe]]));
++};
+diff --git a/packages/actions/registry.test.ts b/packages/actions/registry.test.ts
+index 193ea3411931ac4549a0db412bb226efdad06aee..1c5b36d5810f1822df6f63c5aaa173a1eaefa426 100644
+--- a/packages/actions/registry.test.ts
++++ b/packages/actions/registry.test.ts
+@@ -105,6 +105,7 @@ describe("the audience of each action", () => {
+       "integration actions": owner,
+       "attempt show": client,
+       "attempt list": client,
++      "attempt check": client,
+       "tool call": owner,
+       "catalog list": ipc,
+       "catalog call": ipc,
+diff --git a/packages/actions/registry.ts b/packages/actions/registry.ts
+index 5153248028e41d26ef7261439b37bee739d818cb..9e740347870c4c5b5df892ffae24de4956e778ae 100644
+--- a/packages/actions/registry.ts
++++ b/packages/actions/registry.ts
+@@ -487,6 +487,17 @@ export const attemptList = action("attempt list", {
+   error: CatalogError,
+ });
+ 
++export const attemptCheck = action("attempt check", {
++  description:
++    "Checks once whether an earlier write with the state maybe_committed reached the site, by its tool, account and intent id, or by its attempt id. It reads from the site and never sends the write again. If the site has the message, the state becomes committed, and value holds the id, the chat and the time of the message. If the site has none, or the integration cannot look up a write, the state stays maybe_committed, which does not prove that the write was not sent. A write with any other state is returned as it is, without a request to the site. The caller needs its current write grant for the tool and account of that write.",
++  effect: "read",
++  audience: "client",
++  mcp: "client",
++  payload: AttemptRequest,
++  success: AttemptState,
++  error: CatalogError,
++});
++
+ const ToolResult = Schema.Struct({ result: Schema.Json, attemptId: Schema.optionalKey(AttemptId), observation: Schema.optionalKey(Observation) });
+ 
+ const ToolInput = Schema.Record(Schema.String, Schema.Json);
+@@ -703,7 +714,7 @@ export const tailscaleRoute = action("tailscale route", {
+   error: CatalogError,
+ });
+ 
+-export const actions = group(schema, statusShow, settingsShow, settingsSet, clientList, clientGroup, clientAccess, clientGrant, clientRemove, clientDetect, clientSetup, clientConnect, clientUndo, accountList, accountPause, accountResume, accountDisconnect, accountConnect, accountDeleteData, captureDelete, integrationList, integrationRefresh, integrationActions, attemptShow, attemptList, toolCall, catalogList, catalogCall, scheduleShow, scheduleSet, scheduleOff, limitShow, limitSet, settingsExport, settingsImport, activityList, activityDevice, activityWrites, storageShow, storageCheck, storageReclaim, storageRenew, tailscaleShow, tailscaleRoute);
++export const actions = group(schema, statusShow, settingsShow, settingsSet, clientList, clientGroup, clientAccess, clientGrant, clientRemove, clientDetect, clientSetup, clientConnect, clientUndo, accountList, accountPause, accountResume, accountDisconnect, accountConnect, accountDeleteData, captureDelete, integrationList, integrationRefresh, integrationActions, attemptShow, attemptList, attemptCheck, toolCall, catalogList, catalogCall, scheduleShow, scheduleSet, scheduleOff, limitShow, limitSet, settingsExport, settingsImport, activityList, activityDevice, activityWrites, storageShow, storageCheck, storageReclaim, storageRenew, tailscaleShow, tailscaleRoute);
+ 
+ export type Actions = RpcGroup.Rpcs<typeof actions>;
+ 
+@@ -718,7 +729,7 @@ export const nouns = {
+   account: "Lists the accounts on this device.",
+   capture: "Lists and deletes recordings of sites.",
+   integration: "Lists the sites of this version and what each one can do.",
+-  attempt: "Shows what happened to an earlier write.",
++  attempt: "Shows and checks what happened to an earlier write.",
+   tool: "Runs a tool on one of the accounts.",
+   catalog: "Lists and runs the tools the app can use.",
+   schedule: "Shows and sets the active times of an account.",
+diff --git a/packages/core/dispatcher.test.ts b/packages/core/dispatcher.test.ts
+index 91eb0c1892d740cfa51326a3a27b7b0a52fcc28d..d46dbefd09e3a49e5f87f5a1dfadd1294a2df8fb 100644
+--- a/packages/core/dispatcher.test.ts
++++ b/packages/core/dispatcher.test.ts
+@@ -1494,8 +1494,8 @@ describe("the dispatcher over the journal and the session executor", () => {
+         ),
+       );
+     expect(await Promise.all([run("message.send"), run("conversation.live")])).toEqual([
+-      { resumed: { tool: "message_send", attempt: { state: "pending" }, settledAt: null }, recovered: { tool: "message_send", attempt: { state: "maybe_committed", retry: "check_first" }, settledAt: start + 2000 } },
+-      { resumed: { tool: "message_send", attempt: { state: "pending" }, settledAt: null }, recovered: { tool: "message_send", attempt: { state: "not_sent", retry: "as_is" }, settledAt: start + 2000 } },
++      { resumed: { id: expect.any(String), tool: "message_send", attempt: { state: "pending" }, settledAt: null }, recovered: { id: expect.any(String), tool: "message_send", attempt: { state: "maybe_committed", retry: "check_first" }, settledAt: start + 2000 } },
++      { resumed: { id: expect.any(String), tool: "message_send", attempt: { state: "pending" }, settledAt: null }, recovered: { id: expect.any(String), tool: "message_send", attempt: { state: "not_sent", retry: "as_is" }, settledAt: start + 2000 } },
+     ]);
+   });
+ 
+diff --git a/packages/core/journal.ts b/packages/core/journal.ts
+index 6606db05abd4a371f4bbdbcb0adde1393d6575cb..dfcceff74a130eff4e02f5fa79d381b68c04b8a6 100644
+--- a/packages/core/journal.ts
++++ b/packages/core/journal.ts
+@@ -612,8 +612,8 @@ export const makeJournal = (sql: SqlClient.SqlClient, options: JournalOptions =
+ 
+   const attemptByIntent = (account: string, scope: string, intent: string) =>
+     Effect.map(
+-      sql<{ readonly tool: string | null; readonly attempt: string; readonly settled_at: number | null }>`SELECT tool, attempt, settled_at FROM claim WHERE account = ${account} AND scope = ${scope} AND intent = ${intent}`,
+-      ([row]) => Option.map(Option.fromNullishOr(row), ({ tool, attempt, settled_at }) => ({ tool, attempt: decodeAttempt(attempt), settledAt: settled_at })),
++      sql<{ readonly id: string; readonly tool: string | null; readonly attempt: string; readonly settled_at: number | null }>`SELECT id, tool, attempt, settled_at FROM claim WHERE account = ${account} AND scope = ${scope} AND intent = ${intent}`,
++      ([row]) => Option.map(Option.fromNullishOr(row), ({ id, tool, attempt, settled_at }) => ({ id, tool, attempt: decodeAttempt(attempt), settledAt: settled_at })),
+     );
+ 
+   const accountsOf = (scope: string, intent: string) =>
