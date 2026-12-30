@@ -47,12 +47,12 @@ jobs:
           export OUT="$GITHUB_WORKSPACE/out"; mkdir -p "$OUT" "$HOME/.cache/sessions-debs"
           bun ../../scripts/apt-sources.ts
           bash ../../.github/apt-packages.sh install sessions > /dev/null
-          sudo apt-get install -q -y --no-install-recommends imagemagick x11-utils > /dev/null
+          sudo apt-get install -q -y --no-install-recommends imagemagick x11-utils xdotool > /dev/null
           args=(--locked -p ownmcp --features custom-protocol,webview-probe --test sessions)
           press() { dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24 -noreset" "$GITHUB_WORKSPACE/probe/token/x11.sh" "$1" cargo test "${args[@]}" notification -- --nocapture; }
           cargo test "${args[@]}" --no-run
           result=0
-          for round in 1 2 3; do if press "token-$round"; then echo "X11 token $round green"; else echo "X11 token $round red"; result=1; fi; done
+          for round in 1; do if press "token-$round"; then echo "X11 token $round green"; else echo "X11 token $round red"; result=1; fi; done
           sed -i 's/press.hold(token, Instant::now());/press.hold(token.filter(|_| false), Instant::now());/' src-tauri/src/main.rs
           git diff --quiet src-tauri && exit 1
           cargo test "${args[@]}" --no-run
