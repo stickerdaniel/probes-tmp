@@ -1,0 +1,70 @@
+name: a2-checks
+on:
+  push:
+    branches: [probe/ownmcp-a2-checks]
+concurrency:
+  group: probe/ownmcp-a2-checks
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: moved checks, ref: 96cb6a62b7e529a2d7ed9caf6f3ac63f2a23116b, kind: checks }
+          - { name: moved tests, ref: 96cb6a62b7e529a2d7ed9caf6f3ac63f2a23116b, kind: tests, files: ./apps/engine/src/client-connect.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/device-actions.test.ts ./apps/engine/src/clients/ }
+          - { name: moved interface, ref: 96cb6a62b7e529a2d7ed9caf6f3ac63f2a23116b, kind: interface }
+          - { name: places checks, ref: 57c9bcd004ff70327064f975f77cc0418deb3e4a, kind: checks }
+          - { name: places tests, ref: 57c9bcd004ff70327064f975f77cc0418deb3e4a, kind: tests, files: ./apps/engine/src/client-connect.test.ts ./apps/engine/src/clients/bundle.test.ts ./packages/actions/reports.test.ts }
+          - { name: places interface, ref: 57c9bcd004ff70327064f975f77cc0418deb3e4a, kind: interface }
+          - { name: joined types, ref: 57c9bcd004ff70327064f975f77cc0418deb3e4a, with: 96cb6a62b7e529a2d7ed9caf6f3ac63f2a23116b, kind: types }
+    name: ${{ matrix.name }}
+    concurrency:
+      group: ${{ format('slot-linux-{0}', fromJSON('[13,6,11,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: "${{ matrix.ref }}", persist-credentials: false, fetch-depth: "${{ matrix.with && '0' || '1' }}" }
+      - if: matrix.with
+        run: |
+          git fetch -q origin ${{ matrix.with }}
+          git -c user.name=probe -c user.email=probe@example.com merge --no-edit ${{ matrix.with }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - if: matrix.kind == 'checks' || matrix.kind == 'types'
+        run: bun run typecheck
+      - if: "!cancelled() && matrix.kind == 'checks'"
+        run: bun run lint
+      - if: "!cancelled() && matrix.kind == 'checks'"
+        run: bun run check:boundaries
+      - if: "!cancelled() && matrix.kind == 'checks'"
+        run: bun run check:api
+      - if: "!cancelled() && matrix.kind == 'checks'"
+        run: bun run check:desktop
+      - if: matrix.kind == 'tests' || matrix.kind == 'interface'
+        run: |
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: matrix.kind == 'tests'
+        run: bun run test ${{ matrix.files }}
+      - if: "!cancelled() && matrix.kind == 'tests'"
+        run: bun run e2e:connect-client
+      - if: matrix.kind == 'interface'
+        working-directory: apps/desktop
+        run: bun run playwright install --with-deps chromium webkit
+      - if: matrix.kind == 'interface'
+        run: |
+          bash .github/chrome-stable.sh
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash .github/with-openbox.sh bun run e2e:interface cases/assistants.ts --workers=4
+      - if: "!cancelled() && matrix.kind == 'interface'"
+        working-directory: apps/desktop
+        run: bun run e2e e2e/assistant-disconnect.e2e.ts --workers=4
