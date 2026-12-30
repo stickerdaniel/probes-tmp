@@ -4,6 +4,7 @@ FAULTS = {
     "page-over-an-older-version": ("windows/installer.nsi", "Page custom PageReinstallUnlessOlder PageLeaveReinstall", "Page custom PageReinstall PageLeaveReinstall"),
     "no-page-over-the-same-version": ("windows/installer.nsi", "${IfThen} $VersionCompareResult = 1 ${|} Abort ${|}", "${IfThen} $VersionCompareResult >= 0 ${|} Abort ${|}"),
     "refused-in-silence-alone": ("windows/installer.nsi", "    ${If} $VersionCompareResult = -1\n      ${If} ${Silent}", "    ${If} $VersionCompareResult = -1\n    ${AndIf} ${Silent}\n      ${If} ${Silent}"),
+    "refused-at-the-first-installation": ("windows/installer.nsi", "    ${If} $VersionCompareResult = -1\n      ${If} ${Silent}", "    ${If} $ExistingVersion == \"\"\n    ${AndIfNot} ${Silent}\n      Abort\n    ${EndIf}\n    ${If} $VersionCompareResult = -1\n      ${If} ${Silent}"),
     "older-over-newer": ("tauri.release.json", '"allowDowngrades": false', '"allowDowngrades": true'),
 }
 name, old, new = FAULTS[sys.argv[1]]
