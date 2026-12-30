@@ -127,8 +127,7 @@ const steps = {
   },
   start: async () => {
     if (fault === "start") fs.copyFileSync(path.join(process.env.SystemRoot, "System32", "where.exe"), program("ownmcp-engine.exe"));
-    const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9333" };
-    shell = spawn(program("ownmcp-desktop.exe"), [], { env, stdio: ["ignore", "ignore", "pipe"] });
+    shell = spawn(program("ownmcp-desktop.exe"), [], { stdio: ["ignore", "ignore", "pipe"] });
     createInterface({ input: shell.stderr }).on("line", (line) => console.log(`  app: ${line}`));
     browser = await until("The window of OwnMCP", () => chromium.connectOverCDP("http://127.0.0.1:9333").catch(() => undefined), 90_000);
     page = await until("The page of OwnMCP", () => browser.contexts().flatMap((context) => context.pages()).find((each) => each.url().includes("tauri.localhost")));
