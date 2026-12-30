@@ -6,7 +6,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const [setup, repository, layout, fault = "none"] = process.argv.slice(2);
+const [setup, repository, layout, fault = "none", part = "whole"] = process.argv.slice(2);
 const { chromium } = createRequire(path.join(repository, "apps", "desktop", "package.json"))("@playwright/test");
 
 const { LOCALAPPDATA: local, APPDATA: roaming, RUNNER_TEMP: temp } = process.env;
@@ -139,7 +139,7 @@ const steps = {
     await page.getByRole("button", { name: "Add account", exact: true }).click();
     await press("Connect");
     const connected = () => cli("account", "list").stdout.includes('"active"');
-    await until("The signed-in account", connected, 120_000);
+    await until("The signed-in account", connected, 60_000);
     await page.getByRole("listitem").filter({ hasText: "Connected" }).first().waitFor({ timeout: 30_000 });
   },
   connect: async () => {
@@ -171,6 +171,20 @@ const steps = {
     check("OwnMCP has the time of the read", profile()?.answeredAt !== undefined, profile());
     await press("Done");
   },
+  restarted: async () => {
+    await until("The engine after the restart", () => cli("status", "show").status === 0, 120_000);
+    check("OwnMCP started by itself", ran("tasklist.exe", ["/FI", "IMAGENAME eq ownmcp-desktop.exe", "/NH"]).stdout.includes("ownmcp-desktop.exe"), "");
+    shell = spawn(program("ownmcp-desktop.exe"), [], { stdio: "ignore" });
+    browser = await until("The window of OwnMCP", () => chromium.connectOverCDP("http://127.0.0.1:9333").catch(() => undefined), 90_000);
+    page = await until("The page of OwnMCP", () => browser.contexts().flatMap((context) => context.pages()).find((each) => each.url().includes("tauri.localhost")));
+    launch = JSON.parse(fs.readFileSync(path.join(extension, "manifest.json"), "utf8")).server.mcp_config;
+    const answered = profile()?.answeredAt;
+    check("Claude is still connected", answered !== undefined && profile().disconnected !== true, profile());
+    const seen = await reads(launch);
+    check("the same program still gets the tools and a conversation", seen.tools > 0 && seen.read, seen);
+    check("OwnMCP has a newer read", profile().answeredAt > answered, profile());
+    await section("Assistants");
+  },
   disconnect: async () => {
     if (fault === "disconnect") await lock(bundle);
     await page.locator("[data-location]").getByRole("listitem").getByRole("link").first().click();
@@ -199,30 +213,40 @@ const steps = {
   },
 };
 
+const state = path.join(temp, "before.json");
 fs.mkdirSync(pictures, { recursive: true });
-fs.mkdirSync(path.dirname(places.program), { recursive: true });
-fs.copyFileSync(path.join(temp, "stand-in.exe"), places.program);
-if (places.folder !== undefined) fs.mkdirSync(places.folder, { recursive: true });
-fs.mkdirSync(path.dirname(settings), { recursive: true });
-fs.writeFileSync(settings, theirs);
-before = claudeState();
+if (part === "second") before = JSON.parse(fs.readFileSync(state, "utf8"));
+else {
+  fs.mkdirSync(path.dirname(places.program), { recursive: true });
+  fs.copyFileSync(path.join(temp, "stand-in.exe"), places.program);
+  if (places.folder !== undefined) fs.mkdirSync(places.folder, { recursive: true });
+  fs.mkdirSync(path.dirname(settings), { recursive: true });
+  fs.writeFileSync(settings, theirs);
+  before = claudeState();
+  fs.writeFileSync(state, JSON.stringify(before));
+}
+const parts = { whole: ["setup", "start", "account", "connect", "use", "disconnect", "remove"], first: ["setup", "start", "account", "connect", "use"], second: ["restarted", "disconnect", "remove"] };
 
 let red;
-for (const [at, [name, step]] of Object.entries(steps).entries()) {
+for (const [at, name] of parts[part].entries()) {
   const start = Date.now();
   console.log(`${name}`);
   try {
-    await step();
+    await steps[name]();
     console.log(`GREEN ${name} ${((Date.now() - start) / 1000).toFixed(1)} s`);
   } catch (error) {
     red = name;
     console.log(`RED ${name} ${((Date.now() - start) / 1000).toFixed(1)} s: ${error.message}`);
   }
-  await page?.screenshot({ path: path.join(pictures, `${layout}-${fault}-${at + 1}-${name}.png`), timeout: 5_000 }).catch(() => undefined);
-  if (red !== undefined) break;
+  await page?.screenshot({ path: path.join(pictures, `${layout}-${fault}-${part}-${at + 1}-${name}.png`), timeout: 5_000 }).catch(() => undefined);
+  if (red !== undefined) {
+    const log = path.join(local, "dev.ownmcp.desktop", "logs", "engine.log");
+    if (fs.existsSync(log)) console.log(fs.readFileSync(log, "utf8").split("\n").slice(-25).map((line) => `  engine: ${line}`).join("\n"));
+    break;
+  }
 }
 for (const child of held) child.kill();
-for (const name of ["ownmcp-desktop.exe", "ownmcp-stdio.exe", "ownmcp-engine.exe"]) ran("taskkill.exe", ["/F", "/T", "/IM", name]);
+if (part !== "first") for (const name of ["ownmcp-desktop.exe", "ownmcp-stdio.exe", "ownmcp-engine.exe"]) ran("taskkill.exe", ["/F", "/T", "/IM", name]);
 const wanted = { none: undefined, settings: "connect" };
 const expected = fault in wanted ? wanted[fault] : fault;
 console.log(red === expected ? `AS EXPECTED: ${red ?? "every step is green"}` : `NOT AS EXPECTED: red at ${red ?? "no step"}, expected ${expected ?? "no red step"}`);
