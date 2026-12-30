@@ -18,7 +18,7 @@ defaults:
 jobs:
   fix:
     concurrency:
-      group: slot-linux-7
+      group: slot-linux-8
       queue: max
     runs-on: windows-latest
     timeout-minutes: 70
@@ -72,6 +72,10 @@ jobs:
         if: always()
         working-directory: apps/desktop
         run: cargo test --locked -p ownmcp --features custom-protocol --test explorer -- --nocapture
+      - name: Open OwnMCP again after its message
+        if: always()
+        run: |
+          APP="$(cygpath -w "$PWD/apps/desktop/target/debug/ownmcp.exe")" bun "$RUNNER_TEMP/probe/start.ts" refused 2
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         if: always() && steps.cache.outputs.cache-matched-key == ''
         with:

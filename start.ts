@@ -13,6 +13,12 @@ const kernel = dlopen("kernel32.dll", {
   SetInformationJobObject: { args: ["ptr", "i32", "ptr", "u32"], returns: "i32" },
   AssignProcessToJobObject: { args: ["ptr", "ptr"], returns: "i32" },
 }).symbols;
+const user = dlopen("user32.dll", {
+  FindWindowW: { args: ["ptr", "ptr"], returns: "ptr" },
+  PostMessageW: { args: ["ptr", "u32", "u64", "i64"], returns: "i32" },
+}).symbols;
+const title = Buffer.from("OwnMCP cannot start\0", "utf16le");
+const message = () => user.FindWindowW(null, ptr(title));
 const nt = dlopen("ntdll.dll", { NtSuspendProcess: { args: ["ptr"], returns: "i32" }, NtResumeProcess: { args: ["ptr"], returns: "i32" } }).symbols;
 void CString;
 
@@ -63,9 +69,9 @@ const clean = async (fresh: boolean) => {
       }
 };
 
-const start = (args: string[] = []) => {
+const start = (args: string[] = [], env: Record<string, string> = {}) => {
   const at = performance.now();
-  const child = Bun.spawn([app, ...args], { stdin: "ignore", stdout: "ignore", stderr: "pipe" });
+  const child = Bun.spawn([app, ...args], { stdin: "ignore", stdout: "ignore", stderr: "pipe", env: { ...process.env, ...env } });
   const lines: string[] = [];
   void (async () => {
     let rest = "";
@@ -249,6 +255,36 @@ if (mode === "slow") {
     withProcess(only.child.pid, (handle) => (joined = kernel.AssignProcessToJobObject(job, handle)));
     const ok = await only.wait(100_000);
     say(`first start with ${percent} % of ${navigator.hardwareConcurrency} cores, new profile ${fresh}`, `limited ${set} ${joined}, started ${ok} ${only.lines.find((line) => line.endsWith(": started"))}`);
+  }
+}
+
+const shows = async (open: boolean, ms: number) => {
+  for (const limit = performance.now() + ms; performance.now() < limit; await Bun.sleep(50)) if (!!message() === open) return true;
+  return false;
+};
+if (mode === "refused") {
+  fs.mkdirSync("no-runtime", { recursive: true });
+  const refused = async () => {
+    await clean(false);
+    const first = start([], { WEBVIEW2_BROWSER_EXECUTABLE_FOLDER: path.resolve("no-runtime") });
+    const shown = await shows(true, 60_000);
+    return { first, shown };
+  };
+  const report = (name: string, works: boolean, text: string) => console.log(`::${works ? "notice" : "warning"} title=${name}::${works ? "works" : "FAILS"}, ${text}`);
+  {
+    const { first, shown } = await refused();
+    const posted = user.PostMessageW(message(), 0x10, 0, 0);
+    const code = await Promise.race([first.child.exited, Bun.sleep(10_000).then(() => "none")]);
+    const again = start();
+    const ok = await again.wait(60_000);
+    report("start after the closed message", shown && code === 1 && ok, `message ${shown}, closed ${posted}, first exit ${code} ${JSON.stringify(first.lines)}, next started ${ok} ${JSON.stringify(again.lines)}`);
+  }
+  for (const args of [[], ["ownmcp://settings"]]) {
+    const { first, shown } = await refused();
+    const at = performance.now();
+    const click = start(args);
+    const ok = await click.wait(30_000);
+    report(`click ${JSON.stringify(args)} while the message is open`, shown && ok, `message ${shown}, first alive ${first.child.exitCode === null}, click started ${ok} exit ${click.child.exitCode} after ${Math.round(performance.now() - at)} ms ${JSON.stringify(click.lines)}, first ${JSON.stringify(first.lines)}`);
   }
 }
 await clean(false);
