@@ -14,10 +14,10 @@ env:
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: "0"
 jobs:
-  checks:
-    name: registry launch
+  scripts:
+    name: scripts
     concurrency:
-      group: slot-linux-8
+      group: slot-linux-12
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -44,6 +44,30 @@ jobs:
         run: bun run typecheck && bun run check:desktop
       - name: The actions, their commands and the registry of the engine
         run: bun test --timeout 60000 packages/actions api apps/engine/src/registry.test.ts apps/engine/src/faces.test.ts
+  rust:
+    name: rust
+    concurrency:
+      group: slot-linux-9
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 4b7a259aebacbf9f979d0bea7cad237f8da81a65
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: |
+          test "$(git rev-parse HEAD)" = 4b7a259aebacbf9f979d0bea7cad237f8da81a65
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+          bun install --frozen-lockfile --ignore-scripts
+          bun run --cwd apps/desktop build
       - name: Clippy
         working-directory: apps/desktop
         run: cargo clippy --locked -p ownmcp -p ownmcp-trust --all-targets
@@ -59,6 +83,30 @@ jobs:
           tail -25 "$RUNNER_TEMP/fault.log"
           grep -q 'assertion `left == right` failed' "$RUNNER_TEMP/fault.log"
           git checkout src-tauri/src/registry.rs
+  branch:
+    name: builds of the branch
+    concurrency:
+      group: slot-linux-10
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 4b7a259aebacbf9f979d0bea7cad237f8da81a65
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: |
+          test "$(git rev-parse HEAD)" = 4b7a259aebacbf9f979d0bea7cad237f8da81a65
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+          bun install --frozen-lockfile --ignore-scripts
+          bun run --cwd apps/desktop build
       - name: Which builds the guards let through, on this commit and on main
         working-directory: apps/desktop
         env:
@@ -91,7 +139,54 @@ jobs:
           drill 'branch, release, update-drill, test registry root' 'exit 0'
           cp "$fixtures/root.json" ../../release/tuf/root.json
           row 'branch, release, both test roots' 'exit 101, updates guard' --release
-          git checkout -q -- ../../release
+          exit "$wrong"
+  main:
+    name: builds of main
+    concurrency:
+      group: slot-linux-11
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 4b7a259aebacbf9f979d0bea7cad237f8da81a65
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: |
+          test "$(git rev-parse HEAD)" = 4b7a259aebacbf9f979d0bea7cad237f8da81a65
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+          bun install --frozen-lockfile --ignore-scripts
+          bun run --cwd apps/desktop build
+      - name: Which builds the guards let through, on this commit and on main
+        working-directory: apps/desktop
+        env:
+          MAIN: 8ce8a740b5ae67ba0ccffde05440ddc247ceb274
+        run: |
+          wrong=0
+          registry='release/registry/root.json is the placeholder'
+          updates='release/tuf/root.json is the placeholder'
+          fixtures="$GITHUB_WORKSPACE/release/tuf/fixtures"
+          row() {
+            local name=$1 wanted=$2 code=0 found
+            shift 2
+            cargo check --locked -p ownmcp "$@" > "$RUNNER_TEMP/row.log" 2>&1 || code=$?
+            found="exit $code"
+            if grep -q "$registry" "$RUNNER_TEMP/row.log"; then found+=", registry guard"; fi
+            if grep -q "$updates" "$RUNNER_TEMP/row.log"; then found+=", updates guard"; fi
+            echo "$name | $found" | tee -a "$RUNNER_TEMP/rows.txt"
+            if [ "$found" != "$wanted" ]; then echo "::error::$name: wanted $wanted"; tail -30 "$RUNNER_TEMP/row.log"; wrong=1; fi
+          }
+          drill() {
+            OWNMCP_DRILL_ROOT="$fixtures/root.json" OWNMCP_DRILL_METADATA=http://127.0.0.1:1/metadata/ OWNMCP_DRILL_TARGETS=http://127.0.0.1:1/targets/ row "$@" --release --features update-drill
+          }
+          both='exit 101, registry guard, updates guard'
           git fetch -q --depth 1 origin "$MAIN"
           git checkout -q "$MAIN"
           test "$(git rev-parse HEAD)" = "$MAIN"
