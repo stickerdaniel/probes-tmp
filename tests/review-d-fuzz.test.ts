@@ -46,6 +46,8 @@ const run = (seed: number) => {
             log.push(`${step} activate ${tab}`);
             touched.add(tab);
             made.activate(tab);
+            const page = made.pages.get(tab);
+            if (page !== undefined) made.pages.set(tab, { ...page, lastAccessed: 1_000_000 + step });
           } else if (what === "discard" && own.length > 0) {
             const tab = pick(own);
             log.push(`${step} discard ${tab} -> ${made.discard(tab)}`);
