@@ -1,0 +1,72 @@
+name: windows build
+on:
+  workflow_dispatch:
+  push:
+    branches: [probe/ownmcp-windows-round]
+    paths: [probe/test-build.patch]
+concurrency:
+  group: probe/ownmcp-windows-round-build
+  cancel-in-progress: true
+permissions:
+  actions: read
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    concurrency:
+      group: slot-linux-2
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 2c5de4b4facd0d53611317ef719e6c18bdb18055, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: .probe, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - name: Apply the test build
+        run: |
+          mv .probe "$RUNNER_TEMP/probe"
+          git apply --ignore-whitespace "$RUNNER_TEMP/probe/probe/test-build.patch"
+          git diff --stat
+      - name: Tools
+        run: |
+          bun scripts/rust-toolchain.ts
+          bun install --frozen-lockfile --ignore-scripts
+          echo "NSIS_PATH=$(bun scripts/release/nsis.ts install "$RUNNER_TEMP")" >> "$GITHUB_ENV"
+      - name: Native parts
+        run: |
+          export CC=clang
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: Engine
+        run: |
+          bun run build:engine
+          cd apps/desktop/src-tauri
+          mkdir -p binaries native
+          cp ../../engine/dist/ownmcp-engine.exe binaries/ownmcp-engine-x86_64-pc-windows-msvc.exe
+          cp ../../../packages/sqlcipher/build/*/sqlcipher.node native/ownmcp-sqlcipher.node
+          cp ../../../packages/icu/build/*-*/ownmcp-icu.dll native/ownmcp-icu.dll
+          cp ../../../packages/icu/build/assets/icudt79l.dat native/icudt79l.dat
+          cp ../../engine/dist/ownmcp.exe ../../engine/dist/ownmcp-stdio.exe native/
+          echo '{"bundle":{"resources":{"native/ownmcp-sqlcipher.node":"ownmcp-sqlcipher.node","native/ownmcp-icu.dll":"ownmcp-icu.dll","native/icudt79l.dat":"icudt79l.dat","native/ownmcp.exe":"ownmcp.exe","native/ownmcp-stdio.exe":"ownmcp-stdio.exe"}}}' > "$RUNNER_TEMP/native.json"
+      - name: Package
+        run: |
+          bun scripts/release/test-registry.ts "$RUNNER_TEMP/registry"
+          cd apps/desktop
+          bun run tauri icon src-tauri/icons/macos/app-icon.png --output "$RUNNER_TEMP/macos-icons"
+          cp "$RUNNER_TEMP/macos-icons/icon.icns" src-tauri/icons/macos/icon.icns
+          bun run tauri build --ci --no-sign --config src-tauri/tauri.release.json --config "$RUNNER_TEMP/native.json" --bundles nsis --features fixture-root -- --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: setup
+          path: apps/desktop/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7
