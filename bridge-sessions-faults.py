@@ -12,6 +12,7 @@ B = "apps/engine/src/bridge/"
 STORE, REMOTE, SERVING, WIRE, MIGRATE = (B + n for n in ("session-store.ts", "remote.ts", "serving.ts", "wire.ts", "migrate.ts"))
 WORKER, POOL = B + "worker.ts", B + "pool.ts"
 ERASERS = "apps/engine/src/account-erasers.ts"
+LIFECYCLE = "apps/engine/src/account-lifecycle.ts"
 SAVED, DELETION, CHAT = (B + n for n in ("session-store.test.ts", "session-deletion.test.ts", "chat.test.ts"))
 
 ONE_FRAME = [
@@ -59,6 +60,13 @@ FAULTS = [
     ], SAVED, "waits for the lock"),
     ("17 sends a changed session of 3 MiB as one frame", ONE_FRAME, SAVED, "of 3 MiB is changed whole"),
     ("18 saves the number in a second transaction", [(STORE, '          yield* put(sql, "format", "", format);\n', ""), (STORE, "          if (!isCurrent()) return yield* new WriterRetired();\n        }),\n      ),\n", '          if (!isCurrent()) return yield* new WriterRetired();\n        }),\n      ).pipe(Effect.andThen(put(sql, "format", "", format)), Effect.asVoid),\n')], SAVED, "is whole on one side of the commit"),
+    ("20 leaves the session at a disconnect", [(LIFECYCLE, "Effect.andThen(logged(account)(stores.retire(account)), stores.endSession(account))", "logged(account)(stores.retire(account))")], DELETION, "deletes its session once its worker has ended"),
+    ("20 deletes the session before the worker has ended", [(LIFECYCLE, "Effect.andThen(lease.retire(account), Effect.andThen(logged(account)(stores.retire(account)), stores.endSession(account)))", "Effect.andThen(Effect.andThen(stores.endSession(account), lease.retire(account)), logged(account)(stores.retire(account)))")], DELETION, "deletes also what its worker saved last"),
+    ("20 forgets a disconnect that a kill cut short", [("apps/engine/src/daemon.ts", "    yield* Effect.exit(endSessions);\n", "")], DELETION, "that a kill cut short after the end of its worker"),
+    ("20 hides a failed deletion", [(LIFECYCLE, "stores.endSession(account))", "Effect.ignore(stores.endSession(account)))")], DELETION, "behind a locked key store fails, and deletes the session in the same run"),
+    ("20 tries a failed deletion at the next start alone", [("apps/engine/src/platform.ts", "() => leftover.open)", "() => Effect.void)")], DELETION, "behind a locked key store fails, and deletes the session in the same run"),
+    ("20 records no failed deletion", [("apps/engine/src/daemon.ts", "    yield* Effect.exit(endSessions);\n", ""), ("apps/engine/src/daemon.ts", "    for (const account of yield* fence.erasures) yield* Effect.exit(finish(account));\n", "")], DELETION, "behind a locked key store fails, and deletes the session at the next start"),
+    ("20 deletes the session at a pause", [(LIFECYCLE, "rest: lease.rest,", "rest: (account) => Effect.andThen(lease.rest(account), Effect.ignore(stores.endSession(account))),")], DELETION, "keeps its session"),
     ("19 opens a newer format as readable", [(STORE, "if (Result.isFailure(steps)) return yield* new SessionClosed", "if (Result.isFailure(steps)) return [];\n      if (Result.isFailure(steps)) return yield* new SessionClosed")], SAVED, "of a newer app"),
 ]
 
