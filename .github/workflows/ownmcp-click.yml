@@ -1,0 +1,65 @@
+name: click window
+on:
+  push:
+    branches: [probe/ownmcp-click]
+permissions:
+  contents: read
+concurrency:
+  group: click-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  cells:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {"name": "windows", "os": "windows-latest", "cells": "1:chrome:alone:0:1 4:app:click:2"}
+          - {"name": "macos", "os": "macos-latest", "cells": "1:chrome:alone:0:1 4:app:click:2"}
+    name: ${{ matrix.name }}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[13,1,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 3715a9a609acafd44d09235bf4cbab257d4802d9
+          persist-credentials: false
+          path: repo
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: bun install --frozen-lockfile --ignore-scripts
+      - working-directory: repo
+        run: bash .github/chrome-stable.sh
+      - if: runner.os == 'Linux'
+        run: sudo apt-get install -y -q --no-install-recommends xvfb openbox x11-utils x11-xserver-utils xauth xdotool xterm >/dev/null
+      - if: runner.os == 'macOS'
+        run: |
+          swiftc -O -suppress-warnings probe/click-window/hand.swift -o "$RUNNER_TEMP/hand"
+          echo "PROBE_HAND=$RUNNER_TEMP/hand" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/hand" trusted
+          "$RUNNER_TEMP/hand" windows
+          sw_vers
+      - name: Cells
+        env:
+          CELLS: ${{ matrix.cells }}
+          REPO: ${{ github.workspace }}/repo
+          PROBE_FILES: ${{ github.workspace }}/probe/click-window
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash repo/.github/with-openbox.sh bash probe/click-window/cells.sh
+          else
+            bash probe/click-window/cells.sh
+          fi
