@@ -44,7 +44,7 @@ const app = async () => { start(join(root, "ownmcp-desktop.exe")).unref(); const
 const lines = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split(/\r?\n/).map((l) => l.split(" ").slice(1).join(" ")) : []);
 const update = ["/S", "/UPDATE", "/R", "/ARGS", "--background"];
 const report = async (kind, name, done, wanted, more = {}) => say(kind, "|", name, "|", { ...done, files: files(), answers: await answers(wanted), olds: olds(), runOnce: runOnce().length, ...more });
-const holds = (file, sharing) => spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `$f = $null; $end = (Get-Date).AddSeconds(90); while ($f -eq $null -and (Get-Date) -lt $end) { try { $f = [IO.File]::Open('${file}', 'Open', 'Read', '${sharing}') } catch {} }; 'held'; Start-Sleep 90`], { stdio: ["ignore", "pipe", "ignore"] });
+const holds = (file, sharing, after = file) => spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `$f = $null; $end = (Get-Date).AddSeconds(90); while ($f -eq $null -and (Get-Date) -lt $end) { if (-not [IO.File]::Exists('${after}')) { continue }; try { $f = [IO.File]::Open('${file}', 'Open', 'Read', '${sharing}') } catch {} }; 'held'; Start-Sleep 90`], { stdio: ["ignore", "pipe", "ignore"] });
 const cases = {
   "nothing runs": async (kind, name) => report(kind, name, await setup(`${kind}-2`, ...update), "v2"),
   "a click with a connected assistant": async (kind, name) => {
@@ -115,17 +115,17 @@ const cases = {
     const outward = inward.toReversed();
     const here = (f) => existsSync(join(root, f));
     const steps = [
-      ...outward.map((file, k) => ({ at: `aside ${k}`, file: join(root, file), reached: () => existsSync(join(root, "ownmcp-put-back-1.cmd")) && olds().length === k && runOnce().length > 0 })),
+      ...outward.map((file, k) => ({ at: `aside ${k}`, file: join(root, file), after: k === 0 ? join(root, "ownmcp-new", file) : undefined, reached: () => existsSync(join(root, "ownmcp-put-back-1.cmd")) && olds().length === k && runOnce().length > 0 })),
       ...inward.map((file, k) => ({ at: `in ${k}`, file: join(root, "ownmcp-new", file), reached: () => olds().length === 7 && inward.every((f, i) => here(f) === i < k) })),
       { at: "after the last, then the logon", file: join(root, "ownmcp-put-back-1.cmd"), wanted: "v2", reached: () => olds().length === 7 && inward.every(here) },
       { at: "after the last, then a setup that fails", file: join(root, "ownmcp-put-back-1.cmd"), wanted: "v2", fails: true, reached: () => olds().length === 7 && inward.every(here) },
       ...inward.map((file, k) => ({ at: `back ${k}`, file: join(root, `${file}.1.old`), extra: join(root, "ownmcp-new", "ownmcp-desktop.exe"), back: true, reached: () => olds().length === 7 - k && existsSync(join(root, "ownmcp-new", "ownmcp-engine.exe")) && inward.every((f, i) => here(f) === i < k) })),
     ];
     let armed;
-    for (const { at: step, file, reached, wanted = "v1", extra, fails, back: isBack } of steps) {
+    for (const { at: step, file, after, reached, wanted = "v1", extra, fails, back: isBack } of steps) {
       if (files() !== "1111111") await reset(kind);
-      const blockers = [file, extra].filter(Boolean).map((f) => holds(f, "ReadWrite"));
-      if (existsSync(file)) await new Promise((ok) => blockers[0].stdout.once("data", ok));
+      const blockers = [file, extra].filter(Boolean).map((f) => holds(f, "ReadWrite", after));
+      if (after === undefined && existsSync(file)) await new Promise((ok) => blockers[0].stdout.once("data", ok));
       else await delay(1500);
       const child = spawn(join(setups, `${kind}-2.exe`), update, { stdio: "ignore" });
       const until = Date.now() + 40000;
