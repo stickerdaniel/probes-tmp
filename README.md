@@ -22,14 +22,16 @@ curl -fsSL https://raw.githubusercontent.com/stickerdaniel/probes-tmp/main/slots
 - The command leaves out `guard.yml`, the guard has a place of its own.
 - After a change to `slots.py`, run `python3 test_slots.py`.
 
-## Desktop suites
+## Suites and checks
 
-One command runs a desktop suite of `ownmcp/ownmcp` at a branch or a commit. It writes the workflow with its slots, pushes `probe/ownmcp-suite-<name>` and prints the run.
+One command runs a desktop suite or checks of `ownmcp/ownmcp` at a pushed branch or commit. It writes the workflow with its slots, pushes `probe/ownmcp-suite-<name>` and prints the run.
 
 ```sh
 python3 suite.py my-change member/my-change interface cases/assistants.ts
 python3 suite.py my-change member/my-change e2e deletion.e2e.ts --project webkit --system linux macos
 python3 suite.py my-change member/my-change e2e --parts 4
+python3 suite.py my-change member/my-change checks --run 'bun run typecheck' --run 'bun --bun eslint .'
+python3 suite.py my-change member/my-change faults --faults faults.py --run 'bun test scripts/changelog.test.ts' --parts 4
 python3 suite.py my-change --remove
 ```
 

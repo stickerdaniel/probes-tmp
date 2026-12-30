@@ -1,5 +1,8 @@
 import json
 import pathlib
+import subprocess
+import sys
+import tempfile
 import unittest
 
 import slots
@@ -32,6 +35,21 @@ class Suite(unittest.TestCase):
         for kind, given in (("browser", {"parts": 2}), ("interface", {"projects": ["webkit"]}), ("e2e", {"files": ["a.ts'; id"]})):
             with self.assertRaises(suite.Refused):
                 flow(kind, **given)
+
+    def test_each_check_gets_a_job_with_a_slot(self):
+        text = suite.checks(pathlib.Path("suites/checks.yml").read_text(), "try", COMMIT, ["bun run typecheck", "bun run lint"])
+        self.assertIn("index: [0, 1]", text)
+        stamped = slots.stamp(text, "suite.yml", "probe/ownmcp-suite-try", None)
+        self.assertEqual(slots.problems("suite.yml", "probe/ownmcp-suite-try", lambda _: stamped), [])
+
+    def test_plant_names_the_missed_fault(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = pathlib.Path(folder)
+            (home / "code.txt").write_text("one two\n")
+            (home / "faults.py").write_text("F = {'seen': ('code.txt', 'one', 'x'), 'unseen': ('code.txt', 'two', 'x'), 'gone': ('code.txt', 'three', 'x')}")
+            done = subprocess.run([sys.executable, pathlib.Path("suites/plant.py").resolve(), "faults.py", "1/1", "grep", "-q", "one", "code.txt"], cwd=folder, capture_output=True, text=True)
+            self.assertEqual((done.returncode, [line.split()[0] for line in done.stdout.splitlines()]), (1, ["caught", "MISSED", "ABSENT"]))
+            self.assertEqual((home / "code.txt").read_text(), "one two\n")
 
     def test_refuses_a_branch_that_the_code_lacks(self):
         with self.assertRaises(suite.Refused):
