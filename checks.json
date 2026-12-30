@@ -1,0 +1,6 @@
+[
+  "bun run typecheck",
+  "bun --bun eslint packages/browser",
+  "bun run check:boundaries && bun run check:api",
+  "bun test --timeout 60000 packages/browser"
+]
