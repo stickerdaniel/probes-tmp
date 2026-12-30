@@ -316,5 +316,48 @@ if (mode === "drill") {
   console.log(rows.join("\n"));
   say(`drill ${limited ? "with" : "without"} the limit`, `${JSON.stringify(count)} of ${rows.length}: ${rows.join(", ")}`);
 }
+if (mode === "patience") {
+  const env = { OWNMCP_TEST_WINDOW_WITHIN_MS: "600000" };
+  const alive = (pid: number) => processes().some((one) => one.pid === pid);
+  const watch = async (title: string, only: ReturnType<typeof start>, browser: number) => {
+    const at = performance.now();
+    let gone = "never";
+    while (performance.now() - at < 120_000 && !only.lines.some((line) => line.endsWith(": started")) && only.child.exitCode === null) {
+      if (gone === "never" && !alive(browser)) gone = `${Math.round(performance.now() - at)} ms`;
+      await Bun.sleep(50);
+    }
+    say(title, `watched ${Math.round(performance.now() - at)} ms, exit ${only.child.exitCode}, the first browser is gone after ${gone}, ${JSON.stringify(only.lines)}`);
+  };
+  for (const early of [false, true]) {
+    await clean(false);
+    const first = start([], env);
+    const browser = await browserOf(first.child.pid);
+    if (early) while (!fs.existsSync(path.join(data, "EBWebView", "lockfile"))) await Bun.sleep(1);
+    else await first.wait(60_000);
+    suspend(browser);
+    kill(first.child.pid);
+    await first.child.exited;
+    await watch(`start beside a suspended browser of an app that ${early ? "never stood" : "stood"}`, start([], env), browser);
+  }
+  {
+    await clean(false);
+    const only = start([], env);
+    const browser = await browserOf(only.child.pid);
+    while (!fs.existsSync(path.join(data, "EBWebView", "lockfile"))) await Bun.sleep(1);
+    suspend(browser);
+    await watch("start whose own browser is suspended", only, browser);
+  }
+  for (const wait of [250, 275, 300, 325, 250, 275, 300, 325]) {
+    await clean(false);
+    const only = start([], env);
+    const browser = await browserOf(only.child.pid);
+    await Bun.sleep(wait);
+    kill(browser);
+    if ((await only.wait(8_000)) || only.child.exitCode !== null || only.lines.some((line) => line.includes("OwnMCP cannot start"))) continue;
+    await watch(`start whose browser ended after ${wait} ms`, only, browser);
+    break;
+  }
+}
+
 await clean(false);
 process.exit(0);

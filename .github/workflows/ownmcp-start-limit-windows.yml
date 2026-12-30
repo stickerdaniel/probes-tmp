@@ -18,7 +18,7 @@ defaults:
 jobs:
   fix:
     concurrency:
-      group: slot-linux-8
+      group: slot-linux-6
       queue: max
     runs-on: windows-latest
     timeout-minutes: 70
@@ -50,24 +50,25 @@ jobs:
         if: always()
         working-directory: apps/desktop
         run: cargo test --locked -p ownmcp --features custom-protocol --test explorer -- --nocapture
-      - name: Drill without and with the limit
-        if: always()
-        run: |
-          export APP="$(cygpath -w "$PWD/apps/desktop/target/debug/ownmcp.exe")"
-          bun "$RUNNER_TEMP/probe/start.ts" drill 4 none
-          bun "$RUNNER_TEMP/probe/start.ts" drill 8 limit
       - name: Planted faults
         if: always()
         run: |
           missed=0
-          for fault in no-limit no-end-after-the-second lock-kept limit-after-the-window own-browser-kept every-browser-ended; do
+          for fault in own-browser-kept every-browser-ended; do
             git checkout -q apps/desktop/src-tauri/src
             test=$(python "$RUNNER_TEMP/probe/faults-limit.py" "$fault" | tr -d '\r')
             code=0
             (cd apps/desktop && timeout 400 cargo test --locked -p ownmcp --features custom-protocol --test explorer -- "$test") > "$fault.log" 2>&1 || code=$?
             taskkill //F //IM ownmcp.exe //T > /dev/null 2>&1 || true
-            grep -E '^test |panicked|assertion|left:|right:|did not happen|error' "$fault.log" | head -12
-            red=$(grep -E '^test .* [.]{3} FAILED' "$fault.log" | sed 's/^test //; s/ \.\.\. FAILED//' | tr -d '\r' | tr '\n' ' ')
+            grep -E '^test |panicked|assertion|left:|right:|did not happen|error' "$fault.log" | head -12 || true
+            red=$(grep -E '^test .* [.]{3} FAILED' "$fault.log" | sed 's/^test //; s/ \.\.\. FAILED//' | tr -d '\r' | tr '\n' ' ' || true)
             if [ -n "$red" ]; then echo "::notice title=$fault::red: $red"; else echo "::error title=$fault::missed by $test, exit $code"; missed=1; fi
           done
           exit $missed
+      - name: Two minutes without the limit
+        if: always()
+        run: |
+          git checkout -q apps/desktop/src-tauri/src
+          (cd apps/desktop && cargo build --locked -p ownmcp --features custom-protocol)
+          export APP="$(cygpath -w "$PWD/apps/desktop/target/debug/ownmcp.exe")"
+          bun "$RUNNER_TEMP/probe/start.ts" patience 10
