@@ -32,7 +32,7 @@ jobs:
         with:
           persist-credentials: false
           repository: ownmcp/ownmcp
-          ref: a7252359a8214a503760edd8d562d2219db888f7
+          ref: d5bd7fba5a455feee0ab8188d4da2451839054e6
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: "${{ env.BUN_PIN }}"
@@ -71,7 +71,7 @@ jobs:
         with:
           persist-credentials: false
           repository: ownmcp/ownmcp
-          ref: 7d31ab97ca16dec26cc6db995b6e71f0536248f8
+          ref: 7f79fb40406fd71a1b63493850ea83c4cca00092
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: "${{ env.BUN_PIN }}"
