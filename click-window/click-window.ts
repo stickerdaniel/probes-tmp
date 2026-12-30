@@ -259,6 +259,8 @@ const main = async (own: any, everyday: any) => {
   };
 
   await many("none", 3, undefined);
+  const [typedAlone, gotAlone] = [lines.reduce((all, { typed }) => all + typed, 0), lines.reduce((all, { got }) => all + got, 0)];
+  if (Math.abs(typedAlone - gotAlone) > typedAlone / 20) throw new Error(`without a click ${gotAlone} of ${typedAlone} keys reach the person, so this cell measures nothing`);
   if (what === "click") {
     await many("click", clicks, clickOn("#save"));
   } else if (what === "alone" || what === "raw") {

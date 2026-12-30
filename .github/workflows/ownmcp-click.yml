@@ -16,11 +16,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "windows", "os": "windows-latest", "cells": "1:chrome:alone:0:1 4:app:click:2"}
-          - {"name": "macos", "os": "macos-latest", "cells": "1:chrome:alone:0:1 4:app:click:2"}
+          - {"name": "linux", "os": "ubuntu-latest", "cells": "4:chrome:click 4:app:click 1:chrome:click 1:app:click 4:chrome:alone 4:app:alone 1:chrome:alone 1:app:alone"}
+          - {"name": "windows", "os": "windows-latest", "cells": "4:chrome:click 4:app:click 1:chrome:click 1:app:click 4:chrome:alone 4:app:alone 1:chrome:alone 1:app:alone"}
+          - {"name": "macos", "os": "macos-latest", "cells": "4:chrome:click 4:app:click 1:chrome:click 1:app:click 4:chrome:alone 4:app:alone 1:chrome:alone 1:app:alone"}
     name: ${{ matrix.name }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[13,1,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[9,10,1,13,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -59,7 +60,17 @@ jobs:
           PROBE_FILES: ${{ github.workspace }}/probe/click-window
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash repo/.github/with-openbox.sh bash probe/click-window/cells.sh
+            export PROBE_WIDTH=1280
+            read -ra all <<< "$CELLS"
+            half() { for i in "${!all[@]}"; do [ $((i % 2)) = "$1" ] && printf '%s ' "${all[$i]}"; done; }
+            on() { CELLS=$(half "$1") xvfb-run -n "$((50 + $1))" -s "-screen 0 1280x1024x24 -noreset" bash repo/.github/with-openbox.sh bash probe/click-window/cells.sh > "$RUNNER_TEMP/half$1.log" 2>&1; }
+            on 0 & a=$!
+            on 1 & b=$!
+            e=0
+            wait $a || e=1
+            wait $b || e=1
+            cat "$RUNNER_TEMP/half0.log" "$RUNNER_TEMP/half1.log"
+            exit $e
           else
             bash probe/click-window/cells.sh
           fi

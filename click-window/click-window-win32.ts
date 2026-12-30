@@ -11,6 +11,7 @@ const user = dlopen("user32.dll", {
   SendInput: { args: [T.u32, T.ptr, T.i32], returns: T.u32 },
   SetCursorPos: { args: [T.i32, T.i32], returns: T.i32 },
   SetFocus: { args: [T.u64], returns: T.u64 },
+  SetWindowPos: { args: [T.u64, T.i64, T.i32, T.i32, T.i32, T.i32, T.u32], returns: T.i32 },
 }).symbols;
 
 const [mode, ...given] = process.argv.slice(2);
@@ -57,6 +58,7 @@ if (mode === "type") {
   const [x = 0, y = 0, width = 400, height = 300] = numbers;
   const window = user.CreateWindowExW(0, ptr(wide("STATIC")), ptr(wide("OTHER PROGRAM")), 0x10cf0000 | 0x100, x, y, width, height, 0n, 0n, 0n, 0n);
   if (window === 0n) throw new Error("The other program has no window.");
+  for (const above of [-1n, -2n]) user.SetWindowPos(window, above, 0, 0, 0, 0, 0x0013);
   user.SetFocus(window);
   const message = new DataView(new ArrayBuffer(48));
   setInterval(() => {
