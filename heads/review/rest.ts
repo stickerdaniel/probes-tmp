@@ -1,0 +1,13 @@
+import { S, session, Effect, maskedPicture, decode, redPixels } from "./harness.ts";
+const s = `<b class=r>${S}</b>`;
+const c = await session({
+  pinch: { html: `<div style="height:700px;width:3000px"></div><p style="margin-left:500px">${s} <input class=r value="${S}" size=24></p><div style="position:fixed;top:500px;left:480px">${s}</div><div style="height:3000px"></div>`, after: `document.querySelector("p").scrollIntoView({block:"center",inline:"center"})` },
+  picker: { html: `<style>select,::picker(select){appearance:base-select}option{color:red}</style><select id=s aria-label=x><button>pick</button><option value=1 label="${S}">a<option>two</select>` },
+  pickerText: { html: `<style>select,::picker(select){appearance:base-select}option{color:red}</style><select id=s aria-label=x><button>pick</button><option value=1>4f9a2b<b>7c1e8d</b><option style="color:#00f">two</select>` },
+  darkCalendar: { html: `<style>html{filter:invert(.9) hue-rotate(180deg)}</style><div role=grid>${Array.from({ length: 5 }, (_, i) => `<div role=row>${Array.from({ length: 7 }, (_, j) => `<div role=gridcell style="display:inline-block;width:100px"><span style="display:block">${i * 7 + j + 1}</span><span style="display:block">Team sync</span><span>9am</span></div>`).join("")}</div>`).join("")}</div>` },
+  shadowCards: { html: `<a href=/x style="display:block;text-shadow:0 1px 1px #0003"><h3>Sony WH-1000XM5</h3><div>329 €</div><div>4.7 (2,311)</div></a>` },
+});
+const once = async (name: string) => { const hides = await c.hidden(); const f = await c.read(); if (f._tag === "Failure") return console.log(name, "NO PICTURE", f.failure.reason, "| structure hides", hides.length, hides[0] ?? ""); const d = await c.shoot(f.success.view); const m: any = await Effect.runPromise(maskedPicture(d, f.success.view, f.success.areas)); await Bun.write(`shots/${name}-rest-masked.png`, m.png); console.log(name, "before", redPixels(decode(d)).n, "after", JSON.stringify(redPixels(decode(Buffer.from(m.png).toString("base64")))), "structure hides", hides.length, hides[0] ?? "", "scale", f.success.view.scale); };
+for (const scale of [1.5, 3]) { await c.go("pinch"); await c.tab.call("Emulation.setPageScaleFactor", { pageScaleFactor: scale }); await c.tab.ev(`document.querySelector("b").scrollIntoView({block:"center",inline:"center"})`); await Bun.sleep(300); await once("pinch"); }
+for (const n of ["picker", "pickerText"]) { await c.go(n); await c.tab.call("Runtime.evaluate", { expression: `document.querySelector("select").showPicker()`, userGesture: true }); await Bun.sleep(300); await once(n); }
+await c.go("darkCalendar"); await once("darkCalendar"); await c.go("shadowCards"); await once("shadowCards"); c.stop(); process.exit(0);

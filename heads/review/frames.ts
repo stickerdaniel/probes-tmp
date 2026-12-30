@@ -1,0 +1,28 @@
+import { S, runAll } from "./harness.ts";
+const esc = (h: string) => h.replaceAll("&", "&amp;").replaceAll('"', "&quot;"); const s = `<b style='color:red'>${S}</b>`; const w = (n: number) => "word ".repeat(n);
+await runAll({
+  srcdocColumns: { html: `<iframe width=700 height=200 srcdoc="${esc(`<div style='columns:2'>${w(60)} ${s}</div>`)}"></iframe>` },
+  srcdocScrolledIn: { html: `<iframe id=f width=400 height=100 srcdoc="${esc(`<div style='height:900px'></div>${s}`)}"></iframe>`, after: `document.querySelector("iframe").contentWindow.scrollTo(0,9999)` },
+  frameZoomed: { html: `<div style="zoom:1.7"><iframe width=300 height=60 srcdoc="${esc(s)}"></iframe></div>` },
+  frameScaled: { html: `<div style="transform:scale(1.7) rotate(8deg);transform-origin:0 0;margin:60px"><iframe width=300 height=60 srcdoc="${esc(s)}"></iframe></div>` },
+  frameInShadow: { html: `<div id=h></div><script>h.attachShadow({mode:"closed"}).innerHTML='<iframe width=300 height=60 srcdoc="${esc(s)}"></iframe>'</script>` },
+  frameInColumns: { html: `<div style="columns:2;width:1000px">${w(90)}<iframe width=300 height=60 srcdoc="${esc(s)}"></iframe></div>` },
+  objectPage: { html: `<object data="/plainframe" width=300 height=80></object>` },
+  embedPage: { html: `<embed src="http://main.example.test:PORT/frame" width=300 height=80>` },
+  frameSame: { html: `<iframe src="/frame" width=300 height=80></iframe>` },
+  frameOther: { html: `<iframe src="http://other.test:PORT/frame" width=300 height=80></iframe>` },
+  frameBlob: { html: `<iframe id=f width=300 height=80></iframe><script>f.src=URL.createObjectURL(new Blob(["${s}"],{type:"text/html"}))</script>` },
+  frameData: { html: `<iframe width=300 height=80 src="data:text/html,${encodeURIComponent(s)}"></iframe>` },
+  frameWritten: { html: `<iframe id=f width=300 height=80></iframe><script>f.contentDocument.write("${s}")</script>` },
+  frameOtherInSame: { html: `<iframe width=400 height=150 srcdoc="${esc(`<iframe src='http://other.test:PORT/frame'></iframe>`)}"></iframe>` },
+  frameSplitName: { html: `<iframe width=400 height=60 srcdoc="${esc(`<p id=a>Password:</p>`)}"></iframe>` },
+  frameset: { bare: true, html: `<!doctype html><frameset cols="50%,50%"><frame src="/frame"><frame src="http://other.test:PORT/frame"></frameset>` },
+  svgDocument: { html: `<iframe width=300 height=80 src="data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg"><text y="30" fill="red">${S}</text></svg>`)}"></iframe>` },
+  frameTiny: { html: `<iframe width=20 height=20 style="transform:scale(10);transform-origin:0 0" src="http://other.test:PORT/frame"></iframe>` },
+  listMarker: { html: `<ul style="padding-left:300px"><li class=r style="list-style-type:'${S}'">x</ul>` },
+  markerContent: { html: `<style>li::marker{content:"4f9a2b";color:red}</style><ul style="padding-left:300px"><li role=button class=r>7c1e8d</ul>` },
+  collapseVisibility: { html: `<button class=r>4f9a2b<span style="visibility:collapse">zz</span>7c1e8d</button>` },
+  brName: { html: `<button class=r>Authorization:<br>Bearer correcthorse</button>` },
+  inlineBlockName: { html: `<button class=r><span style="display:inline-block">Bearer</span><span style="display:inline-block">correct</span><span>horse</span></button>` },
+  noSpaceName: { html: `<button class=r><span style="float:left">4f9a2b</span><span style="position:absolute">7c1e8d</span></button>` },
+});

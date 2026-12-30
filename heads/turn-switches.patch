@@ -1,0 +1,62 @@
+diff --git a/fixtures/site/pictures.ts b/fixtures/site/pictures.ts
+index deb5ae07c..a925233b7 100644
+--- a/fixtures/site/pictures.ts
++++ b/fixtures/site/pictures.ts
+@@ -249,7 +249,7 @@ const lists = {
+ 
+ export const pictureBodies = { text, field, picture, kept, ordinary, refused, lists };
+ 
+-const bodies: Readonly<Record<string, string>> = { ...text, ...field, ...picture, ...kept, ...ordinary, ...refused, ...lists, deep, large: nested(20, 2000), moving, scrolled, settings };
++const bodies: Readonly<Record<string, string>> = { ...text, ...field, ...picture, ...kept, ...ordinary, ...refused, ...lists, deep, large: process.env["P"] ? `<div id="lines"></div><script>for (let index = 0; index < ${process.env["P"]}; index += 1) { const line = document.createElement("p"); line.innerHTML = "line <b>" + index + "</b> of a <i>long</i> page"; document.querySelector("#lines").append(line) }</script>` : nested(Number(process.env["N"] ?? 20), Number(process.env["M"] ?? 2000)), moving, scrolled, settings };
+ 
+ export const picturePage = (name: string, secondOrigin: string) => {
+   const body = Object.hasOwn(bodies, name) ? bodies[name] : undefined;
+diff --git a/packages/browser/authoring/pause.ts b/packages/browser/authoring/pause.ts
+index 0db607563..c39845a08 100644
+--- a/packages/browser/authoring/pause.ts
++++ b/packages/browser/authoring/pause.ts
+@@ -5,6 +5,7 @@ const longest = 8;
+ export type Pause = Effect.Effect<void>;
+ 
+ export const makePause = (): Pause => {
++  if (process.env["NOPAUSE"] === "1") return Effect.void;
+   let since = performance.now();
+   return Effect.suspend(() => {
+     if (performance.now() - since < longest) return Effect.void;
+diff --git a/packages/browser/test/turns.ts b/packages/browser/test/turns.ts
+index 1ae39ed65..8ef0276f7 100644
+--- a/packages/browser/test/turns.ts
++++ b/packages/browser/test/turns.ts
+@@ -1,16 +1,15 @@
+-const shortest = 4_000;
+-
+ const worked = () => {
+   const { user, system } = process.threadCpuUsage();
+-  return user + system;
++  return (user + system) / 1000;
+ };
+ 
+ export const longestTurn = async (work: () => Promise<unknown>) => {
+-  const turns: Array<number> = [];
+-  let [last, isWorking] = [worked(), true];
++  let [last, longest, isWorking] = [worked(), 0, true];
++  const all: number[] = [];
+   const ends = () => {
+     const now = worked();
+-    if (now - last >= shortest) turns.push(now - last);
++    if (now - last > 9) all.push(Math.round(now - last));
++    longest = Math.max(longest, now - last);
+     last = now;
+   };
+   const tick = () => {
+@@ -19,7 +18,9 @@ export const longestTurn = async (work: () => Promise<unknown>) => {
+   };
+   setImmediate(tick);
+   await work();
++  if (process.env["SAY"]) { console.error("FIRST", longest.toFixed(1)); for (let i = 0; i < 2; i += 1) { ends(); longest = 0; await work(); ends(); console.error("AGAIN", longest.toFixed(1)); } }
+   isWorking = false;
+   ends();
+-  return Math.max(0, ...turns) / turns.reduce((sum, turn) => sum + turn, 1);
++  if (process.env["SAY"]) console.error("TURN", longest.toFixed(1), all.join(" "));
++  return longest;
+ };

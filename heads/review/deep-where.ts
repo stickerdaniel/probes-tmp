@@ -1,0 +1,4 @@
+import { session, S } from "./harness.ts";
+const n = Number(process.argv[2]); const c = await session({ d: { html: `<div id=h></div>`, after: `let e=h;for(let i=0;i<${n};i++){const n=document.createElement("div");e.append(n);e=n}e.textContent="x ${S}"` } });
+await c.go("d"); const ask = async (what: string, params: object = {}) => { const t = performance.now(); const a: any = await Promise.race([c.tab.call(what, params), Bun.sleep(12000).then(() => ({ error: "no answer in 12 s" }))]); console.log(n, what, Math.round(performance.now() - t) + "ms", a.error ? JSON.stringify(a.error) : "answered"); };
+await ask("Runtime.evaluate", { expression: "document.body.innerText.length" }); await ask("Page.getLayoutMetrics"); await ask("DOMSnapshot.captureSnapshot", { computedStyles: [] }); await ask("Runtime.evaluate", { expression: "1" }); c.stop(); process.exit(0);

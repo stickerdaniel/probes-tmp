@@ -1,0 +1,25 @@
+import { S, session, structure, decode } from "./harness.ts";
+const card = (t: string, p: string, m: string) => `<a class=card href=/p><img width=200 height=120 src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E"><h3>${t}</h3><div>${p}</div><div>${m}</div></a>`;
+const css = `<style>.card{display:inline-block;width:210px;margin:8px;border:1px solid #ccc}.hero{background:linear-gradient(#ddd,#eee);padding:40px}.hero h1{text-shadow:0 1px 2px #0003}.bar{backdrop-filter:blur(8px);position:sticky;top:0}</style>`;
+const cases: any = {
+  shop: { html: css + ["iPhone 15 Pro|1.199 €|256 GB", "Galaxy S24|899 €|128 GB", "Sony WH-1000XM5|329 €|4.7 (2,311)", "LEGO 42115|379 €|Set 18+", "RTX 4070 Ti|819 €|12 GB GDDR6X", "Kindle 2024|109 €|16 GB"].map((x) => card(...(x.split("|") as [string, string, string]))).join("") },
+  heroShop: { html: css + `<div class=hero><h1>Winter Sale 2026 <span>-30%</span></h1><a class=card href=/x style="text-shadow:0 1px 1px #0004"><div>iPhone15</div><div>Pro256GB</div></a></div>` },
+  mail: { html: `<table role=grid>${["Anna|Re: Sprint 14|10:42", "GitHub|[acme/web] Run failed: CI #4812|09:13", "Bank|Statement 12/2026|08:01", "Lufthansa|LH1234 FRA-MUC 14A|Mon"].map((x) => `<tr>${x.split("|").map((y) => `<td>${y}</td>`).join("")}</tr>`).join("")}</table>` },
+  repo: { html: `<h1><a href=/a>acme</a> / <a href=/b>web</a></h1><table>${["a1b2c3d|Fix login (#812)|2h", "9f8e7d6|Bump v4.2.1|3h"].map((x) => `<tr>${x.split("|").map((y) => `<td><a href=/c>${y}</a></td>`).join("")}</tr>`).join("")}</table>` },
+  calendar: { html: `<div role=grid>${Array.from({ length: 5 }, (_, i) => `<div role=row>${Array.from({ length: 7 }, (_, j) => `<div role=gridcell style="display:inline-block;width:100px"><span>${i * 7 + j + 1}</span><span>Team sync</span><span>9am</span></div>`).join("")}</div>`).join("")}</div>` },
+  dashboard: { html: `<div role=table>${["CPU|73%|t3.large", "RAM|11.2GB|m5.xlarge", "Disk|812GB|gp3", "Net|1.2Gb|eu-west-1a"].map((x) => `<div role=row>${x.split("|").map((y) => `<span role=cell>${y}</span> `).join("")}</div>`).join("")}</div>` },
+  flights: { html: ["LH1234|14:05|FRA|15:10|MUC|A320", "BA902|09:55|LHR|12:35|FRA|B777"].map((x) => `<button style="display:block">${x.split("|").map((y) => `<div>${y}</div>`).join("")}</button>`).join("") },
+  football: { html: `<ul>${["1|Bayern|34|82", "2|Leverkusen|34|79"].map((x) => `<li role=row>${x.split("|").map((y) => `<span role=cell>${y}</span>`).join("")}</li>`).join("")}</ul>` },
+  darkFilter: { html: `<style>html{filter:invert(.9) hue-rotate(180deg)}</style><h1>Orders</h1><table role=grid><tr><td>A-1042</td><td>DHL</td><td>JD014600</td></tr></table>` },
+  login: { html: `<form><label>E-mail <input type=email name=email value="a@example.test"></label><label>Password <input type=password name=password></label><button>Sign in</button></form>` },
+  profile: { html: css + `<div class=bar>Settings</div><h2>Profile</h2><a href=/u><span>@jane_doe42</span><span>Joined Mar 2021</span></a><p>Order 1Z999AA10123456784</p>` },
+  icons: { html: `<svg style="display:none"><symbol id=i viewBox="0 0 10 10"><rect width=10 height=10 /><title>Menu</title></symbol></svg><nav>${"<a href=/x><svg width=20 height=20><use href='#i'/></svg> Home</a> ".repeat(5)}</nav><p>Order 1Z999AA10123456784</p>` },
+  chart: { html: `<svg width=600 height=300>${Array.from({ length: 12 }, (_, i) => `<rect x=${i * 45} y=${200 - i * 10} width=30 height=${i * 10 + 20} fill=blue /><text x=${i * 45} y=240 font-size=12>2026-${i + 1}</text>`).join("")}</svg>` },
+  chartClip: { html: `<svg width=600 height=300><defs><clipPath id=c><rect width=600 height=300 /></clipPath></defs><use href="#c"/><g clip-path="url(#c)"><text y=30>build 9f8e7d6a</text></g></svg><p>text</p>` },
+};
+const c = await session(cases); let lost = 0;
+for (const name of Object.keys(cases)) { await c.go(name); const h = await c.hidden(); const f = await c.read(); if (f._tag === "Failure") { lost++; console.log(name.padEnd(11), "NO PICTURE", f.failure.reason, "| structure hides", h.length, h[0] ?? ""); continue; }
+  const v = f.success; let area = 0; const grid = new Set<number>(); for (const a of v.areas) for (let y = Math.max(0, a.y); y < Math.min(v.view.height, a.y + a.height); y += 4) for (let x = Math.max(0, a.x); x < Math.min(v.view.width, a.x + a.width); x += 4) grid.add(Math.floor(y / 4) * 1000 + Math.floor(x / 4)); area = (grid.size * 16) / (v.view.width * v.view.height);
+  const texts = await c.tab.ev(`(${((bs: any[]) => { const out = new Set<string>(); for (const b of bs) { const r = document.caretRangeFromPoint(b.x + b.width / 2, b.y + b.height / 2); if (r) out.add((r.startContainer as any).data ?? ""); } return [...out]; }).toString()})(${JSON.stringify(v.areas.filter((a: any) => a.reason === "text").slice(0, 60))})`);
+  console.log(name.padEnd(11), "picture", `${Math.round(area * 100)}%`, "areas", v.areas.length, "| structure hides", h.length, "| masked texts", JSON.stringify(texts).slice(0, 260)); }
+console.log("lost", lost, "of", Object.keys(cases).length); c.stop(); process.exit(0);

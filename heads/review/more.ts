@@ -1,0 +1,48 @@
+import { S, runAll } from "./harness.ts";
+const [A, B] = [S.slice(0, 8), S.slice(8)]; const s = `<b class=r>${S}</b>`; const w = (n: number) => "word ".repeat(n);
+const red = (x: number, y: number) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${x}" height="${y}"><rect width="100%" height="100%" fill="red"/></svg>`)}`;
+const comp = (tag: string, inner: string, mode = "open") => `<script>customElements.define("${tag}",class extends HTMLElement{constructor(){super();this.attachShadow({mode:"${mode}"}).innerHTML=${JSON.stringify(inner)}}})</script>`;
+const all: Record<string, any> = {
+  bgAcrossColumns: { html: `<div style="columns:2;width:900px;height:200px;column-fill:auto"><p>${w(30)}</p><div style="height:180px;background:url('${red(400, 400)}')"></div></div>` },
+  bgInlineColumns: { html: `<div style="columns:2;width:900px"><p>${w(90)}<span style="background:url('${red(400, 400)}')">hello world</span> ${w(4)}</p></div>` },
+  svgInColumns: { html: `<div style="columns:2;width:900px"><p>${w(90)}<svg width=100 height=40><rect width=100 height=40 fill=red /></svg> ${w(4)}</p></div>` },
+  svgOverflowText: { html: `<svg width=100 height=60 viewBox="0 0 50 30" style="overflow:visible;margin:100px 200px"><text x=60 y=20 font-size=12 fill=red>${S}</text></svg>` },
+  svgRotated: { html: `<svg width=100 height=100 style="overflow:visible;margin:200px"><g transform="translate(0,-10) scale(1.5)"><text transform="rotate(-90)" text-anchor=end font-size=16 fill=red>${S}</text></g></svg>` },
+  svgPerGlyph: { html: `<svg width=60 height=60 style="overflow:visible;margin:50px"><text x="0 40 80 120 160 200 240 280" y="0 20 40 60" fill=red>${S}</text></svg>` },
+  svgTspans: { html: `<svg width=50 height=50 style="overflow:visible;margin:50px"><text fill=red><tspan x=0 dy=20>${A}</tspan><tspan x=90 dy=60>${B}</tspan></text></svg>` },
+  svgForeign: { html: `<svg width=100 height=60 viewBox="0 0 50 30" style="overflow:visible;margin:50px"><foreignObject x=60 y=10 width=300 height=40><div class=r>${S}</div></foreignObject></svg>` },
+  svgNestedSvg: { html: `<svg width=60 height=60 style="overflow:visible;margin:50px"><svg x=100 y=50 overflow=visible><text y=20 fill=red>${S}</text></svg></svg>` },
+  svgTextLength: { html: `<svg width=60 height=60 style="overflow:visible;margin:50px"><text y=20 fill=red textLength=700 lengthAdjust=spacingAndGlyphs>${S}</text></svg>` },
+  svgNonScaling: { html: `<svg width=60 height=60 style="overflow:visible;margin:50px"><path id=pp d="M100 100 C 200 0 300 300 500 100" fill=none /><text fill=red font-size=26><textPath href="#pp">${S}</textPath></text></svg>` },
+  ellipsis: { html: `<div class=r style="width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"><span style="color:#00f">long words here in front </span>${s}</div>${s}` },
+  ellipsisGone: { html: `<div style="width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">long words here in front ${s}</div><i style="color:red">red</i>` },
+  clamp: { html: `<div style="width:300px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${w(30)} ${s}</div><i style="color:red">red</i>` },
+  fontZero: { html: `<p style="font-size:0">${s}</p><i style="color:red">red</i>` },
+  clipHidden: { html: `<div style="height:0;overflow:hidden">${s}</div><i style="color:red">red</i>` },
+  scaleZero: { html: `<div style="transform:scale(0)">${s}</div><i style="color:red">red</i>` },
+  noscriptText: { html: `<noscript>${S}</noscript><template>${S}</template><i style="color:red">red</i>` },
+  firstLetterBig: { html: `<style>p::first-letter{float:left;font-size:90px;line-height:.8;padding:4px}</style><p class=r style="width:400px;color:red">${S}</p>` },
+  firstLetterSplit: { html: `<style>h3::first-letter{color:red}</style><h3 class=r>4f9a2b7c1e8d</h3>` },
+  hugeItalic: { html: `<i class=r style="font:italic 170px serif">fj${S.slice(0, 4)}</i><br><i class=r style="font:italic 60px serif">${S}</i>` },
+  emphasis: { html: `<p class=r style="text-emphasis:filled red;margin:30px">${S}</p>` },
+  underline: { html: `<p style="margin:30px;text-decoration:underline red;text-underline-offset:9px">${S}</p>` },
+  slotShadowMulti: { html: `<x-c><b slot=k class=r>${S}</b></x-c>${comp("x-c", `<div style="columns:1;transform:translate(50px,40px) scale(1.4);transform-origin:0 0"><slot name=k></slot></div>`)}` },
+  closedShadow: { html: `<x-d></x-d>${comp("x-d", `<p style="color:red">${S}</p><input value="${S}" style="color:red">`, "closed")}` },
+  hugeLetterSpacing: { html: `<b class=r style="letter-spacing:22px">${S}</b><br><b class=r style="letter-spacing:-6px;margin-left:200px">${S}</b>` },
+  wordSpacing: { html: `<b class=r style="display:flex;justify-content:space-between;width:900px"><span>${A}</span><span>${B}</span></b>` },
+  absoluteSplit: { html: [...S].map((c, i) => `<span class=r style="position:absolute;top:${20 + i * 25}px;left:${i * 30}px">${c}</span>`).join("") },
+  mirrored: { html: `<div class=r style="transform:scaleX(-1);width:600px">${S}</div>` },
+  textIndent: { html: `<div class=r style="text-indent:300px;width:600px">${S}</div>` },
+  hangingPunct: { html: `<div class=r style="white-space:pre;tab-size:20">\t${S}</div>` },
+  gridSubgrid: { html: `<div style="display:grid;grid-template-columns:1fr 1fr;place-items:end"><i>x</i><span class=r>${S}</span></div>` },
+  shapeFloat: { html: `<div style="width:300px"><div style="float:right;shape-outside:circle();width:200px;height:200px"></div>${w(8)}${s} ${w(9)}</div>` },
+  maskedAuto: { html: `<style>.p::part(x){color:red}</style><input class=r value="${S}" style="-webkit-text-security:none" size=30><textarea class=r cols=10 rows=1 style="field-sizing:content">${w(3)}${S}</textarea>` },
+  inputScale: { html: `<div style="transform:rotate(20deg) scale(1.3);margin:150px"><input class=r value="${S}" size=30></div>` },
+  inputOverflow: { html: `<style>input{overflow:visible;width:40px!important;margin:50px}</style><input class=r value="${S}">` },
+  textareaVisible: { html: `<textarea class=r style="width:80px;height:20px;overflow:visible;margin:20px;resize:none">${S} x</textarea>` },
+  buttonOverflow: { html: `<input type=button class=r style="width:40px;margin:20px 200px" value="${S}">` },
+  selectOverflow: { html: `<select class=r style="width:60px;overflow:visible;margin:30px"><option>${S}</select>` },
+  baseSelectOpen: { html: `<style>select,::picker(select){appearance:base-select}option{color:red}</style><select id=s aria-label=x><button>pick</button><option value=1 label="${S}">a<option>two</select>`, after: `document.querySelector("select").showPicker?.()` },
+};
+const names = Object.keys(all), mod = Number(process.argv[3] ?? -1);
+await runAll(mod < 0 ? all : Object.fromEntries(names.filter((_, i) => i % 2 === mod).map((n) => [n, all[n]])), process.argv[4] ? process.argv[4].split(" ") : []);

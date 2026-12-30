@@ -1,0 +1,16 @@
+const tree = process.env.TREE!;
+const { Effect } = await import(Bun.resolveSync("effect", `${tree}/packages/browser`));
+const core = await import(`${tree}/packages/core/redact.ts`);
+const { makeRedacted } = await import(`${tree}/packages/browser/authoring/snapshot.ts`);
+const { makeMarks } = await import(`${tree}/packages/browser/authoring/marks.ts`);
+const { credentialNames } = await import(`${tree}/packages/browser/authoring/names.ts`);
+export const S = ["q7Rk", "2mXw", "9TbL", "4vNe"].join("");
+const custodian = core.memoryCustodian("account", [{ value: S, identified: true }]);
+const comparison = await Effect.runPromise(core.establish(["account"], [custodian]));
+const redacted = await Effect.runPromise(makeRedacted({ required: ["account"], custodians: Effect.succeed([custodian]), marks: makeMarks() }));
+export const structure = (text: string): string | undefined => Effect.runSync(redacted.page(text));
+export const redactOnly = (text: string): string => Effect.runSync(core.redact(text, comparison, credentialNames));
+export const known = (text: string): ReadonlyArray<{ start: number; end: number }> => Effect.runSync(comparison.find(text));
+export const namedField = (name: string) => name !== "" && Effect.runSync(core.redact({ [name]: "some words here and 1" }, comparison, credentialNames))[name] !== "some words here and 1";
+export const namedToken = (name: string) => name !== "" && Effect.runSync(core.redact({ [name]: "aaaaaaaaaaaaaaaaaaaaaaaa" }, comparison, credentialNames))[name] !== "aaaaaaaaaaaaaaaaaaaaaaaa";
+export const nodeSet = { core, Effect };
