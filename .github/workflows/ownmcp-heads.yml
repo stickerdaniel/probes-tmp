@@ -1,7 +1,7 @@
 name: ownmcp lane
 on:
   push:
-    branches: [probe/ownmcp-stores]
+    branches: [probe/ownmcp-frame-suite]
 permissions:
   contents: read
 concurrency:
@@ -16,16 +16,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "asked-static", "os": "ubuntu-latest", "sha": "ff8295d411907178fbef3ddb68e76dcd2b9bf720", "native": false}
-          - {"name": "asked-linux", "os": "ubuntu-latest", "sha": "ff8295d411907178fbef3ddb68e76dcd2b9bf720", "native": true}
-          - {"name": "asked-mac", "os": "macos-latest", "sha": "ff8295d411907178fbef3ddb68e76dcd2b9bf720", "native": true}
-          - {"name": "asked-windows", "os": "windows-latest", "sha": "ff8295d411907178fbef3ddb68e76dcd2b9bf720", "native": true}
-          - {"name": "askedmore-linux", "os": "ubuntu-latest", "sha": "ff8295d411907178fbef3ddb68e76dcd2b9bf720", "native": true}
-          - {"name": "askedmore-mac", "os": "macos-latest", "sha": "ff8295d411907178fbef3ddb68e76dcd2b9bf720", "native": true}
-          - {"name": "askedmore-windows", "os": "windows-latest", "sha": "ff8295d411907178fbef3ddb68e76dcd2b9bf720", "native": true}
+          - {"name": "time-linux", "os": "ubuntu-latest", "sha": "ff8295d411907178fbef3ddb68e76dcd2b9bf720", "native": true}
+          - {"name": "time-mac", "os": "macos-latest", "sha": "ff8295d411907178fbef3ddb68e76dcd2b9bf720", "native": true}
+          - {"name": "time-windows", "os": "windows-latest", "sha": "ff8295d411907178fbef3ddb68e76dcd2b9bf720", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[8,9,1,10,11,1,12,2,3,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[8,1,9,4,5,6,7,8,9,10,11,2,3,4,5,6,7,8,9,10,11,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
