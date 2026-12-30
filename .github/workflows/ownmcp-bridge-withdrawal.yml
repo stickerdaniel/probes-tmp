@@ -1,14 +1,14 @@
 {
-  "name": "ownmcp-device-busy",
+  "name": "ownmcp-bridge-withdrawal",
   "on": {
     "push": {
       "branches": [
-        "probe/ownmcp-device-busy"
+        "probe/ownmcp-bridge-withdrawal"
       ]
     }
   },
   "concurrency": {
-    "group": "probe/ownmcp-device-busy",
+    "group": "probe/ownmcp-bridge-withdrawal",
     "cancel-in-progress": true
   },
   "permissions": {
@@ -35,11 +35,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "01713c0a7eaa49b562e91541131e9e409664b564"
+            "ref": "341882c2b23b653c6d98d9bf2eb756cde0040a2c"
           }
         },
         {
-          "run": "test \"$(git rev-parse HEAD)\" = 01713c0a7eaa49b562e91541131e9e409664b564"
+          "run": "test \"$(git rev-parse HEAD)\" = 341882c2b23b653c6d98d9bf2eb756cde0040a2c"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -72,10 +72,6 @@
           "run": "bun install --frozen-lockfile --ignore-scripts"
         },
         {
-          "name": "Write the reports",
-          "run": "bun scripts/check-boundaries-api.ts --write-api-reports; echo PATCH-BEGIN; git diff | gzip -9 | base64 -w 0; echo; echo PATCH-END"
-        },
-        {
           "name": "api",
           "if": "always()",
           "run": "bun run check:api"
@@ -87,7 +83,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-7",
+        "group": "slot-linux-9",
         "queue": "max"
       }
     },
@@ -101,11 +97,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "01713c0a7eaa49b562e91541131e9e409664b564"
+            "ref": "341882c2b23b653c6d98d9bf2eb756cde0040a2c"
           }
         },
         {
-          "run": "test \"$(git rev-parse HEAD)\" = 01713c0a7eaa49b562e91541131e9e409664b564"
+          "run": "test \"$(git rev-parse HEAD)\" = 341882c2b23b653c6d98d9bf2eb756cde0040a2c"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -149,7 +145,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-8",
+        "group": "slot-linux-10",
         "queue": "max"
       }
     },
@@ -163,11 +159,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "01713c0a7eaa49b562e91541131e9e409664b564"
+            "ref": "341882c2b23b653c6d98d9bf2eb756cde0040a2c"
           }
         },
         {
-          "run": "test \"$(git rev-parse HEAD)\" = 01713c0a7eaa49b562e91541131e9e409664b564"
+          "run": "test \"$(git rev-parse HEAD)\" = 341882c2b23b653c6d98d9bf2eb756cde0040a2c"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -203,15 +199,10 @@
           "name": "lint",
           "if": "always()",
           "run": "bun run lint"
-        },
-        {
-          "name": "tests",
-          "if": "always()",
-          "run": "bun test --timeout 60000 ./packages/contracts ./packages/front ./packages/format ./packages/actions/client.test.ts"
         }
       ],
       "concurrency": {
-        "group": "slot-linux-9",
+        "group": "slot-linux-4",
         "queue": "max"
       }
     }
