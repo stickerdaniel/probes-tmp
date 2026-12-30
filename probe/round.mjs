@@ -1,0 +1,230 @@
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { createInterface } from "node:readline";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const [setup, repository, layout, fault = "none"] = process.argv.slice(2);
+const { chromium } = createRequire(path.join(repository, "apps", "desktop", "package.json"))("@playwright/test");
+
+const { LOCALAPPDATA: local, APPDATA: roaming, RUNNER_TEMP: temp } = process.env;
+const installed = path.join(local, "OwnMCP");
+const program = (name) => path.join(installed, name);
+const bundle = path.join(local, "dev.ownmcp.desktop", "claude", "OwnMCP.mcpb");
+const notes = path.join(local, "claude-stand-in", "opened.txt");
+const settings = path.join(roaming, "Claude", "claude_desktop_config.json");
+const extension = path.join(roaming, "Claude", "Claude Extensions", "local.mcpb.ownmcp.ownmcp");
+const places = {
+  exe: { program: path.join(local, "AnthropicClaude", "claude.exe") },
+  msix: { program: path.join(local, "Microsoft", "WindowsApps", "Claude_pzs8sxrjxfjjc", "claude-desktop.exe"), folder: path.join(local, "Packages", "Claude_pzs8sxrjxfjjc") },
+}[layout];
+const pictures = path.join(temp, "pictures");
+
+const theirs = `${JSON.stringify({ preferences: { menuBarEnabled: true }, mcpServers: { other: { command: "C:\\their tools\\other.exe", args: ["--a", "b c"] } } }, null, 2)}\r\n`;
+
+const check = (what, held, seen) => {
+  if (!held) throw new Error(`${what}. Seen: ${typeof seen === "string" ? seen : JSON.stringify(seen)}`);
+  console.log(`  ok: ${what}`);
+};
+
+const until = async (what, look, limit = 60_000) => {
+  let seen;
+  for (const end = Date.now() + limit; Date.now() < end; await sleep(500)) {
+    seen = await look();
+    if (seen) return seen;
+  }
+  throw new Error(`${what} did not come within ${limit / 1000} s`);
+};
+
+const held = [];
+const lock = async (file) => {
+  const script = `$f=[IO.File]::Open('${file}','Open','Read','None'); 'locked'; [Console]::In.ReadLine(); $f.Close()`;
+  const child = spawn("powershell.exe", ["-NoProfile", "-Command", script], { stdio: ["pipe", "pipe", "inherit"] });
+  held.push(child);
+  await new Promise((resolve) => child.stdout.once("data", resolve));
+};
+
+const ran = (file, args, limit = 60_000) => {
+  const { status, stdout, stderr } = spawnSync(file, args, { encoding: "utf8", timeout: limit });
+  return { status, stdout: String(stdout), stderr: String(stderr).slice(-400) };
+};
+const cli = (...args) => ran(program("ownmcp.exe"), [...args, "--json"]);
+
+const registry = (key) => ran("reg.exe", ["query", key, "/s"]).stdout;
+const claudeState = () => ({
+  settings: fs.readFileSync(settings, "utf8"),
+  registry: createHash("sha256").update(["HKCU\\Software\\Classes\\claude", "HKCU\\Software\\Classes\\.mcpb", "HKCU\\Software\\Classes\\.dxt"].map(registry).join("\n")).digest("hex"),
+  program: createHash("sha256").update(fs.readFileSync(places.program)).digest("hex"),
+});
+const untouched = (when) => {
+  const now = claudeState();
+  check(`${when}: Claude's settings file, its registry entries and its program are the same as before`, JSON.stringify(now) === JSON.stringify(before), now);
+};
+
+const meta = {
+  "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+  "io.modelcontextprotocol/clientInfo": { name: "claude-ai", version: "0.1.0" },
+  "io.modelcontextprotocol/clientCapabilities": {},
+};
+const assistant = ({ command, args }) => {
+  const child = spawn(command, args, { stdio: ["pipe", "pipe", "inherit"] });
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  let sent = 0;
+  const request = async (method, params = {}) => {
+    const id = ++sent;
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params: { ...params, _meta: meta } })}\n`);
+    for (;;) {
+      const next = await Promise.race([lines.next(), sleep(60_000, { done: true })]);
+      if (next.done) return { error: { message: "no answer" } };
+      if (!next.value.startsWith("{")) continue;
+      const reply = JSON.parse(next.value);
+      if (reply.id === id) return reply;
+    }
+  };
+  return { request, end: () => child.kill() };
+};
+const reads = async (launch) => {
+  const client = assistant(launch);
+  try {
+    await client.request("server/discover");
+    const { result } = await client.request("tools/list");
+    const names = (result?.tools ?? []).map(({ name }) => name);
+    const name = names.find((each) => each.endsWith("list_conversations")) ?? "fixture_site_list_conversations";
+    const reply = JSON.stringify(await client.request("tools/call", { name, arguments: {} }));
+    console.log(`  ${names.length} tools, ${name}: ${reply.slice(0, 300)}`);
+    return { tools: names.length, read: reply.includes("Pat and Ada") || reply.includes('"title"') };
+  } finally {
+    client.end();
+  }
+};
+
+const profile = () => JSON.parse(cli("client", "list").stdout).profiles.find(({ id }) => id === "claude-desktop");
+
+let shell;
+let browser;
+let page;
+let before;
+let launch;
+
+const dialog = () => page.getByRole("dialog");
+const press = (name) => dialog().locator("[data-slot=dialog-footer]").getByRole("button", { name, exact: true }).click();
+const titled = (words, limit = 60_000) =>
+  until(`The dialog "${words}"`, async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    return dialog().filter({ has: page.getByRole("heading", { name: words, exact: true }) }).count();
+  }, limit);
+const section = (name) => page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name, exact: true }).click();
+
+const steps = {
+  setup: async () => {
+    const { status, stderr } = ran(setup, ["/S"], 300_000);
+    check("the setup ends with 0", status === 0, stderr);
+    if (fault === "setup") fs.rmSync(program("ownmcp-stdio.exe"));
+    const files = ["ownmcp-desktop.exe", "ownmcp-engine.exe", "ownmcp.exe", "ownmcp-stdio.exe", "uninstall.exe"];
+    check("every program is there", files.every((name) => fs.existsSync(program(name))), fs.readdirSync(installed));
+  },
+  start: async () => {
+    if (fault === "start") fs.copyFileSync(path.join(process.env.SystemRoot, "System32", "where.exe"), program("ownmcp-engine.exe"));
+    const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9333" };
+    shell = spawn(program("ownmcp-desktop.exe"), [], { env, stdio: ["ignore", "ignore", "pipe"] });
+    createInterface({ input: shell.stderr }).on("line", (line) => console.log(`  app: ${line}`));
+    browser = await until("The window of OwnMCP", () => chromium.connectOverCDP("http://127.0.0.1:9333").catch(() => undefined), 90_000);
+    page = await until("The page of OwnMCP", () => browser.contexts().flatMap((context) => context.pages()).find((each) => each.url().includes("tauri.localhost")));
+    await page.getByText("Add your first account").first().waitFor({ timeout: 60_000 });
+    check("the command answers", cli("status", "show").status === 0, "");
+  },
+  account: async () => {
+    if (fault === "account") for (const root of ["C:\\Program Files\\Google\\Chrome", "C:\\Program Files (x86)\\Google\\Chrome"]) if (fs.existsSync(root)) fs.renameSync(root, `${root}-away`);
+    await page.getByRole("button", { name: "Add account", exact: true }).click();
+    await press("Connect");
+    const connected = () => cli("account", "list").stdout.includes('"active"');
+    await until("The signed-in account", connected, 120_000);
+    await page.getByRole("listitem").filter({ hasText: "Connected" }).first().waitFor({ timeout: 30_000 });
+  },
+  connect: async () => {
+    if (fault === "connect") fs.renameSync(places.program, `${places.program}.away`);
+    await section("Assistants");
+    await page.getByRole("button", { name: "Connect assistant" }).click();
+    await dialog().getByRole("button", { name: "Connect Claude", exact: true }).click({ timeout: 30_000 });
+    await titled("Install OwnMCP in Claude");
+    const opened = await until("The start of the program in Claude's place", () => fs.existsSync(notes) && fs.readFileSync(notes, "utf8"), 20_000);
+    if (fault === "settings") fs.writeFileSync(settings, theirs.replace("b c", "b"));
+    const lines = opened.trim().split("\n");
+    check("OwnMCP opened Claude once, with its own file and nothing else", lines.length === 1 && lines[0].trim() === `"${places.program}" "${bundle}"`, lines);
+    check("the file for Claude is there", fs.existsSync(bundle), bundle);
+    untouched("after Connect");
+  },
+  use: async () => {
+    const next = path.join(temp, "unpacked");
+    fs.mkdirSync(next, { recursive: true });
+    execFileSync(path.join(process.env.SystemRoot, "System32", "tar.exe"), ["-xf", bundle, "-C", next]);
+    fs.mkdirSync(path.dirname(extension), { recursive: true });
+    fs.cpSync(next, extension, { recursive: true });
+    const manifest = JSON.parse(fs.readFileSync(path.join(extension, "manifest.json"), "utf8"));
+    launch = manifest.server.mcp_config;
+    console.log(`  ${JSON.stringify(manifest)}`);
+    if (fault === "use") launch = { ...launch, args: launch.args.map((arg) => (arg === "claude-desktop" ? "somebody-else" : arg)) };
+    const seen = await reads(launch);
+    check("a program that starts the file as Claude does gets the tools and a conversation", seen.tools > 0 && seen.read, seen);
+    await titled("Claude is connected", 30_000);
+    check("OwnMCP has the time of the read", profile()?.answeredAt !== undefined, profile());
+    await press("Done");
+  },
+  disconnect: async () => {
+    if (fault === "disconnect") await lock(bundle);
+    await page.locator("[data-location]").getByRole("listitem").getByRole("link").first().click();
+    await page.getByRole("button", { name: "Disconnect", exact: true }).click();
+    await titled("Disconnect Claude?");
+    await press("Disconnect");
+    await titled("Claude is disconnected", 90_000);
+    const words = await dialog().innerText();
+    check("OwnMCP names the extension that is left in Claude", words.includes("The extension OwnMCP in Claude."), words);
+    check("the file for Claude is gone", !fs.existsSync(bundle), bundle);
+    const { answeredAt } = profile();
+    const seen = await reads(launch);
+    check("the same question brings no conversation", !seen.read, seen);
+    check("OwnMCP has no newer read", profile().answeredAt === answeredAt && profile().disconnected === true, profile());
+    untouched("after Disconnect");
+  },
+  remove: async () => {
+    if (fault === "remove") await lock(program("repair.txt"));
+    await browser.close().catch(() => undefined);
+    for (const name of ["ownmcp-desktop.exe", "ownmcp-stdio.exe", "ownmcp-engine.exe"]) ran("taskkill.exe", ["/F", "/T", "/IM", name]);
+    const { status, stderr } = ran(program("uninstall.exe"), ["/S"], 300_000);
+    check("the removal ends with 0", status === 0, stderr);
+    await until("The empty folder of the program", () => !fs.existsSync(installed), 60_000);
+    check("no start entry is left", ran("reg.exe", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "/v", "OwnMCP"]).status !== 0, "");
+    untouched("after the removal");
+  },
+};
+
+fs.mkdirSync(pictures, { recursive: true });
+fs.mkdirSync(path.dirname(places.program), { recursive: true });
+fs.copyFileSync(path.join(temp, "stand-in.exe"), places.program);
+if (places.folder !== undefined) fs.mkdirSync(places.folder, { recursive: true });
+fs.mkdirSync(path.dirname(settings), { recursive: true });
+fs.writeFileSync(settings, theirs);
+before = claudeState();
+
+let red;
+for (const [at, [name, step]] of Object.entries(steps).entries()) {
+  const start = Date.now();
+  console.log(`${name}`);
+  try {
+    await step();
+    console.log(`GREEN ${name} ${((Date.now() - start) / 1000).toFixed(1)} s`);
+  } catch (error) {
+    red = name;
+    console.log(`RED ${name} ${((Date.now() - start) / 1000).toFixed(1)} s: ${error.message}`);
+  }
+  await page?.screenshot({ path: path.join(pictures, `${layout}-${fault}-${at + 1}-${name}.png`), timeout: 5_000 }).catch(() => undefined);
+  if (red !== undefined) break;
+}
+for (const child of held) child.kill();
+for (const name of ["ownmcp-desktop.exe", "ownmcp-stdio.exe", "ownmcp-engine.exe"]) ran("taskkill.exe", ["/F", "/T", "/IM", name]);
+const wanted = { none: undefined, settings: "connect" };
+const expected = fault in wanted ? wanted[fault] : fault;
+console.log(red === expected ? `AS EXPECTED: ${red ?? "every step is green"}` : `NOT AS EXPECTED: red at ${red ?? "no step"}, expected ${expected ?? "no red step"}`);
+process.exit(red === expected ? 0 : 1);
