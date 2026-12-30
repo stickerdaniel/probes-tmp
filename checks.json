@@ -1,0 +1,4 @@
+[
+  "bash -c 'test -e packages/sqlcipher/build || bun packages/sqlcipher/build.ts build; exec bun test \"$@\"' -- apps/engine/src/native-host.test.ts apps/engine/src/companion-daemon.test.ts apps/engine/src/companion.test.ts",
+  "bash -c 'test -e packages/sqlcipher/build || bun packages/sqlcipher/build.ts build; exec bun test \"$@\"' -- apps/engine/src/shim.test.ts apps/engine/src/daemon.test.ts apps/engine/src/engine.test.ts apps/engine/src/start.test.ts apps/engine/src/log.test.ts apps/engine/src/endpoint.test.ts apps/engine/src/shutdown.test.ts apps/engine/src/rpc.test.ts packages/protocol"
+]
