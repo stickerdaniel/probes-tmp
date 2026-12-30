@@ -19,7 +19,7 @@ defaults:
 jobs:
   build:
     concurrency:
-      group: slot-linux-9
+      group: slot-linux-11
       queue: max
     runs-on: windows-latest
     timeout-minutes: 45
@@ -33,14 +33,18 @@ jobs:
       - name: Apply the test build
         run: |
           mv .probe "$RUNNER_TEMP/probe"
+          git worktree add --detach /d/a/ownmcp/ownmcp HEAD
+          cd /d/a/ownmcp/ownmcp
           git apply --ignore-whitespace "$RUNNER_TEMP/probe/probe/test-build.patch"
           git diff --stat
       - name: Tools
+        working-directory: 'D:\a\ownmcp\ownmcp'
         run: |
           bun scripts/rust-toolchain.ts
           bun install --frozen-lockfile --ignore-scripts
           echo "NSIS_PATH=$(bun scripts/release/nsis.ts install "$RUNNER_TEMP")" >> "$GITHUB_ENV"
       - name: Native parts
+        working-directory: 'D:\a\ownmcp\ownmcp'
         run: |
           CC=clang bun packages/sqlcipher/build.ts build
           bun packages/icu/build.ts fetch
@@ -48,6 +52,7 @@ jobs:
           bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json
           bun packages/mirror/selection.ts check-unicode packages/icu/build/*-*/build-record.json
       - name: Engine
+        working-directory: 'D:\a\ownmcp\ownmcp'
         run: |
           bun run build:engine
           cd apps/desktop/src-tauri
@@ -59,6 +64,7 @@ jobs:
           cp ../../engine/dist/ownmcp.exe ../../engine/dist/ownmcp-stdio.exe native/
           echo '{"bundle":{"resources":{"native/ownmcp-sqlcipher.node":"ownmcp-sqlcipher.node","native/ownmcp-icu.dll":"ownmcp-icu.dll","native/icudt79l.dat":"icudt79l.dat","native/ownmcp.exe":"ownmcp.exe","native/ownmcp-stdio.exe":"ownmcp-stdio.exe"}}}' > "$RUNNER_TEMP/native.json"
       - name: Package
+        working-directory: 'D:\a\ownmcp\ownmcp'
         run: |
           bun scripts/release/test-registry.ts "$RUNNER_TEMP/registry"
           cd apps/desktop
@@ -68,6 +74,6 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: setup
-          path: apps/desktop/target/release/bundle/nsis/*-setup.exe
+          path: D:/a/ownmcp/ownmcp/apps/desktop/target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
           retention-days: 7
