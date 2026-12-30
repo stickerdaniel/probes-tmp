@@ -14,52 +14,10 @@ env:
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: "0"
 jobs:
-  all:
-    name: all
-    concurrency:
-      group: slot-linux-9
-      queue: max
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ownmcp/ownmcp
-          ref: a3acdc9fd083673a386a5b6051562ab7c0c63c41
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with:
-          bun-version: 1.4.5
-      - run: |
-          test "$(git rev-parse HEAD)" = a3acdc9fd083673a386a5b6051562ab7c0c63c41
-          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
-          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
-      - run: |
-          bun scripts/apt-sources.ts
-          bun scripts/apt-get.ts update
-          bash .github/apt-packages.sh install platform
-          bun scripts/rust-toolchain.ts
-          bun install --frozen-lockfile --ignore-scripts
-      - run: |
-          bun packages/sqlcipher/build.ts build
-          bun packages/icu/build.ts fetch
-          bun packages/icu/build.ts build
-      - if: always()
-        run: bun run lint
-      - if: always()
-        run: bun run typecheck
-      - if: always()
-        run: bun run check:api
-      - if: always()
-        run: bun run check:boundaries
-      - if: always()
-        run: bun run check:desktop
-      - if: always()
-        run: bun run test ./apps/engine/src/profiles.test.ts ./apps/engine/src/gate.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/grant-actions.test.ts ./apps/engine/src/grant-generation.test.ts ./apps/engine/src/client-connect.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/test/stores.test.ts ./apps/engine/test/tailscale-route/
   log:
     name: log
     concurrency:
-      group: slot-linux-10
+      group: slot-linux-5
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -67,13 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ownmcp/ownmcp
-          ref: b3ecdea7fecc4e3cd6e92b80ec41037844e267a5
+          ref: 458ec550a6d7ba96e30866d37ee6eb645c54c059
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.4.5
       - run: |
-          test "$(git rev-parse HEAD)" = b3ecdea7fecc4e3cd6e92b80ec41037844e267a5
+          test "$(git rev-parse HEAD)" = 458ec550a6d7ba96e30866d37ee6eb645c54c059
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - run: |
