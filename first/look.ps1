@@ -17,11 +17,11 @@ public static class All {
   public static string[] List(uint pid) { var l = new List<string>(); EnumWindows((w, n) => { uint p; GetWindowThreadProcessId(w, out p); if (p == pid) { l.Add("W " + Of(w)); EnumChildWindows(w, (c, m) => { if (IsWindowVisible(c)) l.Add("  " + GetDlgCtrlID(c) + " " + Of(c)); return true; }, IntPtr.Zero); } return true; }, IntPtr.Zero); return l.ToArray(); }
 }
 '@
-$last = ''; $n = 0; $began = Get-Date
+$last = $null; $n = 0; $began = Get-Date
 while ($true) {
   $found = Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'setup-(today|draft|older)|^ownmcp|^Au_' }
   $text = ($found | ForEach-Object { "P $($_.Name) $($_.ProcessId)"; [All]::List($_.ProcessId) }) -join "`n"
-  if ($text -ne $last) {
+  if ($null -eq $last -or $text -ne $last) {
     $last = $text; $n++
     "=== $((Get-Date).ToUniversalTime().ToString('HH:mm:ss.fff'))`n$text" | Add-Content "$out\windows.txt" -Encoding utf8
     if ($n -le 40) { try { $b = [Drawing.Bitmap]::new(1024, 768); $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$out\$('{0:d2}' -f $n).png"); $g.Dispose(); $b.Dispose() } catch {} }

@@ -13,7 +13,8 @@ for (const [how, withPages] of [["click", byClick], ["command", byCommand]] as c
   const folder = path.join(out, `${kind}-${how}`);
   fs.mkdirSync(folder, { recursive: true });
   const looker = Bun.spawn(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(import.meta.dir, "look.ps1"), folder], { stdin: "ignore", stdout: "ignore", stderr: "inherit" });
-  while (!fs.existsSync(path.join(folder, "windows.txt"))) await Bun.sleep(100);
+  for (let waited = 0; waited < 200 && !fs.existsSync(path.join(folder, "windows.txt")); waited++) await Bun.sleep(100);
+  console.log(`${new Date().toISOString()} ${kind} ${how}: the watcher ${fs.existsSync(path.join(folder, "windows.txt")) ? "writes" : "is silent"}`);
   process.env.CLICKS = path.join(folder, "clicks.txt");
   fs.writeFileSync(process.env.CLICKS, "");
   const began = performance.now();
@@ -27,7 +28,7 @@ for (const [how, withPages] of [["click", byClick], ["command", byCommand]] as c
   await Bun.sleep(1500);
   looker.kill();
   if (isOver || exitCode !== 0 || files === 0) bad = true;
-  const seen = fs.readFileSync(path.join(folder, "windows.txt"), "utf8");
+  const seen = fs.existsSync(path.join(folder, "windows.txt")) ? fs.readFileSync(path.join(folder, "windows.txt"), "utf8") : "";
   const clicks = fs.readFileSync(process.env.CLICKS, "utf8");
   console.log(`##### ${kind} ${how}\n${clicks}\n${seen}`);
   const text = `${isOver ? "HANGS" : "ends"} exit ${exitCode} after ${Math.round(performance.now() - began)} ms, files ${files}, pages ${JSON.stringify(pages)}, stderr ${JSON.stringify(stderr.slice(0, 1500))}\n${clicks.split("\n").map((line) => line.slice(0, 260)).filter((line, at, all) => line.slice(13) !== all[at - 1]?.slice(13)).slice(-14).join("\n")}\n${seen.slice(-1200)}`;
