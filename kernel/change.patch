@@ -1,0 +1,1092 @@
+diff --git a/apps/engine/src/files/rf2-linux.test.ts b/apps/engine/src/files/rf2-linux.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..026b6b38275708a5194282e14ef0bf348ddc2f95
+--- /dev/null
++++ b/apps/engine/src/files/rf2-linux.test.ts
+@@ -0,0 +1,284 @@
++import { afterEach, describe, test } from "bun:test";
++import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import { Effect, Result, type Scope } from "effect";
++import { accountFolder, attachment, type OpenedFiles, openFiles, photo, running, serving, wanted } from "../../test/files.ts";
++import { mirrorLayout } from "../mirror-layout.ts";
++
++const say = (name: string, value: unknown) => console.log(`@@ ${name} | ${JSON.stringify(value)}`);
++const ran = (...command: ReadonlyArray<string>) => {
++  const { exitCode, stdout, stderr } = Bun.spawnSync([...command]);
++  if (exitCode !== 0) throw new Error(`${command.join(" ")}: ${exitCode} ${stdout.toString()} ${stderr.toString()}`);
++  return stdout.toString().trim();
++};
++const sudo = (...command: ReadonlyArray<string>) => ran("sudo", ...command);
++const uid = String(process.getuid?.() ?? 0);
++const gid = String(process.getgid?.() ?? 0);
++const ends: Array<() => unknown> = [];
++afterEach(() => {
++  for (const end of ends.splice(0).reverse()) end();
++});
++const scratch = () => {
++  const folder = mkdtempSync(path.join(tmpdir(), "rf2-"));
++  ends.push(() => rmSync(folder, { recursive: true, force: true }));
++  return folder;
++};
++
++const owned = `uid=${uid},gid=${gid},umask=077`;
++const kinds: { readonly [kind: string]: { readonly make: ReadonlyArray<string>; readonly type: string; readonly options?: string; readonly size?: string } } = {
++  ext4: { make: ["mkfs.ext4", "-q", "-F"], type: "ext4" },
++  "ext4-128": { make: ["mkfs.ext4", "-q", "-F", "-I", "128"], type: "ext4" },
++  vfat: { make: ["mkfs.vfat", "-F", "32"], type: "vfat", options: owned },
++  exfat: { make: ["mkfs.exfat"], type: "exfat", options: owned },
++  ntfs3: { make: ["mkfs.ntfs", "-F", "-Q"], type: "ntfs3", options: owned },
++  "ntfs-3g": { make: ["mkfs.ntfs", "-F", "-Q"], type: "ntfs-3g", options: owned },
++  btrfs: { make: ["mkfs.btrfs", "-q", "-f"], type: "btrfs", size: "300M" },
++  xfs: { make: ["mkfs.xfs", "-q", "-f"], type: "xfs", size: "400M" },
++};
++
++interface Volume {
++  readonly image: string;
++  readonly mounted: (target: string, loop?: string) => string;
++  readonly away: () => void;
++  readonly apart: () => void;
++}
++
++const volume = (base: string, name: string, kind: string): Volume => {
++  const { make, type, options, size = "64M" } = kinds[kind] ?? { make: [], type: "" };
++  const image = path.join(base, `${name}.img`);
++  ran("truncate", "-s", size, image);
++  sudo(...make, image);
++  let loop: string | undefined;
++  let at: string | undefined;
++  const away = () => {
++    if (at !== undefined) sudo("umount", at);
++    at = undefined;
++  };
++  const apart = () => {
++    away();
++    if (loop !== undefined) sudo("losetup", "-d", loop);
++    loop = undefined;
++  };
++  ends.push(() => {
++    if (at !== undefined) Bun.spawnSync(["sudo", "umount", "-l", at]);
++    if (loop !== undefined) Bun.spawnSync(["sudo", "losetup", "-d", loop]);
++  });
++  return {
++    image,
++    away,
++    apart,
++    mounted: (target, wanted) => {
++      if (loop === undefined) {
++        if (wanted === undefined) loop = sudo("losetup", "--show", "-f", image);
++        else {
++          sudo("losetup", wanted, image);
++          loop = wanted;
++        }
++      }
++      sudo("mount", "-t", type, ...(options === undefined ? [] : ["-o", options]), loop, target);
++      at = target;
++      if (options === undefined) {
++        sudo("chown", `${uid}:${gid}`, target);
++        sudo("chmod", "700", target);
++      }
++      return loop;
++    },
++  };
++};
++
++const using = <A, E>(root: string, use: (opened: OpenedFiles) => Effect.Effect<A, E, Scope.Scope>) => running(root, Effect.flatMap(openFiles(root), use));
++const saved = ({ files }: OpenedFiles, account = "a", id = "1") => files.finished(wanted(serving(photo).open, { account, source: attachment(id), name: `photo-${id}.png` }));
++const erase = ({ files }: OpenedFiles, account = "a") => Effect.map(Effect.result(files.erase(account)), (outcome) => (Result.isSuccess(outcome) ? `erased ${outcome.success}` : `held ${JSON.stringify(outcome.failure)}`.slice(0, 40)));
++const names = (folder: string) => (existsSync(folder) ? readdirSync(folder, { recursive: true }).map(String).filter((name) => name !== ".parts").toSorted() : ["no folder"]);
++const recordsOf = ({ fence }: OpenedFiles) => Effect.map(fence.files, ({ length }) => length);
++const facts = (file: string) => {
++  const { dev, ino, birthtimeNs, ctimeNs } = lstatSync(file, { bigint: true });
++  return { dev: String(dev), ino: String(ino), birth: String(birthtimeNs), ctime: String(ctimeNs) };
++};
++
++const world = () => {
++  const root = scratch();
++  const { media } = mirrorLayout(root);
++  mkdirSync(media, { recursive: true });
++  const look = path.join(root, "look");
++  mkdirSync(look);
++  const on = (disk: Volume, account = "a") => {
++    disk.mounted(look);
++    const seen = names(path.join(look, account));
++    disk.away();
++    return seen;
++  };
++  return { root, media, look, on };
++};
++
++describe("Q1 two ext4 volumes, one after the other on media", () => {
++  const copies: { readonly [how: string]: (from: string, to: string, first: Volume, second: Volume) => void } = {
++    "cp -r": (from, to) => ran("cp", "-r", `${from}/a`, `${to}/`),
++    "cp -a": (from, to) => ran("cp", "-a", `${from}/a`, `${to}/`),
++    "rsync -a": (from, to) => ran("rsync", "-a", `${from}/a`, `${to}/`),
++    dd: () => undefined,
++    "another disk without the account": () => undefined,
++  };
++  for (const how of Object.keys(copies))
++    for (const isSameNumber of [false, true])
++      for (const hasRecord of [true, false])
++        test(`${how}, ${isSameNumber ? "same" : "another"} device number, ${hasRecord ? "with" : "without"} a record`, async () => {
++          const { root, media, look, on } = world();
++          const first = volume(root, "first", "ext4");
++          const second = volume(root, "second", "ext4");
++          const loop = first.mounted(media);
++          mkdirSync(path.join(media, "a"));
++          writeFileSync(path.join(media, "a", "mine.txt"), "mine");
++          if (hasRecord) await using(root, (opened) => saved(opened));
++          if (how === "dd") {
++            first.away();
++            sudo("dd", `if=${first.image}`, `of=${second.image}`, "bs=1M", "status=none");
++            first.mounted(media);
++          } else {
++            second.mounted(look);
++            copies[how]?.(media, look, first, second);
++            second.apart();
++          }
++          const observed = await using(root, (opened) =>
++            Effect.gen(function* () {
++              const start = { media: facts(media), folder: facts(path.join(media, "a")) };
++              if (isSameNumber) first.apart();
++              else first.away();
++              second.mounted(media, isSameNumber ? loop : undefined);
++              const now = { media: facts(media), folder: existsSync(path.join(media, "a")) ? facts(path.join(media, "a")) : null };
++              const outcome = yield* erase(opened);
++              const onSecond = names(path.join(media, "a"));
++              second.away();
++              const onFirst = on(first);
++              const records = yield* recordsOf(opened);
++              second.apart();
++              first.mounted(media);
++              const back = yield* erase(opened);
++              return { outcome, onFirst, onSecond, records, back, isSame: { dev: start.media.dev === now.media.dev, ino: start.media.ino === now.media.ino, folderBirth: start.folder.birth === now.folder?.birth, mediaBirth: start.media.birth === now.media.birth } };
++            }),
++          );
++          say(`Q1 ${how}, ${isSameNumber ? "same" : "another"} dev, ${hasRecord ? "record" : "no record"}`, observed);
++        }, 60_000);
++});
++
++describe("Q3 the start without the disk", () => {
++  test("an older copy lies below, with records, delete while the disk is away", async () => {
++    const { root, media, look, on } = world();
++    await using(root, (opened) => saved(opened));
++    writeFileSync(path.join(media, "a", "mine.txt"), "mine");
++    const disk = volume(root, "disk", "ext4");
++    disk.mounted(look);
++    ran("cp", "-a", `${media}/a`, `${look}/`);
++    disk.away();
++    disk.mounted(media);
++    await using(root, (opened) => saved(opened, "a", "2"));
++    writeFileSync(path.join(media, "a", "later.txt"), "mine");
++    disk.away();
++    const observed = await using(root, (opened) => Effect.gen(function* () {
++      const listed = (yield* opened.files.list).map(({ reference, standing }) => [reference.name, standing]);
++      return { listed, outcome: yield* erase(opened), records: yield* recordsOf(opened) };
++    }));
++    say("Q3a below: older copy, records", { ...observed, below: names(path.join(media, "a")), onDisk: on(disk) });
++  });
++
++  test("an older copy lies below, the disk comes after the start, then a restart", async () => {
++    const { root, media, look, on } = world();
++    await using(root, (opened) => saved(opened));
++    const disk = volume(root, "disk", "ext4");
++    disk.mounted(look);
++    ran("cp", "-a", `${media}/a`, `${look}/`);
++    writeFileSync(path.join(look, "a", "later.txt"), "mine");
++    disk.away();
++    const running = await using(root, (opened) => Effect.gen(function* () {
++      disk.mounted(media);
++      return { first: yield* erase(opened), again: yield* erase(opened) };
++    }));
++    const restarted = await using(root, (opened) => erase(opened));
++    disk.away();
++    say("Q3b below: older copy, disk after the start", { running, restarted, below: names(path.join(media, "a")), onDisk: on(disk) });
++  });
++
++  test("nothing below, the disk comes after the start", async () => {
++    const { root, media, on } = world();
++    const disk = volume(root, "disk", "ext4");
++    disk.mounted(media);
++    await using(root, (opened) => saved(opened));
++    disk.away();
++    const observed = await using(root, (opened) => Effect.gen(function* () {
++      const away = yield* erase(opened);
++      disk.mounted(media);
++      return { away, back: yield* erase(opened) };
++    }));
++    disk.away();
++    say("Q3c nothing below", { ...observed, onDisk: on(disk) });
++  });
++
++  test("files of the person alone, the disk goes while the engine runs, a new file arrives, delete", async () => {
++    const { root, media, on } = world();
++    const disk = volume(root, "disk", "ext4");
++    disk.mounted(media);
++    mkdirSync(path.join(media, "a"));
++    writeFileSync(path.join(media, "a", "mine.txt"), "mine");
++    const observed = await using(root, (opened) => Effect.gen(function* () {
++      disk.away();
++      const before = yield* erase(opened);
++      yield* saved(opened);
++      return { before, after: yield* erase(opened), records: yield* recordsOf(opened) };
++    }));
++    say("Q3d a new file while the disk is away", { ...observed, onDisk: on(disk) });
++  });
++});
++
++describe("Q2 and Q6 the facts of other file systems", () => {
++  const accounts = ["new", "cache", "remount", "loop"] as const;
++  for (const kind of Object.keys(kinds))
++    for (const isBelow of [false, true])
++      test(`${kind} ${isBelow ? "folder of the disk" : "root of the disk"}`, async () => {
++        const { root, media, look } = world();
++        const disk = volume(root, "disk", kind);
++        const target = isBelow ? look : media;
++        const loop = disk.mounted(target);
++        if (isBelow) {
++          rmSync(media, { recursive: true });
++          mkdirSync(path.join(look, "files"));
++          symlinkSync(path.join(look, "files"), media);
++        }
++        const base = isBelow ? path.join(look, "files") : media;
++        if (["vfat", "exfat"].includes(kind))
++          for (const account of accounts) {
++            mkdirSync(path.join(base, account, ".parts"), { recursive: true });
++            writeFileSync(path.join(base, account, "by-hand.txt"), "mine");
++          }
++        else await using(root, (opened) => Effect.forEach(accounts, (account, index) => saved(opened, account, String(index)), { discard: true }));
++        const measured = () => ({ media: facts(base), folder: facts(path.join(base, "new")) });
++        const changes = (left: ReturnType<typeof measured>, right: ReturnType<typeof measured>) =>
++          (["media", "folder"] as const).flatMap((of) => (["dev", "ino", "birth", "ctime"] as const).flatMap((name) => (left[of][name] === right[of][name] ? [] : [`${of}.${name}`])));
++        const observed = await using(root, (opened) => Effect.gen(function* () {
++          const start = measured();
++          const steps: Record<string, unknown> = { media: start.media, folderBirth: start.folder.birth };
++          writeFileSync(path.join(base, "new", "mine.txt"), "mine");
++          steps["new file"] = { changed: changes(start, measured()), delete: yield* erase(opened, "new") };
++          mkdirSync(path.join(base, "new"), { recursive: true });
++          ran("sync");
++          sudo("sh", "-c", "echo 3 > /proc/sys/vm/drop_caches");
++          steps["caches dropped"] = { changed: changes(start, measured()), delete: yield* erase(opened, "cache") };
++          disk.away();
++          disk.mounted(target);
++          steps["mounted again"] = { changed: changes(start, measured()), delete: yield* erase(opened, "remount") };
++          disk.apart();
++          const blocker = volume(root, "blocker", "ext4");
++          mkdirSync(path.join(root, "other"));
++          blocker.mounted(path.join(root, "other"), loop);
++          disk.mounted(target);
++          steps["another loop device"] = { changed: changes(start, measured()), delete: yield* erase(opened, "loop") };
++          blocker.apart();
++          return steps;
++        }));
++        const restarted: Record<string, unknown> = {};
++        for (const account of accounts) restarted[account] = await using(root, (opened) => Effect.gen(function* () {
++          return names(path.join(base, account)).length === 0 ? "was erased" : yield* erase(opened, account);
++        }));
++        say(`Q2 ${kind} ${isBelow ? "below" : "root"}`, { ...observed, restarted });
++      }, 90_000);
++});
+diff --git a/apps/engine/src/files/rf2-local.test.ts b/apps/engine/src/files/rf2-local.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..db4515b6bb7a2759f17ace22d285ddf13eb284b4
+--- /dev/null
++++ b/apps/engine/src/files/rf2-local.test.ts
+@@ -0,0 +1,114 @@
++import { afterEach, expect, test } from "bun:test";
++import { cpSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import { nodeHost } from "@ownmcp.dev/mirror/storage";
++import { Effect, Result } from "effect";
++import { accountFolder, openFiles, photo, running, serving, wanted } from "../../test/files.ts";
++import { mirrorLayout } from "../mirror-layout.ts";
++
++const made: Array<string> = [];
++afterEach(() => {
++  for (const folder of made.splice(0)) rmSync(folder, { recursive: true, force: true });
++});
++const scratch = () => {
++  const folder = mkdtempSync(path.join(tmpdir(), "ownmcp-rf2-"));
++  made.push(folder);
++  return folder;
++};
++
++test("L1 person's files alone, the disk goes while the engine runs, a new file arrives, delete", async () => {
++  const root = scratch();
++  const { media } = mirrorLayout(root);
++  mkdirSync(accountFolder(root), { recursive: true });
++  writeFileSync(path.join(accountFolder(root), "mine.txt"), "mine");
++  const seen = await running(
++    root,
++    Effect.flatMap(openFiles(root), ({ files, fence }) =>
++      Effect.gen(function* () {
++        renameSync(media, `${media}-away`);
++        mkdirSync(media);
++        const held = Result.isFailure(yield* Effect.result(files.erase("a")));
++        yield* files.finished(wanted(serving(photo).open));
++        const outcome = yield* Effect.result(files.erase("a"));
++        return { heldBefore: held, afterNewFile: Result.isSuccess(outcome) ? `erased ${outcome.success}` : "held", records: (yield* fence.files).length };
++      }),
++    ),
++  );
++  console.log("L1", JSON.stringify({ ...seen, onTheDisk: readdirSync(path.join(`${media}-away`, "a")) }));
++  expect(seen.heldBefore).toBe(true);
++});
++
++const personsAlone = () => {
++  const root = scratch();
++  const { media } = mirrorLayout(root);
++  mkdirSync(accountFolder(root), { recursive: true });
++  writeFileSync(path.join(accountFolder(root), "mine.txt"), "mine");
++  return { root, media: realpathSync(media) };
++};
++
++test("X1 the disk goes between the first look at media and the look at the folder, without a record", async () => {
++  const { root, media } = personsAlone();
++  let looks: number | undefined;
++  const lstat: typeof nodeHost.lstat = (file) => {
++    const stats = nodeHost.lstat(file);
++    if (looks !== undefined && file === media && ++looks === 2) {
++      renameSync(media, `${media}-away`);
++      mkdirSync(media);
++    }
++    return stats;
++  };
++  const outcome = await running(root, Effect.flatMap(openFiles(root, { host: { lstat } }), ({ files }) => Effect.gen(function* () {
++    looks = 0;
++    return yield* Effect.result(files.erase("a"));
++  })));
++  const onTheDisk = readdirSync(path.join(`${media}-away`, "a"));
++  console.log("X1", Result.isSuccess(outcome) ? "erased" : "held", JSON.stringify(onTheDisk));
++  expect({ isErased: Result.isSuccess(outcome), onTheDisk }).toEqual({ isErased: false, onTheDisk: ["mine.txt"] });
++});
++
++test("X2 another disk without the account, whose root has the same number, without a record", async () => {
++  const { root, media } = personsAlone();
++  const { ino } = nodeHost.lstat(media);
++  let shift = 0n;
++  const lstat: typeof nodeHost.lstat = (file) => {
++    const stats = nodeHost.lstat(file);
++    return Object.assign(stats, { dev: stats.dev + shift, ...(file === media ? { ino } : {}) });
++  };
++  const outcome = await running(root, Effect.flatMap(openFiles(root, { host: { lstat } }), ({ files }) => Effect.gen(function* () {
++    renameSync(media, `${media}-away`);
++    mkdirSync(media);
++    shift = 1n;
++    return yield* Effect.result(files.erase("a"));
++  })));
++  console.log("X2", Result.isSuccess(outcome) ? "erased" : "held");
++  expect(Result.isSuccess(outcome)).toBe(false);
++});
++
++test("L2 the person puts the folder back from a backup while the engine runs, then a restart", async () => {
++  const root = scratch();
++  const folder = accountFolder(root);
++  await running(root, Effect.flatMap(openFiles(root), ({ files }) => files.finished(wanted(serving(photo).open))));
++  writeFileSync(path.join(folder, "mine.txt"), "mine");
++  const outcomeOf = (outcome: Result.Result<unknown, unknown>) => (Result.isSuccess(outcome) ? `erased ${outcome.success}` : "held");
++  const during = await running(root, Effect.flatMap(openFiles(root), ({ files }) => Effect.gen(function* () {
++    cpSync(folder, `${root}/backup`, { recursive: true, preserveTimestamps: true });
++    rmSync(folder, { recursive: true });
++    cpSync(`${root}/backup`, folder, { recursive: true, preserveTimestamps: true });
++    return outcomeOf(yield* Effect.result(files.erase("a")));
++  })));
++  const restarted = outcomeOf(await running(root, Effect.flatMap(openFiles(root), ({ files }) => Effect.result(files.erase("a")))));
++  console.log("L2", JSON.stringify({ during, restarted, left: readdirSync(folder) }));
++});
++
++test("X3 another disk without the account under the same device number, without a record", async () => {
++  const { root, media } = personsAlone();
++  const { ino } = nodeHost.lstat(media);
++  const lstat: typeof nodeHost.lstat = (file) => Object.assign(nodeHost.lstat(file), file === media ? { ino } : {});
++  const outcome = await running(root, Effect.flatMap(openFiles(root, { host: { lstat } }), ({ files }) => Effect.gen(function* () {
++    renameSync(media, `${media}-away`);
++    mkdirSync(media);
++    return yield* Effect.result(files.erase("a"));
++  })));
++  console.log("X3", Result.isSuccess(outcome) ? "erased" : "held", JSON.stringify(readdirSync(path.join(`${media}-away`, "a"))));
++});
+diff --git a/apps/engine/src/files/rf2-macos.test.ts b/apps/engine/src/files/rf2-macos.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ecd394e7c309df5273aadbabcfd025a5d15d867c
+--- /dev/null
++++ b/apps/engine/src/files/rf2-macos.test.ts
+@@ -0,0 +1,115 @@
++import { afterEach, describe, test } from "bun:test";
++import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import { Effect, Result, type Scope } from "effect";
++import { attachment, type OpenedFiles, openFiles, photo, running, serving, wanted } from "../../test/files.ts";
++import { mirrorLayout } from "../mirror-layout.ts";
++
++const say = (name: string, value: unknown) => console.log(`@@ ${name} | ${JSON.stringify(value)}`);
++const ran = (...command: ReadonlyArray<string>) => {
++  const { exitCode, stdout, stderr } = Bun.spawnSync([...command]);
++  if (exitCode !== 0) throw new Error(`${command.join(" ")}: ${exitCode} ${stdout.toString()} ${stderr.toString()}`);
++  return stdout.toString();
++};
++const ends: Array<() => unknown> = [];
++afterEach(() => {
++  for (const end of ends.splice(0).reverse()) end();
++});
++const scratch = () => {
++  const folder = mkdtempSync(path.join(tmpdir(), "rf2-"));
++  ends.push(() => rmSync(folder, { recursive: true, force: true }));
++  return folder;
++};
++const using = <A, E>(root: string, use: (opened: OpenedFiles) => Effect.Effect<A, E, Scope.Scope>) => running(root, Effect.flatMap(openFiles(root), use));
++const saved = ({ files }: OpenedFiles, account = "a", id = "1") => files.finished(wanted(serving(photo).open, { account, source: attachment(id), name: `photo-${id}.png` }));
++const erase = ({ files }: OpenedFiles, account = "a") => Effect.map(Effect.result(files.erase(account)), (outcome) => (Result.isSuccess(outcome) ? `erased ${outcome.success}` : `held ${JSON.stringify(outcome.failure)}`.slice(0, 40)));
++const names = (folder: string) => (existsSync(folder) ? readdirSync(folder, { recursive: true }).map(String).filter((name) => name !== ".parts").toSorted() : ["no folder"]);
++const facts = (file: string) => {
++  const { dev, ino, birthtimeNs, ctimeNs } = lstatSync(file, { bigint: true });
++  return { dev: String(dev), ino: String(ino), birth: String(birthtimeNs), ctime: String(ctimeNs) };
++};
++const image = (root: string, name: string, kind: string) => {
++  const file = path.join(root, `${name}.dmg`);
++  ran("hdiutil", "create", "-size", "100m", "-fs", kind, "-volname", name.toUpperCase().slice(0, 8), "-o", file);
++  const at = new Set<string>();
++  ends.push(() => [...at].forEach((place) => Bun.spawnSync(["hdiutil", "detach", "-force", place])));
++  return {
++    on: (place: string) => (mkdirSync(place, { recursive: true }), ran("hdiutil", "attach", "-nobrowse", "-owners", "off", "-mountpoint", place, file), at.add(place)),
++    off: (place: string) => (ran("hdiutil", "detach", "-force", place), at.delete(place)),
++  };
++};
++
++describe("Q1 two volumes, one after the other", () => {
++  const copies = { "cp -R": ["cp", "-R"], "cp -a": ["cp", "-a"], "rsync -a": ["rsync", "-a"], ditto: ["ditto"], Finder: ["osascript"], nothing: ["true"] } as const;
++  for (const kind of ["APFS", "HFS+"])
++    for (const [how, command] of Object.entries(copies))
++      test(`${kind} ${how}`, async () => {
++        const root = scratch();
++        const { media } = mirrorLayout(root);
++        const [first, second] = [image(root, "first", kind), image(root, "second", kind)];
++        first.on(media);
++        if (how === "nothing") mkdirSync(path.join(media, "a"));
++        else await using(root, (opened) => saved(opened));
++        await Bun.sleep(2100);
++        writeFileSync(path.join(media, "a", "mine.txt"), "mine");
++        await Bun.sleep(1100);
++        const look = path.join(root, "look");
++        second.on(look);
++        if (how === "Finder") ran("osascript", "-e", `with timeout of 40 seconds\ntell application "Finder" to duplicate (POSIX file "${realpathSync(path.join(media, "a"))}" as alias) to (POSIX file "${realpathSync(look)}" as alias)\nend timeout`);
++        else if (how !== "nothing") ran(...command, path.join(media, "a"), how === "ditto" ? path.join(look, "a") : `${look}/`);
++        second.off(look);
++        const observed = await using(root, (opened) => Effect.gen(function* () {
++          const start = { media: facts(media), folder: facts(path.join(media, "a")) };
++          first.off(media);
++          second.on(media);
++          const now = { media: facts(media), folder: how === "nothing" ? { birth: "" } : facts(path.join(media, "a")) };
++          const outcome = yield* erase(opened);
++          return { outcome, records: (yield* opened.fence.files).length, onSecond: names(path.join(media, "a")), births: [start.folder.birth, now.folder.birth], isSame: { mediaBirth: start.media.birth === now.media.birth, ino: start.media.ino === now.media.ino, dev: start.media.dev === now.media.dev, folderBirth: start.folder.birth === now.folder.birth } };
++        }));
++        second.off(media);
++        first.on(media);
++        say(`Q1 ${kind} ${how}`, { ...observed, onFirst: names(path.join(media, "a")) });
++      }, 90_000);
++});
++
++describe("Q2 a volume that is detached and attached again", () => {
++  for (const kind of ["ExFAT", "MS-DOS FAT32"])
++    for (const isBelow of [false, true])
++      test(`${kind} ${isBelow ? "folder of the disk" : "root of the disk"}`, async () => {
++        const root = scratch();
++        const { media } = mirrorLayout(root);
++        const disk = image(root, "disk", kind);
++        const target = isBelow ? path.join(root, "look") : media;
++        disk.on(target);
++        if (isBelow) {
++          mkdirSync(path.join(target, "files"));
++          rmSync(media, { recursive: true, force: true });
++          symlinkSync(path.join(target, "files"), media);
++        }
++        const base = isBelow ? path.join(target, "files") : media;
++        if (/FAT/u.test(kind))
++          for (const account of ["new", "remount"]) {
++            mkdirSync(path.join(base, account, ".parts"), { recursive: true });
++            writeFileSync(path.join(base, account, "by-hand.txt"), "mine");
++          }
++        else await using(root, (opened) => Effect.forEach(["new", "remount"], (account, index) => saved(opened, account, String(index)), { discard: true }));
++        const measured = () => ({ media: facts(base), folder: facts(path.join(base, "remount")) });
++        const start = measured();
++        const changes = () => {
++          const now = measured();
++          return (["media", "folder"] as const).flatMap((of) => (["dev", "ino", "birth"] as const).flatMap((name) => (start[of][name] === now[of][name] ? [] : [`${of}.${name}: ${start[of][name]} > ${now[of][name]}`])));
++        };
++        const observed = await using(root, (opened) => Effect.gen(function* () {
++          for (const account of ["new", "remount"]) writeFileSync(path.join(base, account, "mine.txt"), "mine");
++          const fresh = { changed: changes(), delete: yield* erase(opened, "new") };
++          disk.off(target);
++          disk.on(target);
++          return { start, fresh, again: { changed: changes(), delete: yield* erase(opened, "remount") } };
++        }));
++        const restarted = await using(root, (opened) => Effect.gen(function* () {
++          return names(path.join(base, "remount")).length === 0 ? "was erased" : yield* erase(opened, "remount");
++        }));
++        say(`Q2 ${kind} ${isBelow ? "below" : "root"}`, { ...observed, restarted });
++      }, 90_000);
++});
+diff --git a/apps/engine/src/files/rf2-net.test.ts b/apps/engine/src/files/rf2-net.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6baca21de6f0b3ab535d53862ef0945b59bc6af8
+--- /dev/null
++++ b/apps/engine/src/files/rf2-net.test.ts
+@@ -0,0 +1,80 @@
++import { test } from "bun:test";
++import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import { Effect, Result, type Scope } from "effect";
++import { attachment, type OpenedFiles, openFiles, photo, running, serving, wanted } from "../../test/files.ts";
++import { mirrorLayout } from "../mirror-layout.ts";
++
++const ran = (...command: ReadonlyArray<string>) => {
++  const { exitCode, stdout, stderr } = Bun.spawnSync([...command]);
++  if (exitCode !== 0) throw new Error(`${command.join(" ")}: ${exitCode} ${stdout.toString()} ${stderr.toString()}`);
++};
++const using = <A, E>(root: string, use: (opened: OpenedFiles) => Effect.Effect<A, E, Scope.Scope>) => running(root, Effect.flatMap(openFiles(root), use));
++const erase = ({ files }: OpenedFiles, account: string) => Effect.map(Effect.result(files.erase(account)), (outcome) => (Result.isSuccess(outcome) ? `erased ${outcome.success}` : "held"));
++const mount = process.env["RF2_MOUNT"] ?? "";
++const target = process.env["RF2_TARGET"] ?? "";
++const accounts = ["new", "cache", "remount"] as const;
++
++test("made on the server", async () => {
++  const root = mkdtempSync(path.join(tmpdir(), "rf2-net-"));
++  const base = path.join(target, "files");
++  symlinkSync(base, mirrorLayout(root).media);
++  const onServer = path.join(process.env["RF2_SERVER"] ?? "", "files", "served");
++  mkdirSync(path.join(onServer, ".parts"), { recursive: true });
++  writeFileSync(path.join(onServer, "before.txt"), "mine");
++  await Bun.sleep(3000);
++  const birth = () => String(lstatSync(path.join(base, "served"), { bigint: true }).birthtimeNs);
++  const births = [birth()];
++  const during = await using(root, (opened) => Effect.gen(function* () {
++    births.push(birth());
++    writeFileSync(path.join(base, "served", "later.txt"), "mine");
++    for (let look = 0; look < 3; look++) {
++      yield* Effect.promise(() => Bun.sleep(1500));
++      readdirSync(path.join(base, "served"));
++      births.push(birth());
++    }
++    const first = yield* erase(opened, "served");
++    yield* Effect.promise(() => Bun.sleep(1500));
++    return { first, again: yield* erase(opened, "served"), left: readdirSync(path.join(base, "served")) };
++  }));
++  const restarted = await using(root, (opened) => erase(opened, "served"));
++  console.log("@@ served", process.env["RF2_KIND"], JSON.stringify({ births, during, restarted, left: readdirSync(path.join(base, "served")) }));
++}, 80_000);
++
++test("net", async () => {
++  const root = mkdtempSync(path.join(tmpdir(), "rf2-net-"));
++  const base = path.join(target, "files");
++  symlinkSync(base, mirrorLayout(root).media);
++  const facts = (file: string) => {
++    const { dev, ino, birthtimeNs } = lstatSync(file, { bigint: true });
++    return { dev: String(dev), ino: String(ino), birth: String(birthtimeNs) };
++  };
++  const measured = () => ({ media: facts(base), folder: facts(path.join(base, "remount")) });
++  let saves = "saved";
++  for (const [index, account] of accounts.entries()) {
++    const outcome = await using(root, ({ files }) => Effect.result(files.finished(wanted(serving(photo).open, { account, source: attachment(String(index)), name: "photo.png" }))));
++    if (Result.isFailure(outcome)) saves = JSON.stringify(outcome.failure);
++    mkdirSync(path.join(base, account), { recursive: true });
++  }
++  const start = measured();
++  const changed = () => {
++    const now = measured();
++    return (["media", "folder"] as const).flatMap((of) => (["dev", "ino", "birth"] as const).flatMap((name) => (start[of][name] === now[of][name] ? [] : [`${of}.${name}: ${start[of][name]} > ${now[of][name]}`])));
++  };
++  const observed = await using(root, (opened) => Effect.gen(function* () {
++    yield* Effect.promise(() => Bun.sleep(1100));
++    for (const account of accounts) writeFileSync(path.join(base, account, "mine.txt"), "mine");
++    const fresh = { changed: changed(), delete: yield* erase(opened, "new") };
++    ran("sync");
++    ran("sudo", "sh", "-c", "echo 3 > /proc/sys/vm/drop_caches");
++    const cache = { changed: changed(), delete: yield* erase(opened, "cache") };
++    ran("sudo", "umount", target);
++    ran("sudo", "sh", "-c", mount);
++    return { fresh, cache, remount: { changed: changed(), delete: yield* erase(opened, "remount") } };
++  }));
++  const restarted = await using(root, (opened) => Effect.gen(function* () {
++    return readdirSync(path.join(base, "remount")).length === 0 ? "was erased" : yield* erase(opened, "remount");
++  }));
++  console.log("@@", process.env["RF2_KIND"], JSON.stringify({ saves, start, ...observed, restarted, exists: existsSync(path.join(base, "remount")) }));
++}, 80_000);
+diff --git a/apps/engine/src/files/rf2-windows.test.ts b/apps/engine/src/files/rf2-windows.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e4db1c54a1da7df41dc9a1de42cb10c1869125ac
+--- /dev/null
++++ b/apps/engine/src/files/rf2-windows.test.ts
+@@ -0,0 +1,179 @@
++import { afterEach, describe, test } from "bun:test";
++import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import { Effect, Result, type Scope } from "effect";
++import { attachment, type OpenedFiles, openFiles, photo, running, serving, wanted } from "../../test/files.ts";
++import { mirrorLayout } from "../mirror-layout.ts";
++
++const say = (name: string, value: unknown) => console.log(`@@ ${name} | ${JSON.stringify(value)}`);
++const tried = (command: ReadonlyArray<string>) => {
++  const { exitCode, stdout, stderr } = Bun.spawnSync([...command]);
++  return { exitCode, text: `${stdout.toString()} ${stderr.toString()}`.trim() };
++};
++const ran = (...command: ReadonlyArray<string>) => {
++  const { exitCode, text } = tried(command);
++  if (exitCode !== 0) throw new Error(`${command.join(" ")}: ${exitCode} ${text}`);
++  return text;
++};
++const shell = (script: string) => ran("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script);
++const ends: Array<() => unknown> = [];
++afterEach(() => {
++  for (const end of ends.splice(0).reverse()) {
++    try {
++      end();
++    } catch (error) {
++      console.log("end:", String(error).slice(0, 200));
++    }
++  }
++});
++const scratch = () => {
++  const folder = mkdtempSync(path.join(tmpdir(), "rf2-"));
++  ends.push(() => rmSync(folder, { recursive: true, force: true, maxRetries: 5 }));
++  return folder;
++};
++let scripts = 0;
++const diskpart = (root: string, ...lines: ReadonlyArray<string>) => {
++  const file = path.join(root, `disk-${++scripts}.txt`);
++  writeFileSync(file, `${lines.join("\r\n")}\r\n`);
++  return ran("diskpart", "/s", file);
++};
++const waited = async (holds: () => boolean) => {
++  for (let wait = 0; wait < 100; wait++) {
++    try {
++      if (holds()) return true;
++    } catch {}
++    await Bun.sleep(100);
++  }
++  return false;
++};
++const using = <A, E>(root: string, use: (opened: OpenedFiles) => Effect.Effect<A, E, Scope.Scope>) => running(root, Effect.flatMap(openFiles(root), use));
++const saved = ({ files }: OpenedFiles, account = "a", id = "1") => files.finished(wanted(serving(photo).open, { account, source: attachment(id), name: `photo-${id}.png` }));
++const erase = ({ files }: OpenedFiles, account = "a") => Effect.map(Effect.result(files.erase(account)), (outcome) => (Result.isSuccess(outcome) ? `erased ${outcome.success}` : `held ${JSON.stringify(outcome.failure)}`.slice(0, 40)));
++const names = (folder: string) => (existsSync(folder) ? readdirSync(folder, { recursive: true }).map(String).filter((name) => name !== ".parts").toSorted() : ["no folder"]);
++const facts = (file: string) => {
++  const { dev, ino, birthtimeNs, ctimeNs } = lstatSync(file, { bigint: true });
++  return { dev: String(dev), ino: String(ino), birth: String(birthtimeNs), ctime: String(ctimeNs) };
++};
++const accounts = ["new", "zone", "remount"] as const;
++
++const followed = async (label: string, root: string, base: string, again: () => Promise<unknown>) => {
++  if (/exfat|fat32/u.test(label))
++    for (const account of accounts) {
++      mkdirSync(path.join(base, account, ".parts"), { recursive: true });
++      writeFileSync(path.join(base, account, "by-hand.txt"), "mine");
++    }
++  else await using(root, (opened) => Effect.forEach(accounts, (account, index) => saved(opened, account, String(index)), { discard: true }));
++  const measured = () => ({ media: facts(base), folder: facts(path.join(base, "remount")) });
++  const start = measured();
++  const changes = () => {
++    const now = measured();
++    return (["media", "folder"] as const).flatMap((of) => (["dev", "ino", "birth", "ctime"] as const).flatMap((name) => (start[of][name] === now[of][name] ? [] : [`${of}.${name}: ${start[of][name]} > ${now[of][name]}`])));
++  };
++  const observed = await using(root, (opened) => Effect.gen(function* () {
++    writeFileSync(path.join(base, "remount", "mine.txt"), "mine");
++    writeFileSync(path.join(base, "new", "mine.txt"), "mine");
++    const fresh = { changed: changes(), delete: yield* erase(opened, "new") };
++    const before = ran("tzutil", "/g");
++    ran("tzutil", "/s", "Tokyo Standard Time");
++    const zone = { changed: changes(), delete: yield* erase(opened, "zone") };
++    ran("tzutil", "/s", before);
++    const isBack = yield* Effect.promise(again);
++    return { real: realpathSync(mirrorLayout(root).media), start, fresh, zone, isBack, again: { changed: changes(), delete: yield* erase(opened, "remount") } };
++  }));
++  const restarted = await using(root, (opened) => Effect.gen(function* () {
++    const left: Record<string, unknown> = {};
++    for (const account of accounts) left[account] = names(path.join(base, account)).length === 0 ? "was erased" : yield* erase(opened, account);
++    return left;
++  }));
++  say(label, { ...observed, restarted });
++};
++
++describe("Q2 a volume that is detached and attached again", () => {
++  for (const kind of ["ntfs", "exfat", "fat32"])
++    for (const place of ["mounted on media", "a folder behind a letter"])
++      test(`${kind}, ${place}`, async () => {
++        const root = scratch();
++        const { media } = mirrorLayout(root);
++        const image = path.join(root, "disk.vhdx");
++        const isLetter = place !== "mounted on media";
++        mkdirSync(media, { recursive: true });
++        diskpart(root, `create vdisk file="${image}" maximum=200 type=expandable`, "attach vdisk", "create partition primary", `format fs=${kind} quick`, isLetter ? "assign letter=R" : `assign mount="${media}"`);
++        ends.push(() => tried(["diskpart", "/s", (writeFileSync(path.join(root, "end.txt"), `select vdisk file="${image}"\r\ndetach vdisk\r\n`), path.join(root, "end.txt"))]));
++        let base = media;
++        if (isLetter) {
++          await waited(() => existsSync("R:\\"));
++          mkdirSync("R:\\files");
++          rmSync(media, { recursive: true });
++          symlinkSync("R:\\files", media, "junction");
++          base = "R:\\files";
++        }
++        await followed(`Q2 ${kind}, ${place}`, root, base, async () => {
++          diskpart(root, `select vdisk file="${image}"`, "detach vdisk");
++          await Bun.sleep(500);
++          const isAway = !existsSync(path.join(base, "remount"));
++          diskpart(root, `select vdisk file="${image}"`, "attach vdisk");
++          return { isAway, isBack: await waited(() => existsSync(path.join(base, "remount"))) };
++        });
++      }, 120_000);
++
++  test("a network share whose connection is closed", async () => {
++    const root = scratch();
++    const { media } = mirrorLayout(root);
++    const shared = path.join(root, "shared");
++    mkdirSync(path.join(shared, "files"), { recursive: true });
++    const share = `rf2-${path.basename(root).slice(4).toLowerCase()}`;
++    shell(`New-SmbShare -Name '${share}' -Path '${shared}' -FullAccess Everyone | Out-Null`);
++    ends.push(() => shell(`Remove-SmbShare -Name '${share}' -Force`));
++    const base = `\\\\localhost\\${share}\\files`;
++    symlinkSync(base, media, "dir");
++    await followed("Q2 network share", root, base, async () => {
++      const text = tried(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "Get-SmbSession | Close-SmbSession -Force; Restart-Service LanmanServer -Force; 'restarted'"]).text;
++      return { text: text.slice(0, 100), isBack: await waited(() => existsSync(path.join(base, "remount"))) };
++    });
++  }, 120_000);
++});
++
++describe("Q1 two NTFS volumes, one after the other", () => {
++  for (const [how, command] of [
++    ["robocopy /E", ["/E"]],
++    ["robocopy /E /COPYALL /DCOPY:DAT", ["/E", "/COPYALL", "/DCOPY:DAT"]],
++  ] as const)
++    for (const target of ["R:\\", "R:\\files"])
++      test(`${how}, ${target}`, async () => {
++        const root = scratch();
++        const { media } = mirrorLayout(root);
++        const image = (name: string) => path.join(root, `${name}.vhdx`);
++        const made = (name: string, letter: string) => {
++          diskpart(root, `create vdisk file="${image(name)}" maximum=200 type=expandable`, "attach vdisk", "create partition primary", "format fs=ntfs quick", `assign letter=${letter}`);
++          ends.push(() => tried(["diskpart", "/s", (writeFileSync(path.join(root, `end-${name}.txt`), `select vdisk file="${image(name)}"\r\ndetach vdisk\r\n`), path.join(root, `end-${name}.txt`))]));
++        };
++        made("first", "R");
++        made("second", "S");
++        await waited(() => existsSync("R:\\") && existsSync("S:\\"));
++        if (target !== "R:\\") {
++          mkdirSync(target);
++          mkdirSync(target.replace("R:", "S:"));
++        }
++        rmSync(media, { recursive: true, force: true });
++        symlinkSync(target, media, "junction");
++        await using(root, (opened) => saved(opened));
++        writeFileSync(path.join(target, "a", "mine.txt"), "mine");
++        const copy = tried(["robocopy", path.join(target, "a"), path.join(target.replace("R:", "S:"), "a"), ...command, "/NJH", "/NJS"]);
++        const observed = await using(root, (opened) => Effect.gen(function* () {
++          const start = { media: facts(target), folder: facts(path.join(target, "a")) };
++          diskpart(root, `select vdisk file="${image("first")}"`, "detach vdisk");
++          diskpart(root, `select vdisk file="${image("second")}"`, "select partition 1", "remove letter=S", "assign letter=R");
++          yield* Effect.promise(() => waited(() => existsSync(path.join(target, "a"))));
++          const now = { media: facts(target), folder: facts(path.join(target, "a")) };
++          const outcome = yield* erase(opened);
++          return { copied: copy.exitCode, isSame: { ino: start.media.ino === now.media.ino, dev: start.media.dev === now.media.dev, folderBirth: start.folder.birth === now.folder.birth }, inos: [start.media.ino, now.media.ino], outcome, records: (yield* opened.fence.files).length, onSecond: names(path.join(target, "a")) };
++        }));
++        diskpart(root, `select vdisk file="${image("second")}"`, "detach vdisk");
++        diskpart(root, `select vdisk file="${image("first")}"`, "attach vdisk");
++        await Bun.sleep(1000);
++        const given = existsSync("R:\\") ? "had its letter" : diskpart(root, `select vdisk file="${image("first")}"`, "select partition 1", "assign letter=R").slice(-60);
++        await waited(() => existsSync(path.join(target, "a")));
++        say(`Q1 ${how}, ${target}`, { ...observed, given, onFirst: names(path.join(target, "a")) });
++      }, 120_000);
++});
+diff --git a/apps/engine/src/rf2-keep.test.ts b/apps/engine/src/rf2-keep.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..dcadb6939134a408c989b483af4dd0703591a181
+--- /dev/null
++++ b/apps/engine/src/rf2-keep.test.ts
+@@ -0,0 +1,80 @@
++import { afterEach, test } from "bun:test";
++import { mkdirSync, renameSync, rmSync } from "node:fs";
++import path from "node:path";
++import { Duration } from "effect";
++import { closeWorlds, contentIn, folderIn, placeIn, saveIn, type World, worldAt } from "../test/account-files.ts";
++import { scratch } from "../test/harness.ts";
++import { closeAll, joinedIn, until } from "../test/registered-accounts.ts";
++import { mirrorLayout } from "./mirror-layout.ts";
++
++afterEach(async () => {
++  await closeWorlds();
++  await closeAll();
++});
++const retry = Duration.millis(20);
++const stateIn = (answer: unknown) => (Array.isArray(answer) ? answer.join(" ") : typeof answer === "string" ? answer : Object(answer).state);
++const gone = (world: World, account: string) => until(async () => (await world.stateOf(account)) === "Erased");
++const hold = (root: string, account: string) => {
++  const stuck = `${mirrorLayout(root).fileOf(account, "g1")}-journal`;
++  mkdirSync(path.join(stuck, "inner"), { recursive: true });
++  return () => rmSync(stuck, { recursive: true });
++};
++const started = async (name: string, isSaved: boolean) => {
++  const root = scratch(name);
++  const [account = ""] = await joinedIn(root, 2);
++  if (isSaved) await saveIn(root, account, { "photo.png": "a picture" });
++  placeIn(root, account, { "mine.txt": "mine" });
++  return { root, account, media: mirrorLayout(root).media, folder: folderIn(root, account) };
++};
++
++for (const isSaved of [true, false])
++  for (const isAway of [true, false])
++    for (const isRestarted of [true, false])
++      test(`S keep held by the mirror, ${isSaved ? "record" : "no record"}, disk ${isAway ? "away" : "there"}, ${isRestarted ? "restart" : "no restart"}`, async () => {
++        const { root, account, media, folder } = await started("rf2-s", isSaved);
++        const release = hold(root, account);
++        let world = await worldAt(root, { retry });
++        await world.call("account disconnect", { account });
++        if (isAway) {
++          renameSync(media, `${media}-away`);
++          mkdirSync(media);
++        }
++        const seen: Record<string, unknown> = {};
++        seen["delete"] = stateIn(await world.call("account delete", { account, files: "delete" }));
++        seen["keep"] = stateIn(await world.call("account delete", { account, files: "keep" }));
++        seen["delete after keep"] = stateIn(await world.call("account delete", { account, files: "delete" }));
++        seen["keep again"] = stateIn(await world.call("account delete", { account, files: "keep" }));
++        if (isRestarted) {
++          await world.close();
++          world = await worldAt(root, { retry });
++          seen["delete after restart"] = stateIn(await world.call("account delete", { account, files: "delete" }));
++        }
++        release();
++        seen["ends by itself"] = await gone(world, account);
++        seen["delete at the end"] = stateIn(await world.call("account delete", { account, files: "delete" }));
++        if (isAway) {
++          rmSync(media, { recursive: true });
++          renameSync(`${media}-away`, media);
++        }
++        console.log("S", JSON.stringify({ isSaved, isAway, isRestarted, ...seen, files: contentIn(folder), records: (await world.records()).length }));
++      });
++
++test("T an open delete held by a moved disk: a restart ends it, keep ends it", async () => {
++  for (const way of ["keep", "restart"] as const) {
++    const { root, account, media, folder } = await started("rf2-t", true);
++    let world = await worldAt(root, { retry });
++    await world.call("account disconnect", { account });
++    renameSync(media, `${media}-old`);
++    mkdirSync(media);
++    placeIn(root, account, { "mine.txt": "mine", "photo.png": "a picture" });
++    const first = stateIn(await world.call("account delete", { account, files: "delete" }));
++    await Bun.sleep(500);
++    const waits = await world.stateOf(account);
++    if (way === "keep") await world.call("account delete", { account, files: "keep" });
++    else {
++      await world.close();
++      world = await worldAt(root, { retry });
++    }
++    console.log("T", JSON.stringify({ way, first, waits, ends: await gone(world, account), files: contentIn(folder) }));
++  }
++});
+diff --git a/apps/engine/src/rf2-world.test.ts b/apps/engine/src/rf2-world.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..bcc6d4ac4efe999490019f089e09801d5c3788f3
+--- /dev/null
++++ b/apps/engine/src/rf2-world.test.ts
+@@ -0,0 +1,98 @@
++import { afterEach, test } from "bun:test";
++import { mkdirSync, writeFileSync } from "node:fs";
++import path from "node:path";
++import { Duration } from "effect";
++import { closeWorlds, contentIn, folderIn, placeIn, saveIn, worldAt } from "../test/account-files.ts";
++import { scratch } from "../test/harness.ts";
++import { closeAll, joinedIn } from "../test/registered-accounts.ts";
++import { mirrorLayout } from "./mirror-layout.ts";
++
++const ends: Array<() => unknown> = [];
++afterEach(async () => {
++  await closeWorlds();
++  for (const end of ends.splice(0).reverse()) end();
++  await closeAll();
++});
++const ran = (...command: ReadonlyArray<string>) => {
++  const { exitCode, stdout, stderr } = Bun.spawnSync([...command]);
++  if (exitCode !== 0) throw new Error(`${command.join(" ")}: ${exitCode} ${stdout.toString()} ${stderr.toString()}`);
++  return stdout.toString().trim();
++};
++const retry = Duration.millis(20);
++const owner = `${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0}`;
++const disk = (root: string, name: string) => {
++  const image = path.join(root, `${name}.img`);
++  ran("truncate", "-s", "64M", image);
++  ran("mkfs.ext4", "-q", "-F", image);
++  return image;
++};
++const on = (loop: string, image: string, target: string) => {
++  ran("sudo", "losetup", loop, image);
++  ran("sudo", "mount", loop, target);
++  ran("sudo", "chown", owner, target);
++  ran("sudo", "chmod", "700", target);
++};
++const off = (loop: string, target: string) => {
++  ran("sudo", "umount", target);
++  ran("sudo", "losetup", "-d", loop);
++};
++const shown = (answer: unknown) => {
++  const { state, classes, files, kept } = Object(answer);
++  return { state, file: (classes ?? []).filter(({ name }: { name: string }) => name === "file"), files, kept };
++};
++
++test("W1 records, an older copy below, a restart without the disk", async () => {
++  const root = scratch("rf2-w1");
++  const [account = ""] = await joinedIn(root, 2);
++  const { media } = mirrorLayout(root);
++  const loop = ran("sudo", "losetup", "-f");
++  await saveIn(root, account, { "photo.png": "a picture" });
++  const image = disk(root, "disk");
++  const look = path.join(root, "look");
++  mkdirSync(look);
++  on(loop, image, look);
++  ran("cp", "-a", `${media}/${account}`, `${look}/`);
++  off(loop, look);
++  on(loop, image, media);
++  placeIn(root, account, { "notes.txt": "written on the disk" });
++  let world = await worldAt(root, { retry });
++  await world.call("account disconnect", { account });
++  await world.close();
++  off(loop, media);
++  world = await worldAt(root, { retry });
++  const survey = await world.call("account files", { account });
++  const answer = shown(await world.call("account delete", { account, files: "delete" }));
++  const records = (await world.records()).length;
++  await world.close();
++  on(loop, image, media);
++  console.log("@@ W1", JSON.stringify({ survey: { ...Object(survey), account: "", folder: "" }, answer, records, onDisk: contentIn(folderIn(root, account)) }));
++  off(loop, media);
++});
++
++for (const hasNew of [false, true])
++  test(`W2 no record, another disk under the same device number, ${hasNew ? "with an empty folder of the account" : "without the account"}`, async () => {
++    const root = scratch("rf2-w2");
++    const [account = ""] = await joinedIn(root, 2);
++    const { media } = mirrorLayout(root);
++    mkdirSync(media, { recursive: true });
++    const loop = ran("sudo", "losetup", "-f");
++    const [first, second] = [disk(root, "first"), disk(root, "second")];
++    on(loop, second, media);
++    if (hasNew) mkdirSync(path.join(media, account));
++    off(loop, media);
++    on(loop, first, media);
++    placeIn(root, account, {});
++    writeFileSync(path.join(folderIn(root, account), "notes.txt"), "written on the first disk");
++    const world = await worldAt(root, { retry });
++    await world.call("account disconnect", { account });
++    off(loop, media);
++    on(loop, second, media);
++    const answer = shown(await world.call("account delete", { account, files: "delete" }));
++    await Bun.sleep(300);
++    const state = await world.stateOf(account);
++    await world.close();
++    off(loop, media);
++    on(loop, first, media);
++    console.log("@@ W2", JSON.stringify({ hasNew, answer, state, onFirst: contentIn(folderIn(root, account)) }));
++    off(loop, media);
++  });
+diff --git a/review/linux.sh b/review/linux.sh
+new file mode 100644
+index 0000000000000000000000000000000000000000..af90de21148263e93934c863b03d9d24318f6d3c
+--- /dev/null
++++ b/review/linux.sh
+@@ -0,0 +1,8 @@
++#!/bin/bash
++sudo apt-get update -qq >/dev/null 2>&1
++sudo apt-get install -y -qq exfatprogs dosfstools ntfs-3g btrfs-progs xfsprogs rsync "linux-modules-extra-$(uname -r)" >/dev/null 2>&1 || sudo apt-get install -y -qq exfatprogs dosfstools ntfs-3g btrfs-progs xfsprogs rsync 2>&1 | tail -3
++uname -r
++for m in exfat vfat ntfs3 btrfs xfs nfs cifs; do sudo modprobe "$m" && echo "module $m" || echo "NO module $m"; done
++cd apps/engine
++bun test --timeout 60000 ./src/files/rf2-linux.test.ts 2>&1 | grep -v "^$"
++exit 0
+diff --git a/review/macos.sh b/review/macos.sh
+new file mode 100644
+index 0000000000000000000000000000000000000000..0b789f1181d9772eaa6297124b462fe318fab8a9
+--- /dev/null
++++ b/review/macos.sh
+@@ -0,0 +1,4 @@
++#!/bin/bash
++cd apps/engine
++bun test --timeout 120000 ./src/files/rf2-macos.test.ts 2>&1 | grep -v "^$"
++exit 0
+diff --git a/review/net.sh b/review/net.sh
+new file mode 100644
+index 0000000000000000000000000000000000000000..c1ff79f35d26b650b543614684f50c3641f8e8a4
+--- /dev/null
++++ b/review/net.sh
+@@ -0,0 +1,31 @@
++#!/bin/bash
++sudo apt-get update -qq >/dev/null 2>&1
++sudo apt-get install -y -qq exfatprogs dosfstools nfs-kernel-server samba cifs-utils "linux-modules-extra-$(uname -r)" 2>&1 | grep -i "^E:"
++W=$(mktemp -d "$RUNNER_TEMP/rf2-net.XXXXXX")
++mkdir "$W/export" "$W/export/files" "$W/nfs" "$W/smb"
++cat > "$W/stat.ts" <<'T'
++import { lstatSync } from "node:fs";
++for (const f of process.argv.slice(2)) { const s = lstatSync(f, { bigint: true }); console.log("  ", f.split("/").slice(-2).join("/"), "dev", s.dev, "ino", s.ino, "birth", s.birthtimeNs, "ctime", s.ctimeNs); }
++T
++echo "$W/export 127.0.0.1(rw,sync,no_subtree_check,no_root_squash,insecure,fsid=77)" | sudo tee /etc/exports >/dev/null
++sudo systemctl restart nfs-kernel-server; sudo exportfs -ra
++printf '[global]\nserver role = standalone server\nmap to guest = Bad User\n[rf2]\npath = %s/export\nread only = no\nguest ok = yes\nforce user = %s\n' "$W" "$USER" | sudo tee /etc/samba/smb.conf >/dev/null
++chmod o+rx "$W" "$RUNNER_TEMP"; sudo systemctl restart smbd
++at() { echo "@@ $1"; bun "$W/stat.ts" "$2" "$2/files" "$2/files/a"; }
++for kind in nfs3 nfs4 smb; do
++  case $kind in
++    nfs3) t="$W/nfs"; m() { sudo mount -t nfs -o vers=3,nolock 127.0.0.1:"$W/export" "$t"; };;
++    nfs4) t="$W/nfs"; m() { sudo mount -t nfs -o vers=4.2 127.0.0.1:"$W/export" "$t"; };;
++    smb) t="$W/smb"; m() { sudo mount -t cifs -o "guest,uid=$(id -u),gid=$(id -g)" //127.0.0.1/rf2 "$t"; };;
++  esac
++  m || { echo "@@ $kind NOT MOUNTED"; continue; }
++  mkdir -p "$t/files/a"; at "$kind start" "$t"
++  sleep 1.1; echo new > "$t/files/a/new-$kind.txt"; at "$kind new file" "$t"
++  sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null; at "$kind caches dropped" "$t"
++  sudo umount "$t"; m; at "$kind mounted again" "$t"
++  sudo umount "$t"
++done
++cd apps/engine
++bun test --timeout 90000 ./src/rf2-world.test.ts 2>&1 | grep -v "^$"
++bun test --timeout 60000 ./src/files/rf2-linux.test.ts -t "Q2.*fat" 2>&1 | grep -v "^$"
++exit 0
+diff --git a/review/net2.sh b/review/net2.sh
+new file mode 100644
+index 0000000000000000000000000000000000000000..2b55330f8df91ac13d8e151d0ccff08a2edecd51
+--- /dev/null
++++ b/review/net2.sh
+@@ -0,0 +1,23 @@
++#!/bin/bash
++sudo apt-get update -qq >/dev/null 2>&1
++sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nfs-kernel-server nfs-common samba cifs-utils 2>&1 | grep "^E:"
++W=$(mktemp -d /tmp/rf2-net.XXXXXX)
++chmod 755 "$W"; mkdir "$W/export" "$W/export/files" "$W/nfs" "$W/smb"
++echo "$W/export 127.0.0.1(rw,sync,no_subtree_check,no_root_squash,insecure,fsid=77)" | sudo tee /etc/exports
++sudo systemctl restart nfs-kernel-server; sudo exportfs -ra
++sudo mkdir -p /etc/samba
++printf '[global]\nserver role = standalone server\nmap to guest = Bad User\n[rf2]\npath = %s/export\nread only = no\nguest ok = yes\nforce user = %s\n' "$W" "$USER" | sudo tee /etc/samba/smb.conf >/dev/null
++sudo systemctl restart smbd
++cd apps/engine
++for kind in nfs3 nfs4 smb; do
++  case $kind in
++    nfs3) t="$W/nfs"; m="mount -t nfs -o vers=3,nolock 127.0.0.1:$W/export $t";;
++    nfs4) t="$W/nfs"; m="mount -t nfs -o vers=4.2 127.0.0.1:$W/export $t";;
++    smb) t="$W/smb"; m="mount -t cifs -o guest,uid=$(id -u),gid=$(id -g) //127.0.0.1/rf2 $t";;
++  esac
++  sudo sh -c "$m" || { echo "@@ $kind NOT MOUNTED"; continue; }
++  RF2_KIND=$kind RF2_MOUNT="$m" RF2_TARGET="$t" RF2_SERVER="$W/export" bun test --timeout 90000 ./src/files/rf2-net.test.ts 2>&1 | grep -v "^$" | tail -30
++  sudo rm -r "$t/files/new" "$t/files/cache" "$t/files/remount" "$t/files/served"
++  sudo umount "$t"
++done
++exit 0
+diff --git a/review/windows.sh b/review/windows.sh
+new file mode 100644
+index 0000000000000000000000000000000000000000..4f2e07797381a1d29bbc4410831638206898379d
+--- /dev/null
++++ b/review/windows.sh
+@@ -0,0 +1,4 @@
++#!/bin/bash
++cd apps/engine
++bun test --timeout 120000 ./src/files/rf2-windows.test.ts 2>&1 | grep -v "^$"
++exit 0
