@@ -1,8 +1,4 @@
 name: ownmcp-held-package
-on:
-  push:
-    branches:
-    - probe/ownmcp-held-package
 permissions:
   contents: read
 concurrency:
@@ -21,7 +17,7 @@ jobs:
   package:
     name: package windows
     concurrency:
-      group: slot-linux-6
+      group: slot-linux-2
       queue: max
     runs-on: windows-latest
     timeout-minutes: 90
@@ -35,8 +31,10 @@ jobs:
       timeout-minutes: 3
       with:
         repository: ownmcp/ownmcp
-        ref: aa5f781c3e121b68e4e59f3125d15ed43999ef12
+        ref: e52bb284fa66be2d19e550cb65445ff368a85919
         persist-credentials: false
+    - name: Build in the folder of the release
+      run: git worktree add --detach /d/a/ownmcp/ownmcp HEAD
     - name: Require the lockfile and an exact Bun pin
       run: |
         test -f bun.lock || { echo "::error file=bun.lock::bun.lock is missing."; exit 1; }
@@ -45,6 +43,7 @@ jobs:
           echo "::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN."
           exit 1
         fi
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Download the pinned Bun and check its SHA-256
       run: |
         zip="$RUNNER_TEMP/$BUN_ZIP.zip"
@@ -56,6 +55,7 @@ jobs:
         fi
         if [ "$RUNNER_OS" = Windows ]; then 7z x -bso0 -o"$RUNNER_TEMP" "$zip"; else unzip -q "$zip" -d "$RUNNER_TEMP"; fi
         echo "$RUNNER_TEMP/$BUN_ZIP" >> "$GITHUB_PATH"
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Compare the installed Bun with the pin
       run: |
         installed=$(bun --version)
@@ -63,12 +63,16 @@ jobs:
           echo "::error::Bun $installed is installed, and package.json pins $BUN_PIN."
           exit 1
         fi
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Install the system libraries of the WebView
       if: runner.os == 'Linux'
       run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bun scripts/apt-get.ts install --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev xvfb dbus xdg-utils libglib2.0-bin desktop-file-utils
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Install the pinned Rust toolchain
       run: bun scripts/rust-toolchain.ts
+      working-directory: D:/a/ownmcp/ownmcp
     - run: bun install --frozen-lockfile --ignore-scripts
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Start the Debian 13 build container that builds the DEB
       if: runner.os == 'Linux'
       env:
@@ -87,29 +91,36 @@ jobs:
         chmod +x "$RUNNER_TEMP/in-image"
         echo "IN_IMAGE=$RUNNER_TEMP/in-image" >> "$GITHUB_ENV"
         "$RUNNER_TEMP/in-image" bun scripts/release/deb.ts image
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Install the pinned NSIS 3.13 and hand it to the bundler through NSIS_PATH
       if: runner.os == 'Windows'
       run: |
         nsis=$(bun scripts/release/nsis.ts install "$RUNNER_TEMP")
         echo "NSIS_PATH=$nsis" >> "$GITHUB_ENV"
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Build the SQLCipher addon twice and keep the matching build
       run: |
         if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
         ${IN_IMAGE:-} bun packages/sqlcipher/build.ts build --repeat
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Fetch the ICU4C 79.1 assets, check them and build the ICU library twice
       run: |
         ${IN_IMAGE:-} bun packages/icu/build.ts fetch
         ${IN_IMAGE:-} bun packages/icu/build.ts build --repeat
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Compare the addon digest with the carrier selection
       run: bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Compare the ICU library and data digests with the ICU selection
       run: bun packages/mirror/selection.ts check-unicode packages/icu/build/*-*/build-record.json
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Build the engine with the build ID of this run
       env:
         OWNMCP_BUILD_ID: run-${{ github.run_id }}.attempt-${{ github.run_attempt }}.${{ env.TRIPLE }}
       run: |
         echo "Build ID: $OWNMCP_BUILD_ID" | tee -a "$GITHUB_STEP_SUMMARY"
         bun run build:engine
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Place the engine as the shell's sidecar
       run: |
         triple=$(cd apps/desktop && rustc -vV | sed -n 's/^host: //p')
@@ -120,6 +131,7 @@ jobs:
         suffix=$([ "$RUNNER_OS" = Windows ] && echo .exe || true)
         mkdir -p apps/desktop/src-tauri/binaries
         cp "apps/engine/dist/ownmcp-engine$suffix" "apps/desktop/src-tauri/binaries/ownmcp-engine-$triple$suffix"
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Stage the addon, the ICU library and the ICU data as members of the positive package
       run: |
         case "$RUNNER_OS" in
@@ -156,15 +168,17 @@ jobs:
           echo "ICU_LIBRARY_MEMBER=$icu_library"
           echo "ICU_DATA_MEMBER=$icu_data"
         } >> "$GITHUB_ENV"
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Turn the macOS app icon into icon.icns
-      working-directory: apps/desktop
+      working-directory: D:/a/ownmcp/ownmcp/apps/desktop
       run: |
         bun run tauri icon src-tauri/icons/macos/app-icon.png --output "$RUNNER_TEMP/macos-icons"
         cp "$RUNNER_TEMP/macos-icons/icon.icns" src-tauri/icons/macos/icon.icns
     - name: Sign the registry that the test packages trust
       run: bun scripts/release/test-registry.ts "$RUNNER_TEMP/registry"
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Bundle the negative package without the addon
-      working-directory: apps/desktop
+      working-directory: D:/a/ownmcp/ownmcp/apps/desktop
       run: |
         read -ra bundles <<< "$BUNDLES"
         features=(--features fixture-root)
@@ -192,7 +206,7 @@ jobs:
         if-no-files-found: error
         retention-days: 2
     - name: Bundle the shell, the engine and the addon
-      working-directory: apps/desktop
+      working-directory: D:/a/ownmcp/ownmcp/apps/desktop
       run: |
         read -ra bundles <<< "$BUNDLES"
         features=(--features fixture-root)
@@ -210,11 +224,13 @@ jobs:
     - name: Record the makensis that built both setups and refuse a fallback toolchain
       if: runner.os == 'Windows'
       run: bun scripts/release/nsis.ts record "$LOCALAPPDATA/tauri" | tee -a "$GITHUB_STEP_SUMMARY"
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Check the DEB against its inventory and the glibc floor of Debian 13
       if: runner.os == 'Linux'
       run: $IN_IMAGE bun scripts/release/deb.ts inventory apps/desktop/target/release/bundle/deb/*.deb
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Check that each package holds the shell and the engine side by side
-      working-directory: apps/desktop/target/release/bundle
+      working-directory: D:/a/ownmcp/ownmcp/apps/desktop/target/release/bundle
       run: |
         case "$RUNNER_OS" in
           macOS)
@@ -247,6 +263,7 @@ jobs:
         END
         bun read-setup.ts apps/desktop/target/release/bundle/nsis/*-setup.exe
         rm read-setup.ts
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Check that every program in the setup needs only libraries of a new Windows
       if: runner.os == 'Windows'
       run: |
@@ -264,9 +281,11 @@ jobs:
           done < <(grep -viE "$known" <<< "$imports" | grep . || true)
         done <<< "$setup"$'\n'"$files"
         exit "$foreign"
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Check the ad hoc signature and resource seal of both DMGs
       if: runner.os == 'macOS'
       run: bun scripts/release/seal.ts apps/desktop/target/release/bundle/dmg/*.dmg "$RUNNER_TEMP"/negative/dmg/*.dmg
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Check that only the positive package holds the addon, once, at its member path
       run: |
         listing() {
@@ -293,15 +312,16 @@ jobs:
         echo "negative ICU: ${negative_icu:-none}"
         [ "$positive_icu" = "$expected_icu" ] || { echo "::error::The positive package holds the ICU members '$positive_icu', and its members are $ICU_LIBRARY_MEMBER and $ICU_DATA_MEMBER."; exit 1; }
         [ -z "$negative_icu" ] || { echo "::error::The negative package holds '$negative_icu'."; exit 1; }
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Check that the desktop entry passes the link to the shell
       if: runner.os == 'Linux'
-      working-directory: apps/desktop/target/release/bundle
+      working-directory: D:/a/ownmcp/ownmcp/apps/desktop/target/release/bundle
       run: |
         entry=$(dpkg-deb --fsys-tarfile deb/*.deb | tar -xO --wildcards '*usr/share/applications/*.desktop')
         echo "$entry"
         grep -qE '^Exec=.* %U$' <<< "$entry" || { echo "::error::The Exec line of the desktop entry passes no URL."; exit 1; }
     - name: Record the size and digest of each package
-      working-directory: apps/desktop/target/release/bundle
+      working-directory: D:/a/ownmcp/ownmcp/apps/desktop/target/release/bundle
       run: |
         digest() { if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1; }
         {
@@ -328,48 +348,60 @@ jobs:
       with:
         name: positive-${{ runner.os }}
         path: |
-          apps/desktop/target/release/bundle/dmg/*.dmg
-          apps/desktop/target/release/bundle/nsis/*-setup.exe
-          apps/desktop/target/release/bundle/deb/*.deb
+          D:/a/ownmcp/ownmcp/apps/desktop/target/release/bundle/dmg/*.dmg
+          D:/a/ownmcp/ownmcp/apps/desktop/target/release/bundle/nsis/*-setup.exe
+          D:/a/ownmcp/ownmcp/apps/desktop/target/release/bundle/deb/*.deb
         if-no-files-found: error
         retention-days: 2
     - name: Download the dependencies of the positive DEB
       if: runner.os == 'Linux'
       run: bun scripts/apt-get.ts download --no-install-recommends "$PWD"/apps/desktop/target/release/bundle/deb/*.deb
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Run the installed store matrix on the positive package
       timeout-minutes: 15
       run: bun apps/engine/test/installed-store.ts positive apps/desktop/target/release/bundle packages/sqlcipher/build/*/build-record.json "$RUNNER_TEMP/cross-open"
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Run the mirror suite on the installed addon
       timeout-minutes: 20
       run: bun apps/engine/test/installed-store.ts mirror apps/desktop/target/release/bundle packages/sqlcipher/build/*/build-record.json
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Check the installed ICU library and data
       timeout-minutes: 20
       run: bun apps/engine/test/installed-unicode.ts positive apps/desktop/target/release/bundle packages/icu/test packages/icu/build/*-*/build-record.json
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Build stored search generations on the installed ICU library and data
       timeout-minutes: 30
       run: bun apps/engine/test/installed-search.ts apps/desktop/target/release/bundle packages/mirror/test/search-corpus.json packages/icu/build/*-*/build-record.json
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Install the Secret Service for the installed lifecycle
       if: runner.os == 'Linux'
       run: bun scripts/apt-get.ts install --no-install-recommends gnome-keyring libsecret-1-0
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Check mirror handle lifetimes on the installed engine
       timeout-minutes: 30
       run: ${{ runner.os == 'Linux' && 'dbus-run-session --' || '' }} bun apps/engine/test/installed-lifecycle.ts apps/desktop/target/release/bundle
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Sign an assistant in over HTTP on the installed engine
       timeout-minutes: 10
       run: ${{ runner.os == 'Linux' && 'dbus-run-session --' || '' }} bun apps/engine/test/installed-http.ts apps/desktop/target/release/bundle
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Install, remove and reinstall the package
       timeout-minutes: 20
       run: ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a' || '' }} bun run e2e:installed apps/desktop/target/release/bundle
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Install, update and withdraw a recipe in the installed app
       timeout-minutes: 10
       run: ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a' || '' }} bun apps/engine/test/installed-registry.ts apps/desktop/target/release/bundle "$RUNNER_TEMP/registry"
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Quit the app from the menu bar, then move it to the Trash in Finder
       if: runner.os == 'macOS'
       timeout-minutes: 10
       run: bun apps/engine/test/installed-quit.ts apps/desktop/target/release/bundle
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Run the installed command and stdio entry from unrelated directories
       timeout-minutes: 20
       run: ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a' || '' }} bun run e2e:command apps/desktop/target/release/bundle
+      working-directory: D:/a/ownmcp/ownmcp
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 24
@@ -383,15 +415,18 @@ jobs:
         echo '{"private":true,"type":"module"}' > package.json
         npm install --ignore-scripts --no-audit --no-fund @signalapp/sqlcipher@4.1.0 better-sqlite3-multiple-ciphers@13.2.0
         node cross-open-controls.mjs "$RUNNER_TEMP/cross-open/ours.db" signal.db sqlcipher4.db sqlite3mc.db
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Download the released Claude Code and Codex
       if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
       run: |
         npm install --global --prefix "$RUNNER_TEMP/assistants" --ignore-scripts --no-audit --no-fund @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0
         node "$(npm root --global --prefix "$RUNNER_TEMP/assistants")/@anthropic-ai/claude-code/install.cjs"
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Connect the released Claude Code and Codex to the installed package
       if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
       timeout-minutes: 10
       run: ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a' || '' }} bun apps/engine/test/installed-assistants.ts apps/desktop/target/release/bundle "$RUNNER_TEMP/assistants"
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Remove the positive package before the checks of the negative one
       if: runner.os == 'macOS'
       run: |
@@ -401,12 +436,18 @@ jobs:
           echo "::error::The positive package is still at $app."
           exit 1
         fi
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Install the negative package and check that the store refuses typed
       if: runner.os == 'macOS'
       timeout-minutes: 10
       run: bun apps/engine/test/installed-store.ts negative "$RUNNER_TEMP/negative"
+      working-directory: D:/a/ownmcp/ownmcp
     - name: Install the negative package again and check that the Unicode service refuses typed
       if: runner.os == 'macOS'
       timeout-minutes: 10
       run: bun apps/engine/test/installed-unicode.ts negative "$RUNNER_TEMP/negative" packages/icu/test
-
+      working-directory: D:/a/ownmcp/ownmcp
+on:
+  push:
+    branches:
+    - probe/ownmcp-held-package
