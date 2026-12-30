@@ -1,0 +1,48 @@
+name: ownmcp extension suite
+on:
+  push:
+    branches: [probe/ownmcp-extension-suite]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  suite:
+    name: suite and checks
+    concurrency:
+      group: slot-linux-8
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 88daced1d218753df58d2c750ab624a5c8fe1117
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: The packages of the job
+        run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh install platform
+      - name: The suite as the workflow starts it
+        run: |
+          bash .github/chrome-stable.sh
+          began=$SECONDS
+          code=0
+          bun run e2e:extension > suite.log 2>&1 || code=$?
+          tail -60 suite.log
+          echo "::notice title=exit $code after $((SECONDS - began)) s::$(grep -E '^ *[0-9]+ (pass|fail|skip)|^\(fail\)' suite.log | awk 'BEGIN{ORS="%0A"}1')"
+          exit $code
+      - name: Types, lint, boundaries and the scripts
+        if: ${{ !cancelled() }}
+        run: |
+          code=0
+          for script in typecheck lint check:boundaries; do bun run $script || { echo "::error title=$script::red"; code=1; }; done
+          bun test scripts apps/extension || { echo "::error title=tests::red"; code=1; }
+          exit $code
