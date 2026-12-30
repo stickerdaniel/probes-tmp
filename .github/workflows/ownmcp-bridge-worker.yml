@@ -35,11 +35,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "ba924dfc96328851ef4f7ba23e36a7a5c181013c"
+            "ref": "2d6a294ef9783993904e07d70f9187459e42d083"
           }
         },
         {
-          "run": "test \"$(git rev-parse HEAD)\" = ba924dfc96328851ef4f7ba23e36a7a5c181013c"
+          "run": "test \"$(git rev-parse HEAD)\" = 2d6a294ef9783993904e07d70f9187459e42d083"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -130,11 +130,11 @@
         },
         {
           "name": "bridge tests",
-          "run": "bun test --timeout 60000 ./apps/engine/src/bridge/ ./apps/engine/src/fence.test.ts ./packages/browser/job.test.ts ./release/bridge-imports.test.ts ./release/bridge-lock.test.ts"
+          "run": "bun test --timeout 60000 ./apps/engine/src/bridge/ ./apps/engine/src/fence.test.ts ./packages/browser/job.test.ts ./release/bridge-imports.test.ts ./release/bridge-lock.test.ts ./release/verify.test.ts"
         }
       ],
       "concurrency": {
-        "group": "slot-macos-2",
+        "group": "slot-macos-1",
         "queue": "max"
       }
     },
@@ -148,11 +148,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "ba924dfc96328851ef4f7ba23e36a7a5c181013c"
+            "ref": "2d6a294ef9783993904e07d70f9187459e42d083"
           }
         },
         {
-          "run": "test \"$(git rev-parse HEAD)\" = ba924dfc96328851ef4f7ba23e36a7a5c181013c"
+          "run": "test \"$(git rev-parse HEAD)\" = 2d6a294ef9783993904e07d70f9187459e42d083"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -243,7 +243,7 @@
         },
         {
           "name": "bridge tests",
-          "run": "bun test --timeout 60000 ./apps/engine/src/bridge/ ./apps/engine/src/fence.test.ts ./packages/browser/job.test.ts ./apps/engine/src/windows/ffi.test.ts"
+          "run": "bun test --timeout 60000 ./apps/engine/src/bridge/ ./apps/engine/src/fence.test.ts ./packages/browser/job.test.ts ./apps/engine/src/windows/ffi.test.ts ./release/bridge-lock.test.ts ./release/verify.test.ts"
         }
       ],
       "concurrency": {
@@ -261,11 +261,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "ba924dfc96328851ef4f7ba23e36a7a5c181013c"
+            "ref": "2d6a294ef9783993904e07d70f9187459e42d083"
           }
         },
         {
-          "run": "test \"$(git rev-parse HEAD)\" = ba924dfc96328851ef4f7ba23e36a7a5c181013c"
+          "run": "test \"$(git rev-parse HEAD)\" = 2d6a294ef9783993904e07d70f9187459e42d083"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -319,7 +319,234 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-3",
+        "group": "slot-linux-4",
+        "queue": "max"
+      }
+    },
+    "programs-ubuntu": {
+      "runs-on": "ubuntu-latest",
+      "timeout-minutes": 15,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "timeout-minutes": 3,
+          "with": {
+            "persist-credentials": false,
+            "repository": "ownmcp/ownmcp",
+            "ref": "535ae8a8c2168aeb330e89d4184ef0eadf7b347a"
+          }
+        },
+        {
+          "run": "test \"$(git rev-parse HEAD)\" = 535ae8a8c2168aeb330e89d4184ef0eadf7b347a"
+        },
+        {
+          "name": "Require the lockfile and an exact Bun pin",
+          "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "name": "Keep temporary files on the workspace volume",
+          "run": "echo \"TEMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\necho \"TMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\n"
+        },
+        {
+          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "with": {
+            "bun-version": "${{ env.BUN_PIN }}"
+          }
+        },
+        {
+          "name": "Compare the installed Bun with the pin",
+          "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "id": "bun-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.bun/install/cache",
+            "key": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}",
+            "restore-keys": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
+          }
+        },
+        {
+          "run": "bun install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "timeout-minutes": 3,
+          "with": {
+            "persist-credentials": false,
+            "path": "probe"
+          }
+        },
+        {
+          "name": "programs",
+          "run": "cp probe/bridge-programs.test.ts apps/engine/src/bridge/zz-programs.test.ts && bun test --timeout 100000 ./apps/engine/src/bridge/zz-programs.test.ts && rm apps/engine/src/bridge/zz-programs.test.ts && rm -rf probe"
+        },
+        {
+          "name": "imports",
+          "if": "always()",
+          "run": "bun test --timeout 60000 ./release/bridge-imports.test.ts ./release/bridge-lock.test.ts"
+        },
+        {
+          "name": "lint",
+          "if": "always()",
+          "run": "bun run lint"
+        },
+        {
+          "name": "api",
+          "if": "always()",
+          "run": "bun run check:api"
+        },
+        {
+          "name": "boundaries",
+          "if": "always()",
+          "run": "bun run check:boundaries"
+        },
+        {
+          "name": "types",
+          "if": "always()",
+          "run": "bun run typecheck"
+        }
+      ],
+      "concurrency": {
+        "group": "slot-linux-5",
+        "queue": "max"
+      }
+    },
+    "programs-macos": {
+      "runs-on": "macos-latest",
+      "timeout-minutes": 15,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "timeout-minutes": 3,
+          "with": {
+            "persist-credentials": false,
+            "repository": "ownmcp/ownmcp",
+            "ref": "535ae8a8c2168aeb330e89d4184ef0eadf7b347a"
+          }
+        },
+        {
+          "run": "test \"$(git rev-parse HEAD)\" = 535ae8a8c2168aeb330e89d4184ef0eadf7b347a"
+        },
+        {
+          "name": "Require the lockfile and an exact Bun pin",
+          "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "name": "Keep temporary files on the workspace volume",
+          "run": "echo \"TEMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\necho \"TMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\n"
+        },
+        {
+          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "with": {
+            "bun-version": "${{ env.BUN_PIN }}"
+          }
+        },
+        {
+          "name": "Compare the installed Bun with the pin",
+          "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "id": "bun-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.bun/install/cache",
+            "key": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}",
+            "restore-keys": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
+          }
+        },
+        {
+          "run": "bun install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "timeout-minutes": 3,
+          "with": {
+            "persist-credentials": false,
+            "path": "probe"
+          }
+        },
+        {
+          "name": "programs",
+          "run": "cp probe/bridge-programs.test.ts apps/engine/src/bridge/zz-programs.test.ts && bun test --timeout 100000 ./apps/engine/src/bridge/zz-programs.test.ts && rm apps/engine/src/bridge/zz-programs.test.ts && rm -rf probe"
+        },
+        {
+          "name": "imports",
+          "if": "always()",
+          "run": "bun test --timeout 60000 ./release/bridge-imports.test.ts ./release/bridge-lock.test.ts"
+        }
+      ],
+      "concurrency": {
+        "group": "slot-macos-2",
+        "queue": "max"
+      }
+    },
+    "programs-windows": {
+      "runs-on": "windows-latest",
+      "timeout-minutes": 15,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "timeout-minutes": 3,
+          "with": {
+            "persist-credentials": false,
+            "repository": "ownmcp/ownmcp",
+            "ref": "535ae8a8c2168aeb330e89d4184ef0eadf7b347a"
+          }
+        },
+        {
+          "run": "test \"$(git rev-parse HEAD)\" = 535ae8a8c2168aeb330e89d4184ef0eadf7b347a"
+        },
+        {
+          "name": "Require the lockfile and an exact Bun pin",
+          "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "name": "Keep temporary files on the workspace volume",
+          "run": "echo \"TEMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\necho \"TMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\n"
+        },
+        {
+          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "with": {
+            "bun-version": "${{ env.BUN_PIN }}"
+          }
+        },
+        {
+          "name": "Compare the installed Bun with the pin",
+          "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "id": "bun-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.bun/install/cache",
+            "key": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}",
+            "restore-keys": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
+          }
+        },
+        {
+          "run": "bun install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "timeout-minutes": 3,
+          "with": {
+            "persist-credentials": false,
+            "path": "probe"
+          }
+        },
+        {
+          "name": "programs",
+          "run": "cp probe/bridge-programs.test.ts apps/engine/src/bridge/zz-programs.test.ts && bun test --timeout 100000 ./apps/engine/src/bridge/zz-programs.test.ts && rm apps/engine/src/bridge/zz-programs.test.ts && rm -rf probe"
+        },
+        {
+          "name": "imports",
+          "if": "always()",
+          "run": "bun test --timeout 60000 ./release/bridge-imports.test.ts ./release/bridge-lock.test.ts"
+        }
+      ],
+      "concurrency": {
+        "group": "slot-linux-6",
         "queue": "max"
       }
     }
