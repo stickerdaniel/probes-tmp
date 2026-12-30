@@ -14,7 +14,7 @@ jobs:
   chrome:
     name: extension in Chrome
     concurrency:
-      group: slot-linux-4
+      group: slot-linux-9
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -22,13 +22,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ownmcp/ownmcp
-          ref: f5258ad6877b79c369311d70f84d388d60bb68a1
+          ref: 6591e23f14bf3eeaf20fe704199af7f4f5da5545
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.4.5
       - run: |
-          test "$(git rev-parse HEAD)" = f5258ad6877b79c369311d70f84d388d60bb68a1
+          test "$(git rev-parse HEAD)" = 6591e23f14bf3eeaf20fe704199af7f4f5da5545
           bun install --frozen-lockfile --ignore-scripts
           sudo apt-get update -q >/dev/null
           sudo apt-get install -yq xvfb openbox xdotool x11-utils >/dev/null
