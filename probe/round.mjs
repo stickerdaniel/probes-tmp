@@ -17,10 +17,11 @@ const notes = path.join(local, "claude-stand-in", "opened.txt");
 const settings = path.join(roaming, "Claude", "claude_desktop_config.json");
 const extension = path.join(roaming, "Claude", "Claude Extensions", "local.mcpb.ownmcp.ownmcp");
 const places = {
-  exe: { program: path.join(local, "AnthropicClaude", "claude.exe") },
-  msix: { program: path.join(local, "Microsoft", "WindowsApps", "Claude_pzs8sxrjxfjjc", "claude-desktop.exe"), folder: path.join(local, "Packages", "Claude_pzs8sxrjxfjjc") },
+  exe: { from: "Claude 20.3155.1, setup program, 2026-12-26", program: path.join(local, "AnthropicClaude", "claude.exe") },
+  msix: { from: "Claude 19.39161.7, MSIX, probes-tmp run 51888464992", program: path.join(local, "Microsoft", "WindowsApps", "Claude_pzs8sxrjxfjjc", "claude-desktop.exe"), folder: path.join(local, "Packages", "Claude_pzs8sxrjxfjjc") },
 }[layout];
 const pictures = path.join(temp, "pictures");
+console.log(`places of ${places.from}`);
 
 const theirs = `${JSON.stringify({ preferences: { menuBarEnabled: true }, mcpServers: { other: { command: "C:\\their tools\\other.exe", args: ["--a", "b c"] } } }, null, 2)}\r\n`;
 
