@@ -14,7 +14,7 @@ jobs:
   chrome:
     name: extension in Chrome
     concurrency:
-      group: slot-linux-4
+      group: slot-linux-3
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -22,38 +22,59 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ownmcp/ownmcp
-          ref: 71b624c25336fba8dc77e4e729e42153c4ceb6f7
+          ref: 93afb53a17399454d1dda33b42d590c4dfdf3d8a
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.4.5
       - run: |
-          test "$(git rev-parse HEAD)" = 71b624c25336fba8dc77e4e729e42153c4ceb6f7
+          test "$(git rev-parse HEAD)" = 93afb53a17399454d1dda33b42d590c4dfdf3d8a
           bun install --frozen-lockfile --ignore-scripts
           sudo apt-get update -q >/dev/null
           sudo apt-get install -yq imagemagick xvfb openbox xdotool x11-utils >/dev/null
           /opt/google/chrome/chrome --version
-      - run: bunx eslint apps/extension/test/installed.ts
       - run: |
           cat > "$RUNNER_TEMP/chrome.sh" <<'END'
           openbox >/dev/null 2>&1 &
           until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; do sleep 0.1; done
           exec bun test --timeout 120000 ./apps/extension/test/installed.ts "$@"
           END
-      - name: Five times
-        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash "$RUNNER_TEMP/chrome.sh" -t "dragged another one" --rerun-each=5
-      - name: Red with one try alone
+      - name: Name the question that stays open
         run: |
           python3 - <<'END'
-          p = "apps/extension/src/tabs.ts"
+          p = "apps/extension/test/chrome.ts"
           s = open(p).read()
-          old = "      while (!(yield* isShut(tab))) yield* Effect.sleep(betweenTries);\n"
+          old = "const timer = setTimeout(() => reject(new Error(`Chrome gave no answer to ${method}.`)), answerWithin);"
           assert s.count(old) == 1
-          open(p, "w").write(s.replace(old, "      yield* isShut(tab);\n"))
+          s = s.replace(old, """const asked = performance.now();
+                const timer = setTimeout(() => {
+                  console.error("OPEN", method, JSON.stringify(params).slice(0, 300), "asked at", Math.round(asked), "started at", Math.round(begun));
+                  const look = (what: string, extra: Fields, at?: string) => void call(what, extra, at).then((answer) => console.error("LOOK", what, JSON.stringify(answer).slice(0, 1500)), (error) => console.error("LOOK", what, String(error)));
+                  look("Target.getTargets", {});
+                  if (sessionId !== undefined) look("Runtime.evaluate", { expression: "[location.href, document.readyState, document.visibilityState].join()", returnByValue: true }, sessionId);
+                  setTimeout(() => reject(new Error(`Chrome gave no answer to ${method}.`)), 1_000);
+                }, answerWithin);""")
+          old = "  const call = (method: string, params: Fields = {}, sessionId?: string) =>"
+          assert s.count(old) == 1
+          s = s.replace(old, "  const begun = performance.now();\n" + old)
+          open(p, "w").write(s)
           END
-          if xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash "$RUNNER_TEMP/chrome.sh" -t "dragged another one" > red.log 2>&1; then cat red.log; exit 1; fi
-          cat red.log
-          grep -q "There was no the closed tab" red.log
-          git checkout -- apps/extension/src/tabs.ts
-      - name: Whole file
-        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash "$RUNNER_TEMP/chrome.sh"
+      - name: The drag test 10 times
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash "$RUNNER_TEMP/chrome.sh" -t "dragged another one" --rerun-each=10
+      - name: Its beginning alone, 30 times
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'END'
+          p = "apps/extension/test/installed.ts"
+          s = open(p).read()
+          s += """
+          test("begins", withChrome(async (world) => {
+            const page = await signedIn(world, world.first.origin);
+            const connection = await connected(world);
+            await world.chrome.release(page, world.first.origin);
+            expect(connection.isOpen()).toBe(true);
+          }));
+          """
+          open(p, "w").write(s)
+          END
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash "$RUNNER_TEMP/chrome.sh" -t "^begins$" --rerun-each=30
