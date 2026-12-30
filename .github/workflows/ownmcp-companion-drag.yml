@@ -14,7 +14,7 @@ jobs:
   chrome:
     name: extension in Chrome
     concurrency:
-      group: slot-linux-9
+      group: slot-linux-4
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -22,22 +22,38 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ownmcp/ownmcp
-          ref: 6591e23f14bf3eeaf20fe704199af7f4f5da5545
+          ref: 71b624c25336fba8dc77e4e729e42153c4ceb6f7
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.4.5
       - run: |
-          test "$(git rev-parse HEAD)" = 6591e23f14bf3eeaf20fe704199af7f4f5da5545
+          test "$(git rev-parse HEAD)" = 71b624c25336fba8dc77e4e729e42153c4ceb6f7
           bun install --frozen-lockfile --ignore-scripts
           sudo apt-get update -q >/dev/null
           sudo apt-get install -yq imagemagick xvfb openbox xdotool x11-utils >/dev/null
           /opt/google/chrome/chrome --version
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          path: probe
-          persist-credentials: false
-      - run: cp probe/drag.ts apps/extension/test/drag.ts && rm -rf probe
-      - name: Drag
+      - run: bunx eslint apps/extension/test/installed.ts
+      - run: |
+          cat > "$RUNNER_TEMP/chrome.sh" <<'END'
+          openbox >/dev/null 2>&1 &
+          until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; do sleep 0.1; done
+          exec bun test --timeout 120000 ./apps/extension/test/installed.ts "$@"
+          END
+      - name: Five times
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash "$RUNNER_TEMP/chrome.sh" -t "dragged another one" --rerun-each=5
+      - name: Red with one try alone
         run: |
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c 'openbox >/dev/null 2>&1 & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; do sleep 0.1; done; bun test --timeout 120000 ./apps/extension/test/drag.ts -t "PROBE"'
+          python3 - <<'END'
+          p = "apps/extension/src/tabs.ts"
+          s = open(p).read()
+          old = "      while (!(yield* isShut(tab))) yield* Effect.sleep(betweenTries);\n"
+          assert s.count(old) == 1
+          open(p, "w").write(s.replace(old, "      yield* isShut(tab);\n"))
+          END
+          if xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash "$RUNNER_TEMP/chrome.sh" -t "dragged another one" > red.log 2>&1; then cat red.log; exit 1; fi
+          cat red.log
+          grep -q "There was no the closed tab" red.log
+          git checkout -- apps/extension/src/tabs.ts
+      - name: Whole file
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash "$RUNNER_TEMP/chrome.sh"
