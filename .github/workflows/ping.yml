@@ -11,27 +11,36 @@ defaults:
   run:
     shell: bash
 jobs:
-  supervisor:
+  checks:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
+        part: [desktop, lint, rust]
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[12,13,1,2,7,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[12,13,7,8,9,12,13,1,3,4,5,6,7,8,9,10,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7]')[strategy.job-index] || 1) }}
       queue: max
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: a0e561bad2778b1cb684dc8ca7323cccd41bcce4, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 2580862e25a6928ef1118b55f29c4b75a7f0ff28, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.4.5 }
-      - run: bun scripts/rust-toolchain.ts
-      - name: Faults
+      - run: git rev-parse HEAD && bun install --frozen-lockfile
+      - if: matrix.part == 'desktop'
+        run: bun run check:desktop
+      - if: matrix.part == 'lint'
+        run: bun run lint
+      - if: matrix.part == 'rust'
+        run: bun scripts/rust-toolchain.ts
+      - if: matrix.part == 'rust'
         working-directory: apps/desktop
+        run: cargo fmt --all --check
+      - if: matrix.part == 'rust'
         run: |
-          f=crates/supervisor/src/decisions.rs; cp $f "$RUNNER_TEMP/kept"
-          tried() { cmp -s $f "$RUNNER_TEMP/kept" && { echo "FAULT $1 changed nothing"; exit 1; }; { cargo test --locked -p ownmcp-supervisor --lib 2>&1 || true; } | grep -E "FAILED|test result|error" || true; echo "^^ FAULT $1"; cp "$RUNNER_TEMP/kept" $f; }
-          sed -i 's/if self.silence.is_some() {/if true {/' $f; tried "an answer starts the count before ready"
-          sed -i 's/silence.watched >= self.hang_after/silence.watched + Duration::from_millis(400) >= self.hang_after/' $f; tried "a bound 400 ms short"
-          sed -i 's/\.min(self\.every)//' $f; tried "a pause counts in full"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev >/dev/null
+          bun run --cwd apps/desktop build
+      - if: matrix.part == 'rust'
+        working-directory: apps/desktop
+        run: cargo clippy --locked --workspace --all-targets
