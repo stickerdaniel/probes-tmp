@@ -1,0 +1,57 @@
+name: slow-tests
+on:
+  push:
+    branches: [probe/ownmcp-slow-tests-review]
+concurrency:
+  group: probe/ownmcp-slow-tests-review
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+  BUN_PIN: 1.4.5
+defaults:
+  run:
+    shell: bash
+jobs:
+  macos:
+    concurrency:
+      group: slot-macos-2
+      queue: max
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 653563eafd64502e0b333a46d008d2fee21758cb
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install the pinned Bun
+        env:
+          BUN_SHA256: b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bun.zip" "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_PIN/bun-darwin-aarch64.zip"
+          echo "$BUN_SHA256  $RUNNER_TEMP/bun.zip" | shasum -a 256 --check
+          unzip -q "$RUNNER_TEMP/bun.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/bun-darwin-aarch64" >> "$GITHUB_PATH"
+      - run: bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build the native parts
+        run: |
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: Run both files, before and after
+        run: |
+          end=0
+          for side in after before; do
+            [ $side = after ] || git checkout -q 5d907017689c2052e6f7f5aab27610ef7934b0ec -- apps/engine/test/schedule-show.test.ts apps/engine/src/installation-check.test.ts
+            for file in apps/engine/test/schedule-show.test.ts apps/engine/src/installation-check.test.ts; do
+              echo "== $side $file"
+              bun run test ./$file --reporter=junit --reporter-outfile="$RUNNER_TEMP/out.xml" || end=1
+              grep -o '<testcase name="[^"]*"[^>]* time="[^"]*"' "$RUNNER_TEMP/out.xml" | sed -E 's/<testcase name="([^"]*)".* time="([^"]*)"/\2 \1/' | sort -rn | head -30
+            done
+          done
+          exit $end
