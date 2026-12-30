@@ -19,10 +19,14 @@ const seconds = (since: number) => Math.round((performance.now() - since) / 100)
 const children: Bun.Subprocess[] = [];
 const kept = <C extends Bun.Subprocess>(child: C) => (children.push(child), child);
 
+const folders: string[] = [];
+
 const engine = async (limit: string) => {
-  const log = path.join(scratch("ping"), "held.log");
+  const place = scratch("ping");
+  const log = path.join(place, "held.log");
   fs.writeFileSync(log, "");
   const env: Environment = { ...isolatedEnvironment(), OWNMCP_HELD_LOG: log, PING_LIMIT: limit };
+  folders.push(place, env["HOME"] ?? place);
   const child = kept(Bun.spawn([process.execPath, ...fixture, "daemon", "--supervised"], { env, stdin: "pipe", stdout: "pipe", stderr: "ignore" }));
   const { value } = await child.stdout.getReader().read();
   if (!new TextDecoder().decode(value).startsWith("ready ")) throw new Error("The engine is not ready.");
@@ -131,5 +135,7 @@ for (const limit of limits) {
   }
 }
 for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+await Promise.all(children.map((child) => child.exited));
+for (const folder of folders) fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
 console.log(`\nended after ${seconds(began)} s`);
 process.exit(0);
