@@ -116,13 +116,15 @@ for name, test in (('of the recorded page', UNIT + THREAD), ('of the picture', P
 N['a block of 100 ms, of the recorded page'] = (A + 'areas.ts', VIEW, VIEW + ' ' + BLOCK, UNIT + THREAD)
 N['a block of 100 ms, of the page in Chrome'] = (A + 'areas.ts', VIEW, VIEW + ' ' + BLOCK, PAGE)
 N['a block of 100 ms, of the picture'] = (A + 'pixels.ts', 'const raster = yield* rasterOf(data, pause);', BLOCK + ' const raster = yield* rasterOf(data, pause);', PIXELS)
-for page in ('tightFont', 'tightFontBefore', 'tightFontInLine', 'tightFontDrawn', 'tightLetters'):
+for page in ('tightFont', 'tightFontBefore', 'tightFontInLine', 'tightFontDrawn', 'tightLetters', 'tightWords', 'tightFontAroundSlot'):
     N[f'letters outside their line let through, {page}'] = (A + 'letters.ts', 'if (isOutside) return yield* outside;', '', refused(page))
 for page in ('emphasis', 'emphasisInLine'):
-    N[f'dots of an emphasis let through, {page}'] = (A + 'letters.ts', 'if (style.textEmphasisStyle !== "none") return true;', '', refused(page))
-N['a pseudo-element measured as its element'] = (A + 'letters.ts', '[pseudo === "" ? getComputedStyle(element) : getComputedStyle(element, pseudo), ', '[getComputedStyle(element), ', refused('tightFontBefore'))
-N['a first line measured as its element'] = (A + 'letters.ts', ', ...firstLinesOf(element)].some', '].some', refused('tightFontInLine'))
+    N[f'dots of an emphasis let through, {page}'] = (A + 'letters.ts', 'style.textEmphasisStyle !== "none" || ', '', refused(page))
+N['a pseudo-element measured as its element'] = (A + 'letters.ts', 'pseudo === "" ? getComputedStyle(element) : getComputedStyle(element, pseudo)', 'getComputedStyle(element)', refused('tightFontBefore'))
+N['a first line measured as its element'] = (A + 'letters.ts', ', ...around.flatMap(firstLinesOf)].some', '].some', refused('tightFontInLine'))
 N['the space between letters left out'] = (A + 'letters.ts', 'letterSpacing: letterSpacing === "normal" ? "0px" : letterSpacing', 'letterSpacing: "0px"', refused('tightLetters'))
+N['the space between words left out'] = (A + 'letters.ts', 'Math.max(past, -between)', 'past', refused('tightWords'))
+N['the slots around a text left out'] = (A + 'letters.ts', 'around.flatMap(firstLinesOf)', 'around.slice(0, 1).flatMap(firstLinesOf)', refused('tightFontAroundSlot'))
 N['an underline higher than 2 pixels'] = ('fixtures/site/pictures.ts', 'text-decoration:underline red;', 'text-decoration:underline red 8px;', one('leaves only one line'))
 for name in ('the areas found in one go', 'the pixels worked in one go'): F.pop(name)
 F['a margin that stays with the font size'] = (A + 'letters.ts', 'export const overhang = 0.1;', 'export const overhang = 0;', UNIT + '"reach past the lines"')
