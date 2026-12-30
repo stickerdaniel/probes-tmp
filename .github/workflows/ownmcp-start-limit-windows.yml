@@ -1,12 +1,12 @@
 name: start limit windows
 on:
   push:
-    branches: [probe/ownmcp-start-hang]
+    branches: [probe/ownmcp-start-limit-2]
 permissions:
   actions: read
   contents: read
 concurrency:
-  group: probe/ownmcp-start-hang
+  group: probe/ownmcp-start-limit-2
   cancel-in-progress: true
 env:
   CARGO_TERM_COLOR: never
@@ -31,15 +31,6 @@ jobs:
         with: { bun-version-file: package.json }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: setup-none, path: '${{ runner.temp }}/built', run-id: 52825735803, github-token: '${{ github.token }}' }
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        id: cache
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            apps/desktop/target
-          key: start-limit-${{ github.run_id }}
-          restore-keys: start-limit-
       - name: Engine, interface and Rust
         run: |
           git rev-parse HEAD
@@ -51,39 +42,20 @@ jobs:
           cd "$RUNNER_TEMP/payload" && if [ -d new ]; then mv new/* .; fi && ls
           mkdir -p "$GITHUB_WORKSPACE/apps/engine/dist"
           cp ownmcp-engine.exe ownmcp-sqlcipher.node ownmcp-icu.dll icudt79l.dat "$GITHUB_WORKSPACE/apps/engine/dist/"
-      - name: Hang or refusal of the app without the limit
-        run: |
-          export APP="$(cygpath -w "$RUNNER_TEMP/payload/ownmcp-desktop.exe")"
-          bun "$RUNNER_TEMP/probe/start.ts" recipe 2 end
-          bun "$RUNNER_TEMP/probe/start.ts" recipe 2 end --background
-      - name: Lint as the CI does
-        if: always()
-        working-directory: apps/desktop
-        run: cargo clippy --locked -p ownmcp --all-targets
       - name: Lint the explorer tests
         if: always()
         working-directory: apps/desktop
         run: cargo clippy --locked -p ownmcp --features custom-protocol --test explorer -- -A clippy::zombie_processes
-      - name: Arguments of the new start
-        if: always()
-        working-directory: apps/desktop
-        run: cargo test --locked -p ownmcp --features custom-protocol --bin ownmcp a_new_start
-      - name: Explorer tests
+      - name: Explorer tests without a fault
         if: always()
         working-directory: apps/desktop
         run: cargo test --locked -p ownmcp --features custom-protocol --test explorer -- --nocapture
-      - name: Open OwnMCP again after its message
+      - name: Drill without and with the limit
         if: always()
         run: |
-          APP="$(cygpath -w "$PWD/apps/desktop/target/debug/ownmcp.exe")" bun "$RUNNER_TEMP/probe/start.ts" refused 2
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        if: always() && steps.cache.outputs.cache-matched-key == ''
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            apps/desktop/target
-          key: start-limit-${{ github.run_id }}
+          export APP="$(cygpath -w "$PWD/apps/desktop/target/debug/ownmcp.exe")"
+          bun "$RUNNER_TEMP/probe/start.ts" drill 4 none
+          bun "$RUNNER_TEMP/probe/start.ts" drill 8 limit
       - name: Planted faults
         if: always()
         run: |
@@ -95,6 +67,7 @@ jobs:
             (cd apps/desktop && timeout 400 cargo test --locked -p ownmcp --features custom-protocol --test explorer -- "$test") > "$fault.log" 2>&1 || code=$?
             taskkill //F //IM ownmcp.exe //T > /dev/null 2>&1 || true
             grep -E '^test |panicked|assertion|left:|right:|did not happen|error' "$fault.log" | head -12
-            if grep -q '^test .* FAILED' "$fault.log" || [ $code = 124 ]; then echo "::notice title=$fault::caught, exit $code"; else echo "::error title=$fault::missed, exit $code"; missed=1; fi
+            red=$(grep -E '^test .* [.]{3} FAILED' "$fault.log" | sed 's/^test //; s/ \.\.\. FAILED//' | tr -d '\r' | tr '\n' ' ')
+            if [ -n "$red" ]; then echo "::notice title=$fault::red: $red"; else echo "::error title=$fault::missed by $test, exit $code"; missed=1; fi
           done
           exit $missed

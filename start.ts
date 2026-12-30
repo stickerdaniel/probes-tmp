@@ -287,5 +287,34 @@ if (mode === "refused") {
     report(`click ${JSON.stringify(args)} while the message is open`, shown && ok, `message ${shown}, first alive ${first.child.exitCode === null}, click started ${ok} exit ${click.child.exitCode} after ${Math.round(performance.now() - at)} ms ${JSON.stringify(click.lines)}, first ${JSON.stringify(first.lines)}`);
   }
 }
+
+if (mode === "drill") {
+  const limited = process.argv[4] === "limit";
+  const env = { OWNMCP_TEST_WINDOW_WITHIN_MS: limited ? "8000" : "600000" };
+  const count = { hang: 0, refused: 0, stands: 0, second: 0, never: 0 };
+  const rows: string[] = [];
+  for (const args of [[], ["--background"]])
+    for (const wait of [100, 125, 150, 175, 200, 225, 250, 275, 300, 325]) {
+      await clean(false);
+      const only = start(args, env);
+      const browser = await browserOf(only.child.pid);
+      await Bun.sleep(wait);
+      const before = only.lines.length > 0;
+      kill(browser);
+      const has = (text: string) => only.lines.some((line) => line.includes(text));
+      for (const end = performance.now() + (limited ? 28_000 : 8_000); performance.now() < end && !has(": started") && !has("OwnMCP cannot start"); ) await Bun.sleep(20);
+      const refused = has("OwnMCP cannot start");
+      const late = has("WindowLate");
+      const stands = has(": started");
+      if (refused) count.refused++;
+      else if (late || !stands) count.hang++;
+      else count.stands++;
+      if (late && stands) count.second++;
+      if (late && !stands) count.never++;
+      rows.push(`${args[0] ?? "foreground"} ${wait}: ${refused ? "refused" : late ? (stands ? "hang, second start stands" : "hang, second start does not stand") : stands ? (before ? "stood before" : "recovers") : "hang"}`);
+    }
+  console.log(rows.join("\n"));
+  say(`drill ${limited ? "with" : "without"} the limit`, `${JSON.stringify(count)} of ${rows.length}: ${rows.join(", ")}`);
+}
 await clean(false);
 process.exit(0);
