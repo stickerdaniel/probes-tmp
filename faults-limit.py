@@ -8,6 +8,11 @@ F = {
     "own-browser-kept": ("    browsers::end_own();\n", "", "a_second_click"),
     "every-browser-ended": ("entry.th32ParentProcessID == parent && ", "parent != 0 && ", "a_second_click", "apps/desktop/src-tauri/src/browsers.rs"),
 }
+if sys.argv[1] == "old-cleanup":
+    p = pathlib.Path("apps/desktop/src-tauri/tests/explorer.rs"); t = p.read_text(encoding="utf-8")
+    i = t.index("            $deadline = (Get-Date)"); j = t.index("            exit 0", i)
+    p.write_text(t[:i] + t[j:], encoding="utf-8", newline="\n")
+    sys.exit()
 name, old_new = sys.argv[1], F[sys.argv[1]]
 p = pathlib.Path(old_new[3] if len(old_new) > 3 else MAIN); t = p.read_text(encoding="utf-8")
 assert t.count(old_new[0]) == 1, name
