@@ -11,69 +11,107 @@ defaults:
   run:
     shell: bash
 jobs:
-  linux:
+  limit_30:
+    concurrency:
+      group: slot-linux-8
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: c3176c83d9103eb6d3f7b4ae34f55abeb4f799fb
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - name: Build the native parts
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: Chrome and a private display
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends xvfb openbox xauth x11-utils
+          (cd apps/desktop && bunx playwright install chromium --only-shell)
+          bash .github/chrome-stable.sh
+      - name: Run the interface on an engine
+        run: |
+          code=0
+          for i in $(seq 2); do
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash .github/with-openbox.sh bun run e2e:interface standstill --workers=2 && echo "RUN $i green" || { echo "RUN $i red"; code=1; }
+          done
+          exit $code
+  limit_before:
+    concurrency:
+      group: slot-linux-9
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: c3176c83d9103eb6d3f7b4ae34f55abeb4f799fb
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - name: Build the native parts
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: The limit as before
+        run: |
+          sed -i 's/pingTimeout: "30 seconds", //' packages/actions/client.ts
+          git diff --stat; git diff --quiet && exit 1 || true
+      - name: Chrome and a private display
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends xvfb openbox xauth x11-utils
+          (cd apps/desktop && bunx playwright install chromium --only-shell)
+          bash .github/chrome-stable.sh
+      - name: Run the interface on an engine
+        run: |
+          code=0
+          for i in $(seq 2); do
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash .github/with-openbox.sh bun run e2e:interface standstill --workers=2 && echo "RUN $i green" || { echo "RUN $i red"; code=1; }
+          done
+          exit $code
+  checks:
     concurrency:
       group: slot-linux-2
       queue: max
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          path: probe
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
           repository: ownmcp/ownmcp
-          ref: a2c5a200b639893dea6c704518a576fcef7a703f
-          path: repo
+          ref: c3176c83d9103eb6d3f7b4ae34f55abeb4f799fb
           fetch-depth: 0
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.4.5
       - name: Build the native parts
-        working-directory: repo
         run: |
-          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
-          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"; echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           bun install --frozen-lockfile --ignore-scripts
           bun packages/sqlcipher/build.ts build
           bun packages/icu/build.ts fetch
           bun packages/icu/build.ts build
-      - name: Stalls and planted faults
-        working-directory: repo
-        run: bun ../probe/stall.ts
-  windows:
-    concurrency:
-      group: slot-linux-4
-      queue: max
-    runs-on: windows-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          path: probe
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ownmcp/ownmcp
-          ref: a2c5a200b639893dea6c704518a576fcef7a703f
-          path: repo
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with:
-          bun-version: 1.4.5
-      - name: Build the native parts
-        working-directory: repo
+      - name: Quick checks
         run: |
-          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
-          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"; echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
-          bun install --frozen-lockfile --ignore-scripts
-          bun packages/sqlcipher/build.ts build
-          bun packages/icu/build.ts fetch
-          bun packages/icu/build.ts build
-      - name: Stalls and planted faults
-        working-directory: repo
-        run: bun ../probe/stall.ts
+          end=0
+          for c in lint typecheck check:api check:boundaries check:desktop; do bun run $c >"$RUNNER_TEMP/out.txt" 2>&1 && echo "ok $c" || { echo "RED $c"; tail -40 "$RUNNER_TEMP/out.txt"; end=1; }; done
+          exit $end
+      - name: Tests
+        if: success() || failure()
+        run: bun run test ./packages/actions/client.test.ts
