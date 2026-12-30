@@ -16,10 +16,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "dumps-app", "os": "ubuntu-latest", "sha": "20e6ccd9b898adb0f5d7db194e223dd2cd2abfcb", "native": true}
+          - {"name": "programs-static", "os": "ubuntu-latest", "sha": "81678ca6f9f74983c454517cfae8f9f1f7f54177", "native": false}
+          - {"name": "programs-linux", "os": "ubuntu-latest", "sha": "81678ca6f9f74983c454517cfae8f9f1f7f54177", "native": true}
+          - {"name": "programs-keyring", "os": "ubuntu-latest", "sha": "81678ca6f9f74983c454517cfae8f9f1f7f54177", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[6,7,1,3,4,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[10,11,12,13,1,2,6,10,11,12,13,1,2,3,4,6,7,10,11,12,13,1,2,3,4,5,6,7,8,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
