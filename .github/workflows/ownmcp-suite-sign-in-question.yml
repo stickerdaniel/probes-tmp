@@ -1,0 +1,137 @@
+name: ownmcp suite sign-in-question
+on:
+  push:
+    branches: [probe/ownmcp-suite-sign-in-question]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  REF: "93eef34ab602080f46349322362db504908afc08"
+  SUITE: "browser"
+  FILES: '["./packages/browser/test/question.ts"]'
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+jobs:
+  suite:
+    name: ${{ matrix.system }} ${{ matrix.project }} ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ["windows-latest", "macos-latest"]
+        project: ["none"]
+        part: ["1/1"]
+    concurrency:
+      group: ${{ contains(toJSON(matrix.system), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[10,1,11,2,3,4,5,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 60
+    env:
+      PROJECT: ${{ matrix.project }}
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        timeout-minutes: 3
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.REF }}
+          persist-credentials: false
+      - name: Keep temporary files on the workspace volume
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Install the system packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends openbox xvfb x11-utils xdotool xauth > /dev/null
+      - name: Install the browser of Playwright
+        if: env.SUITE == 'e2e' || env.SUITE == 'interface'
+        timeout-minutes: 10
+        working-directory: apps/desktop
+        run: |
+          browser="${PROJECT%-macos}"
+          bunx playwright install $([ "$RUNNER_OS" = Linux ] && echo --with-deps) "${browser/none/chromium}"
+      - name: Name the inputs of the native packages
+        id: native
+        if: env.SUITE != 'e2e'
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          echo "sqlcipher=sqlcipher-$(bun packages/sqlcipher/build.ts key)" >> "$GITHUB_OUTPUT"
+          echo "icu=icu-$(bun packages/icu/build.ts key)" >> "$GITHUB_OUTPUT"
+      - id: sqlcipher
+        if: env.SUITE != 'e2e'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: packages/sqlcipher/build
+          key: ${{ steps.native.outputs.sqlcipher }}
+      - id: icu
+        if: env.SUITE != 'e2e'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: packages/icu/build
+          key: ${{ steps.native.outputs.icu }}
+      - name: Build or verify the native packages
+        if: env.SUITE != 'e2e'
+        env:
+          SQLCIPHER: ${{ steps.sqlcipher.outputs.cache-hit }}
+          ICU: ${{ steps.icu.outputs.cache-hit }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          if [ "$SQLCIPHER" = true ]; then bun packages/sqlcipher/build.ts verify; else bun packages/sqlcipher/build.ts build; fi
+          bun packages/icu/build.ts fetch
+          if [ "$ICU" = true ]; then bun packages/icu/build.ts verify; else bun packages/icu/build.ts build; fi
+      - name: Install Google Chrome Stable
+        if: env.SUITE != 'e2e'
+        run: bash .github/chrome-stable.sh
+      - name: Place the probe
+        run: |
+          bun -e 'await Bun.write("packages/browser/test/question.ts", Buffer.from("aW1wb3J0IHsgYWZ0ZXJBbGwsIGJlZm9yZUFsbCwgZXhwZWN0LCB0ZXN0IH0gZnJvbSAiYnVuOnRlc3QiOwppbXBvcnQgeyBta2RpclN5bmMsIG1rZHRlbXBTeW5jIH0gZnJvbSAibm9kZTpmcyI7CmltcG9ydCB7IHRtcGRpciB9IGZyb20gIm5vZGU6b3MiOwppbXBvcnQgcGF0aCBmcm9tICJub2RlOnBhdGgiOwppbXBvcnQgeyBwcm9iZVNjaGVtZSB9IGZyb20gIi4uLy4uLy4uL2ZpeHR1cmVzL3NpdGUvc2Nob29sLnRzIjsKaW1wb3J0IHsgdHlwZSBQcm9ncmFtLCByZWdpc3RlcmVkIH0gZnJvbSAiLi9wcm9ncmFtcy50cyI7CmltcG9ydCB7IHJlbW92ZU9uY2VSZWxlYXNlZCB9IGZyb20gIi4vcmVtb3ZhbC50cyI7CmltcG9ydCB7IGF0dGVtcHQgfSBmcm9tICIuL3NpZ24taW4tYXR0ZW1wdC50cyI7CmltcG9ydCB7IHdpdGhFbnZpcm9ubWVudCB9IGZyb20gIi4vc3VwcG9ydC50cyI7Cgp0eXBlIEtleSA9ICJUYWIiIHwgInNoaWZ0K1RhYiIgfCAic3BhY2UiOwoKY29uc3QgcGljdHVyZXMgPSBwYXRoLnJlc29sdmUoInF1ZXN0aW9uIik7Cgpjb25zdCBzcGF3bmVkID0gYXN5bmMgKGNvbW1hbmQ6IFJlYWRvbmx5QXJyYXk8c3RyaW5nPikgPT4gewogIGNvbnN0IGNoaWxkID0gQnVuLnNwYXduKFsuLi5jb21tYW5kXSwgeyBzdGRpbjogImlnbm9yZSIsIHN0ZG91dDogImlnbm9yZSIsIHN0ZGVycjogInBpcGUiLCB0aW1lb3V0OiAzMF8wMDAgfSk7CiAgY29uc3QgW3NhaWQsIGNvZGVdID0gYXdhaXQgUHJvbWlzZS5hbGwoW2NoaWxkLnN0ZGVyci50ZXh0KCksIGNoaWxkLmV4aXRlZF0pOwogIGlmIChjb2RlICE9PSAwKSBjb25zb2xlLmxvZygiRkFJTEVEIiwgY29tbWFuZFswXSwgY29kZSwgc2FpZC50cmltKCkuc2xpY2UoMCwgMzAwKSk7CiAgcmV0dXJuIGNvZGUgPT09IDA7Cn07Cgpjb25zdCBwcmVzc2VkID0gKGtleTogS2V5KSA9PiB7CiAgaWYgKHByb2Nlc3MucGxhdGZvcm0gPT09ICJ3aW4zMiIpIHJldHVybiBzcGF3bmVkKFsicG93ZXJzaGVsbC5leGUiLCAiLU5vUHJvZmlsZSIsICItTm9uSW50ZXJhY3RpdmUiLCAiLUNvbW1hbmQiLCBgQWRkLVR5cGUgLUFzc2VtYmx5TmFtZSBTeXN0ZW0uV2luZG93cy5Gb3JtczsgW1N5c3RlbS5XaW5kb3dzLkZvcm1zLlNlbmRLZXlzXTo6U2VuZFdhaXQoIiR7eyBUYWI6ICJ7VEFCfSIsICJzaGlmdCtUYWIiOiAiK3tUQUJ9Iiwgc3BhY2U6ICIgIiB9W2tleV19IilgXSk7CiAgaWYgKHByb2Nlc3MucGxhdGZvcm0gPT09ICJkYXJ3aW4iKSByZXR1cm4gc3Bhd25lZChbIm9zYXNjcmlwdCIsICItZSIsIGB0ZWxsIGFwcGxpY2F0aW9uICJTeXN0ZW0gRXZlbnRzIiB0byAke3sgVGFiOiAia2V5IGNvZGUgNDgiLCAic2hpZnQrVGFiIjogImtleSBjb2RlIDQ4IHVzaW5nIHNoaWZ0IGRvd24iLCBzcGFjZTogImtleSBjb2RlIDQ5IiB9W2tleV19YF0pOwogIHJldHVybiBzcGF3bmVkKFsieGRvdG9vbCIsICJrZXkiLCBrZXldKTsKfTsKCmNvbnN0IHBpY3R1cmVkID0gKG5hbWU6IHN0cmluZykgPT4gewogIGNvbnN0IGZpbGUgPSBwYXRoLmpvaW4ocGljdHVyZXMsIGAke3Byb2Nlc3MucGxhdGZvcm19LSR7bmFtZX0ucG5nYCk7CiAgaWYgKHByb2Nlc3MucGxhdGZvcm0gPT09ICJ3aW4zMiIpIHJldHVybiBzcGF3bmVkKFsicG93ZXJzaGVsbC5leGUiLCAiLU5vUHJvZmlsZSIsICItTm9uSW50ZXJhY3RpdmUiLCAiLUNvbW1hbmQiLCBgQWRkLVR5cGUgLUFzc2VtYmx5TmFtZSBTeXN0ZW0uV2luZG93cy5Gb3JtcywgU3lzdGVtLkRyYXdpbmc7ICRzID0gW1N5c3RlbS5XaW5kb3dzLkZvcm1zLlNjcmVlbl06OlByaW1hcnlTY3JlZW4uQm91bmRzOyAkYiA9IE5ldy1PYmplY3QgU3lzdGVtLkRyYXdpbmcuQml0bWFwICRzLldpZHRoLCAkcy5IZWlnaHQ7IFtTeXN0ZW0uRHJhd2luZy5HcmFwaGljc106OkZyb21JbWFnZSgkYikuQ29weUZyb21TY3JlZW4oJHMuTG9jYXRpb24sIFtTeXN0ZW0uRHJhd2luZy5Qb2ludF06OkVtcHR5LCAkcy5TaXplKTsgJGIuU2F2ZSgnJHtmaWxlfScpYF0pOwogIGlmIChwcm9jZXNzLnBsYXRmb3JtID09PSAiZGFyd2luIikgcmV0dXJuIHNwYXduZWQoWyJzY3JlZW5jYXB0dXJlIiwgIi14IiwgZmlsZV0pOwogIHJldHVybiBzcGF3bmVkKFsiZmZtcGVnIiwgIi1sb2dsZXZlbCIsICJlcnJvciIsICIteSIsICItZiIsICJ4MTFncmFiIiwgIi12aWRlb19zaXplIiwgIjEyODB4MTAyNCIsICItaSIsIHByb2Nlc3MuZW52WyJESVNQTEFZIl0gPz8gIiIsICItZnJhbWVzOnYiLCAiMSIsIGZpbGVdKTsKfTsKCmxldCBkaXJlY3RvcnkgPSAiIjsKbGV0IHByb2dyYW06IFByb2dyYW07CmxldCByZXN0b3JlID0gYXN5bmMgKCkgPT4ge307CgpiZWZvcmVBbGwoYXN5bmMgKCkgPT4gewogIG1rZGlyU3luYyhwaWN0dXJlcywgeyByZWN1cnNpdmU6IHRydWUgfSk7CiAgZGlyZWN0b3J5ID0gbWtkdGVtcFN5bmMocGF0aC5qb2luKHRtcGRpcigpLCAib3dubWNwLXF1ZXN0aW9uLSIpKTsKICBwcm9ncmFtID0gYXdhaXQgcmVnaXN0ZXJlZChkaXJlY3RvcnkpOwogIGNvbnN0IHsgcHJvbWlzZTogb3ZlciwgcmVzb2x2ZTogZW5kIH0gPSBQcm9taXNlLndpdGhSZXNvbHZlcnM8dm9pZD4oKTsKICBjb25zdCBoZWxkID0gd2l0aEVudmlyb25tZW50KHByb2dyYW0uZW52aXJvbm1lbnQsICgpID0+IG92ZXIpOwogIHJlc3RvcmUgPSBhc3luYyAoKSA9PiB7CiAgICBlbmQoKTsKICAgIGF3YWl0IGhlbGQ7CiAgfTsKfSwgMTIwXzAwMCk7CgphZnRlckFsbChhc3luYyAoKSA9PiB7CiAgYXdhaXQgcmVzdG9yZSgpOwogIGF3YWl0IHByb2dyYW0ucmVtb3ZlKCk7CiAgYXdhaXQgcmVtb3ZlT25jZVJlbGVhc2VkKGRpcmVjdG9yeSk7Cn0sIDYwXzAwMCk7Cgpjb25zdCBsaXN0czogUmVhZG9ubHlBcnJheTxyZWFkb25seSBbc3RyaW5nLCBSZWFkb25seUFycmF5PEtleT5dPiA9IFsKICBbIm5vbmUiLCBbXV0sCiAgWyJvbmNlLWZvcndhcmQiLCBbIlRhYiIsICJzcGFjZSJdXSwKICBbIm9uY2UtYmFjayIsIFsic2hpZnQrVGFiIiwgInNwYWNlIl1dLAogIFsiYWx3YXlzLWJhY2siLCBbInNoaWZ0K1RhYiIsICJzcGFjZSIsICJUYWIiLCAiVGFiIiwgInNwYWNlIl1dLAogIFsiYWx3YXlzLWZvcndhcmQiLCBbIlRhYiIsICJzcGFjZSIsICJUYWIiLCAic3BhY2UiXV0sCl07Cgpjb25zdCBhc2tlZCA9IGFzeW5jIChuYW1lOiBzdHJpbmcsIGtleXM6IFJlYWRvbmx5QXJyYXk8S2V5PikgPT4gewogIGNvbnN0IHRvbGQgPSB7IGFmdGVyVGhlS2V5czogLTEsIGFmdGVyQVNlY29uZE9wZW5pbmc6IC0xIH07CiAgY29uc3QgeyBwcm9taXNlOiByYWlzaW5nLCByZXNvbHZlIH0gPSBQcm9taXNlLndpdGhSZXNvbHZlcnM8KCkgPT4gUHJvbWlzZTx2b2lkPj4oKTsKICBjb25zdCB7IG91dGNvbWUgfSA9IGF3YWl0IGF0dGVtcHQoCiAgICB7CiAgICAgIHBsYW46IHsgZm9ybTogIiIgfSwKICAgICAgdW5zYXZlZDogdHJ1ZSwKICAgICAgb3BlbmVkOiBhc3luYyAocmFpc2UpID0+IHJlc29sdmUocmFpc2UpLAogICAgICBhY3Q6IGFzeW5jIChwZXJzb24sIHNjaG9vbCkgPT4gewogICAgICAgIGNvbnN0IHBhZ2UgPSBhd2FpdCBwZXJzb24ucGFnZSgic2lnbiBpbiIpOwogICAgICAgIGF3YWl0IChhd2FpdCByYWlzaW5nKSgpOwogICAgICAgIGNvbnN0IG9wZW5zID0gKCkgPT4gcGFnZS5ldmFsdWF0ZShgbG9jYXRpb24uaHJlZiA9ICIke3Byb2JlU2NoZW1lfTovL3g/cnVuPSR7c2Nob29sLmlkfSJgKTsKICAgICAgICBhd2FpdCBvcGVucygpOwogICAgICAgIGF3YWl0IEJ1bi5zbGVlcCgyXzUwMCk7CiAgICAgICAgYXdhaXQgcGljdHVyZWQoYCR7bmFtZX0tMGApOwogICAgICAgIGZvciAoY29uc3QgW2luZGV4LCBrZXldIG9mIGtleXMuZW50cmllcygpKSB7CiAgICAgICAgICBhd2FpdCBwcmVzc2VkKGtleSk7CiAgICAgICAgICBhd2FpdCBCdW4uc2xlZXAoNzAwKTsKICAgICAgICAgIGF3YWl0IHBpY3R1cmVkKGAke25hbWV9LSR7aW5kZXggKyAxfS0ke2tleX1gKTsKICAgICAgICB9CiAgICAgICAgYXdhaXQgQnVuLnNsZWVwKDNfMDAwKTsKICAgICAgICB0b2xkLmFmdGVyVGhlS2V5cyA9IHByb2dyYW0uc3RhcnRzKHNjaG9vbC5pZCk7CiAgICAgICAgYXdhaXQgcGFnZS5tb3VzZSgpOwogICAgICAgIGF3YWl0IG9wZW5zKCk7CiAgICAgICAgYXdhaXQgQnVuLnNsZWVwKDRfMDAwKTsKICAgICAgICBhd2FpdCBwaWN0dXJlZChgJHtuYW1lfS1hZ2FpbmApOwogICAgICAgIHRvbGQuYWZ0ZXJBU2Vjb25kT3BlbmluZyA9IHByb2dyYW0uc3RhcnRzKHNjaG9vbC5pZCk7CiAgICAgICAgYXdhaXQgcGFnZS5zZW5kcygpOwogICAgICB9LAogICAgfSwKICAgIHByb2dyYW0sCiAgKTsKICBjb25zdCBtZWFucyA9IHRvbGQuYWZ0ZXJUaGVLZXlzID09PSAwID8gIm5ldmVyIG9wZW5lZCIgOiB0b2xkLmFmdGVyQVNlY29uZE9wZW5pbmcgPiB0b2xkLmFmdGVyVGhlS2V5cyA/ICJvcGVucyBhbHdheXMiIDogIm9wZW5zIG9uY2UiOwogIGNvbnNvbGUubG9nKCJSRVNVTFQiLCBwcm9jZXNzLnBsYXRmb3JtLCBuYW1lLCBKU09OLnN0cmluZ2lmeSh7IGtleXMsIC4uLnRvbGQsIG91dGNvbWUsIG1lYW5zIH0pKTsKICByZXR1cm4geyAuLi50b2xkLCBvdXRjb21lLCBtZWFucyB9Owp9OwoKY29uc3QgYWxsID0gYXN5bmMgKG1vcmU6IHN0cmluZykgPT4gewogIGNvbnN0IGZvdW5kID0gW107CiAgZm9yIChjb25zdCBbbmFtZSwga2V5c10gb2YgbGlzdHMpIGZvdW5kLnB1c2goW25hbWUsIGF3YWl0IGFza2VkKGAke25hbWV9JHttb3JlfWAsIGtleXMpXSBhcyBjb25zdCk7CiAgY29uc3QgeyBub25lLCAuLi5yZXN0IH0gPSBPYmplY3QuZnJvbUVudHJpZXMoZm91bmQubWFwKChbbmFtZSwgeyBtZWFucyB9XSkgPT4gW25hbWUsIG1lYW5zXSkpOwogIGV4cGVjdChub25lKS50b0JlKCJuZXZlciBvcGVuZWQiKTsKICByZXR1cm4gT2JqZWN0LnZhbHVlcyhyZXN0KTsKfTsKCnRlc3QoIm9uZSBsaXN0IG9mIGtleXMgb3BlbnMgdGhlIHByb2dyYW0gb25jZSwgYW5kIG9uZSBvcGVucyBpdCBhbHdheXMiLCBhc3luYyAoKSA9PiB7CiAgY29uc3QgbWVhbmluZ3MgPSBhd2FpdCBhbGwoIiIpOwogIGNvbnN0IGNvbXBsZXRlID0gKHNlZW46IFJlYWRvbmx5QXJyYXk8c3RyaW5nIHwgdW5kZWZpbmVkPikgPT4gc2Vlbi5pbmNsdWRlcygib3BlbnMgb25jZSIpICYmIHNlZW4uaW5jbHVkZXMoIm9wZW5zIGFsd2F5cyIpOwogIGlmICghY29tcGxldGUobWVhbmluZ3MpICYmIHByb2Nlc3MucGxhdGZvcm0gPT09ICJkYXJ3aW4iICYmIHByb2Nlc3MuZW52WyJDSSJdICE9PSB1bmRlZmluZWQpIHsKICAgIGF3YWl0IHNwYXduZWQoWyJkZWZhdWx0cyIsICJ3cml0ZSIsICItZyIsICJBcHBsZUtleWJvYXJkVUlNb2RlIiwgIi1pbnQiLCAiMiJdKTsKICAgIGNvbnNvbGUubG9nKCJSRVNVTFQgZGFyd2luIGFnYWluLCB3aXRoIFRhYiBmb3IgZXZlcnkgY29udHJvbCAoQXBwbGVLZXlib2FyZFVJTW9kZSAyKSIpOwogICAgbWVhbmluZ3MucHVzaCguLi4oYXdhaXQgYWxsKCItZXZlcnktY29udHJvbCIpKSk7CiAgfQogIGV4cGVjdCh7IG9uY2U6IG1lYW5pbmdzLmluY2x1ZGVzKCJvcGVucyBvbmNlIiksIGFsd2F5czogbWVhbmluZ3MuaW5jbHVkZXMoIm9wZW5zIGFsd2F5cyIpIH0pLnRvRXF1YWwoeyBvbmNlOiB0cnVlLCBhbHdheXM6IHRydWUgfSk7Cn0sIDYwMF8wMDApOwo=", "base64"))'
+      - name: Run the suite
+        timeout-minutes: 50
+        run: |
+          files=()
+          while IFS= read -r file; do files+=("$file"); done < <(jq -r '.[]' <<< "$FILES" | tr -d '\r')
+          case "$SUITE" in
+            e2e) run=(bun run --cwd apps/desktop playwright test --workers=4 "--project=$PROJECT" "--shard=$PART") ;;
+            interface) run=(bun run e2e:interface --workers=4 "--shard=$PART") ;;
+            browser) run=(bun run e2e:browser) ;;
+            executor) run=(bun run e2e:executor) ;;
+            fixture) run=(bun run e2e:fixture) ;;
+          esac
+          if [ "${#files[@]}" -gt 0 ]; then
+            case "$SUITE" in
+              browser | executor | fixture) run=(bun test --timeout 300000 "${files[@]}") ;;
+              *) run+=("${files[@]}") ;;
+            esac
+          fi
+          if [ "$RUNNER_OS" = Linux ] && [ "$SUITE" != e2e ]; then run=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash .github/with-openbox.sh "${run[@]}"); fi
+          echo "$(git rev-parse HEAD): ${run[*]}"
+          "${run[@]}"
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: question-${{ matrix.system }}
+          path: question
+          if-no-files-found: error
+          retention-days: 7
+      - name: Keep the pages of a red test
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pages-${{ strategy.job-index }}
+          path: |
+            apps/desktop/target/playwright-interface
+            apps/desktop/target/playwright
+            apps/desktop/test-results
+          if-no-files-found: ignore
+          retention-days: 3
