@@ -1,0 +1,85 @@
+name: no click
+on:
+  push:
+    branches: [probe/ownmcp-no-click]
+permissions:
+  contents: read
+concurrency:
+  group: no-click-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  cells:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {"name": "macos", "os": "macos-latest"}
+    name: ${{ matrix.name }}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[1,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 3715a9a609acafd44d09235bf4cbab257d4802d9
+          persist-credentials: false
+          path: repo
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: bun install --frozen-lockfile --ignore-scripts
+      - working-directory: repo
+        run: bash .github/chrome-stable.sh
+      - if: runner.os == 'Linux'
+        run: sudo apt-get install -y -q --no-install-recommends xvfb openbox x11-utils x11-xserver-utils xauth xdotool xterm dbus-bin libglib2.0-bin xdg-utils desktop-file-utils imagemagick >/dev/null
+      - if: runner.os == 'macOS'
+        run: |
+          swiftc -O -suppress-warnings probe/no-click/hand.swift -o "$RUNNER_TEMP/hand"
+          echo "PROBE_HAND=$RUNNER_TEMP/hand" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/hand" trusted
+          sw_vers
+      - name: Cells
+        env:
+          CELLS: 1:app:noclick+direct-own-target 1:app:noclick+direct-own-target 1:app:noclick+direct-own-target
+          REPO: ${{ github.workspace }}/repo
+          PROBE_FILES: ${{ github.workspace }}/probe/no-click
+        run: |
+          cp probe/no-click/*.ts repo/packages/browser/test/
+          export COPIED=1
+          mkdir -p "$RUNNER_TEMP/pictures"
+          export PROBE_SHOT_AFTER="$RUNNER_TEMP/pictures/%.png"
+          case "$RUNNER_OS" in
+            Linux)
+              export PROBE_WIDTH=1280 XDG_CURRENT_DESKTOP=GNOME PROBE_MAIL_LOG="$RUNNER_TEMP/mail.log" MAIL=activatable PORTAL=0 VARIANT="sign-in through a program"
+              [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -w "$XDG_RUNTIME_DIR" ] || { export XDG_RUNTIME_DIR="$RUNNER_TEMP/runtime"; mkdir -p -m 700 "$XDG_RUNTIME_DIR"; }
+              mkdir -p ~/.cache/openbox
+              e=0
+              xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash "$REPO/.github/with-openbox.sh" bash "$PROBE_FILES/person-session.sh" 2>&1 | tee "$RUNNER_TEMP/out.txt" || e=1
+              grep -q "^handler without Chrome: DISPLAY" "$RUNNER_TEMP/out.txt" || { echo "CONTROL FAILED: mailto starts no program without Chrome"; exit 1; }
+              echo "CONTROL PASSED"
+              exit $e ;;
+            macOS)
+              export PROBE_MAIL_LOG=/tmp/ownmcp-probe-mail.log
+              bash probe/no-click/mail-macos.sh | tee "$RUNNER_TEMP/control.txt"
+              grep -q "handler without Chrome: opened" "$RUNNER_TEMP/control.txt" || { echo "CONTROL FAILED: mailto starts no program without Chrome"; exit 1; }
+              echo "CONTROL PASSED"
+              bash probe/no-click/cells.sh ;;
+          esac
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pictures-${{ matrix.name }}
+          path: ${{ runner.temp }}/pictures
+          retention-days: 3
