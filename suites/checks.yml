@@ -43,6 +43,34 @@ jobs:
           bun-version-file: code/package.json
       - run: bun install --frozen-lockfile --ignore-scripts
         working-directory: code
+      - name: Name the inputs of the native packages
+        id: native
+        working-directory: code
+        run: |
+          jq -e ".[$INDEX] | test(\"bun (run )?test\")" ../probe/checks.json > /dev/null || exit 0
+          echo "sqlcipher=sqlcipher-$(bun packages/sqlcipher/build.ts key)" >> "$GITHUB_OUTPUT"
+          echo "icu=icu-$(bun packages/icu/build.ts key)" >> "$GITHUB_OUTPUT"
+      - id: sqlcipher
+        if: steps.native.outputs.sqlcipher
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: code/packages/sqlcipher/build
+          key: ${{ steps.native.outputs.sqlcipher }}
+      - id: icu
+        if: steps.native.outputs.icu
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: code/packages/icu/build
+          key: ${{ steps.native.outputs.icu }}
+      - name: Build or verify the native packages
+        if: steps.native.outputs.icu
+        working-directory: code
+        env:
+          SQLCIPHER: ${{ steps.sqlcipher.outputs.cache-hit }}
+          ICU: ${{ steps.icu.outputs.cache-hit }}
+        run: |
+          if [ "$SQLCIPHER" = true ]; then bun packages/sqlcipher/build.ts verify; else bun packages/sqlcipher/build.ts build; fi
+          if [ "$ICU" = true ]; then bun packages/icu/build.ts verify; else bun packages/icu/build.ts fetch && bun packages/icu/build.ts build; fi
       - name: Run the check
         working-directory: code
         run: |
