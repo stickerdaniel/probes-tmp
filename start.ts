@@ -95,14 +95,14 @@ const describe = (pid: number, stacks: boolean) => {
 
 const mode = process.argv[2];
 const minutes = Number(process.argv[3]);
-const patience = Number(process.argv[4] ?? 20_000);
+const patience = Number(process.argv[4] ?? 12_000);
 const end = Date.now() + minutes * 60_000;
 
 if (mode === "sweep") {
   let n = 0;
   let hangs = 0;
   const times: number[] = [];
-  while (Date.now() < end && hangs < 12) {
+  while (Date.now() < end && hangs < 5) {
     const delay = [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1200, 1400, 1700, 2000, 2500, 3000][n % 16] ?? 0;
     const fresh = Math.floor(n / 16) % 2 === 0;
     n++;
@@ -122,7 +122,7 @@ if (mode === "sweep") {
       hangs++;
       if (second.child.exitCode === null) {
         describe(second.child.pid, true);
-        const later = await second.wait(hangs <= 2 ? 120_000 : 5_000);
+        const later = await second.wait(hangs === 1 ? 60_000 : 1_000);
         console.log(`later ${later} ${JSON.stringify(second.lines)}`);
       }
     }
@@ -142,16 +142,16 @@ if (mode === "suspended") {
   kill(first.child.pid);
   await first.child.exited;
   const second = start();
-  const ok = await second.wait(30_000);
+  const ok = await second.wait(12_000);
   console.log(`suspended browser ${JSON.stringify(held)}: second started ${ok} exit ${second.child.exitCode} ${JSON.stringify(second.lines)}`);
   describe(second.child.pid, true);
   for (const { pid } of held) withProcess(pid, (handle) => nt.NtResumeProcess(handle));
-  const after = await second.wait(30_000);
-  console.log(`::notice title=suspended::started ${ok} within 30 s, after the resume ${after} ${JSON.stringify(second.lines)}`);
+  const after = await second.wait(12_000);
+  console.log(`::notice title=suspended::started ${ok} within 12 s, after the resume ${after} ${JSON.stringify(second.lines)}`);
 }
 
 if (mode === "ended") {
-  for (const wait of [0, 20, 50, 100, 200, 300, 400, 600]) {
+  for (const wait of [0, 50, 150, 300, 600]) {
     await clean(true);
     const only = start();
     const limit = performance.now() + 20_000;
@@ -159,7 +159,7 @@ if (mode === "ended") {
     while (performance.now() < limit && (found = browsers()).length === 0) await Bun.sleep(5);
     await Bun.sleep(wait);
     for (const { pid } of found) kill(pid);
-    const ok = await only.wait(20_000);
+    const ok = await only.wait(10_000);
     console.log(`::notice title=browser ended after ${wait} ms::started ${ok} exit ${only.child.exitCode} ${JSON.stringify(only.lines)}`);
     if (!ok && only.child.exitCode === null) describe(only.child.pid, true);
   }
