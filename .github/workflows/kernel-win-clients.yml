@@ -1,0 +1,55 @@
+name: kernel win-clients
+on:
+  push:
+    branches: [probe/kernel-win-clients]
+concurrency:
+  group: probe/kernel-win-clients
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  part:
+    name: ${{ matrix.part.title }}
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        part:
+          - {"title": "win-clients", "os": "windows-2025", "command": "cd apps/engine && bun test --timeout 60000 ./src/win-clients.test.ts && bun test --timeout 60000 ./src/account-files.test.ts -t \"starts without a message about a lost store\""}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.part.os), 'macos') && format('slot-macos-{0}', fromJSON('[2,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[4,8,10,1,2,4,6,8,10,12,1,2,3,4,5,6,7,8,9,10,11,12,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.part.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: probe, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 13dedbf81adc1af3d6d0f2138367caeb6863abee, path: repo, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: set up
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          [ ! -s ../probe/kernel/change.patch ] || git apply --index --binary ../probe/kernel/change.patch
+          git -c user.name=probe -c user.email=probe@example.invalid commit -q --allow-empty -m probe
+          bun install --frozen-lockfile --ignore-scripts
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+          [ "$RUNNER_OS" != Linux ] || { bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh install platform; }
+      - name: check
+        working-directory: repo
+        env: { COMMAND: "${{ matrix.part.command }}" }
+        run: |
+          code=0; bash -c "$COMMAND" || code=$?
+          git add -A
+          echo "@@patch"; git diff --cached --binary | base64 | tr -d '\n'; echo; echo "@@exit $code"
+          exit $code
