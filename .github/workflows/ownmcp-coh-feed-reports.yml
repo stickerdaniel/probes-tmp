@@ -1,0 +1,57 @@
+name: ownmcp coh feed-reports
+on:
+  push:
+    branches: [probe/ownmcp-coh-feed-reports]
+permissions:
+  contents: read
+concurrency:
+  group: ownmcp-coh-feed-reports
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+jobs:
+  linux0:
+    name: linux 0
+    concurrency:
+      group: slot-linux-6
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: f0260c98088c0e495ed39ec5a6c7e887deffc3e9
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: test "$(git rev-parse HEAD)" = f0260c98088c0e495ed39ec5a6c7e887deffc3e9
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: ${{ !cancelled() }}
+        run: |
+          bun scripts/check-boundaries-api.ts --write-api-reports; bun packages/format/schema.ts; bun scripts/action-schema.ts; git add -A -N . ':!coh'; git --no-pager diff --stat; git --no-pager diff; echo PATCH-BEGIN; git --no-pager diff --binary | gzip -9 | base64 -w 160; echo PATCH-END
+      - if: ${{ !cancelled() }}
+        run: |
+          git reset -q; git checkout . ; bun run check:boundaries
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run check:desktop
