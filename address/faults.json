@@ -1,0 +1,56 @@
+[
+ [
+  "app address",
+  "apps/desktop/src-tauri/src/registry.rs",
+  "const PUBLIC: &str = \"https://registry.ownmcp.dev/1/\"",
+  "const PUBLIC: &str = \"https://registry.ownmcp.dev/2/\""
+ ],
+ [
+  "app release choice",
+  "apps/desktop/src-tauri/src/registry.rs",
+  "else { PUBLIC }",
+  "else { \"https://registry.ownmcp.dev/2/\" }"
+ ],
+ [
+  "check.yml",
+  "release/registry/workflows/check.yml",
+  "ADDRESS: https://registry.ownmcp.dev/1/",
+  "ADDRESS: https://registry.ownmcp.dev/2/"
+ ],
+ [
+  "publish.yml",
+  "release/registry/workflows/publish.yml",
+  "ADDRESS: https://registry.ownmcp.dev/1/",
+  "ADDRESS: https://registry.ownmcp.dev/2/"
+ ],
+ [
+  "refresh.yml",
+  "release/registry/workflows/refresh.yml",
+  "ADDRESS: https://registry.ownmcp.dev/1/",
+  "ADDRESS: https://registry.ownmcp.dev/2/"
+ ],
+ [
+  "daily check, input",
+  ".github/workflows/registry-state.yml",
+  "default: https://registry.ownmcp.dev/1/",
+  "default: https://registry.ownmcp.dev/2/"
+ ],
+ [
+  "daily check, schedule",
+  ".github/workflows/registry-state.yml",
+  "inputs.address || 'https://registry.ownmcp.dev/1/'",
+  "inputs.address || 'https://registry.ownmcp.dev/2/'"
+ ],
+ [
+  "daily check, report",
+  ".github/workflows/registry-state.yml",
+  "[\"\", \"https://registry.ownmcp.dev/1/\"]",
+  "[\"\", \"https://registry.ownmcp.dev/2/\"]"
+ ],
+ [
+  "issue text",
+  "scripts/registry-state.ts",
+  "https://registry.ownmcp.dev/1/",
+  "https://registry.ownmcp.dev/2/"
+ ]
+]
