@@ -16,15 +16,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: busy checks, ref: eb857e3ff2f45ae6b72f9f8f109534998b47054c, kind: checks }
-          - { name: busy tests, ref: eb857e3ff2f45ae6b72f9f8f109534998b47054c, kind: tests, files: ./apps/engine/src/busy.test.ts ./apps/engine/src/supervisor-channel.test.ts ./apps/engine/src/shell-control.test.ts ./apps/engine/src/need.test.ts ./apps/engine/src/rpc.test.ts ./apps/engine/src/admission.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/device-actions.test.ts ./apps/engine/src/connect.test.ts ./apps/engine/src/assistant-sign-in.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/account-delete-repair.test.ts ./apps/engine/src/capture-deletion.test.ts ./apps/engine/src/account-pause.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/stop-answer.test.ts ./apps/engine/src/dispatch.test.ts ./apps/engine/src/saved-accounts.test.ts ./apps/engine/src/missing-store.test.ts ./apps/engine/src/recipe-changes.test.ts ./packages/actions/ ./scripts/package-inputs.test.ts }
-          - { name: busy routes, ref: eb857e3ff2f45ae6b72f9f8f109534998b47054c, kind: tests, files: ./apps/engine/test/tailscale-route/ ./apps/engine/test/authority.test.ts ./apps/engine/test/platform-engine.test.ts }
-          - { name: busy rust, ref: eb857e3ff2f45ae6b72f9f8f109534998b47054c, kind: rust }
-          - { name: busy faults, ref: eb857e3ff2f45ae6b72f9f8f109534998b47054c, kind: faults, files: ./apps/engine/src/busy.test.ts ./apps/engine/src/supervisor-channel.test.ts, faults: busycall busysignin busydeletion busyassistant busycut }
-          - { name: busy message faults, ref: eb857e3ff2f45ae6b72f9f8f109534998b47054c, kind: faults, files: ./apps/engine/src/busy.test.ts ./apps/engine/src/supervisor-channel.test.ts, faults: busyend busyretry busycurrent busytimeout }
+          - { name: busy checks, ref: b90f9c8c16d3a158dc65f0d4103a25dd14a99f35, kind: checks }
+          - { name: busy tests, ref: b90f9c8c16d3a158dc65f0d4103a25dd14a99f35, kind: tests, files: ./apps/engine/src/busy.test.ts ./apps/engine/src/supervisor-channel.test.ts ./apps/engine/src/shell-control.test.ts ./apps/engine/src/need.test.ts ./apps/engine/src/rpc.test.ts ./apps/engine/src/admission.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/device-actions.test.ts ./apps/engine/src/connect.test.ts ./apps/engine/src/assistant-sign-in.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/account-delete-repair.test.ts ./apps/engine/src/capture-deletion.test.ts ./apps/engine/src/account-pause.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/stop-answer.test.ts ./apps/engine/src/dispatch.test.ts ./apps/engine/src/saved-accounts.test.ts ./apps/engine/src/missing-store.test.ts ./apps/engine/src/recipe-changes.test.ts ./packages/actions/ ./scripts/package-inputs.test.ts }
+          - { name: busy routes, ref: b90f9c8c16d3a158dc65f0d4103a25dd14a99f35, kind: tests, files: ./apps/engine/test/tailscale-route/ ./apps/engine/test/authority.test.ts ./apps/engine/test/platform-engine.test.ts }
+          - { name: busy rust, ref: b90f9c8c16d3a158dc65f0d4103a25dd14a99f35, kind: rust }
+          - { name: busy faults, ref: b90f9c8c16d3a158dc65f0d4103a25dd14a99f35, kind: faults, files: ./apps/engine/src/busy.test.ts ./apps/engine/src/supervisor-channel.test.ts, faults: busycall busysignin busydeletion busyassistant busycut }
+          - { name: busy message faults, ref: b90f9c8c16d3a158dc65f0d4103a25dd14a99f35, kind: faults, files: ./apps/engine/src/busy.test.ts ./apps/engine/src/supervisor-channel.test.ts, faults: busyend busyretry busycurrent busytimeout busyoauth }
     name: ${{ matrix.name }}
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[5,6,7,8,9,10,11,12,13,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -87,9 +87,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: windows busy, ref: eb857e3ff2f45ae6b72f9f8f109534998b47054c, files: ./apps/engine/src/busy.test.ts ./apps/engine/src/supervisor-channel.test.ts ./apps/engine/src/shell-control.test.ts ./apps/engine/src/need.test.ts }
+          - { name: windows busy, ref: b90f9c8c16d3a158dc65f0d4103a25dd14a99f35, files: ./apps/engine/src/busy.test.ts ./apps/engine/src/supervisor-channel.test.ts ./apps/engine/src/shell-control.test.ts ./apps/engine/src/need.test.ts }
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[11,12,13,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: windows-latest
     timeout-minutes: 30

@@ -30,6 +30,7 @@ faults = {
     "busycurrent": ("apps/engine/src/busy.ts", "Effect.retry(Effect.flatMap(isBusy, busy), tellAgain)", "Effect.flatMap(isBusy, (value) => Effect.retry(busy(value), tellAgain))"),
     "busytimeout": ("apps/engine/src/supervised.ts", "Effect.timeout(client(\"engine.busy\", { busy }), busyWithin)", "client(\"engine.busy\", { busy })"),
     "busyend": ("apps/engine/src/daemon.ts", "yield* during(serveMcp({ ...duplex, readable }, routed.value))", "yield* during(Effect.andThen(serveMcp({ ...duplex, readable }, routed.value), Effect.never))"),
+    "busyoauth": ("apps/engine/src/tailscale-route/issuer/codes.ts", "        yield* issued;\n", ""),
 }
 file, old, new = faults[sys.argv[1]]
 text = open(file).read()
