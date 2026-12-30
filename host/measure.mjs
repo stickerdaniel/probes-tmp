@@ -13,7 +13,15 @@ const system = process.platform;
 const windows = system === "win32";
 const name = "dev.example.probe";
 const work = mkdtempSync(join(realpathSync(tmpdir()), "host-"));
-const say = (kind, ...rest) => console.log([kind, ...rest.map((r) => (typeof r === "string" ? r : JSON.stringify(r)))].join(" "));
+const told = [];
+const say = (kind, ...rest) => {
+  const line = [kind, ...rest.map((r) => (typeof r === "string" ? r : JSON.stringify(r)))].join(" ");
+  told.push(line);
+  console.log(line);
+};
+const tell = () => {
+  for (let i = 0; i < told.length; i += 25) console.log(`::notice title=${part} ${system} ${i / 25}::${told.slice(i, i + 25).join("\n").replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A")}`);
+};
 const run = (file, args, timeout = 60000) => {
   try {
     return execFileSync(file, args, { encoding: "utf8", timeout, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 }).trim();
@@ -333,4 +341,5 @@ try {
     say("LEFT BEHIND", String(e));
   }
 }
+tell();
 process.exit(process.exitCode ?? 0);

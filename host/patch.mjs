@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 const root = process.argv[2];
 const swap = (file, pairs) => {
-  let text = readFileSync(file, "utf8");
+  let text = readFileSync(file, "utf8").replaceAll("\r\n", "\n");
   for (const [old, next] of pairs) {
     if (text.split(old).length !== 2) throw new Error(`${file}: ${old}`);
     text = text.replace(old, next);
