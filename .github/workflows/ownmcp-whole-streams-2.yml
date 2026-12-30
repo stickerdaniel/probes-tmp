@@ -29,13 +29,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ownmcp/ownmcp
-          ref: 0c3cf67f762b68d60575239ebe3633d9e766d7b8
+          ref: 66ffce11f56a2b9c46ae46d8bf700080da5d8149
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.4.5
       - run: |
-          test "$(git rev-parse HEAD)" = 0c3cf67f762b68d60575239ebe3633d9e766d7b8
+          test "$(git rev-parse HEAD)" = 66ffce11f56a2b9c46ae46d8bf700080da5d8149
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - run: |
