@@ -318,7 +318,7 @@ test("replaces its tab when Chrome discarded it or it shows an error", withChrom
 }));
 
 test("closes its tab after the person dragged another one, which keeps Chrome from closing any", withChrome(async (world) => {
-  const { chrome, first } = world;
+  const { chrome, first, second } = world;
   const page = await signedIn(world, first.origin);
   const connection = await connected(world);
   await chrome.release(page, first.origin);
@@ -326,45 +326,20 @@ test("closes its tab after the person dragged another one, which keeps Chrome fr
   await chrome.open("about:blank");
   expect(await connection.request(first.origin, "/api/conversations")).toMatchObject({ kind: "reply", status: 200 });
   const own = await ownTab(world, first.origin);
-  await breakPage(world, own, `${first.origin}/next`);
   const isOpen = async () => (await chrome.targets()).some(({ targetId }) => targetId === own.targetId);
 
-  await chrome.inWorker(`(() => {
-    globalThis.seen = [];
-    const start = Date.now();
-    const note = (...parts) => globalThis.seen.push([Date.now() - start, ...parts].join(" "));
-    globalThis.note = note;
-    for (const name of ["remove", "create"]) {
-      const real = chrome.tabs[name].bind(chrome.tabs);
-      chrome.tabs[name] = (...given) => { note(name, "asked", JSON.stringify(given)); const made = real(...given); made.then((value) => note(name, "done", value?.id ?? ""), ({ message }) => note(name, "refused", message)); return made; };
-    }
-    chrome.tabs.onRemoved.addListener((id) => note("removed", id));
-    chrome.tabs.onMoved.addListener((id) => note("moved", id));
-    chrome.tabs.onDetached.addListener((id) => note("detached", id));
-    chrome.tabs.onActivated.addListener(({ tabId }) => note("activated", tabId));
-    chrome.tabs.onUpdated.addListener((id, change) => note("updated", id, JSON.stringify(change)));
-    return true;
-  })()`);
-  const trace = async (name: string) => console.log("PROBE", name, await chrome.inWorker("JSON.stringify(globalThis.seen, null, 1)"));
-  const mark = (name: string) => chrome.inWorker(`(globalThis.note(${JSON.stringify(name)}), true)`);
-  await mark("mouse down");
   mouse("mousemove", "100", "20", "mousedown", "1");
   for (const x of [110, 125, 140, 160, 180]) {
     mouse("mousemove", String(x), "22");
     await Bun.sleep(60);
   }
-  await mark("dragged");
   try {
-    expect(["reply", "noDocument"]).toContain((await connection.request(first.origin, "/api/conversations", { timeLimit: 15_000 })).kind);
-    await mark("answered");
-    await Bun.sleep(1_500);
-    await mark(`open ${await isOpen()}`);
+    await own.goTo(`${second.origin}/home`);
+    await Bun.sleep(2_500);
+    expect(await isOpen()).toBe(true);
   } finally {
-    await mark("mouse up");
     mouse("mouseup", "1");
   }
-  await Bun.sleep(2_500);
-  await trace("drag");
   await until("the closed tab", async () => ((await isOpen()) ? undefined : true));
 }));
 
