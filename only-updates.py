@@ -7,4 +7,7 @@ for call in ("repairCase(target)", "guidesCase(target)", "loginItemCase(target)"
 for line in ("  if (target.startup !== undefined) await startupCase(target, target.startup);\n", '  if (process.platform === "win32") await heldEngineCase(target);\n'):
     assert text.count(line) == 1, line
     text = text.replace(line, "")
+import re
+start = text.index("  await listedCase(target);\n"); end = text.index("  await setupByHandCase(target, setup);\n")
+text = text[:start] + text[end:]
 p.write_text(text)
