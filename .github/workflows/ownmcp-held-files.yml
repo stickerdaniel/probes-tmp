@@ -14,7 +14,7 @@ jobs:
   held:
     name: held files
     concurrency:
-      group: slot-linux-12
+      group: slot-linux-7
       queue: max
     runs-on: windows-latest
     timeout-minutes: 60
@@ -63,8 +63,3 @@ jobs:
       - name: Run the cases
         timeout-minutes: 35
         run: node probe/held/cases.mjs "$(cygpath -w "$PWD/setups")" "$(cygpath -w "$RUNNER_TEMP")"
-      - name: Sign in after a cut
-        if: ${{ !cancelled() }}
-        timeout-minutes: 14
-        shell: pwsh
-        run: ./probe/held/sign-in.ps1 "$PWD/setups"

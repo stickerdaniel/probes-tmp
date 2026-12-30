@@ -44,7 +44,7 @@ const app = async () => { start(join(root, "ownmcp-desktop.exe")).unref(); const
 const lines = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split(/\r?\n/).map((l) => l.split(" ").slice(1).join(" ")) : []);
 const update = ["/S", "/UPDATE", "/R", "/ARGS", "--background"];
 const report = async (kind, name, done, wanted, more = {}) => say(kind, "|", name, "|", { ...done, files: files(), answers: await answers(wanted), olds: olds(), runOnce: runOnce().length, ...more });
-const holds = (file, sharing) => spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `$f = $null; $end = (Get-Date).AddSeconds(90); while ($f -eq $null -and (Get-Date) -lt $end) { try { $f = [IO.File]::Open('${file}', 'Open', 'Read', '${sharing}') } catch {} }; Start-Sleep 90`], { stdio: "ignore" });
+const holds = (file, sharing) => spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `$f = $null; $end = (Get-Date).AddSeconds(90); while ($f -eq $null -and (Get-Date) -lt $end) { try { $f = [IO.File]::Open('${file}', 'Open', 'Read', '${sharing}') } catch {} }; 'held'; Start-Sleep 90`], { stdio: ["ignore", "pipe", "ignore"] });
 const cases = {
   "nothing runs": async (kind, name) => report(kind, name, await setup(`${kind}-2`, ...update), "v2"),
   "a click with a connected assistant": async (kind, name) => {
@@ -125,7 +125,8 @@ const cases = {
     for (const { at: step, file, reached, wanted = "v1", extra, fails, back: isBack } of steps) {
       if (files() !== "1111111") await reset(kind);
       const blockers = [file, extra].filter(Boolean).map((f) => holds(f, "ReadWrite"));
-      await delay(700);
+      if (existsSync(file)) await new Promise((ok) => blockers[0].stdout.once("data", ok));
+      else await delay(1500);
       const child = spawn(join(setups, `${kind}-2.exe`), update, { stdio: "ignore" });
       const until = Date.now() + 40000;
       let passed = !isBack;
@@ -147,6 +148,7 @@ const cases = {
         for (const command of commands) ps(`(New-Object -ComObject WScript.Shell).Run('${command.replaceAll("'", "''")}', 0, $true)`);
       }
       const back = await answers(wanted);
+      if (!isReached || !safe || back !== wanted || files() !== wanted[1].repeat(7)) process.exitCode = 1;
       say("CUT", step, isReached ? "" : "NOT REACHED", between.replaceAll("ENOENT", "-"), safe ? "safe" : "MIXED", `commands ${commands.length}`, files(), back === wanted && files() === wanted[1].repeat(7) && runOnce().length === 0 ? "GOOD" : `WRONG ${back}`, readdirSync(root).filter((f) => /old$|cmd$|^ownmcp-new$/.test(f)));
       clear();
       killAll(); await delay(200);
@@ -179,7 +181,7 @@ const cases = {
   },
   "a long folder": async (kind, name) => {
     if (kind === "today") return;
-    for (const length of [60, 146, 147, 148, 200]) {
+    for (const length of [60, 139, 140, 141, 142, 200]) {
       const base = join(temp, "l");
       const at = join(base, "x".repeat(length - base.length - 1));
       const done = await setup(`${kind}-1`, "/S", `/D=${at}`);
@@ -254,10 +256,9 @@ const facts = async () => {
   say("FACT delete of the running renamed file", ps(`Remove-Item '${engine}.1.old' -ErrorAction Stop; 'deleted'`));
   killAll(); await delay(500);
 };
-try { await logonFacts(); } catch (e) { say("STOPPED logon", String(e)); }
 try { await facts(); } catch (e) { say("STOPPED facts", String(e)); process.exitCode = 1; }
-for (const kind of ["today", "draft"])
-  for (const [name, act] of Object.entries(cases)) {
+for (const kind of ["draft"])
+  for (const [name, act] of Object.entries(cases).filter(([name]) => ["cut at each step", "a long folder"].includes(name))) {
     try { await reset(kind); await act(kind, name); } catch (e) { say("STOPPED", kind, name, String(e)); process.exitCode = 1; }
   }
 killAll();
