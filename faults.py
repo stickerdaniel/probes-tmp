@@ -1,19 +1,24 @@
 import pathlib, sys
 hooks = pathlib.Path(sys.argv[2])
-put_back = "  ${If} ${FileExists} \"$INSTDIR\\ownmcp-desktop.exe\"\n    !insertmacro PUT_BACK_AT_LOGON\n  ${EndIf}\n"
+arm = "  ${If} ${FileExists} \"$INSTDIR\\ownmcp-desktop.exe\"\n    !insertmacro PUT_BACK_AT_LOGON\n  ${EndIf}\n"
+aside = "  !insertmacro EACH_PROGRAM_FILE_APP_FIRST SET_ASIDE\n"
 FAULTS = {
     "same-name": [("$$_.ExecutablePath -match $$ours", "$$_.Name -match ('^(' + $$programs + ')\\.exe')")],
-    "no-put-back": [("    SetOutPath $INSTDIR\n    !insertmacro EACH_PROGRAM_FILE PUT_BACK\n", "    SetOutPath $INSTDIR\n")],
+    "no-put-back": [("    SetOutPath $INSTDIR\n    !insertmacro PUT_BACK\n", "    SetOutPath $INSTDIR\n    StrCpy $StillAside \"\"\n")],
     "no-start-after-failure": [('      nsis_tauri_utils::RunAsUser "$INSTDIR\\ownmcp-desktop.exe" "$R9"\n', "")],
-    "failed-move-ignored": [('      Abort "OwnMCP could not move ${from} because a program still uses it."', "      ${Break}")],
     "failed-write-ignored": [('    Abort "OwnMCP could not write every new file to $INSTDIR\\new."', "    ClearErrors")],
+    "not-flushed": [("  !insertmacro EACH_PROGRAM_FILE_APP_LAST FLUSH_NEW\n", "")],
     "old-file-kept": [("  !insertmacro REMOVE_OLD_FILES_AT_LOGON\n", "")],
     "engine-kept": [('END_PROGRAMS "ownmcp-desktop|ownmcp-engine"\n', 'END_PROGRAMS "ownmcp-desktop"\n')],
     "old-files-kept-on-removal": [("    !insertmacro REMOVE_OLD_FILES\n    RMDir", "    RMDir")],
     "command-left-after-success": [('  !insertmacro FORGET_PUT_BACK\n  StrCpy $AsideNumber ""\n', '  StrCpy $AsideNumber ""\n')],
-    "command-after-first-move": [(put_back, ""), ('  !insertmacro ${action} "ownmcp-icu.dll"\n', '  !insertmacro ${action} "ownmcp-icu.dll"\n'), ("  !insertmacro EACH_PROGRAM_FILE TAKE_NEW\n", '  !insertmacro TAKE_NEW "ownmcp-sqlcipher.node"\n' + put_back + "  !insertmacro EACH_PROGRAM_FILE TAKE_NEW\n")],
-    "command-compares-nothing": [("(if exist new\\ ((for", "(if exist . ((for")],
-    "no-command": [(put_back, "")],
+    "command-after-first-move": [(arm, ""), (aside, '  !insertmacro SET_ASIDE "ownmcp-desktop.exe"\n  !insertmacro SET_ASIDE "ownmcp-engine.exe"\n  !insertmacro PUT_BACK_AT_LOGON\n' + aside)],
+    "put-back-stays-armed": [('    !insertmacro TRY_MOVE "$INSTDIR\\put-back-$AsideNumber.cmd" "$INSTDIR\\new\\done.cmd"\n', '    StrCpy $R9 "moved"\n')],
+    "no-command": [(arm, "")],
+    "old-files-deleted-regardless": [('    !insertmacro PUT_BACK\n    ${If} $StillAside == ""\n', '    !insertmacro PUT_BACK\n    ${If} "" == ""\n')],
+    "new-setup-goes-on": [('        Abort "OwnMCP could not put back $INSTDIR\\$StillAside because a program still uses it."\n', "")],
+    "app-first-into-place": [("  !insertmacro EACH_PROGRAM_FILE_APP_LAST TAKE_NEW\n", "  !insertmacro EACH_PROGRAM_FILE_APP_FIRST TAKE_NEW\n")],
+    "app-last-aside": [(aside, "  !insertmacro EACH_PROGRAM_FILE_APP_LAST SET_ASIDE\n")],
 }
 if sys.argv[1] == "list":
     print(" ".join(FAULTS))
