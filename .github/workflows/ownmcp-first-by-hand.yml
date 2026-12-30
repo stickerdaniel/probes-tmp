@@ -67,7 +67,7 @@ jobs:
           done
           ls -l setups
       - name: Install by hand for the first time
-        timeout-minutes: 8
+        timeout-minutes: 10
         run: |
           for kind in today draft older; do mv "setups/$kind-1.exe" "setups/setup-$kind.exe"; done
           bun probe/first/first.ts "$(cygpath -w "$PWD/setups")" "$(cygpath -w "$PWD/pictures")"

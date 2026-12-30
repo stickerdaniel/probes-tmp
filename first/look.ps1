@@ -23,7 +23,7 @@ while ($true) {
   $text = ($found | ForEach-Object { "P $($_.Name) $($_.ProcessId)"; [All]::List($_.ProcessId) }) -join "`n"
   if ($text -ne $last) {
     $last = $text; $n++
-    "=== $([int]((Get-Date) - $began).TotalMilliseconds) ms`n$text" | Add-Content "$out\windows.txt" -Encoding utf8
+    "=== $((Get-Date).ToUniversalTime().ToString('HH:mm:ss.fff'))`n$text" | Add-Content "$out\windows.txt" -Encoding utf8
     if ($n -le 40) { try { $b = [Drawing.Bitmap]::new(1024, 768); $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$out\$('{0:d2}' -f $n).png"); $g.Dispose(); $b.Dispose() } catch {} }
   }
   Start-Sleep -Milliseconds 400

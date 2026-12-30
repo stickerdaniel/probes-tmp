@@ -47,6 +47,21 @@ public static class Setup {
     }, IntPtr.Zero);
     return choices;
   }
+  static string Page(IntPtr window) {
+    var texts = new List<string>();
+    EnumChildWindows(window, (child, none) => {
+      if (!IsWindowVisible(child)) return true;
+      var text = new StringBuilder(300);
+      IntPtr result;
+      SendMessageTimeoutW(child, 0x000D, (IntPtr)300, text, 2, 1000, out result);
+      if (text.Length > 0) texts.Add(text.Replace("\\r", "").Replace("\\n", " ").ToString() + (IsWindowEnabled(child) ? "" : " (closed)"));
+      return true;
+    }, IntPtr.Zero);
+    return string.Join(" / ", texts);
+  }
+  static void Tell(IntPtr window, bool clicks) {
+    System.IO.File.AppendAllText(Environment.GetEnvironmentVariable("CLICKS"), DateTime.UtcNow.ToString("HH:mm:ss.fff") + (clicks ? " click on [" : " no click on [") + Title(window) + "] " + Page(window) + "\\n");
+  }
   public static string[] Look() {
     var seen = new List<string>();
     EnumWindows((window, none) => {
@@ -58,6 +73,7 @@ public static class Setup {
       }
       seen.Add((Title(window) + " " + string.Join(" ", Choices(window))).Trim());
       var next = GetDlgItem(window, 1);
+      Tell(window, IsWindowEnabled(next));
       if (IsWindowEnabled(next)) PostMessageW(next, 0x00F5, IntPtr.Zero, IntPtr.Zero);
       return true;
     }, IntPtr.Zero);
