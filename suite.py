@@ -3,6 +3,7 @@
 python3 suite.py NAME REF SUITE [FILE...] [--system linux windows macos] [--project webkit chromium] [--parts N] [--replace]
 python3 suite.py NAME REF checks --run COMMAND [--run COMMAND...]
 python3 suite.py NAME REF faults --faults FILE --run COMMAND [--parts N]
+python3 suite.py NAME --status
 python3 suite.py NAME --remove
 
 NAME    ends the branch name probe/ownmcp-suite-NAME
@@ -125,13 +126,31 @@ def launch(options):
         output("git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", f"ci(probe): Run {options.suite} for {options.name}", cwd=folder)
         sha = output("git", "rev-parse", "HEAD", cwd=folder)
         output("git", "push", "-q", "--force", "origin", branch, cwd=folder)
-    for _ in range(20):
-        time.sleep(3)
-        runs = json.loads(output("gh", "run", "list", "--repo", HOME, "--branch", branch, "--commit", sha, "--json", "url"))
+    for _ in range(12):
+        time.sleep(5)
+        runs = jobs_of(branch)
         if runs:
-            print(runs[0]["url"])
+            print(runs[0])
             return
     raise Refused(f"{branch} is pushed, and GitHub shows no run after 60 s.")
+
+
+QUERY = """query($owner: String!, $name: String!, $branch: String!) { repository(owner: $owner, name: $name) { ref(qualifiedName: $branch) { target { ... on Commit {
+  checkSuites(first: 20) { nodes { workflowRun { url } checkRuns(first: 100, filterBy: {checkType: LATEST}) { nodes { name status conclusion } } } } } } } } }"""
+
+
+def jobs_of(branch):
+    owner, name = HOME.split("/")
+    answer = json.loads(output("gh", "api", "graphql", "-f", f"query={QUERY}", "-f", f"owner={owner}", "-f", f"name={name}", "-f", f"branch=refs/heads/{branch}"))
+    ref = answer["data"]["repository"]["ref"]
+    if ref is None:
+        raise Refused(f"{HOME} has no branch {branch}.")
+    rows = []
+    for one in ref["target"]["checkSuites"]["nodes"]:
+        if one["workflowRun"]:
+            rows.append(one["workflowRun"]["url"])
+            rows += [f"  {job['conclusion'] or job['status']} {job['name']}" for job in one["checkRuns"]["nodes"]]
+    return rows
 
 
 def main():
@@ -146,10 +165,13 @@ def main():
     parser.add_argument("--run", action="append", default=[])
     parser.add_argument("--faults")
     parser.add_argument("--replace", action="store_true")
+    parser.add_argument("--status", action="store_true")
     parser.add_argument("--remove", action="store_true")
     options = parser.parse_intermixed_args()
     try:
-        if options.remove:
+        if options.status:
+            print("\n".join(jobs_of(f"probe/ownmcp-suite-{options.name}")))
+        elif options.remove:
             output("gh", "api", "-X", "DELETE", f"repos/{HOME}/git/refs/heads/probe/ownmcp-suite-{options.name}")
         elif options.suite is None:
             parser.error("give REF and SUITE")

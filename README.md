@@ -32,6 +32,7 @@ python3 suite.py my-change member/my-change e2e deletion.e2e.ts --project webkit
 python3 suite.py my-change member/my-change e2e --parts 4
 python3 suite.py my-change member/my-change checks --run 'bun run typecheck' --run 'bun --bun eslint .'
 python3 suite.py my-change member/my-change faults --faults faults.py --run 'bun test scripts/changelog.test.ts' --parts 4
+python3 suite.py my-change --status
 python3 suite.py my-change --remove
 ```
 
