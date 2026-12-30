@@ -27,6 +27,7 @@ FAULTS = {
     "app-first-back": [("  !insertmacro EACH_PROGRAM_FILE_APP_LAST BRING_BACK\n", "  !insertmacro EACH_PROGRAM_FILE_APP_FIRST BRING_BACK\n")],
     "app-first-back-at-logon": [("  !insertmacro EACH_PROGRAM_FILE_APP_LAST WRITE_BRING_BACK\n", "  !insertmacro EACH_PROGRAM_FILE_APP_FIRST WRITE_BRING_BACK\n")],
     "other-old-files-removed": [('  StrCpy $StillAside ""\n  !insertmacro EACH_PROGRAM_FILE_APP_LAST REMOVE_OLD_FILES_OF\n', '  StrCpy $StillAside ""\n  Delete "$INSTDIR\\*.old"\n  !insertmacro EACH_PROGRAM_FILE_APP_LAST REMOVE_OLD_FILES_OF\n')],
+    "other-new-folder-removed": [('  StrCpy $StillAside ""\n  !insertmacro EACH_PROGRAM_FILE_APP_LAST REMOVE_OLD_FILES_OF\n', '  StrCpy $StillAside ""\n  RMDir /r "$INSTDIR\\new"\n  !insertmacro EACH_PROGRAM_FILE_APP_LAST REMOVE_OLD_FILES_OF\n')],
     "app-first-into-place": [("  !insertmacro EACH_PROGRAM_FILE_APP_LAST TAKE_NEW\n", "  !insertmacro EACH_PROGRAM_FILE_APP_FIRST TAKE_NEW\n")],
     "app-last-aside": [(aside, "  !insertmacro EACH_PROGRAM_FILE_APP_LAST SET_ASIDE\n")],
 }
