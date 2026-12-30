@@ -4,7 +4,7 @@ python3 suite.py NAME REF SUITE [FILE...] [--system linux windows macos] [--proj
 python3 suite.py NAME REF checks --run COMMAND [--run COMMAND...]
 python3 suite.py NAME REF faults --faults FILE --run COMMAND [--parts N]
 python3 suite.py NAME --status
-python3 suite.py NAME --remove
+python3 suite.py NAME --remove   stops the run and deletes the branch
 
 NAME    ends the branch name probe/ownmcp-suite-NAME
 REF     a branch or a whole commit SHA of ownmcp/ownmcp
@@ -172,7 +172,11 @@ def main():
         if options.status:
             print("\n".join(jobs_of(f"probe/ownmcp-suite-{options.name}")))
         elif options.remove:
-            output("gh", "api", "-X", "DELETE", f"repos/{HOME}/git/refs/heads/probe/ownmcp-suite-{options.name}")
+            branch = f"probe/ownmcp-suite-{options.name}"
+            for row in jobs_of(branch):
+                if row.startswith("http"):
+                    subprocess.run(["gh", "run", "cancel", row.rsplit("/", 1)[1], "--repo", HOME], capture_output=True)
+            output("gh", "api", "-X", "DELETE", f"repos/{HOME}/git/refs/heads/{branch}")
         elif options.suite is None:
             parser.error("give REF and SUITE")
         else:
