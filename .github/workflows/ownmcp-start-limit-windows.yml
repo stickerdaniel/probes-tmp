@@ -1,0 +1,85 @@
+name: start limit windows
+on:
+  push:
+    branches: [probe/ownmcp-start-hang]
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: probe/ownmcp-start-hang
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+defaults:
+  run:
+    shell: bash
+jobs:
+  fix:
+    concurrency:
+      group: slot-linux-8
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: fix/start-limit, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: .probe, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version-file: package.json }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: { name: setup-none, path: '${{ runner.temp }}/built', run-id: 52825735803, github-token: '${{ github.token }}' }
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        id: cache
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            apps/desktop/target
+          key: start-limit-${{ github.run_id }}
+          restore-keys: start-limit-
+      - name: Engine, interface and Rust
+        run: |
+          git rev-parse HEAD
+          mv .probe "$RUNNER_TEMP/probe"
+          bun scripts/rust-toolchain.ts
+          bun install --frozen-lockfile --ignore-scripts
+          bun run --cwd apps/desktop build
+          7z x -bso0 -o"$RUNNER_TEMP/payload" "$RUNNER_TEMP"/built/*-setup.exe
+          cd "$RUNNER_TEMP/payload" && if [ -d new ]; then mv new/* .; fi && ls
+          mkdir -p "$GITHUB_WORKSPACE/apps/engine/dist"
+          cp ownmcp-engine.exe ownmcp-sqlcipher.node ownmcp-icu.dll icudt79l.dat "$GITHUB_WORKSPACE/apps/engine/dist/"
+      - name: Lint
+        working-directory: apps/desktop
+        run: cargo clippy --locked -p ownmcp --all-targets --features custom-protocol
+      - name: Arguments of the new start
+        if: always()
+        working-directory: apps/desktop
+        run: cargo test --locked -p ownmcp --features custom-protocol --bin ownmcp a_new_start
+      - name: Explorer tests
+        if: always()
+        working-directory: apps/desktop
+        run: cargo test --locked -p ownmcp --features custom-protocol --test explorer -- --nocapture
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: always() && steps.cache.outputs.cache-matched-key == ''
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            apps/desktop/target
+          key: start-limit-${{ github.run_id }}
+      - name: Planted faults
+        run: |
+          missed=0
+          for fault in no-limit no-end-after-the-second lock-kept limit-after-the-window; do
+            git checkout -q apps/desktop/src-tauri/src/main.rs
+            test=$(python "$RUNNER_TEMP/probe/faults-limit.py" "$fault" | tr -d '\r')
+            code=0
+            (cd apps/desktop && timeout 400 cargo test --locked -p ownmcp --features custom-protocol --test explorer -- "$test") > "$fault.log" 2>&1 || code=$?
+            taskkill //F //IM ownmcp.exe //T > /dev/null 2>&1 || true
+            grep -E '^test |panicked|assertion|left:|right:|did not happen|error' "$fault.log" | head -12
+            if grep -q '^test .* FAILED' "$fault.log" || [ $code = 124 ]; then echo "::notice title=$fault::caught, exit $code"; else echo "::error title=$fault::missed, exit $code"; missed=1; fi
+          done
+          exit $missed
