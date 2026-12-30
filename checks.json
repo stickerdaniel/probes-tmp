@@ -1,0 +1,5 @@
+[
+  "bun run typecheck && bun run check:boundaries && bun run check:api",
+  "bun run lint",
+  "bun test release/public-suffixes.test.ts apps/engine/src/bridge/shared-names.test.ts apps/engine/src/bridge/peers.test.ts"
+]
