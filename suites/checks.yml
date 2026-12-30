@@ -74,7 +74,8 @@ jobs:
           ICU: ${{ steps.icu.outputs.cache-hit }}
         run: |
           if [ "$SQLCIPHER" = true ]; then bun packages/sqlcipher/build.ts verify; else bun packages/sqlcipher/build.ts build; fi
-          if [ "$ICU" = true ]; then bun packages/icu/build.ts verify; else bun packages/icu/build.ts fetch && bun packages/icu/build.ts build; fi
+          bun packages/icu/build.ts fetch
+          if [ "$ICU" = true ]; then bun packages/icu/build.ts verify; else bun packages/icu/build.ts build; fi
       - name: Run the check
         working-directory: code
         run: |
