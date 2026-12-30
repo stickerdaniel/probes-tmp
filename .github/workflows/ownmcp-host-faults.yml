@@ -21,16 +21,17 @@ jobs:
       matrix:
         setups:
           - host-not-listed foreign-overwritten own-folder-alone
-          - foreign-removed registration-left
-          - not-registered-again host-not-ended
+          - foreign-removed registration-left gone-file-kept
+          - not-registered-again host-not-ended foreign-written-back
+          - none none-negative written-without-manifest
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[4,6,7,12,2,3,4,6,7,10,11,12,1,2,3,4,5,6,7,8,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[4,5,11,1,4,5,6,11,12,1,4,5,6,8,11,12,1,2,4,5,6,7,8,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: f7efc93cd096208b066b30cd88be3db0c2065b41, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 906cf9a575185849d1b2507421a745db62de4984, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: .probe, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -61,6 +62,7 @@ jobs:
           cp ownmcp-engine.exe "$at/src-tauri/binaries/ownmcp-engine-x86_64-pc-windows-msvc.exe"
           cp ownmcp-sqlcipher.node ownmcp-icu.dll icudt79l.dat ownmcp.exe ownmcp-stdio.exe ownmcp-native-host.exe dev.ownmcp.companion.json "$at/src-tauri/native/"
           echo '{"bundle":{"resources":{"native/ownmcp-sqlcipher.node":"ownmcp-sqlcipher.node","native/ownmcp-icu.dll":"ownmcp-icu.dll","native/icudt79l.dat":"icudt79l.dat","native/ownmcp.exe":"ownmcp.exe","native/ownmcp-stdio.exe":"ownmcp-stdio.exe","native/ownmcp-native-host.exe":"ownmcp-native-host.exe","native/dev.ownmcp.companion.json":"dev.ownmcp.companion.json"}}}' > "$RUNNER_TEMP/native.json"
+          echo '{"bundle":{"resources":{"native/ownmcp-icu.dll":"ownmcp-icu.dll","native/icudt79l.dat":"icudt79l.dat","native/ownmcp.exe":"ownmcp.exe","native/ownmcp-stdio.exe":"ownmcp-stdio.exe","native/ownmcp-native-host.exe":"ownmcp-native-host.exe"}}}' > "$RUNNER_TEMP/negative.json"
           if [ "${{ matrix.setups }}" = none ]; then echo '{}'; else echo '{"bundle":{"windows":{"nsis":{"compression":"zlib"}}}}'; fi > "$RUNNER_TEMP/quick.json"
           cd "$at" && bun run tauri icon src-tauri/icons/macos/app-icon.png --output "$RUNNER_TEMP/macos-icons" && cp "$RUNNER_TEMP/macos-icons/icon.icns" src-tauri/icons/macos/icon.icns
           cp src-tauri/windows/hooks.nsh "$RUNNER_TEMP/hooks.nsh"
@@ -71,20 +73,20 @@ jobs:
           for setup in ${{ matrix.setups }}; do
             (
               cd apps/desktop
-              if [ "$setup" != none ]; then python "$RUNNER_TEMP/probe/faults.py" "$setup"; fi
-              bun run tauri bundle --ci --no-sign --config src-tauri/tauri.release.json --config "$RUNNER_TEMP/native.json" --config "$RUNNER_TEMP/quick.json" --bundles nsis --features fixture-root
+              case "$setup" in none*) ;; *) python "$RUNNER_TEMP/probe/faults.py" "$setup" ;; esac
+              case "$setup" in *-negative|written-without-manifest) native=negative ;; *) native=native ;; esac
+              bun run tauri bundle --ci --no-sign --config src-tauri/tauri.release.json --config "$RUNNER_TEMP/$native.json" --config "$RUNNER_TEMP/quick.json" --bundles nsis --features fixture-root
             ) || { echo "::error title=$setup::no package"; status=1; continue; }
             git checkout -q apps/desktop/src-tauri/windows/hooks.nsh
             mkdir -p "bundles/$setup/nsis"
             mv apps/desktop/target/release/bundle/nsis/*-setup.exe "bundles/$setup/nsis/"
             cp "$RUNNER_TEMP/payload/ownmcp-desktop.exe" apps/desktop/target/release/ownmcp-desktop.exe
             code=0
-            if [ "$setup" = host-not-listed ]; then suite=installed.ts; else suite=installed-extension.ts; fi
-            timeout 1200 bun apps/engine/test/$suite "bundles/$setup" > "$setup.log" 2>&1 || code=$?
+            mode=; case "$setup" in host-not-listed) suite=installed.ts ;; *-negative|written-without-manifest) suite=installed-store.ts; mode=negative ;; *) suite=installed-extension.ts ;; esac
+            timeout 1200 bun apps/engine/test/$suite $mode "bundles/$setup" > "$setup.log" 2>&1 || code=$?
             cat "$setup.log"
-            text=$( (grep -E '^FAIL' "$setup.log" | cut -c1-900; grep -E '^PASS (update|extension|removal after)' "$setup.log" | cut -c1-110) | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}1')
+            text=$( (grep -E '^FAIL' "$setup.log" | cut -c1-900; grep -E '^PASS (update|extension|negative|removal after)' "$setup.log" | cut -c1-110) | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}1')
             echo "::notice title=$setup exit $code::$text"
-            if [ "$setup" = none ] && [ $code != 0 ]; then status=1; fi
-            if [ "$setup" != none ] && [ $code = 0 ]; then echo "::error title=$setup::The tests miss the fault."; status=1; fi
+            case "$setup" in none*) if [ $code != 0 ]; then echo "::error title=$setup::red"; status=1; fi ;; *) if [ $code = 0 ]; then echo "::error title=$setup::The tests miss the fault."; status=1; fi ;; esac
           done
           exit $status

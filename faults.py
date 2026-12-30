@@ -9,6 +9,9 @@ FAULTS = {
     "foreign-removed": [('    ${If} $R9 == "$INSTDIR\\${NATIVE_HOST_FILE}"\n      StrCpy', "    ${If} 1 = 1\n      StrCpy", 1)],
     "registration-left": [('      DeleteRegKey HKCU "${NATIVE_HOST}"\n', "", 1)],
     "not-registered-again": [("${If} $WasRegistered == 1", "${If} $WasRegistered == 2", 1)],
+    "gone-file-kept": [('    ${OrIfNot} ${FileExists} "$R9"\n', '    ${OrIf} $R9 == ""\n', 1)],
+    "foreign-written-back": [("${If} $WasRegistered == 1", "${If} 1 = 1", 1)],
+    "written-without-manifest": [('  ${If} ${FileExists} "$INSTDIR\\${NATIVE_HOST_FILE}"\n    ReadRegStr', '  ${If} 1 = 1\n    ReadRegStr', 1)],
     "host-not-ended": [("|ownmcp-native-host|", "|", 1)],
 }
 text = hooks.read_text()
