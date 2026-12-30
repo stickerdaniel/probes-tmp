@@ -22,6 +22,21 @@ curl -fsSL https://raw.githubusercontent.com/stickerdaniel/probes-tmp/main/slots
 - The command leaves out `guard.yml`, the guard has a place of its own.
 - After a change to `slots.py`, run `python3 test_slots.py`.
 
+## Desktop suites
+
+One command runs a desktop suite of `ownmcp/ownmcp` at a branch or a commit. It writes the workflow with its slots, pushes `probe/ownmcp-suite-<name>` and prints the run.
+
+```sh
+python3 suite.py my-change member/my-change interface cases/assistants.ts
+python3 suite.py my-change member/my-change e2e deletion.e2e.ts --project webkit --system linux macos
+python3 suite.py my-change member/my-change e2e --parts 4
+python3 suite.py my-change --remove
+```
+
+- The suites are `e2e`, `interface`, `browser`, `executor` and `fixture`. Without files the whole suite runs. `python3 suite.py --help` lists the options.
+- The workflow [`suites/desktop.yml`](suites/desktop.yml) has the system packages, the browsers and the native packages.
+- After a change, run `python3 test_suite.py`.
+
 ### What the guard saw
 
 This command counts the runs with slots, without slots and cancelled, by branch prefix, and lists the red passes of the guard with their reason. It needs a signed-in `gh`. The time is UTC, the second number is the hours to count. Without both it counts the last hour.

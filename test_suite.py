@@ -1,0 +1,43 @@
+import json
+import pathlib
+import unittest
+
+import slots
+import suite
+
+TEMPLATE = pathlib.Path("suites/desktop.yml").read_text()
+COMMIT = "a" * 40
+
+
+def flow(kind, **given):
+    return suite.workflow(TEMPLATE, "try", COMMIT, kind, **given)
+
+
+class Suite(unittest.TestCase):
+    def test_every_suite_gets_a_slot(self):
+        for kind in suite.SUITES:
+            text = flow(kind, systems=tuple(suite.SYSTEMS))
+            stamped = slots.stamp(text, "suite.yml", "probe/ownmcp-suite-try", None)
+            self.assertEqual(slots.problems("suite.yml", "probe/ownmcp-suite-try", lambda _: stamped), [])
+
+    def test_the_workflow_holds_the_inputs(self):
+        text = flow("e2e", files=["deletion.e2e.ts"], systems=["macos"], projects=["webkit"], parts=2)
+        for line in (f'REF: "{COMMIT}"', 'SUITE: "e2e"', "FILES: '[\"deletion.e2e.ts\"]'", 'system: ["macos-latest"]', 'project: ["webkit"]', 'part: ["1/2", "2/2"]', "branches: [probe/ownmcp-suite-try]"):
+            self.assertIn(line, text)
+
+    def test_e2e_runs_in_both_browsers_by_default(self):
+        self.assertIn(f"project: {json.dumps(['webkit', 'chromium'])}", flow("e2e"))
+
+    def test_refuses_what_the_suite_cannot_take(self):
+        for kind, given in (("browser", {"parts": 2}), ("interface", {"projects": ["webkit"]}), ("e2e", {"files": ["a.ts'; id"]})):
+            with self.assertRaises(suite.Refused):
+                flow(kind, **given)
+
+    def test_refuses_a_branch_that_the_code_lacks(self):
+        with self.assertRaises(suite.Refused):
+            suite.commit_of("missing", "")
+        self.assertEqual(suite.commit_of("main", f"{COMMIT}\trefs/heads/main"), COMMIT)
+
+
+if __name__ == "__main__":
+    unittest.main()
