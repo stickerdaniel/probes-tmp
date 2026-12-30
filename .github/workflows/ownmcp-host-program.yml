@@ -1,0 +1,73 @@
+name: ownmcp host program
+on:
+  push:
+    branches: [probe/ownmcp-host-program]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  REF: ebf8f15abd494a7f411853c4f3559cded634a0a9
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+jobs:
+  rows:
+    name: ${{ matrix.part }} on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: checks, os: ubuntu-latest }
+          - { part: rows, os: ubuntu-latest }
+          - { part: rows, os: windows-latest }
+          - { part: rows, os: macos-latest }
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,2,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[9,8,9,1,11,12,3,4,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.REF }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Types, lint and boundaries
+        if: matrix.part == 'checks'
+        run: |
+          code=0
+          for script in typecheck lint check:boundaries; do bun run $script || { echo "::error title=$script::red"; code=1; }; done
+          exit $code
+      - name: Format and lints of the launcher
+        if: ${{ !cancelled() && matrix.part == 'checks' }}
+        working-directory: apps/engine/launcher
+        run: cargo fmt --check && cargo clippy --locked --all-targets
+      - name: The release fixtures
+        if: ${{ !cancelled() && matrix.part == 'checks' }}
+        run: |
+          sudo apt-get install -y --no-install-recommends p7zip-full > /dev/null
+          bun test --timeout 60000 release/verify.test.ts release/bridge-lock.test.ts scripts/release
+      - name: Build the native packages
+        if: matrix.part == 'rows'
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: Rows of the installed command
+        if: matrix.part == 'rows'
+        run: |
+          code=0
+          bun run e2e:command > rows.log 2>&1 || code=$?
+          cat rows.log
+          text=$(grep -E '^FAIL|native host' rows.log | cut -c1-600 | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}1')
+          echo "::notice title=exit $code::$text"
+          exit $code
