@@ -1,7 +1,7 @@
 name: ownmcp lane
 on:
   push:
-    branches: [probe/ownmcp-stores]
+    branches: [probe/ownmcp-frame-suite]
 permissions:
   contents: read
 concurrency:
@@ -16,12 +16,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "own-windows", "os": "windows-latest", "sha": "a1e0dc85531876d8ef3741ee10ec7f485fcb25bd", "native": true}
-          - {"name": "own-mac", "os": "macos-latest", "sha": "a1e0dc85531876d8ef3741ee10ec7f485fcb25bd", "native": true}
-          - {"name": "own-linux", "os": "ubuntu-latest", "sha": "a1e0dc85531876d8ef3741ee10ec7f485fcb25bd", "native": true}
+          - {"name": "red-windows", "os": "windows-latest", "sha": "409c156a7e5de251e601a59507106a0324bf9905", "native": true}
+          - {"name": "red-mac", "os": "macos-latest", "sha": "409c156a7e5de251e601a59507106a0324bf9905", "native": true}
+          - {"name": "red-linux", "os": "ubuntu-latest", "sha": "409c156a7e5de251e601a59507106a0324bf9905", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[5,1,1,2,3,4,5,6,7,9,10,11,12,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[6,1,3,4,5,6,7,8,9,13,1,2,3,4,5,6,7,8,9,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
