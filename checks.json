@@ -1,0 +1,3 @@
+[
+  "bash -c 'export CC=cc; { test -e packages/sqlcipher/build || bun packages/sqlcipher/build.ts build; test -e packages/icu/build/linux-x64 || { bun packages/icu/build.ts fetch && bun packages/icu/build.ts build; }; } >/dev/null; red=0; for i in $(seq 40); do bun test apps/engine/src/log.test.ts > log.txt 2>&1 || { red=$((red+1)); grep -E -A14 \"^\\(fail\\)|error:\" log.txt | head -40; }; done; echo \"::notice title=log repeats::$red of 40 red\"; exit $((red>0))'"
+]
