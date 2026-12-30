@@ -25,13 +25,15 @@ const answer = (port = 47321) => new Promise((ok) => { const s = connect(port, "
 const answers = async (wanted) => { let got; for (let i = 0; i < 60; i++) { got = await answer(); if (got === wanted) return got; await delay(100); } return got; };
 const start = (file, args = [], env = {}) => spawn(file, args, { stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, ...env } });
 const killAll = () => { ps("Get-Process ownmcp* -ErrorAction SilentlyContinue | Stop-Process -Force"); };
-const runOnce = () => ps("$k = Get-Item HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce -ErrorAction SilentlyContinue; if ($k) { $k.GetValueNames() | Where-Object { $_ -like '*OwnMCP*' } | ForEach-Object { $_ + ' = ' + $k.GetValue($_) } }").split(/\r?\n/).filter(Boolean);
+const at = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+const runOnce = () => ps(`foreach ($k in Get-Item '${at}', '${at}Once' -ErrorAction SilentlyContinue) { $k.GetValueNames() | Where-Object { $_ -like 'OwnMCP *' } | ForEach-Object { $_ + ' = ' + $k.GetValue($_) } }`).split(/\r?\n/).filter(Boolean);
+const clear = () => ps(`Remove-ItemProperty '${at}', '${at}Once' -Name 'OwnMCP *' -ErrorAction SilentlyContinue`);
 const paths = () => ps("Get-CimInstance Win32_Process -Filter \"Name LIKE 'ownmcp%'\" | ForEach-Object { \"$($_.Name) | $($_.ExecutablePath) | $((Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).Path)\" }").split(/\r?\n/).filter(Boolean);
 const reset = async (kind) => {
   killAll();
   await delay(500);
   rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-  for (const v of runOnce()) ps(`Remove-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce -Name '${v.split(" = ")[0]}'`);
+  clear();
   rmSync(log, { force: true });
   const done = await setup(`${kind}-1`, "/S");
   if (done.code !== 0 || files() !== "1111111") throw new Error(`install: ${JSON.stringify([done, files()])}`);
@@ -117,7 +119,8 @@ const cases = {
       { at: "after the last, then a setup that fails", file: join(root, "put-back-1.cmd"), wanted: "v2", fails: true, reached: () => olds().length === 7 && inward.every(here) },
       ...inward.map((file, k) => ({ at: `back ${k}`, file: join(root, `${file}.1.old`), extra: join(root, "new", "ownmcp-desktop.exe"), back: true, reached: () => olds().length === 7 - k && existsSync(join(root, "new", "ownmcp-engine.exe")) && inward.every((f, i) => here(f) === i < k) })),
     ];
-    for (const { at, file, reached, wanted = "v1", extra, fails, back: isBack } of steps) {
+    let armed;
+    for (const { at: step, file, reached, wanted = "v1", extra, fails, back: isBack } of steps) {
       if (files() !== "1111111") await reset(kind);
       const blockers = [file, extra].filter(Boolean).map((f) => holds(f, "ReadWrite"));
       await delay(700);
@@ -129,19 +132,21 @@ const cases = {
       child.kill(); for (const b of blockers) b.kill(); await delay(300);
       const between = files();
       const safe = marker("ownmcp-desktop.exe") === "ENOENT" || /^(1{7}|2{7})$/.test(between);
+      if (wanted === "v2") ps(`Set-ItemProperty '${at}' -Name 'OwnMCP put-back-1.cmd' -Value '${armed.replaceAll("'", "''")}'`);
       const commands = runOnce().map((v) => v.split(" = ").slice(1).join(" = "));
+      armed ||= commands[0];
       if (fails) {
         const blocker = holds(join(root, "icudt79l.dat"), "ReadWrite");
         await delay(1500);
-        say("CUT", at, "the failing setup", await setup(`${kind}-2`, ...update));
+        say("CUT", step, "the failing setup", await setup(`${kind}-2`, ...update));
         blocker.kill();
       } else {
         if (existsSync(join(root, "ownmcp-desktop.exe"))) { start(join(root, "ownmcp-desktop.exe")).unref(); await answers(wanted); }
         for (const command of commands) ps(`(New-Object -ComObject WScript.Shell).Run('${command.replaceAll("'", "''")}', 0, $true)`);
       }
       const back = await answers(wanted);
-      say("CUT", at, isReached ? "" : "NOT REACHED", between.replaceAll("ENOENT", "-"), safe ? "safe" : "MIXED", `commands ${commands.length}`, files(), back === wanted && files() === wanted[1].repeat(7) ? "GOOD" : `WRONG ${back}`, readdirSync(root).filter((f) => /old$|cmd$|^new$/.test(f)));
-      for (const v of runOnce()) ps(`Remove-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce -Name '${v.split(" = ")[0]}'`);
+      say("CUT", step, isReached ? "" : "NOT REACHED", between.replaceAll("ENOENT", "-"), safe ? "safe" : "MIXED", `commands ${commands.length}`, files(), back === wanted && files() === wanted[1].repeat(7) && runOnce().length === 0 ? "GOOD" : `WRONG ${back}`, readdirSync(root).filter((f) => /old$|cmd$|^new$/.test(f)));
+      clear();
       killAll(); await delay(200);
     }
   },
@@ -172,7 +177,7 @@ const cases = {
   },
   "a long folder": async (kind, name) => {
     if (kind === "today") return;
-    for (const length of [60, 118, 119, 120, 200]) {
+    for (const length of [60, 146, 147, 148, 200]) {
       const base = join(temp, "l");
       const at = join(base, "x".repeat(length - base.length - 1));
       const done = await setup(`${kind}-1`, "/S", `/D=${at}`);
