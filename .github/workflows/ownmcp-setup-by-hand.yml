@@ -64,6 +64,7 @@ jobs:
       - name: Package and run the installed tests
         run: |
           status=0
+          if [ "${{ matrix.setups }}" != none ]; then python "$RUNNER_TEMP/probe/only-updates.py" apps/engine/test/installed.ts; fi
           python - <<'END'
           import pathlib
           p = pathlib.Path("apps/engine/test/installed.ts")
@@ -72,7 +73,6 @@ jobs:
           assert t.count(line) == 1
           p.write_text(t.replace(line, ""), encoding="utf-8")
           END
-          if [ "${{ matrix.setups }}" != none ]; then python "$RUNNER_TEMP/probe/only-updates.py" apps/engine/test/installed.ts; fi
           for setup in ${{ matrix.setups }}; do
             (
               cd apps/desktop
