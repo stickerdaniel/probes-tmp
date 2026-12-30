@@ -1,11 +1,11 @@
-name: ownmcp fixture streams and companion protocol
+name: ownmcp fixture streams
 on:
   push:
-    branches: [probe/ownmcp-fixture-streams-3]
+    branches: [probe/ownmcp-fixture-streams-4]
 permissions:
   contents: read
 concurrency:
-  group: ownmcp-fixture-streams-3
+  group: ownmcp-fixture-streams-4
   cancel-in-progress: true
 defaults:
   run:
@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ownmcp/ownmcp
-          ref: 66ffce11f56a2b9c46ae46d8bf700080da5d8149
+          ref: 860f5a402b4735ec5a483affc14150622ebb0bae
           path: code
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -41,58 +41,6 @@ jobs:
   streams-mac:
     name: live connections on macos-latest
     concurrency:
-      group: slot-macos-2
-      queue: max
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          path: probe
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ownmcp/ownmcp
-          ref: 66ffce11f56a2b9c46ae46d8bf700080da5d8149
-          path: code
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with:
-          bun-version: 1.4.5
-      - working-directory: code
-        run: |
-          bun install --frozen-lockfile >/dev/null
-          for round in $(seq 1 20); do bun test --timeout 60000 ./fixtures/site/stream.test.ts ./fixtures/site/socket.test.ts ./fixtures/site/gateway.test.ts ./fixtures/site/live.test.ts; done
-          bun test --timeout 120000 ./fixtures/site/routes.test.ts ./fixtures/site/session.test.ts ./fixtures/site/transport.test.ts ./fixtures/site/write.test.ts
-          SITE_ROOT="$PWD" bun ../probe/streams/cuts.ts
-  protocol-windows:
-    name: companion protocol on windows-latest
-    concurrency:
-      group: slot-linux-8
-      queue: max
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          path: probe
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ownmcp/ownmcp
-          ref: 5393f0ae030158d0e39ced263ccd125c5853e27c
-          path: code
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with:
-          bun-version: 1.4.5
-      - working-directory: code
-        run: |
-          bun install --frozen-lockfile >/dev/null
-          for round in 1 2 3; do bun test --timeout 120000 ./packages/protocol/companion.test.ts; done
-  protocol-mac:
-    name: companion protocol on macos-latest
-    concurrency:
       group: slot-macos-1
       queue: max
     runs-on: macos-latest
@@ -105,7 +53,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ownmcp/ownmcp
-          ref: 5393f0ae030158d0e39ced263ccd125c5853e27c
+          ref: 860f5a402b4735ec5a483affc14150622ebb0bae
           path: code
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -114,4 +62,6 @@ jobs:
       - working-directory: code
         run: |
           bun install --frozen-lockfile >/dev/null
-          for round in 1 2 3; do bun test --timeout 120000 ./packages/protocol/companion.test.ts; done
+          for round in $(seq 1 20); do bun test --timeout 60000 ./fixtures/site/stream.test.ts ./fixtures/site/socket.test.ts ./fixtures/site/gateway.test.ts ./fixtures/site/live.test.ts; done
+          bun test --timeout 120000 ./fixtures/site/routes.test.ts ./fixtures/site/session.test.ts ./fixtures/site/transport.test.ts ./fixtures/site/write.test.ts
+          SITE_ROOT="$PWD" bun ../probe/streams/cuts.ts
