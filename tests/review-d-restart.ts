@@ -44,16 +44,22 @@ test.each(["close", "kill"] as const)("browser restart by %s", async (how) => {
     console.log(how, "log of the first worker", JSON.stringify(await chrome.inWorker("globalThis.__log.filter(([what]) => what.startsWith('marks'))")));
     console.log(how, "end", await chrome.end(how));
     const before = desktop.connections.length;
-    chrome = await launchChrome(profile, built, pins, ["--restore-last-session"], true);
-    await until("the next native port", () => desktop.connections.length > before ? true : undefined).catch((error) => console.log(how, String(error)));
+    chrome = await launchChrome(profile, built, pins, ["--restore-last-session", `--load-extension=${built}`, "--disable-features=DisableLoadExtensionCommandLineSwitch"], true);
+    const port = () => (desktop.connections.length > before ? true : undefined);
+    const isThere = await until("the next native port", port, 12_000).catch(() => false);
+    console.log(how, "extension loaded with the browser:", isThere, "pages", (await chrome.targets()).filter(({ type }) => type === "page").map(({ url }) => url));
+    if (!isThere) {
+      await chrome.call("Extensions.loadUnpacked", { path: built });
+      await until("the next native port", port, 12_000);
+    }
     await Bun.sleep(6_000);
     console.log(how, "log after the restart", JSON.stringify(await chrome.inWorker("globalThis.__log")));
-    console.log(how, "tabs after the restart", await look());
+    console.log(how, "tabs after the restart", JSON.stringify(await look()), "access", await chrome.origins());
     await chrome.endWorker();
     await Bun.sleep(1_000);
     await chrome.open(`${persons}/home`);
     await Bun.sleep(5_000);
-    console.log(how, "tabs after one more start of the worker", await look());
+    console.log(how, "tabs after one more start of the worker", JSON.stringify(await look()));
   } finally {
     await chrome.close();
     await desktop.close();
