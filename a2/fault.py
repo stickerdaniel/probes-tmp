@@ -15,6 +15,12 @@ faults = {
     "deleting": ("apps/engine/src/account-data.ts", 'return Effect.succeed({ _tag: "Refused", reason: "deleting" });\n              case "Erased"', 'return labelled(account, kept, label);\n              case "Erased"'),
     "length": ("packages/actions/registry.ts", "label: AccountLabel })", "label: Schema.String })"),
     "record": (a, 'recorded(labelAccount(account, label), changedAccount, (outcome) => ({ action: "account label", target: account, outcome }))', "labelAccount(account, label)"),
+    "cancelled": ("packages/actions/registry.ts", "cancelled: 5,", "cancelled: 0,"),
+    "waiting": ("packages/actions/registry.ts", "waiting: 6,", "waiting: 0,"),
+    "failure": ("packages/actions/registry.ts", "connectExits[state], failure: 1 }", "connectExits[state], failure: 6 }"),
+    "follow": ("apps/engine/src/cli.ts", 'reply.state !== "opening") return', 'reply.state === "opening") return'),
+    "reply": ("packages/actions/cli.ts", "return exits?.reply(result) ?? 0;", "return 0;"),
+    "forms": ("apps/engine/src/cli.ts", ' && (input.form ?? "start") === "start"', ""),
 }
 file, old, new = faults[sys.argv[1]]
 text = open(file).read()

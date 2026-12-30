@@ -16,19 +16,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: moved checks, ref: 5a6beab93160600ab70b44800507e980778975e4, kind: checks }
-          - { name: moved tests, ref: 5a6beab93160600ab70b44800507e980778975e4, kind: tests, files: ./apps/engine/src/client-connect.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/device-actions.test.ts ./apps/engine/src/clients/ }
-          - { name: moved interface, ref: 5a6beab93160600ab70b44800507e980778975e4, kind: interface }
-          - { name: moved faults, ref: 5a6beab93160600ab70b44800507e980778975e4, kind: faults, files: ./apps/engine/src/client-connect.test.ts, faults: place limit late remember older turns open undo }
-          - { name: places checks, ref: 57c9bcd004ff70327064f975f77cc0418deb3e4a, kind: checks }
-          - { name: places interface, ref: 57c9bcd004ff70327064f975f77cc0418deb3e4a, kind: interface }
-          - { name: label checks, ref: 9463f5b11f17b3eb8e5c45ee377bacb13f1b3733, kind: checks }
-          - { name: label tests, ref: 9463f5b11f17b3eb8e5c45ee377bacb13f1b3733, kind: tests, files: ./apps/engine/src/account-label.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/faces.test.ts ./apps/engine/src/grant-actions.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/rpc.test.ts ./packages/actions/registry.test.ts ./apps/desktop/src/effect/activity-copy.test.ts }
-          - { name: label faults, ref: 9463f5b11f17b3eb8e5c45ee377bacb13f1b3733, kind: faults, files: ./apps/engine/src/account-label.test.ts ./apps/engine/src/grant-actions.test.ts ./apps/engine/src/faces.test.ts ./packages/actions/registry.test.ts, faults: rights listing deleting length record }
-          - { name: joined types, ref: 57c9bcd004ff70327064f975f77cc0418deb3e4a, with: 5a6beab93160600ab70b44800507e980778975e4, kind: types }
+          - { name: moved checks, ref: 5b3f6b9c65ac93f799ae0f218c216192b8c34d17, kind: checks }
+          - { name: moved tests, ref: 5b3f6b9c65ac93f799ae0f218c216192b8c34d17, kind: tests, files: ./apps/engine/src/client-connect.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/device-actions.test.ts ./apps/engine/src/clients/ }
+          - { name: moved interface, ref: 5b3f6b9c65ac93f799ae0f218c216192b8c34d17, kind: interface }
+          - { name: moved faults, ref: 5b3f6b9c65ac93f799ae0f218c216192b8c34d17, kind: faults, files: ./apps/engine/src/client-connect.test.ts, faults: place limit late remember older turns open undo }
+          - { name: label checks, ref: 7a32dca03a4297363f62587a66ff811a1476a8b8, kind: checks }
+          - { name: label tests, ref: 7a32dca03a4297363f62587a66ff811a1476a8b8, kind: tests, files: ./apps/engine/src/account-label.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/faces.test.ts ./apps/engine/src/grant-actions.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/rpc.test.ts ./packages/actions/registry.test.ts ./apps/desktop/src/effect/activity-copy.test.ts }
+          - { name: label faults, ref: 7a32dca03a4297363f62587a66ff811a1476a8b8, kind: faults, files: ./apps/engine/src/account-label.test.ts ./apps/engine/src/grant-actions.test.ts ./apps/engine/src/faces.test.ts ./packages/actions/registry.test.ts, faults: rights listing deleting length record }
+          - { name: exits checks, ref: 01549afa1d9f223b047425f542e34991118ebe8b, kind: checks }
+          - { name: exits tests, ref: 01549afa1d9f223b047425f542e34991118ebe8b, kind: tests, files: ./apps/engine/src/connect-exits.test.ts ./apps/engine/src/cli-projection.test.ts ./apps/engine/src/faces.test.ts ./apps/engine/src/engine.test.ts ./apps/engine/src/client-profiles.test.ts ./packages/actions/ ./scripts/package-inputs.test.ts }
+          - { name: exits faults, ref: 01549afa1d9f223b047425f542e34991118ebe8b, kind: faults, files: ./apps/engine/src/connect-exits.test.ts, faults: cancelled waiting failure follow reply forms }
     name: ${{ matrix.name }}
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[6,6,7,8,10,6,7,8,10,13,1,2,3,6,7,8,9,10,11,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[8,8,1,7,8,9,13,1,2,5,7,8,9,12,13,1,2,4,5,6,7,8,9,11,12,13,1,2,4,5,6,7,8,9,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -72,10 +72,6 @@ jobs:
       - if: "!cancelled() && matrix.kind == 'interface'"
         working-directory: apps/desktop
         run: bun run e2e e2e/assistant-disconnect.e2e.ts --workers=4
-      - if: "!cancelled() && matrix.name == 'label checks'"
-        run: |
-          bun scripts/check-boundaries-api.ts --write-api-reports
-          git diff
       - if: matrix.kind == 'faults'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: .probe, persist-credentials: false }
@@ -84,14 +80,22 @@ jobs:
           mv .probe/a2 /tmp/a2 && rm -rf .probe
           bash /tmp/a2/faults.sh "${{ matrix.files }}" ${{ matrix.faults }}
   windows:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows moved, ref: 5b3f6b9c65ac93f799ae0f218c216192b8c34d17, files: ./apps/engine/src/client-connect.test.ts ./apps/engine/src/clients/ }
+          - { name: windows label, ref: 7a32dca03a4297363f62587a66ff811a1476a8b8, files: ./apps/engine/src/account-label.test.ts }
+          - { name: windows exits, ref: 01549afa1d9f223b047425f542e34991118ebe8b, files: ./apps/engine/src/connect-exits.test.ts }
     concurrency:
-      group: slot-linux-1
+      group: ${{ format('slot-linux-{0}', fromJSON('[7,8,9,12,13,1,2,4,5,6,7,8,9,11,12,13,1,2,4,5,6,7,8,9,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 5a6beab93160600ab70b44800507e980778975e4, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: "${{ matrix.ref }}", persist-credentials: false }
       - run: |
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
@@ -103,4 +107,4 @@ jobs:
           bun packages/sqlcipher/build.ts build
           bun packages/icu/build.ts fetch
           bun packages/icu/build.ts build
-      - run: bun run test ./apps/engine/src/client-connect.test.ts ./apps/engine/src/clients/
+      - run: bun run test ${{ matrix.files }}
