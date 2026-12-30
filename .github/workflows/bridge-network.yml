@@ -15,7 +15,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[4,1,4,7,8,2,4,5,7,8,10,11,12,1,2,3,4,5,7,8,9,10,11,12,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[9,1,1,2,3,4,8,9,12,1,2,3,4,5,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
@@ -33,39 +33,20 @@ jobs:
       - name: Compile
         run: |
           mkdir out
-          for n in address ways race reach-local; do bun build --compile --compile-autoload-package-json --no-compile-autoload-dotenv --no-compile-autoload-bunfig --compile-exec-argv=--no-install $n.ts --outfile out/$n; done
+          for n in ways; do bun build --compile --compile-autoload-package-json --no-compile-autoload-dotenv --no-compile-autoload-bunfig --compile-exec-argv=--no-install $n.ts --outfile out/$n; done
           ls -la out
-      - name: One given address
-        if: always()
-        env:
-          MSYS_NO_PATHCONV: "1"
-        run: |
-          sh certs.sh certs
-          out/address certs
-          out/reach-local certs
-          bun hello.ts
-          bun late.ts
-          bun broker.ts certs
-      - name: Race and lookups
-        if: always()
-        run: out/race
       - name: Ways on Linux
         if: runner.os == 'Linux'
         run: |
+          unshare --user --map-root-user --net true || echo "no network namespace"
           uname -r; cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns || true
           w="$PWD/out/ways"; d="$PWD/deny.py"
           bun ways-server.ts "{\"plain\":[\"$w\",\"PORT\",\"plain\",\"none\",\"OTHER\"],\"replaced\":[\"$w\",\"PORT\",\"replaced\",\"none\",\"OTHER\"],\"seccomp\":[\"python3\",\"-I\",\"$d\",\"seccomp\",\"$w\",\"PORT\",\"plain\",\"none\",\"OTHER\"],\"landlock\":[\"python3\",\"-I\",\"$d\",\"landlock\",\"$w\",\"PORT\",\"plain\",\"none\",\"OTHER\"],\"namespace\":[\"unshare\",\"--user\",\"--map-root-user\",\"--net\",\"$w\",\"PORT\",\"plain\",\"none\",\"OTHER\"]}"
-      - name: The suffix list
-        if: always() && runner.os == 'Linux'
-        run: |
-          curl -sSf -m 60 -O https://publicsuffix.org/list/public_suffix_list.dat
-          for i in 1 2 3; do bun suffixes.ts "$PWD/public_suffix_list.dat"; done
       - name: Ways on macOS
         if: runner.os == 'macOS'
         run: |
           sw_vers -productVersion; w="$PWD/out/ways"
           bun ways-server.ts "{\"plain\":[\"$w\",\"PORT\",\"plain\",\"none\",\"OTHER\"],\"replaced\":[\"$w\",\"PORT\",\"replaced\",\"none\",\"OTHER\"],\"sandbox-exec, no network\":[\"/usr/bin/sandbox-exec\",\"-p\",\"(version 1)(allow default)(deny network*)\",\"$w\",\"PORT\",\"plain\",\"none\",\"OTHER\"],\"sandbox-exec, one port\":[\"/usr/bin/sandbox-exec\",\"-p\",\"(version 1)(allow default)(deny network*)(allow network-outbound (remote ip \\\"localhost:PORT\\\"))\",\"$w\",\"PORT\",\"plain\",\"none\",\"OTHER\"]}"
-          strings "$(which bun)" | grep -c -E "CFNetworkCopySystemProxySettings|SCDynamicStoreCopyProxies" || true
       - name: Ways on Windows
         if: runner.os == 'Windows'
         run: |
@@ -73,11 +54,3 @@ jobs:
           peer=$(powershell.exe -NoProfile -Command "(Get-DnsClientServerAddress -AddressFamily IPv4 | Where-Object ServerAddresses | Select-Object -First 1).ServerAddresses[0]" | tr -d '\r\n')
           program=$(cygpath -m "$PWD/out/ways.exe"); script=$(cygpath -m "$PWD/appcontainer.ps1")
           bun ways-server.ts "{\"plain\":[\"$program\",\"PORT\",\"plain\",\"$peer\",\"OTHER\"],\"replaced\":[\"$program\",\"PORT\",\"replaced\",\"none\",\"OTHER\"],\"appcontainer\":[\"powershell.exe\",\"-NoProfile\",\"-File\",\"$script\",\"none\",\"$program\",\"PORT\",\"plain\",\"$peer\",\"OTHER\"],\"appcontainer internetClient\":[\"powershell.exe\",\"-NoProfile\",\"-File\",\"$script\",\"internetClient\",\"$program\",\"PORT\",\"plain\",\"$peer\",\"OTHER\"]}" | sed "s/$peer/PEER/g"
-      - name: A proxy of the system on Windows
-        if: runner.os == 'Windows'
-        run: |
-          key='HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
-          MSYS_NO_PATHCONV=1 reg.exe add "$key" /v ProxyServer /t REG_SZ /d 127.0.0.1:18080 /f
-          MSYS_NO_PATHCONV=1 reg.exe add "$key" /v ProxyEnable /t REG_DWORD /d 1 /f
-          bun proxy.ts 18080
-          powershell.exe -NoProfile -Command "[System.Net.WebRequest]::DefaultWebProxy.GetProxy('http://proxy.probe.invalid/').AbsoluteUri"

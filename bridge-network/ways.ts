@@ -45,7 +45,7 @@ const ways: Record<string, () => Promise<unknown>> = {
   "process.getBuiltinModule": () => tcp((process as unknown as { getBuiltinModule: (name: string) => typeof net }).getBuiltinModule("net").connect),
   "UDP, answered": () => udp(address, Number(port), Buffer.from("probe")),
   "TCP to another port": () => tcp(net.connect, { host: address, port: Number(other) }),
-  "name lookup": async () => dns.lookup("ways.probe.example").then(() => "found", (error) => { if (error.code === "ENOTFOUND") return "a server answered ENOTFOUND"; throw error; }),
+  "name lookup": async () => dns.lookup("publicsuffix.org").then(() => "found"),
   "fetch in a new Worker": () => worker(`fetch("http://${address}:${port}/").then((r) => r.text(), (e) => "failed " + e.message).then(postMessage)`),
   ...(peer === "none" ? {} : { "TCP to another machine": () => tcp(net.connect, { host: peer, port: 53 }), "UDP to another machine, answered": () => udp(peer, 53, question) }),
   "another program": () => within(new Promise((resolve, reject) => { const child = spawn(inherited[0], [...inherited[1]]); let said = ""; child.stdout.on("data", (data) => (said += data)); child.on("error", reject); child.on("exit", (code) => (said === "" ? reject(new Error(`exit ${code}`)) : resolve(said))); })),
