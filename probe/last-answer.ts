@@ -3,9 +3,9 @@ import { burning, chrome, cores, effect, limit, quantile, recorder, redact } fro
 const { Effect, PubSub } = effect;
 const [perCore, kinds, seconds] = [Number(process.argv[2] ?? 0), (process.argv[3] ?? "control").split(","), Number(process.argv[4] ?? 5)];
 
-const work = `let on = false; const busy = (ms) => { const t = performance.now(); while (performance.now() - t < ms); };
-const chain = () => { if (!on) return; busy(20); setTimeout(chain, 20); };
-const told = (data, reply) => { if (data === "ping") return reply("up"); if (typeof data === "number") return busy(data); if (data === "work") { on = true; chain(); } if (data === "end") self.close(); };`;
+const work = `let rest = 0; const busy = (ms) => { const t = performance.now(); while (performance.now() - t < ms); };
+const chain = () => { busy(20); setTimeout(chain, rest); };
+const told = (data, reply) => { if (data === "ping") return reply("up"); if (typeof data === "number") return busy(data); if (data?.rest) { rest = data.rest; chain(); } if (data === "end") self.close(); };`;
 const scripts: Record<string, string> = {
   "/worker.js": `${work} onmessage = ({ data }) => told(data, (x) => postMessage(x));`,
   "/shared.js": `${work} onconnect = ({ ports: [port] }) => { port.onmessage = ({ data }) => told(data, (x) => port.postMessage(x)); };`,
@@ -110,9 +110,10 @@ await chrome.run(Effect.gen(function* () {
     const [kind, count] = [cell.replace(/\d+$/, ""), Number(/\d+$/.exec(cell)?.[0] ?? 1)];
     for (const state of ["quiet", "working", "fresh"]) yield* Effect.gen(function* () {
       const tab = yield* fresh;
+      yield* Effect.addFinalizer(() => Effect.ignore(browser.call("Target.closeTarget", { targetId: tab.targetId })));
       const evaluate = (x: string) => browser.call("Runtime.evaluate", { expression: x, awaitPromise: true, returnByValue: true }, tab.sessionId, "45 seconds");
       if (state !== "fresh") { yield* evaluate(`begin("${kind}", ${count})`); yield* evaluate("ready()"); }
-      if (state === "working") yield* evaluate(`say("work")`);
+      if (state === "working") yield* evaluate(`say({ rest: ${count > 1 ? 180 : 20} })`);
       const [lasts, firsts, page, ends, hows, own]: [Array<number>, Array<number>, Array<number>, Array<number>, Record<string, number>, Array<number>] = [[], [], [], [], {}, []];
       const until = Date.now() + seconds * 1000;
       let rounds = 0;
@@ -131,7 +132,6 @@ await chrome.run(Effect.gen(function* () {
         if (state === "fresh") yield* evaluate("stop()");
       }
       line({ system: process.platform, perCore, kind, count, state, rounds, hows, last: summary(lasts), first: summary(firsts), page: summary(page), end: summary(ends), ...(own.length ? { direct: summary(own) } : {}), raw: lasts.map(round), rawDirect: own.map(round), rawFirst: firsts.map(round), rawPage: page.map(round) });
-      yield* Effect.ignore(browser.call("Target.closeTarget", { targetId: tab.targetId }));
     }).pipe(Effect.scoped, Effect.catchCause((cause: any) => Effect.sync(() => line({ system: process.platform, perCore, kind, count, state, failed: effect.Cause.pretty(cause).slice(0, 400) }))));
   }
   console.log(`# load processes still running at the end: ${calm()} of ${perCore * cores}`);

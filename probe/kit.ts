@@ -2,6 +2,8 @@ import { cpus } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+setTimeout(() => { console.log("# stopped by the deadline of the script"); process.exit(3); }, Number(process.env.WITHIN ?? 200) * 1000);
+
 const repo = process.env.REPO;
 if (repo === undefined) throw new Error("REPO names the product checkout");
 const last = Number(process.env.LAST ?? 12);

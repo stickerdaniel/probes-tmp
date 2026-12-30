@@ -15,9 +15,9 @@ LAST=1 one "$P/last-answer.ts" 0 control
 one "$P/last-answer.ts" 0 control
 for load in 0 2 4; do
   one "$P/last-answer.ts" $load worker1,iframe1,service1,shared1 "$1"
-  one "$P/last-answer.ts" $load worker20,iframe10,service4,shared8 "$1"
+  for kinds in worker20 iframe10 service4,shared8; do one "$P/last-answer.ts" $load $kinds "$1"; done
 done
-MODE=heard one "$P/body.ts" "$2"
+for round in $(seq 1 "$2"); do MODE=heard one "$P/body.ts" 1; done
 MODE=recorder one "$P/body.ts" 1
 MODE=durable one "$P/body.ts" 1
 exit $e
