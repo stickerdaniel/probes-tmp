@@ -14,7 +14,7 @@ jobs:
   chrome:
     name: extension in Chrome
     concurrency:
-      group: slot-linux-9
+      group: slot-linux-12
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -31,7 +31,7 @@ jobs:
           test "$(git rev-parse HEAD)" = 6591e23f14bf3eeaf20fe704199af7f4f5da5545
           bun install --frozen-lockfile --ignore-scripts
           sudo apt-get update -q >/dev/null
-          sudo apt-get install -yq xvfb openbox xdotool x11-utils >/dev/null
+          sudo apt-get install -yq imagemagick xvfb openbox xdotool x11-utils >/dev/null
           /opt/google/chrome/chrome --version
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -40,9 +40,9 @@ jobs:
       - run: cp probe/drag.ts apps/extension/test/drag.ts && rm -rf probe
       - name: Drag
         run: |
-          for n in 1 2 3; do xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c 'openbox >/dev/null 2>&1 & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; do sleep 0.1; done; bun test --timeout 120000 ./apps/extension/test/drag.ts -t "dragged another"' || exit 1; done
-      - name: One try alone has to be red
-        run: |
-          sed -i 's/while (!(yield\* isShut(tab))) yield\* Effect.sleep(betweenTries);/yield* isShut(tab);/' apps/extension/src/tabs.ts
-          git diff --stat -- apps/extension/src/tabs.ts | grep tabs.ts
-          if xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c 'openbox >/dev/null 2>&1 & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; do sleep 0.1; done; bun test --timeout 120000 ./apps/extension/test/drag.ts -t "dragged another"'; then exit 1; fi
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -c 'openbox >/dev/null 2>&1 & until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; do sleep 0.1; done; bun test --timeout 120000 ./apps/extension/test/drag.ts -t "PROBE drag"'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drag
+          path: /tmp/drag-*.png

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -317,30 +318,33 @@ test("replaces its tab when Chrome discarded it or it shows an error", withChrom
   }
 }));
 
-test("closes its tab after the person dragged another one, which keeps Chrome from closing any", withChrome(async (world) => {
-  const { chrome, first, second } = world;
+test("PROBE drag", withChrome(async (world) => {
+  const { chrome, first } = world;
   const page = await signedIn(world, first.origin);
-  const connection = await connected(world);
+  await connected(world);
   await chrome.release(page, first.origin);
   await page.goTo("about:blank").catch(() => undefined);
   await chrome.open("about:blank");
-  expect(await connection.request(first.origin, "/api/conversations")).toMatchObject({ kind: "reply", status: 200 });
-  const own = await ownTab(world, first.origin);
-  const isOpen = async () => (await chrome.targets()).some(({ targetId }) => targetId === own.targetId);
-
-  mouse("mousemove", "100", "20", "mousedown", "1");
-  for (const x of [110, 125, 140, 160, 180]) {
-    mouse("mousemove", String(x), "22");
-    await Bun.sleep(60);
-  }
-  try {
-    await own.goTo(`${second.origin}/home`);
-    await Bun.sleep(2_500);
-    expect(await isOpen()).toBe(true);
-  } finally {
+  const run = (command: string) => { try { return execFileSync("bash", ["-c", command], { encoding: "utf8" }).trim(); } catch (error) { return String(error); } };
+  const editable = () => chrome.inWorker(`chrome.tabs.query({ active: false }).then(([tab]) => chrome.tabs.move(tab.id, { index: tab.index })).then(() => "editable", ({ message }) => message)`);
+  const strip = () => chrome.inWorker(`chrome.tabs.query({}).then((all) => all.map(({ index, active, width, windowId }) => [index, active, width, windowId].join(":")).join(" "))`);
+  console.log("PROBE windows", run(`for w in $(xdotool search --onlyvisible --class chrome); do xdotool getwindowgeometry --shell $w | tr '\\n' ' '; xdotool getwindowname $w; done`), await strip());
+  for (const [name, y, steps, pause] of [["as in the test", 20, [110, 125, 140, 160, 180], 60], ["slower", 20, [104, 110, 118, 126, 140, 160, 180, 200, 220], 200], ["lower", 28, [104, 110, 118, 126, 140, 160, 180, 200, 220], 200]] as const) {
+    mouse("mousemove", "100", String(y), "mousedown", "1");
+    for (const x of steps) {
+      mouse("mousemove", String(x), String(y + 2));
+      await Bun.sleep(pause);
+      console.log("PROBE", name, x, run("xdotool getmouselocation"), await editable());
+    }
+    run(`import -window root /tmp/drag-${y}-${pause}.png`);
+    for (const wait of [300, 1000, 2500]) {
+      await Bun.sleep(wait);
+      console.log("PROBE", name, "after", wait, await editable(), await strip());
+    }
     mouse("mouseup", "1");
+    await Bun.sleep(500);
+    console.log("PROBE", name, "let go", await editable());
   }
-  await until("the closed tab", async () => ((await isOpen()) ? undefined : true));
 }));
 
 test.each([["closes its tab after its worker ended", false], ["leaves the tab to the person who was in it, after its worker ended", true]] as const)("%s", (_, isVisited) =>
