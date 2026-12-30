@@ -1,0 +1,448 @@
+diff --git a/apps/engine/src/files/review-f2-store.test.ts b/apps/engine/src/files/review-f2-store.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..184dc2f31e9cdabfecfe96679ac42204b3dde973
+--- /dev/null
++++ b/apps/engine/src/files/review-f2-store.test.ts
+@@ -0,0 +1,209 @@
++import { afterEach, describe, expect, test } from "bun:test";
++import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import { nodeHost } from "@ownmcp.dev/mirror/storage";
++import { Effect, Result, type Scope } from "effect";
++import { accountFolder, attachment, type OpenedFiles, openFiles, photo, running, serving, wanted } from "../../test/files.ts";
++import { mirrorLayout } from "../mirror-layout.ts";
++import type { FilesOptions } from "./store.ts";
++
++const isWindows = process.platform === "win32";
++const isLinux = process.platform === "linux";
++const say = (name: string, value: unknown) => console.log(`@@ ${process.platform} | ${name} | ${JSON.stringify(value)}`);
++const ends: Array<() => unknown> = [];
++
++afterEach(() => {
++  for (const end of ends.splice(0).reverse()) end();
++});
++
++const scratch = () => {
++  const folder = mkdtempSync(path.join(tmpdir(), "ownmcp-review-"));
++  ends.push(() => rmSync(folder, { recursive: true, force: true, maxRetries: 5 }));
++  return folder;
++};
++
++const ran = (command: ReadonlyArray<string>) => {
++  const { exitCode, stdout, stderr } = Bun.spawnSync([...command]);
++  if (exitCode !== 0) throw new Error(`${command.join(" ")}: ${exitCode} ${stdout.toString()} ${stderr.toString()}`);
++  return stdout.toString();
++};
++
++const using = <A, E>(root: string, use: (opened: OpenedFiles) => Effect.Effect<A, E, Scope.Scope>, options: Partial<FilesOptions> = {}) => running(root, Effect.flatMap(openFiles(root, options), use));
++const second = () => wanted(serving(photo).open, { source: attachment("2"), name: "second.png" });
++const both = ({ files }: OpenedFiles) => Effect.andThen(files.finished(wanted(serving(photo).open)), files.finished(second()));
++const seenIn = (outcome: Result.Result<unknown, unknown>) => (Result.isSuccess(outcome) ? { success: outcome.success } : { failure: JSON.parse(JSON.stringify(outcome.failure)) });
++const erasedIn = (opened: OpenedFiles) =>
++  Effect.gen(function* () {
++    const outcome = yield* Effect.result(opened.files.erase("a"));
++    return { outcome: seenIn(outcome), isErased: Result.isSuccess(outcome), records: (yield* opened.fence.files).length };
++  });
++const everyName = (folder: string) => (existsSync(folder) ? readdirSync(folder, { recursive: true }).map(String).toSorted() : ["no folder"]);
++
++describe("the folder goes away in the middle of the removal", () => {
++  const cases = [["the folder of the account", (root: string) => accountFolder(root)], ["the folder for all files", (root: string) => mirrorLayout(root).media]] as const;
++  test.each(cases)("%s", async (label, pick) => {
++    const root = scratch();
++    await using(root, both);
++    const folder = pick(root);
++    const away = path.join(root, "away");
++    let isAway = false;
++    const lstat = (file: string) => {
++      if (!isAway && path.basename(file) === "second.png") {
++        isAway = true;
++        renameSync(folder, away);
++      }
++      return nodeHost.lstat(file);
++    };
++    const observed = await using(root, erasedIn, { host: { lstat } });
++    rmSync(folder, { recursive: true, force: true });
++    renameSync(away, folder);
++    const left = everyName(accountFolder(root)).filter((name) => name.endsWith(".png"));
++    say(`away in the middle, ${label}`, { ...observed, left });
++    expect({ isAway, isErased: observed.isErased, records: observed.records, hasLeft: left.length > 0 }).toEqual({ isAway: true, isErased: false, records: 2, hasLeft: true });
++  });
++
++  test.skipIf(!isWindows)("a real disk is taken away on Windows", async () => {
++    const root = scratch();
++    const image = path.join(root, "disk.vhdx");
++    const script = (name: string, lines: ReadonlyArray<string>) => {
++      const file = path.join(root, name);
++      writeFileSync(file, `${lines.join("\r\n")}\r\n`);
++      return () => ran(["diskpart", "/s", file]);
++    };
++    script("make.txt", [`create vdisk file="${image}" maximum=64 type=expandable`, "attach vdisk", "create partition primary", "format fs=ntfs quick", "assign letter=R"])();
++    const detach = script("detach.txt", [`select vdisk file="${image}"`, "detach vdisk"]);
++    const attach = script("attach.txt", [`select vdisk file="${image}"`, "attach vdisk"]);
++    let isAttached = true;
++    ends.push(() => (isAttached ? detach() : undefined));
++    mkdirSync("R:\\media");
++    const { media } = mirrorLayout(root);
++    rmSync(media, { recursive: true, force: true });
++    symlinkSync("R:\\media", media, "junction");
++    await using(root, both);
++    const before = everyName("R:\\media");
++    const lstat = (file: string) => {
++      if (isAttached && path.basename(file) === "second.png") {
++        isAttached = false;
++        detach();
++      }
++      return nodeHost.lstat(file);
++    };
++    const observed = await using(root, erasedIn, { host: { lstat } });
++    attach();
++    isAttached = true;
++    for (let wait = 0; wait < 50 && !existsSync("R:\\media"); wait++) await Bun.sleep(100);
++    const left = everyName("R:\\media");
++    say("a real disk away in the middle", { before, ...observed, left });
++    expect({ isErased: observed.isErased, records: observed.records }).toEqual({ isErased: false, records: 2 });
++  }, 120_000);
++});
++
++describe("names and kinds of files", () => {
++  test("folders and files with letters of many scripts go", async () => {
++    const root = scratch();
++    await using(root, both);
++    const folder = accountFolder(root);
++    for (const name of ["F\u00fcr Oma", "Scho\u0308n", "\u65e5\u672c\u8a9e", "\ud83c\udfd6\ufe0f strand", "MiXed Case", "a'b;$(x) & c", ...(isWindows ? [] : ["dot. ", "new\nline", "back\\slash"])]) {
++      mkdirSync(path.join(folder, name, name), { recursive: true });
++      writeFileSync(path.join(folder, name, name, `${name}.txt`), "mine");
++    }
++    const observed = await using(root, erasedIn);
++    say("names", { ...observed, left: everyName(folder) });
++    expect({ isErased: observed.isErased, left: everyName(folder) }).toEqual({ isErased: true, left: [] });
++  });
++
++  test("files that are read-only go", async () => {
++    const root = scratch();
++    await using(root, both);
++    const folder = accountFolder(root);
++    writeFileSync(path.join(folder, "locked.txt"), "mine");
++    chmodSync(path.join(folder, "locked.txt"), 0o444);
++    writeFileSync(path.join(folder, "desktop.ini"), "mine");
++    if (isWindows) ran(["attrib", "+R", "+H", "+S", path.join(folder, "desktop.ini")]);
++    mkdirSync(path.join(folder, "trip"));
++    if (isWindows) ran(["attrib", "+R", path.join(folder, "trip")]);
++    const observed = await using(root, erasedIn);
++    say("read-only", { ...observed, left: everyName(folder) });
++    if (isWindows) ran(["attrib", "-R", "-H", "-S", path.join(folder, "*"), "/S", "/D"]);
++    expect({ isErased: observed.isErased }).toEqual({ isErased: true });
++  });
++
++  test("a hard link goes, and the file outside keeps its text", async () => {
++    const root = scratch();
++    await using(root, both);
++    const outside = path.join(root, "outside.txt");
++    writeFileSync(outside, "outside");
++    linkSync(outside, path.join(accountFolder(root), "linked.txt"));
++    const observed = await using(root, erasedIn);
++    say("hard link", { ...observed, left: everyName(accountFolder(root)), outside: readFileSync(outside, "utf8"), links: statSync(outside).nlink });
++    expect({ isErased: observed.isErased, outside: readFileSync(outside, "utf8") }).toEqual({ isErased: true, outside: "outside" });
++  });
++
++  test("a chain of links to folders outside, relative and absolute, and one to its own parent", async () => {
++    const root = scratch();
++    await using(root, both);
++    const folder = accountFolder(root);
++    const outside = path.join(root, "outside");
++    mkdirSync(path.join(outside, "deep"), { recursive: true });
++    writeFileSync(path.join(outside, "deep", "mine.txt"), "outside");
++    mkdirSync(path.join(folder, "trip"));
++    symlinkSync(outside, path.join(folder, "one"), "junction");
++    symlinkSync(folder, path.join(folder, "trip", "loop"), "junction");
++    if (!isWindows) {
++      symlinkSync("../../outside/deep", path.join(folder, "relative"));
++      symlinkSync("one", path.join(folder, "chain"));
++      symlinkSync("nowhere", path.join(folder, "broken"));
++    }
++    const observed = await using(root, erasedIn);
++    say("links", { ...observed, left: everyName(folder), outside: everyName(outside) });
++    expect({ isErased: observed.isErased, left: everyName(folder), outside: readFileSync(path.join(outside, "deep", "mine.txt"), "utf8") }).toEqual({ isErased: true, left: [], outside: "outside" });
++  });
++
++  test.skipIf(!isWindows)("a file that another program holds on Windows waits, and goes afterwards", async () => {
++    const root = scratch();
++    await using(root, both);
++    const file = path.join(accountFolder(root), "photo.png");
++    const holder = Bun.spawn(["powershell", "-NoProfile", "-Command", `$f=[IO.File]::Open('${file}','Open','Read','None'); [Console]::Out.WriteLine('held'); [Console]::In.ReadLine() | Out-Null; $f.Close()`], { stdin: "pipe", stdout: "pipe" });
++    await holder.stdout.getReader().read();
++    const during = await using(root, erasedIn);
++    holder.stdin.write("\n");
++    holder.stdin.end();
++    await holder.exited;
++    const after = await using(root, erasedIn);
++    say("in use", { during, after });
++    expect({ during: during.isErased, records: during.records, cause: during.outcome.failure?.cause, after: after.isErased, left: after.records }).toEqual({ during: false, records: 2, cause: "inUse", after: true, left: 0 });
++  }, 60_000);
++});
++
++describe("a real mount inside the folder", () => {
++  test.skipIf(!isLinux)("another disk", async () => {
++    const root = scratch();
++    await using(root, both);
++    const disk = path.join(accountFolder(root), "trip", "disk");
++    mkdirSync(disk, { recursive: true });
++    ran(["sudo", "mount", "-t", "tmpfs", "-o", "mode=777", "tmpfs", disk]);
++    ends.push(() => Bun.spawnSync(["sudo", "umount", disk]));
++    writeFileSync(path.join(disk, "mine.txt"), "mine");
++    const during = await using(root, erasedIn);
++    const isThere = readFileSync(path.join(disk, "mine.txt"), "utf8");
++    ran(["sudo", "umount", disk]);
++    const after = await using(root, erasedIn);
++    say("mounted disk", { during, isThere, after });
++    expect({ during: during.isErased, records: during.records, isThere, after: after.isErased }).toEqual({ during: false, records: 2, isThere: "mine", after: true });
++  });
++
++  test.skipIf(!isLinux)("a folder of the same disk, bound into it (only shown)", async () => {
++    const root = scratch();
++    await using(root, both);
++    const outside = path.join(root, "outside");
++    const bound = path.join(accountFolder(root), "bound");
++    mkdirSync(outside);
++    mkdirSync(bound);
++    writeFileSync(path.join(outside, "mine.txt"), "mine");
++    ran(["sudo", "mount", "--bind", outside, bound]);
++    ends.push(() => Bun.spawnSync(["sudo", "umount", bound]));
++    const during = await using(root, erasedIn);
++    say("bound folder", { during, outside: everyName(outside) });
++  });
++});
+diff --git a/apps/engine/src/review-f2-second.test.ts b/apps/engine/src/review-f2-second.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..fc132d3aa9c9b4fc707f34e6aa0eefeaac18cec7
+--- /dev/null
++++ b/apps/engine/src/review-f2-second.test.ts
+@@ -0,0 +1,145 @@
++import { afterEach, describe, expect, test } from "bun:test";
++import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
++import path from "node:path";
++import { Duration } from "effect";
++import { closeWorlds, contentIn, folderIn, placeIn, saveIn, type World, worldAt, type WorldOptions } from "../test/account-files.ts";
++import { scratch } from "../test/harness.ts";
++import { joinedIn, until } from "../test/registered-accounts.ts";
++import { mirrorLayout } from "./mirror-layout.ts";
++
++const isWindows = process.platform === "win32";
++const retry = Duration.millis(20);
++const own = { "a.txt": "a picture", "b.txt": "a letter" };
++const persons = { "c.txt": "written by the person" };
++const say = (name: string, value: unknown) => console.log(`@@ ${process.platform} | ${name} | ${JSON.stringify(value)}`);
++const ends: Array<() => unknown> = [];
++
++afterEach(async () => {
++  await closeWorlds();
++  Object.assign(globalThis, { reviewStep: undefined });
++  for (const end of ends.splice(0).reverse()) end();
++});
++
++const disconnectedAt = async (root: string, account: string, options?: WorldOptions) => {
++  const world = await worldAt(root, options);
++  await world.call("account disconnect", { account });
++  return world;
++};
++const told = (work: Promise<unknown>) => work.then((value) => Object(value), (error: unknown) => ({ defect: String(error).slice(0, 300) }));
++const remove = (world: World, account: string, files: "delete" | "keep") => told(world.call("account delete", { account, files }));
++const ran = (command: ReadonlyArray<string>) => {
++  const { exitCode, stdout, stderr } = Bun.spawnSync([...command]);
++  if (exitCode !== 0) throw new Error(`${command.join(" ")}: ${exitCode} ${stdout.toString()} ${stderr.toString()}`);
++};
++const names = (folder: string) => (existsSync(folder) ? readdirSync(folder, { recursive: true }).map(String).toSorted() : ["no folder"]);
++
++type Place = { readonly root: string; readonly media: string };
++type Disk = { readonly leave: () => void; readonly back: () => void; readonly media?: string };
++
++const diskAt = ({ root, media }: Place, target: string | undefined): Disk => {
++  const image = path.join(root, "disk.vhdx");
++  const script = (name: string, lines: ReadonlyArray<string>) => {
++    const file = path.join(root, name);
++    writeFileSync(file, `${lines.join("\r\n")}\r\n`);
++    return () => ran(["diskpart", "/s", file]);
++  };
++  rmSync(media, { recursive: true, force: true });
++  if (target === undefined) mkdirSync(media, { recursive: true });
++  script("make.txt", [`create vdisk file="${image}" maximum=64 type=expandable`, "attach vdisk", "create partition primary", "format fs=ntfs quick", target === undefined ? `assign mount="${media}"` : `assign letter=${target}`])();
++  const detach = script("detach.txt", [`select vdisk file="${image}"`, "detach vdisk"]);
++  const attach = script("attach.txt", [`select vdisk file="${image}"`, "attach vdisk"]);
++  let isAttached = true;
++  ends.push(() => (isAttached ? detach() : undefined));
++  if (target !== undefined) {
++    mkdirSync(`${target}:\\media`);
++    symlinkSync(`${target}:\\media`, media, "junction");
++  }
++  return { leave: () => ((isAttached = false), detach()), back: () => (attach(), (isAttached = true)) };
++};
++
++const ways: ReadonlyArray<readonly [string, boolean, (at: Place & { readonly folder: () => string }) => Disk]> = [
++  ["a real disk behind a link", !isWindows, (at) => diskAt(at, "R")],
++  ["a real disk mounted on the folder for all files", !isWindows, (at) => diskAt(at, undefined)],
++  ["the folder for all files is empty afterwards", false, ({ root, media }) => ({ leave: () => (renameSync(media, path.join(root, "away")), mkdirSync(media)), back: () => (rmSync(media, { recursive: true }), renameSync(path.join(root, "away"), media)) })],
++  ["the folder of the account is away", false, ({ root, folder }) => ({ leave: () => renameSync(folder(), path.join(root, "away")), back: () => (rmSync(folder(), { recursive: true, force: true }), renameSync(path.join(root, "away"), folder())) })],
++];
++
++describe("the disk goes away in the middle of account delete", () => {
++  for (const [label, isSkipped, prepare] of ways)
++    test.skipIf(isSkipped)(label, async () => {
++      const root = scratch("ta");
++      const [account = ""] = await joinedIn(root, 1);
++      const { media } = mirrorLayout(root);
++      const folder = folderIn(root, account);
++      const disk = prepare({ root, media, folder: () => folder });
++      await saveIn(root, account, own);
++      placeIn(root, account, persons);
++      const world = await disconnectedAt(root, account, { retry });
++      let removed = 0;
++      Object.assign(globalThis, { reviewStep: (what: string) => (what.startsWith("unlink") && ++removed === 2 ? disk.leave() : undefined) });
++      const answer = await remove(world, account, "delete");
++      const away = { state: await world.stateOf(account), records: (await world.records()).length, pending: await world.pending(), shown: await told(world.call("account files", { account })) };
++      disk.back();
++      for (let wait = 0; wait < 50 && names(folder)[0] === "no folder"; wait++) await Bun.sleep(100);
++      const found = names(folder);
++      await Bun.sleep(1500);
++      const later = { state: await world.stateOf(account), files: names(folder), shown: await told(world.call("account files", { account })) };
++      say(`mid-run, ${label}`, { removed, answer, away, found, later });
++      expect({ removed: removed > 1, answer: answer.state, records: away.records, state: later.state }).toEqual({ removed: true, answer: "deleting", records: 2, state: "Erased" });
++    }, 120_000);
++});
++
++describe.skipIf(process.platform !== "linux")("the database refuses to read the records of files", () => {
++  const cases = [["delete", false], ["delete", true], ["keep", false], ["keep", true]] as const;
++  test.each(cases)("%s, folder away: %p, at each read", async (choice, isAway) => {
++    const problems: Array<unknown> = [];
++    for (let at = 1; at <= 14; at++) {
++      const root = scratch("tb");
++      const [account = ""] = await joinedIn(root, 1);
++      await saveIn(root, account, own);
++      placeIn(root, account, persons);
++      const folder = folderIn(root, account);
++      const away = path.join(root, "away");
++      let count = 0;
++      let isArmed = false;
++      let isRefused = false;
++      const world = await disconnectedAt(root, account, {
++        retry: Duration.millis(200),
++        fixture: {
++          executed: (file, statement) => {
++            if (!isArmed || file !== mirrorLayout(root).fence || !/\bFROM\s+file\b/iu.test(statement) || !/^\s*SELECT/iu.test(statement)) return;
++            count++;
++            if (count !== at) return;
++            isRefused = true;
++            throw new Error(`disk I/O error at ${folder}`);
++          },
++        },
++      });
++      if (isAway) renameSync(folder, away);
++      isArmed = true;
++      const answer = await remove(world, account, choice);
++      isArmed = false;
++      const left = Object.keys(contentIn(isAway ? away : folder)).length;
++      const now = { state: await world.stateOf(account), records: (await world.records()).length, pending: await world.pending(), left };
++      const leaks = [...world.logs.join("\n").matchAll(/disk I\/O error at/gu)].length;
++      await Bun.sleep(450);
++      const shown = await told(world.call("account files", { account }));
++      const between = await world.stateOf(account);
++      if (isAway) renameSync(away, folder);
++      const again = now.pending.length === 0 && now.state === "Disconnected" && shown.choice === null ? await remove(world, account, choice) : undefined;
++      const isOver = await until(async () => (await world.stateOf(account)) === "Erased");
++      const after = Object.keys(contentIn(folder)).length;
++      const found = [];
++      if (now.state === "Erased" && choice === "delete" && left > 0) found.push("erased with files left");
++      if (choice === "keep" && after !== 3) found.push("a kept file is gone");
++      if (choice === "delete" && now.records < 2 && left > 0) found.push("records gone, files left");
++      if (choice === "delete" && isOver && after > 0) found.push("over with files left");
++      if (!isOver) found.push("does not end");
++      say(`refused read ${choice} away=${isAway} ${at}`, { isRefused, answer: answer.defect === undefined ? { state: answer.state, files: answer.files, tag: Array.isArray(answer) ? answer : undefined } : answer, now, leaks, between, shown: { choice: shown.choice, deletion: shown.deletion }, again: again?.state, isOver, after, found });
++      if (found.length > 0) problems.push([at, found]);
++      await world.close();
++      if (!isRefused) break;
++    }
++    expect(problems).toEqual([]);
++  }, 300_000);
++});
+diff --git a/apps/engine/src/review-windows.test.ts b/apps/engine/src/review-windows.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f1a1171fb1bbb993376d7d2ba85593d535d7ed43
+--- /dev/null
++++ b/apps/engine/src/review-windows.test.ts
+@@ -0,0 +1,52 @@
++import { afterEach, describe, expect, test } from "bun:test";
++import { Duration } from "effect";
++import { closeWorlds, folderIn, placeIn, worldAt } from "../test/account-files.ts";
++import { scratch } from "../test/harness.ts";
++import { closeAll, joinedIn } from "../test/registered-accounts.ts";
++
++afterEach(async () => {
++  await closeWorlds();
++  await closeAll();
++});
++
++const shell = (script: string, folder: string) => {
++  const { exitCode, stdout, stderr } = Bun.spawnSync(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], { env: { ...process.env, FOLDER: folder } });
++  if (exitCode !== 0) throw new Error(stderr.toString());
++  return stdout.toString().trim();
++};
++
++const entriesIn = (folder: string) => Number(shell("if ([IO.Directory]::Exists($env:FOLDER)) { [IO.Directory]::GetFileSystemEntries('\\\\?\\' + $env:FOLDER).Length } else { 0 }", folder));
++
++describe.skipIf(process.platform !== "win32")("delete on Windows", () => {
++  test.each([
++    ["desktop.ini with the attributes that File Explorer gives it, in a read-only folder", "[IO.Directory]::CreateDirectory($env:FOLDER + '\\trip') | Out-Null; foreach ($d in @($env:FOLDER, ($env:FOLDER + '\\trip'))) { $f = $d + '\\desktop.ini'; [IO.File]::WriteAllText($f, 'x'); [IO.File]::SetAttributes($f, 'Hidden,System,ReadOnly') }; [IO.File]::SetAttributes($env:FOLDER + '\\trip', 'ReadOnly,Directory')", "erased"],
++    ["a name with half a surrogate pair", "[IO.File]::WriteAllText($env:FOLDER + '\\' + [char]0xD800 + '.txt', 'mine')", "deleting"],
++    ["two names that differ by a dot at the end", "[IO.File]::WriteAllText($env:FOLDER + '\\name', 'mine'); [IO.File]::WriteAllText('\\\\?\\' + $env:FOLDER + '\\name.', 'mine')", "erased"],
++  ] as const)("%s", async (_, script, expected) => {
++    const root = scratch("review-windows");
++    const [account = ""] = await joinedIn(root, 2);
++    placeIn(root, account, {});
++    const folder = folderIn(root, account);
++    shell(script, folder);
++    const world = await worldAt(root, { retry: Duration.minutes(5) });
++    await world.call("account disconnect", { account });
++    const { state } = Object(await world.call("account delete", { account, files: "delete" }));
++    const left = entriesIn(folder);
++    const { state: end } = Object(await world.call("account delete", { account, files: "keep" }));
++    expect({ state, hasLeft: left > 0, end }).toEqual({ state: expected, hasLeft: expected === "deleting", end: "erased" });
++  });
++
++  test("two names that differ by a dot at the end stay with keep", async () => {
++    const root = scratch("review-windows-keep");
++    const [account = ""] = await joinedIn(root, 2);
++    placeIn(root, account, {});
++    const folder = folderIn(root, account);
++    shell("[IO.File]::WriteAllText($env:FOLDER + '\\name', 'mine'); [IO.File]::WriteAllText('\\\\?\\' + $env:FOLDER + '\\name.', 'mine too')", folder);
++    const read = () => shell("foreach ($n in @('name', 'name.')) { [IO.File]::ReadAllText('\\\\?\\' + $env:FOLDER + '\\' + $n) }", folder).split(/\r?\n/u);
++    const before = read();
++    const world = await worldAt(root, { retry: Duration.minutes(5) });
++    await world.call("account disconnect", { account });
++    const { state } = Object(await world.call("account delete", { account, files: "keep" }));
++    expect({ before, state, after: read() }).toEqual({ before: ["mine", "mine too"], state: "erased", after: ["mine", "mine too"] });
++  });
++});
+diff --git a/review/steps.py b/review/steps.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..f2314f536224a5ad7bd833955ed4767b65f1c8b3
+--- /dev/null
++++ b/review/steps.py
+@@ -0,0 +1,18 @@
++import pathlib
++for file, changes in {
++    "apps/engine/src/files/store.ts": [
++        ("unlinkSync(whole);", '(globalThis as any).reviewStep?.("unlink " + file); unlinkSync(whole);'),
++        ("tried(file, 0, () => rmdirSync(whole))", 'tried(file, 0, () => { (globalThis as any).reviewStep?.("rmdir " + file); rmdirSync(whole); })'),
++        ("rmdirSync(path.join(folder, parts));\n          rmdirSync(folder);", '{ (globalThis as any).reviewStep?.("tidy parts"); rmdirSync(path.join(folder, parts)); }\n          (globalThis as any).reviewStep?.("tidy folder"); rmdirSync(folder);'),
++    ],
++    "apps/engine/src/account-erasers.ts": [
++        ('registry.apply(account, { _tag: state === "deleting" ? "Forget" : "Erase" })', 'Effect.suspend(() => { (globalThis as any).reviewStep?.("the register"); return registry.apply(account, { _tag: state === "deleting" ? "Forget" : "Erase" }); })'),
++    ],
++}.items():
++    path = pathlib.Path(file)
++    text = path.read_text()
++    for old, new in changes:
++        assert text.count(old) == 1, (file, old, text.count(old))
++        text = text.replace(old, new)
++    path.write_text(text)
++print("steps planted")
