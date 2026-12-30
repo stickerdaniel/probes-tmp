@@ -78,7 +78,9 @@ def stale(binary, name, environment):
     try:
         ready(program)
         time.sleep(5)
-        return program.child.poll() is None
+        used = program.said("connect to accessibility bus")
+        print("OLD", name, "used", used, "alive", program.child.poll() is None, "log", [line for line in open(program.log).read().split("\n") if "bus" in line.lower()], flush=True)
+        return used and program.child.poll() is None
     finally:
         program.end()
 
@@ -106,8 +108,15 @@ if __name__ == "__main__":
             note("wayland, old address", lambda: stale(binary, "wayland-old-address", {"WAYLAND_DEBUG": "0"}))
             note("wayland, reader", lambda: reader(binary, "wayland-reader"))
         else:
+            note("x11, old address", lambda: stale(binary, "x11-old-address", {}))
+            subprocess.run(["gdbus", "call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus", "--method", "org.a11y.Bus.GetAddress"], check=True)
+            time.sleep(1)
+            screen = lambda: print("SCREEN", subprocess.run(["xprop", "-root", "AT_SPI_BUS"], capture_output=True, text=True).stdout.strip(), flush=True)
+            screen()
             subprocess.run(["xprop", "-root", "-f", "AT_SPI_BUS", "8s", "-set", "AT_SPI_BUS", "unix:path=/nonexistent"], check=True)
-            note("x11, old address on the screen", lambda: stale(binary, "x11-old-address", {"AT_SPI_BUS_ADDRESS": ""}))
+            screen()
+            note("x11, old address on the screen", lambda: stale(binary, "x11-old-screen", {"AT_SPI_BUS_ADDRESS": ""}))
+            screen()
             subprocess.run(["xprop", "-root", "-remove", "AT_SPI_BUS"], check=True)
             note("x11, reader", lambda: reader(binary, "x11-reader"))
     print("RESULT", json.dumps(results), flush=True)
