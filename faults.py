@@ -1,0 +1,25 @@
+P="apps/engine/src/bridge/peers.ts"; S="apps/engine/src/bridge/shared-names.ts"; U="release/public-suffixes.ts"; C="fixtures/chat/capabilities.json"; W=".github/workflows/audit.yml"
+TP="./apps/engine/src/bridge/peers.test.ts"; TS="./apps/engine/src/bridge/shared-names.test.ts"; TU="./release/public-suffixes.test.ts"
+F={
+"172.16.0.0/11":(P,'"172.16.0.0/12"','"172.16.0.0/11"',TP),
+"one block left out":(P,'  "198.18.0.0/15",\n','',TP),
+"2001::/16":(P,'"2001::/23"','"2001::/24"',TP),
+"no second prefix":(P,'const carriers = ["::ffff:", "64:ff9b::"];','const carriers = ["::ffff:"];',TP),
+"public for what no block names":(P,'blocks.admitted.check(address, family) ? "public" : "never"','blocks.admitted.check(address, family) ? "public" : "public"',TP),
+"text is public":(P,'if (family === undefined || blocks.never.check(address, family)) return "never";','if (family === undefined) return "public";\n  if (blocks.never.check(address, family)) return "never";',TP),
+"a zone passes":(P,' && !address.includes("%")','',TP),
+"near is public":(P,'return "near";','return "public";',TP),
+"no suffix below a name":(S,'for (const each of withParents(name)) shared.add(each);','shared.add(name);',TS),
+"text of the list":(S,'const hostOf = (name: string) => new URL(`https://${name}`).hostname;','const hostOf = (name: string) => name;',TS),
+"exception as a rule":(S,'if (rule.startsWith("!")) free.add(name);','if (rule.startsWith("!!")) free.add(name);',TS),
+"no wildcard":(S,'if (rule.startsWith("*.")) sharedBelow.add(name);','',TS),
+"a shared name in the fixture":(C,'https://*.files.invented.example','https://*.github.io',TS),
+"write before the check":(U,'  const published = publishedAt(list);\n  const count','  await Bun.write(file, moduleOf(list));\n  const published = publishedAt(list);\n  const count',TU),
+"no lowest count":(U,'if (count < fewestRules)','if (count < 0)',TU),
+"takes an older list":(U,'if (published < publishedAt(await Bun.file(file).text()))','if (published < 0)',TU),
+"takes an error":(U,'if (!response.ok)','if (response.status === 1)',TU),
+"follows to another address":(U,'redirect: "error"','redirect: "follow"',TU),
+"takes a character that ends the string":(U,'if (/[`\\\\\\r]|\\$\\{/u.test(list))','if (list === "")',TU),
+"a day later":(U,'const oldestDays = 20;','const oldestDays = 21;',TU),
+"a day earlier":(U,'const oldestDays = 20;','const oldestDays = 19;',TU),
+}
