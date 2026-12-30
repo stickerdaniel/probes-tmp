@@ -35,11 +35,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "df200cdca927789fa6e915ea740f3bbcee9040d7"
+            "ref": "852329b2549dc8a1cf66e486561cf9a21a669342"
           }
         },
         {
-          "run": "test \"$(git rev-parse HEAD)\" = df200cdca927789fa6e915ea740f3bbcee9040d7"
+          "run": "test \"$(git rev-parse HEAD)\" = 852329b2549dc8a1cf66e486561cf9a21a669342"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -111,7 +111,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-11",
+        "group": "slot-linux-13",
         "queue": "max"
       }
     },
@@ -125,11 +125,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "df200cdca927789fa6e915ea740f3bbcee9040d7"
+            "ref": "852329b2549dc8a1cf66e486561cf9a21a669342"
           }
         },
         {
-          "run": "test \"$(git rev-parse HEAD)\" = df200cdca927789fa6e915ea740f3bbcee9040d7"
+          "run": "test \"$(git rev-parse HEAD)\" = 852329b2549dc8a1cf66e486561cf9a21a669342"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -190,11 +190,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "df200cdca927789fa6e915ea740f3bbcee9040d7"
+            "ref": "852329b2549dc8a1cf66e486561cf9a21a669342"
           }
         },
         {
-          "run": "test \"$(git rev-parse HEAD)\" = df200cdca927789fa6e915ea740f3bbcee9040d7"
+          "run": "test \"$(git rev-parse HEAD)\" = 852329b2549dc8a1cf66e486561cf9a21a669342"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -241,7 +241,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-1",
+        "group": "slot-linux-3",
         "queue": "max"
       }
     }
