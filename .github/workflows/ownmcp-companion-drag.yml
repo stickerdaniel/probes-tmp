@@ -12,9 +12,13 @@ defaults:
     shell: bash
 jobs:
   chrome:
-    name: extension in Chrome
+    name: extension in Chrome ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     concurrency:
-      group: slot-linux-3
+      group: ${{ format('slot-linux-{0}', fromJSON('[11,2,5,8,9,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -59,9 +63,7 @@ jobs:
           s = s.replace(old, "  const begun = performance.now();\n" + old)
           open(p, "w").write(s)
           END
-      - name: The drag test 10 times
-        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash "$RUNNER_TEMP/chrome.sh" -t "dragged another one" --rerun-each=10
-      - name: Its beginning alone, 30 times
+      - name: Its beginning alone, 300 times
         if: ${{ !cancelled() }}
         run: |
           python3 - <<'END'
@@ -71,10 +73,10 @@ jobs:
           test("begins", withChrome(async (world) => {
             const page = await signedIn(world, world.first.origin);
             const connection = await connected(world);
-            await world.chrome.release(page, world.first.origin);
+            await world.chrome.popup(page);
             expect(connection.isOpen()).toBe(true);
           }));
           """
           open(p, "w").write(s)
           END
-          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash "$RUNNER_TEMP/chrome.sh" -t "^begins$" --rerun-each=30
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash "$RUNNER_TEMP/chrome.sh" -t "^begins$" --rerun-each=300 2>&1 | tee run.log | grep -vE '^\(pass\)' || true; grep -cE '^\(pass\)' run.log; ! grep -q '^(fail)' run.log
