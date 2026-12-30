@@ -1,0 +1,77 @@
+name: ownmcp host in chrome
+on:
+  push:
+    branches: [probe/ownmcp-host-in-chrome]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  REF: 7ee395680fd00466a60b531643bf1d296851050a
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+jobs:
+  chrome:
+    name: ${{ matrix.part }} on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [events, idle, tests]
+        os: [ubuntu-latest]
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[2,12,13,2,8,9,11,12,13,2,3,4,5,6,7,8,9,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: probe
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        timeout-minutes: 3
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.REF }}
+          path: code
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: code/package.json
+      - run: bun install --frozen-lockfile --ignore-scripts
+        working-directory: code
+      - name: Build the native packages
+        if: matrix.part == 'tests'
+        working-directory: code
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - name: Run the tests
+        if: matrix.part == 'tests'
+        working-directory: code
+        run: bun test packages/protocol/interface.test.ts apps/engine/src/native-host.test.ts apps/engine/src/companion.test.ts apps/engine/src/companion-daemon.test.ts apps/engine/src/shim.test.ts apps/engine/src/daemon.test.ts
+      - name: Build the program and its launcher
+        if: matrix.part != 'tests'
+        run: |
+          node probe/host/patch.mjs code/apps/engine/launcher
+          (cd code/apps/engine/launcher && cargo build --release)
+          mkdir -p code/apps/engine/probe "probe app"
+          cp probe/host/standin.ts code/apps/engine/probe/
+          e=; if [ "$RUNNER_OS" = Windows ]; then e=.exe; fi
+          cp "code/apps/engine/launcher/target/release/probe-host$e" "probe app/"
+          cd code && bun -e 'const { build, engineEntry } = await import("./apps/engine/build.ts"); console.log(await build(engineEntry, process.argv[1]))' "../probe app/ownmcp-engine$e"
+      - name: Measure
+        if: matrix.part != 'tests'
+        timeout-minutes: 45
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then root=$(cygpath -w "$PWD"); app="$root\\probe app"; code="$root\\code"; else app="$PWD/probe app"; code="$PWD/code"; fi
+          if [ "$RUNNER_OS" = Linux ]; then sudo loginctl enable-linger "$USER"; sleep 2; export XDG_RUNTIME_DIR="/run/user/$(id -u)"; ls -ld "$XDG_RUNTIME_DIR"; exec xvfb-run -a node probe/host/measure.mjs "$PART" "$app" "$code"; fi
+          exec node probe/host/measure.mjs "$PART" "$app" "$code"
