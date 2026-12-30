@@ -16,13 +16,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "programs-static", "os": "ubuntu-latest", "sha": "81678ca6f9f74983c454517cfae8f9f1f7f54177", "native": false}
-          - {"name": "programs-linux", "os": "ubuntu-latest", "sha": "81678ca6f9f74983c454517cfae8f9f1f7f54177", "native": true}
-          - {"name": "programs-keyring", "os": "ubuntu-latest", "sha": "81678ca6f9f74983c454517cfae8f9f1f7f54177", "native": true}
-          - {"name": "window-time", "os": "macos-latest", "sha": "81678ca6f9f74983c454517cfae8f9f1f7f54177", "native": true}
+          - {"name": "programs-static", "os": "ubuntu-latest", "sha": "b04c8eecc0b1eae2672be453832655ef522f4064", "native": false}
+          - {"name": "programs-linux", "os": "ubuntu-latest", "sha": "b04c8eecc0b1eae2672be453832655ef522f4064", "native": true}
+          - {"name": "programs-keyring", "os": "ubuntu-latest", "sha": "b04c8eecc0b1eae2672be453832655ef522f4064", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[4,7,9,1,11,12,13,1,3,4,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[7,9,2,4,5,6,7,8,9,10,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
