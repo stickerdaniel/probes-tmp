@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [probe/ownmcp-windows-round]
-    paths: [probe/test-build.patch]
+    paths: [probe/test-build.patch, .github/workflows/windows-build.yml]
 concurrency:
   group: probe/ownmcp-windows-round-build
   cancel-in-progress: true
@@ -19,7 +19,7 @@ defaults:
 jobs:
   build:
     concurrency:
-      group: slot-linux-12
+      group: slot-linux-9
       queue: max
     runs-on: windows-latest
     timeout-minutes: 45
@@ -42,10 +42,11 @@ jobs:
           echo "NSIS_PATH=$(bun scripts/release/nsis.ts install "$RUNNER_TEMP")" >> "$GITHUB_ENV"
       - name: Native parts
         run: |
-          export CC=clang
-          bun packages/sqlcipher/build.ts build
+          CC=clang bun packages/sqlcipher/build.ts build
           bun packages/icu/build.ts fetch
           bun packages/icu/build.ts build
+          bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json
+          bun packages/mirror/selection.ts check-unicode packages/icu/build/*-*/build-record.json
       - name: Engine
         run: |
           bun run build:engine
