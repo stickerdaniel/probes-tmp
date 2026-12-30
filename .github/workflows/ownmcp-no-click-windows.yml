@@ -1,0 +1,67 @@
+name: no click
+on:
+  push:
+    branches: [probe/ownmcp-no-click-windows]
+permissions:
+  contents: read
+concurrency:
+  group: no-click-windows-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  cells:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {"name": "windows-sign-in", "os": "windows-latest"}
+    name: ${{ matrix.name }}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 3715a9a609acafd44d09235bf4cbab257d4802d9
+          persist-credentials: false
+          path: repo
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: bun install --frozen-lockfile --ignore-scripts
+      - working-directory: repo
+        run: bash .github/chrome-stable.sh
+      - name: Cells
+        env:
+          CELLS: 1:app:noclick+direct-own-target 1:app:noclick+direct-own-target-refuse 1:app:noclick+direct-own-target-refuse 1:app:noclick+direct-own-target-refuse 1:app:noclick+direct-own-target-ask 1:app:noclick+direct-own-target-ask-refuse 1:app:noclick+direct-own-target-ask-refuse 1:app:noclick+direct-own-target-ask-refuse
+          REPO: ${{ github.workspace }}/repo
+          PROBE_FILES: ${{ github.workspace }}/probe/no-click-windows
+        run: |
+          cp probe/no-click-windows/*.ts repo/packages/browser/test/
+          export COPIED=1
+          mkdir -p "$RUNNER_TEMP/pictures"
+          export PROBE_SHOT_AFTER="$RUNNER_TEMP/pictures/%.png"
+          case "$RUNNER_OS" in
+            Windows)
+              export PROBE_MAIL_LOG="$RUNNER_TEMP\\mail.log" CELL_LIMIT=150 PROBE_GUARD=130000
+              export PROBE_SHOT_AFTER="$(cygpath -w "$RUNNER_TEMP/pictures")\\%.png"
+              /usr/bin/timeout -k 5 240 pwsh -File probe/no-click-windows/mail-windows.ps1 -state own -script "$(cygpath -w "$PWD/repo/packages/browser/test/click-window-win32.ts")" -log "$PROBE_MAIL_LOG" || { echo "CONTROL FAILED for own with $?"; exit 1; }
+              bash probe/no-click-windows/cells.sh ;;
+          esac
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pictures-${{ matrix.name }}
+          path: ${{ runner.temp }}/pictures
+          retention-days: 3
