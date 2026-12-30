@@ -1,4 +1,4 @@
-name: ping
+name: heartbeat
 on:
   push:
     branches: [probe/ownmcp-ping-review]
@@ -11,107 +11,34 @@ defaults:
   run:
     shell: bash
 jobs:
-  limit_30:
+  supervisor:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     concurrency:
-      group: slot-linux-8
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[6,7,1,8,10,11,13,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6]')[strategy.job-index] || 1) }}
       queue: max
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ownmcp/ownmcp
-          ref: c3176c83d9103eb6d3f7b4ae34f55abeb4f799fb
-          fetch-depth: 0
-          persist-credentials: false
+        with: { repository: ownmcp/ownmcp, ref: , persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with:
-          bun-version: 1.4.5
-      - name: Build the native parts
-        run: |
-          bun install --frozen-lockfile --ignore-scripts
-          bun packages/sqlcipher/build.ts build
-          bun packages/icu/build.ts fetch
-          bun packages/icu/build.ts build
-      - name: Chrome and a private display
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends xvfb openbox xauth x11-utils
-          (cd apps/desktop && bunx playwright install chromium --only-shell)
-          bash .github/chrome-stable.sh
-      - name: Run the interface on an engine
-        run: |
-          code=0
-          for i in $(seq 2); do
-            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash .github/with-openbox.sh bun run e2e:interface standstill --workers=2 && echo "RUN $i green" || { echo "RUN $i red"; code=1; }
-          done
-          exit $code
-  limit_before:
-    concurrency:
-      group: slot-linux-9
-      queue: max
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ownmcp/ownmcp
-          ref: c3176c83d9103eb6d3f7b4ae34f55abeb4f799fb
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with:
-          bun-version: 1.4.5
-      - name: Build the native parts
-        run: |
-          bun install --frozen-lockfile --ignore-scripts
-          bun packages/sqlcipher/build.ts build
-          bun packages/icu/build.ts fetch
-          bun packages/icu/build.ts build
-      - name: The limit as before
-        run: |
-          sed -i 's/pingTimeout: "30 seconds", //' packages/actions/client.ts
-          git diff --stat; git diff --quiet && exit 1 || true
-      - name: Chrome and a private display
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends xvfb openbox xauth x11-utils
-          (cd apps/desktop && bunx playwright install chromium --only-shell)
-          bash .github/chrome-stable.sh
-      - name: Run the interface on an engine
-        run: |
-          code=0
-          for i in $(seq 2); do
-            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash .github/with-openbox.sh bun run e2e:interface standstill --workers=2 && echo "RUN $i green" || { echo "RUN $i red"; code=1; }
-          done
-          exit $code
-  checks:
-    concurrency:
-      group: slot-linux-2
-      queue: max
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ownmcp/ownmcp
-          ref: c3176c83d9103eb6d3f7b4ae34f55abeb4f799fb
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with:
-          bun-version: 1.4.5
-      - name: Build the native parts
-        run: |
-          bun install --frozen-lockfile --ignore-scripts
-          bun packages/sqlcipher/build.ts build
-          bun packages/icu/build.ts fetch
-          bun packages/icu/build.ts build
-      - name: Quick checks
-        run: |
-          end=0
-          for c in lint typecheck check:api check:boundaries check:desktop; do bun run $c >"$RUNNER_TEMP/out.txt" 2>&1 && echo "ok $c" || { echo "RED $c"; tail -40 "$RUNNER_TEMP/out.txt"; end=1; }; done
-          exit $end
+        with: { bun-version: 1.4.5 }
+      - run: bun scripts/rust-toolchain.ts
       - name: Tests
-        if: success() || failure()
-        run: bun run test ./packages/actions/client.test.ts
+        working-directory: apps/desktop
+        run: cargo test --locked -p ownmcp-supervisor --lib --test lifecycle --test product_clocks
+      - name: The new case twenty times
+        working-directory: apps/desktop
+        run: for i in $(seq 20); do cargo test -q --locked -p ownmcp-supervisor --test lifecycle -- an_engine_that_answers_stays 2>&1 | grep "test result"; done
+      - name: Faults
+        if: runner.os == 'Linux' && !cancelled()
+        working-directory: apps/desktop
+        run: |
+          f=crates/supervisor/src/decisions.rs; cp $f "$RUNNER_TEMP/kept"
+          tried() { cmp -s $f "$RUNNER_TEMP/kept" && { echo "FAULT $1 changed nothing"; exit 1; }; cargo test --locked -p ownmcp-supervisor --lib 2>&1 | grep -E "FAILED|test result|error" ; echo "^^ FAULT $1"; cp "$RUNNER_TEMP/kept" $f; }
+          sed -i 's/if self.silence.is_some() {/if true {/' $f; tried "an answer starts the count before ready"
+          sed -i 's/silence.watched >= self.hang_after/silence.watched + Duration::from_millis(400) >= self.hang_after/' $f; tried "a bound 400 ms short"
+          sed -i 's/\.min(self\.every)//' $f; tried "a pause counts in full"
