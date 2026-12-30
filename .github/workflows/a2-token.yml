@@ -13,7 +13,7 @@ defaults:
 jobs:
   token:
     concurrency:
-      group: slot-linux-6
+      group: slot-linux-2
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 75
@@ -50,7 +50,7 @@ jobs:
       - name: The accessibility bus under X11
         if: "!cancelled()"
         run: |
-          probe/token/inside.sh 240 xvfb-run -a python3 app.py x11 after="$PWD/app/builds/after/ownmcp"
+          probe/token/inside.sh 240 xvfb-run -a -s "-screen 0 1280x800x24 -noreset" python3 app.py x11 after="$PWD/app/builds/after/ownmcp"
       - if: "!cancelled()"
         run: tail -n 200 out/*.log
       - if: "!cancelled()"
