@@ -1,0 +1,115 @@
+name: held setup
+on:
+  push:
+    branches: [probe/ownmcp-held-setup]
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: probe/ownmcp-held-setup
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+  SHA: 886d8da868dd64a5fb6794ccdcb4cbb4c15d2b3e
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    concurrency:
+      group: slot-linux-9
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 886d8da868dd64a5fb6794ccdcb4cbb4c15d2b3e, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: .probe, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version-file: package.json }
+      - name: Tools
+        run: |
+          mv .probe "$RUNNER_TEMP/probe"
+          bun scripts/rust-toolchain.ts
+          bun install --frozen-lockfile --ignore-scripts
+          echo "NSIS_PATH=$(bun scripts/release/nsis.ts install "$RUNNER_TEMP")" >> "$GITHUB_ENV"
+      - name: Native parts and the engine
+        run: |
+          CC=clang bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+          bun run build:engine
+          cd apps/desktop/src-tauri
+          mkdir -p binaries native
+          cp ../../engine/dist/ownmcp-engine.exe binaries/ownmcp-engine-x86_64-pc-windows-msvc.exe
+          cp ../../../packages/sqlcipher/build/*/sqlcipher.node native/ownmcp-sqlcipher.node
+          cp ../../../packages/icu/build/*-*/ownmcp-icu.dll native/ownmcp-icu.dll
+          cp ../../../packages/icu/build/assets/icudt79l.dat native/icudt79l.dat
+          cp ../../engine/dist/ownmcp.exe ../../engine/dist/ownmcp-stdio.exe native/
+          echo '{"bundle":{"resources":{"native/ownmcp-sqlcipher.node":"ownmcp-sqlcipher.node","native/ownmcp-icu.dll":"ownmcp-icu.dll","native/icudt79l.dat":"icudt79l.dat","native/ownmcp.exe":"ownmcp.exe","native/ownmcp-stdio.exe":"ownmcp-stdio.exe"}}}' > "$RUNNER_TEMP/native.json"
+      - name: Package
+        run: |
+          bun scripts/release/test-registry.ts "$RUNNER_TEMP/registry"
+          cd apps/desktop
+          bun run tauri icon src-tauri/icons/macos/app-icon.png --output "$RUNNER_TEMP/macos-icons"
+          cp "$RUNNER_TEMP/macos-icons/icon.icns" src-tauri/icons/macos/icon.icns
+          bun run tauri build --ci --no-sign --config src-tauri/tauri.release.json --config "$RUNNER_TEMP/native.json" --bundles nsis --features fixture-root -- --locked
+          mkdir -p "$RUNNER_TEMP/setups/none"
+          mv target/release/bundle/nsis/*-setup.exe "$RUNNER_TEMP/setups/none/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: setup-none, path: '${{ runner.temp }}/setups/none', if-no-files-found: error, retention-days: 3 }
+      - name: Package with each fault
+        working-directory: apps/desktop
+        run: |
+          hooks=src-tauri/windows/hooks.nsh
+          cp "$hooks" "$RUNNER_TEMP/hooks.nsh"
+          for fault in same-name no-put-back no-start-after-failure rename-failure-ignored not-set-aside nothing-at-logon engine-kept old-files-kept-on-removal; do
+            python "$RUNNER_TEMP/probe/faults.py" "$fault" "$(cygpath -w "$RUNNER_TEMP/hooks.nsh")" "$hooks"
+            bun run tauri bundle --ci --no-sign --config src-tauri/tauri.release.json --config "$RUNNER_TEMP/native.json" --bundles nsis --features fixture-root
+            mkdir -p "$RUNNER_TEMP/setups/$fault"
+            mv target/release/bundle/nsis/*-setup.exe "$RUNNER_TEMP/setups/$fault/"
+          done
+          rm -rf "$RUNNER_TEMP/setups/none"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: setup-faults, path: '${{ runner.temp }}/setups', if-no-files-found: error, retention-days: 3 }
+  test:
+    needs: build
+    if: ${{ !cancelled() }}
+    name: ${{ matrix.setups }}
+    strategy:
+      fail-fast: false
+      matrix:
+        setups: [none, same-name no-put-back, no-start-after-failure rename-failure-ignored, not-set-aside nothing-at-logon, engine-kept old-files-kept-on-removal]
+    concurrency:
+      group: ${{ format('slot-linux-{0}', fromJSON('[7,9,10,1,2,3,4,5,7,8,9,10,11,12,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 886d8da868dd64a5fb6794ccdcb4cbb4c15d2b3e, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: .probe, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version-file: package.json }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: { pattern: "${{ matrix.setups == 'none' && 'setup-none' || 'setup-faults' }}", path: '${{ runner.temp }}/setups', merge-multiple: true }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Run the installed tests
+        run: |
+          status=0
+          if [ "${{ matrix.setups }}" != none ]; then python .probe/only-updates.py apps/engine/test/installed.ts; fi
+          for setup in ${{ matrix.setups }}; do
+            mkdir -p "bundles/$setup/nsis"
+            if [ "$setup" = none ]; then cp "$RUNNER_TEMP"/setups/*-setup.exe "bundles/$setup/nsis/"; else cp "$RUNNER_TEMP/setups/$setup"/*-setup.exe "bundles/$setup/nsis/"; fi
+            code=0
+            timeout 900 bun apps/engine/test/installed.ts "bundles/$setup" > "$setup.log" 2>&1 || code=$?
+            cat "$setup.log"
+            text=$(grep -E '^(FAIL|PASS (update|removal after))' "$setup.log" | cut -c1-900 | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}1')
+            echo "::notice title=$setup exit $code::$text"
+            if [ "$setup" = none ] && [ $code != 0 ]; then status=1; fi
+            if [ "$setup" != none ] && [ $code = 0 ]; then echo "::error title=$setup::The tests miss the fault."; status=1; fi
+          done
+          exit $status
