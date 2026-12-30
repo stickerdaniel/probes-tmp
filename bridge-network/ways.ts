@@ -5,7 +5,7 @@ import http from "node:http";
 import Module from "node:module";
 import net from "node:net";
 
-const [port = "0", mode = "plain", peer = ""] = process.argv.slice(-3);
+const [port = "0", mode = "plain", peer = "none", other = "0"] = process.argv.slice(-4);
 const address = "127.0.0.1";
 const within = <A>(work: Promise<A>) => Promise.race([work, Bun.sleep(4000).then(() => Promise.reject(new Error("nothing after 4 s")))]);
 const refuse = () => { throw new Error("replaced"); };
@@ -21,6 +21,13 @@ if (mode === "replaced") {
   };
 }
 const tcp = (connect: typeof net.connect, to = { host: address, port: Number(port) }) => within(new Promise((resolve, reject) => connect(to, () => resolve("open")).on("error", reject)));
+const udp = (to: string, at: number, text: Buffer) => within(new Promise((resolve, reject) => {
+  const socket = dgram.createSocket("udp4");
+  socket.on("error", reject);
+  socket.on("message", () => (socket.close(), resolve("answered")));
+  socket.send(text, at, to, (error) => void (error && reject(error)));
+}));
+const question = Buffer.concat([Buffer.from([0, 7, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]), ...["ways", "probe", "example"].map((label) => Buffer.from([label.length, ...Buffer.from(label)])), Buffer.from([0, 0, 1, 0, 1])]);
 const worker = (source: string) => within(new Promise((resolve, reject) => {
   const made = new Worker(URL.createObjectURL(new Blob([source])));
   made.onmessage = ({ data }) => (String(data).startsWith("failed ") ? reject(new Error(String(data).slice(7))) : resolve(data));
@@ -36,10 +43,11 @@ const ways: Record<string, () => Promise<unknown>> = {
   "require net": () => tcp((require as NodeRequire)(["n", "et"].join("")).connect),
   "import node:http": () => within(new Promise((resolve, reject) => http.get(`http://${address}:${port}/`, (response) => (response.resume(), resolve(response.statusCode))).on("error", reject))),
   "process.getBuiltinModule": () => tcp((process as unknown as { getBuiltinModule: (name: string) => typeof net }).getBuiltinModule("net").connect),
-  "UDP by node:dgram": () => within(new Promise((resolve, reject) => { const socket = dgram.createSocket("udp4"); socket.on("error", reject); socket.send("probe", Number(port), address, (error) => (socket.close(), error ? reject(error) : resolve("sent"))); })),
+  "UDP, answered": () => udp(address, Number(port), Buffer.from("probe")),
+  "TCP to another port": () => tcp(net.connect, { host: address, port: Number(other) }),
   "name lookup": async () => dns.lookup("ways.probe.example").then(() => "found", (error) => { if (error.code === "ENOTFOUND") return "a server answered ENOTFOUND"; throw error; }),
   "fetch in a new Worker": () => worker(`fetch("http://${address}:${port}/").then((r) => r.text(), (e) => "failed " + e.message).then(postMessage)`),
-  ...(peer === "" || peer === "none" ? {} : { "TCP to another machine": () => tcp(net.connect, { host: peer, port: 53 }) }),
+  ...(peer === "none" ? {} : { "TCP to another machine": () => tcp(net.connect, { host: peer, port: 53 }), "UDP to another machine, answered": () => udp(peer, 53, question) }),
   "another program": () => within(new Promise((resolve, reject) => { const child = spawn(inherited[0], [...inherited[1]]); let said = ""; child.stdout.on("data", (data) => (said += data)); child.on("error", reject); child.on("exit", (code) => (said === "" ? reject(new Error(`exit ${code}`)) : resolve(said))); })),
 };
 const asked = await within(new Promise<string>((resolve) => process.stdin.once("data", (data) => resolve(String(data).trim())))).catch((error: Error) => error.message);
