@@ -1,0 +1,168 @@
+import { CString, dlopen, ptr } from "bun:ffi";
+import fs from "node:fs";
+import path from "node:path";
+
+const kernel = dlopen("kernel32.dll", {
+  CreateToolhelp32Snapshot: { args: ["u32", "u32"], returns: "ptr" },
+  Process32FirstW: { args: ["ptr", "ptr"], returns: "i32" },
+  Process32NextW: { args: ["ptr", "ptr"], returns: "i32" },
+  OpenProcess: { args: ["u32", "i32", "u32"], returns: "ptr" },
+  TerminateProcess: { args: ["ptr", "u32"], returns: "i32" },
+  CloseHandle: { args: ["ptr"], returns: "i32" },
+}).symbols;
+const nt = dlopen("ntdll.dll", { NtSuspendProcess: { args: ["ptr"], returns: "i32" }, NtResumeProcess: { args: ["ptr"], returns: "i32" } }).symbols;
+void CString;
+
+type Proc = { pid: number; parent: number; name: string };
+const processes = (): Proc[] => {
+  const snapshot = kernel.CreateToolhelp32Snapshot(2, 0);
+  const entry = Buffer.alloc(568);
+  entry.writeUInt32LE(568, 0);
+  const found: Proc[] = [];
+  for (let more = kernel.Process32FirstW(snapshot, ptr(entry)); more !== 0; more = kernel.Process32NextW(snapshot, ptr(entry))) {
+    const name = entry.toString("utf16le", 44, 564);
+    found.push({ pid: entry.readUInt32LE(8), parent: entry.readUInt32LE(32), name: name.slice(0, name.indexOf("\0")) });
+  }
+  kernel.CloseHandle(snapshot);
+  return found;
+};
+const withProcess = (pid: number, use: (handle: any) => void) => {
+  const handle = kernel.OpenProcess(0x1fffff, 0, pid);
+  if (!handle) return false;
+  use(handle);
+  kernel.CloseHandle(handle);
+  return true;
+};
+const kill = (pid: number) => withProcess(pid, (handle) => kernel.TerminateProcess(handle, 1));
+const webviews = () => processes().filter(({ name }) => name === "msedgewebview2.exe");
+const browsers = () => {
+  const all = webviews();
+  return all.filter(({ parent }) => !all.some(({ pid }) => pid === parent));
+};
+const ours = () => processes().filter(({ name }) => /^(ownmcp.*|msedgewebview2)\.exe$/.test(name));
+
+const local = process.env.LOCALAPPDATA ?? "";
+const app = path.join(local, "OwnMCP", "ownmcp-desktop.exe");
+const data = path.join(local, "dev.ownmcp.desktop");
+
+const clean = async (fresh: boolean) => {
+  for (let i = 0; i < 100 && ours().length > 0; i++) {
+    for (const { pid } of ours()) kill(pid);
+    await Bun.sleep(50);
+  }
+  if (fresh)
+    for (let i = 0; i < 40; i++)
+      try {
+        fs.rmSync(data, { recursive: true, force: true });
+        break;
+      } catch {
+        await Bun.sleep(100);
+      }
+};
+
+const start = () => {
+  const at = performance.now();
+  const child = Bun.spawn([app], { stdin: "ignore", stdout: "ignore", stderr: "pipe" });
+  const lines: string[] = [];
+  void (async () => {
+    let rest = "";
+    for await (const chunk of child.stderr.pipeThrough(new TextDecoderStream())) {
+      const parts = (rest + chunk).split(/\r?\n/);
+      rest = parts.pop() ?? "";
+      lines.push(...parts.map((line) => `${Math.round(performance.now() - at)}: ${line}`));
+    }
+  })();
+  const started = () => lines.find((line) => line.endsWith(": started"));
+  const wait = async (ms: number) => {
+    for (const end = performance.now() + ms; performance.now() < end && started() === undefined && child.exitCode === null; ) await Bun.sleep(20);
+    return started() !== undefined;
+  };
+  return { child, lines, wait };
+};
+
+const powershell = (command: string) => Bun.spawnSync(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command]).stdout.toString();
+let dumps = 0;
+const describe = (pid: number, stacks: boolean) => {
+  console.log(powershell(`Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(ownmcp.*|msedgewebview2|WerFault|dwwin)\\.exe$' } | ForEach-Object { "$($_.ProcessId) <- $($_.ParentProcessId) $($_.CreationDate.ToString('HH:mm:ss.fff')) $($_.CommandLine)".Substring(0, [Math]::Min(420, "$($_.ProcessId) <- $($_.ParentProcessId) $($_.CreationDate.ToString('HH:mm:ss.fff')) $($_.CommandLine)".Length)) }; Get-Process ownmcp-desktop | ForEach-Object { "title '$($_.MainWindowTitle)' responding $($_.Responding)" }`));
+  const cdb = "C:\\Program Files (x86)\\Windows Kits\\10\\Debuggers\\x64\\cdb.exe";
+  if (stacks && dumps++ < 4 && fs.existsSync(cdb)) {
+    const out = Bun.spawnSync([cdb, "-pv", "-p", String(pid), "-c", "~*kc 24; q"], { env: { ...process.env, _NT_SYMBOL_PATH: "" }, timeout: 60_000 }).stdout.toString();
+    console.log(out.slice(out.indexOf("  0  Id:") - 10).slice(0, 7000));
+  }
+  const root = path.join(data, "EBWebView");
+  console.log("folder", fs.existsSync(root) ? fs.readdirSync(root).join(" ") : "missing");
+};
+
+const mode = process.argv[2];
+const minutes = Number(process.argv[3]);
+const patience = Number(process.argv[4] ?? 20_000);
+const end = Date.now() + minutes * 60_000;
+
+if (mode === "sweep") {
+  let n = 0;
+  let hangs = 0;
+  const times: number[] = [];
+  while (Date.now() < end && hangs < 12) {
+    const delay = [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1200, 1400, 1700, 2000, 2500, 3000][n % 16] ?? 0;
+    const fresh = Math.floor(n / 16) % 2 === 0;
+    n++;
+    await clean(fresh);
+    const first = start();
+    await Bun.sleep(delay);
+    const left = webviews().length;
+    kill(first.child.pid);
+    await first.child.exited;
+    const second = start();
+    const at = Date.now();
+    const ok = await second.wait(patience);
+    if (ok) times.push(Date.now() - at);
+    const state = ok ? "ok" : second.child.exitCode === null ? "HANG" : `exit ${second.child.exitCode}`;
+    if (!ok || n <= 32) console.log(`#${n} delay ${delay} fresh ${fresh} webviews at the kill ${left} first ${JSON.stringify(first.lines)} second ${state} ${JSON.stringify(second.lines)}`);
+    if (!ok) {
+      hangs++;
+      if (second.child.exitCode === null) {
+        describe(second.child.pid, true);
+        const later = await second.wait(hangs <= 2 ? 120_000 : 5_000);
+        console.log(`later ${later} ${JSON.stringify(second.lines)}`);
+      }
+    }
+  }
+  times.sort((a, b) => a - b);
+  const text = `starts ${n}, without started ${hangs}, ms median ${times[times.length >> 1]} max ${times.at(-1)}`;
+  console.log(text);
+  console.log(`::notice title=sweep::${text}`);
+}
+
+if (mode === "suspended") {
+  await clean(true);
+  const first = start();
+  console.log("first", await first.wait(60_000), first.lines);
+  const held = browsers();
+  for (const { pid } of held) withProcess(pid, (handle) => nt.NtSuspendProcess(handle));
+  kill(first.child.pid);
+  await first.child.exited;
+  const second = start();
+  const ok = await second.wait(30_000);
+  console.log(`suspended browser ${JSON.stringify(held)}: second started ${ok} exit ${second.child.exitCode} ${JSON.stringify(second.lines)}`);
+  describe(second.child.pid, true);
+  for (const { pid } of held) withProcess(pid, (handle) => nt.NtResumeProcess(handle));
+  const after = await second.wait(30_000);
+  console.log(`::notice title=suspended::started ${ok} within 30 s, after the resume ${after} ${JSON.stringify(second.lines)}`);
+}
+
+if (mode === "ended") {
+  for (const wait of [0, 20, 50, 100, 200, 300, 400, 600]) {
+    await clean(true);
+    const only = start();
+    const limit = performance.now() + 20_000;
+    let found: Proc[] = [];
+    while (performance.now() < limit && (found = browsers()).length === 0) await Bun.sleep(5);
+    await Bun.sleep(wait);
+    for (const { pid } of found) kill(pid);
+    const ok = await only.wait(20_000);
+    console.log(`::notice title=browser ended after ${wait} ms::started ${ok} exit ${only.child.exitCode} ${JSON.stringify(only.lines)}`);
+    if (!ok && only.child.exitCode === null) describe(only.child.pid, true);
+  }
+}
+await clean(false);
+process.exit(0);
