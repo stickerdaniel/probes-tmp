@@ -1,0 +1,803 @@
+diff --git a/apps/engine/test/fixture/repeat-review.ts b/apps/engine/test/fixture/repeat-review.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3144618c31e21fe96809ef7fe05bfb8ec370f6d5
+--- /dev/null
++++ b/apps/engine/test/fixture/repeat-review.ts
+@@ -0,0 +1,66 @@
++import { describe, expect, test } from "bun:test";
++import { type Answer, composedBehindFront, field, heldOnce, listIn, withheldOnce } from "./harness.ts";
++
++const sends = (method: string, url: URL) => method === "POST" && url.pathname === "/api/conversations/c-1/messages";
++const hello = { conversation: "c-1", text: "hello" };
++const nextOf = ({ meta }: Answer) => field(field(meta, "nextAction"), "kind");
++
++describe("review", () => {
++  test.each([
++    ["is cancelled by its client", "cancel"],
++    ["loses its client", "close"],
++  ] as const)("a repeat on its way that %s, then the same repeat again", async (_, how) => {
++    const seen = await composedBehindFront({}, async ({ call, sent, declaring }, front) => {
++      const list = async () => listIn((await call("ownmcp_attempt_list", { tool: "send_message" })).result, "attempts");
++      const cutting = async (input: { readonly [key: string]: string }) => {
++        const held = heldOnce(sends);
++        await front.during(held.rule, async () => {
++          await declaring({}, async (client) => {
++            await held.reachedBy(client.called("send_message", { account: "a", ...input }));
++            if (how === "cancel") client.notify("notifications/cancelled", { requestId: 1 });
++            if (how === "cancel") await Bun.sleep(1_000);
++          });
++          await Bun.sleep(1_000);
++          held.release();
++        });
++        await Bun.sleep(1_000);
++      };
++      const done = await call("send_message", hello);
++      const first = done.attempt ?? "";
++      await cutting({ ...hello, repeatOf: first });
++      const attempts = await list();
++      const open = field(attempts[0], "attemptId") ?? null;
++      const again = await sent(() => call("send_message", { ...hello, repeatOf: first }));
++      const direct = await sent(() => call("send_message", { ...hello, repeatOf: open }));
++      const agreed = await sent(() => call("send_message", { ...hello, intentId: "after-the-yes" }));
++      return {
++        attempts: attempts.map((attempt) => field(attempt, "state")),
++        open,
++        again: { error: again.value.error, next: nextOf(again.value), text: again.value.text, requests: again.requests },
++        direct: { error: direct.value.error, next: nextOf(direct.value), text: direct.value.text, requests: direct.requests },
++        agreed: { error: agreed.value.error, result: agreed.value.result, requests: agreed.requests },
++      };
++    });
++    console.log(`@@ engine ${how} ${JSON.stringify(seen)}`);
++    expect([seen.again.error, seen.again.next]).toEqual(["AttemptOpen", "ask_before_new_attempt"]);
++  }, 120_000);
++
++  test("an attempt that a restart proved unsent, shown and repeated", async () => {
++    const seen = await composedBehindFront({ killable: true }, async ({ call, sent, restart }, front) => {
++      const held = withheldOnce((method, url) => method === "GET" && url.pathname === "/api/compose");
++      await front.during(held.rule, async () => {
++        await held.reachedBy(call("send_message", hello));
++        await restart();
++        held.release();
++      });
++      const [attempt] = listIn((await call("ownmcp_attempt_list", { tool: "send_message" })).result, "attempts");
++      const id = field(attempt, "attemptId") ?? null;
++      const shown = await call("ownmcp_attempt_show", { attemptId: id }, null);
++      const again = await sent(() => call("send_message", { ...hello, repeatOf: id }));
++      const plain = await sent(() => call("send_message", hello));
++      return { shown: shown.result, again: { error: again.value.error, text: again.value.text, requests: again.requests }, plain: { error: plain.value.error, result: plain.value.result, requests: plain.requests } };
++    });
++    console.log(`@@ engine unsent ${JSON.stringify(seen)}`);
++    expect(seen.again.requests).toEqual({});
++  }, 120_000);
++});
+diff --git a/packages/browser/authoring/repeat-review.test.ts b/packages/browser/authoring/repeat-review.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..31e395f2b8435372ec90125395bb70a038ea2a86
+--- /dev/null
++++ b/packages/browser/authoring/repeat-review.test.ts
+@@ -0,0 +1,178 @@
++import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
++import { mkdirSync } from "node:fs";
++import { mkdtemp, rm } from "node:fs/promises";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import { setImmediate } from "node:timers/promises";
++import { AuthorInput, AuthorReceipt } from "@ownmcp.dev/contracts/authoring";
++import { makeDispatcher, settingsOf } from "@ownmcp.dev/core/dispatcher";
++import { ExecutorLease, fixedLease } from "@ownmcp.dev/core/executor";
++import { Clock, DateTime, Deferred, Duration, Effect, Fiber, Layer, Logger, Option, PubSub, References, Result, Schema } from "effect";
++import { Digest } from "effect/crypto";
++import { layerZones } from "../../core/schedule.ts";
++import { always, fixture, limitsOf, send, session, site as answers, writeBinding } from "../../core/test/dispatch.ts";
++import { makeOrigin } from "../../core/test/origin.ts";
++import { Refused } from "../errors.ts";
++import type { Event } from "../supervisor.ts";
++import { type Desk, type Keys, makeKeys, noRoom, owner, type Post, refusing, seated, secret, told, without } from "../test/author.ts";
++import { exchange, makeFeed, navigated, tab } from "../test/feed.ts";
++import { looks as settling } from "./actions.ts";
++import { reconcile } from "./reconciliation.ts";
++import type { Tab } from "./runner.ts";
++
++let base = "";
++
++beforeAll(async () => {
++  base = await mkdtemp(path.join(tmpdir(), "ownmcp-author-"));
++});
++
++afterAll(() => rm(base, { recursive: true, force: true }));
++
++let places = 0;
++
++const place = () => {
++  places += 1;
++  const directory = path.join(base, String(places));
++  mkdirSync(directory);
++  return directory;
++};
++
++const acting = new Set(["Page.navigate", "DOM.focus", "Input.dispatchMouseEvent", "Input.insertText", "Input.dispatchKeyEvent"]);
++
++const preparing = new Set(["scrollInPage", "Emulation.setFocusEmulationEnabled"]);
++
++const nameOf = (method: string, params: object = {}) => (method === "Runtime.callFunctionOn" ? (/^function (\w+)/u.exec(String(Reflect.get(params, "functionDeclaration")))?.[1] ?? method) : method);
++
++const event = (method: string, params: object): Event => ({ method, params, sessionId: tab.session });
++
++const makePage = Effect.gen(function* () {
++  const feed = yield* makeFeed();
++  const page = { origin: fixture, loader: tab.loader as string, frame: tab.frame as string, matches: 1, top: 10, directory: "one", current: Option.some("one"), editable: true, password: false, isVisible: true, under: "target", focus: "own", nodes: [] as ReadonlyArray<object> };
++  const during: { before: (method: string, index: number) => Effect.Effect<void, Refused>; onSend: Effect.Effect<void> } = { before: () => Effect.void, onSend: Effect.void };
++  const calls: Array<string> = [];
++  const answered = (value: unknown) => Effect.succeed({ result: { value } });
++  const answersTo = (method: string): Effect.Effect<unknown> | undefined => {
++    switch (method) {
++      case "Page.getFrameTree":
++        return Effect.succeed({ frameTree: { frame: { id: page.frame, loaderId: page.loader, securityOrigin: page.origin } } });
++      case "Page.createIsolatedWorld":
++        return Effect.succeed({ executionContextId: 3 });
++      case "Runtime.evaluate":
++        return Effect.succeed({ result: { objectId: "world", value: 0 } });
++      case "heldInPage":
++        return Effect.succeed({ result: { objectId: "held" } });
++      case "findInPage":
++        return answered(page.matches);
++      case "fieldInPage":
++        return answered({ role: "textbox", isEditable: page.editable, isPassword: page.password });
++      case "pointInPage":
++        return answered(page.top < 800 ? { x: 20, y: page.top + 10, left: 0, top: 0 } : "outside");
++      case "scrollInPage":
++        return Effect.andThen(Effect.sync(() => void (page.top = 10)), answered(true));
++      case "DOM.getNodeForLocation":
++        return Effect.succeed({ backendNodeId: 7 });
++      case "DOM.resolveNode":
++        return Effect.succeed({ object: { objectId: "hit" } });
++      case "hitInPage":
++        return answered(page.under);
++      case "focusInPage":
++        return answered(page.focus);
++      case "DOM.describeNode":
++        return Effect.succeed({ node: {} });
++      case "frontInPage":
++        return answered(page.isVisible);
++      case "paintedInPage":
++        return answered(true);
++      case "readInPage":
++        return answered({ nodes: page.nodes, cut: false });
++      case "Page.navigate":
++        return Effect.as(Effect.andThen(Effect.sync(() => void (page.loader = "l2")), feed.publish([navigated("l2")])), { frameId: page.frame, loaderId: "l2" });
++      default:
++        return undefined;
++    }
++  };
++  const generation: Tab["generation"] = {
++    directory: page.directory,
++    ended: feed.generation.ended,
++    events: feed.generation.events,
++    call: (command, params, sessionId, within) =>
++      Effect.gen(function* () {
++        const method = nameOf(command, params);
++        const index = calls.push(method) - 1;
++        yield* during.before(method, index);
++        const reply = yield* answersTo(method) ?? feed.generation.call(command, params, sessionId, within);
++        if (acting.has(method)) yield* during.onSend;
++        return reply;
++      }),
++  };
++  const place: Tab = { generation, current: Effect.sync(() => Option.map(page.current, (directory) => ({ directory }))), target: tab.target, origin: fixture };
++  return { page, during, calls, tab: place, sent: () => calls.filter((method) => acting.has(method)).length, publish: feed.publish };
++});
++
++type Page = Effect.Success<typeof makePage>;
++
++type Scene = Post & { readonly browser: Page; readonly act: ReturnType<Post["runner"]> };
++
++const at = <A, E>(desk: Partial<Desk>, use: (scene: Scene) => Effect.Effect<A, E>) =>
++  Effect.flatMap(makePage, (browser) => seated(browser.tab, { root: place(), ...desk }, (post) => use({ ...post, browser, act: post.runner() })));
++
++const withoutIdling = (live: Clock.Clock, ahead: number): Clock.Clock => {
++  const millis = () => live.currentTimeMillisUnsafe() + ahead;
++  const nanos = () => live.currentTimeNanosUnsafe() + BigInt(ahead) * 1_000_000n;
++  const monotonic = () => live.monotonicTimeNanosUnsafe() + BigInt(ahead) * 1_000_000n;
++  return {
++    currentTimeMillisUnsafe: millis,
++    currentTimeMillis: Effect.sync(millis),
++    currentTimeNanosUnsafe: nanos,
++    currentTimeNanos: Effect.sync(nanos),
++    monotonicTimeNanosUnsafe: monotonic,
++    monotonicTimeNanos: Effect.sync(monotonic),
++    sleep: (duration) => (Duration.equals(duration, settling.every) ? Effect.andThen(Effect.promise(() => setImmediate()), Effect.sync(() => void (ahead += Duration.toMillis(duration)))) : live.sleep(duration)),
++  };
++};
++
++const run = <A, E>(program: Effect.Effect<A, E>, ahead = 0) => Effect.runPromise(Clock.clockWith((live) => Effect.provideService(program, Clock.Clock, withoutIdling(live, ahead))));
++
++const click = (after: string, selector = "#save") => ({ action: "click", after, target: { selector } }) as const;
++
++const changing = {
++  navigate: (after: string) => ({ action: "navigate", after, address: `${fixture}/next` }),
++  click,
++  type: (after: string) => ({ action: "type", after, target: { selector: "#note" }, text: "hello" }),
++  press: (after: string) => ({ action: "press", after, key: "Enter" }),
++} as const satisfies { readonly [name: string]: (after: string) => AuthorInput };
++
++const snapshot = { action: "snapshot" } as const;
++
++const idOf = (answer: Effect.Success<ReturnType<typeof told>>) => ("id" in Object(answer) ? String(Reflect.get(Object(answer), "id")) : "");
++
++const brief = (answer: object) => {
++  const { refused, dispatch, outcome, capture, cause } = answer as { readonly refused?: { readonly _tag: string; readonly cause?: string }; readonly dispatch: string; readonly outcome?: string; readonly cause?: { readonly _tag: string }; readonly capture?: { readonly disposition: string } };
++  if (refused !== undefined) return [refused._tag, ...(refused.cause === undefined ? [] : [refused.cause]), dispatch];
++  return [outcome, dispatch, capture?.disposition, ...(cause === undefined ? [] : [cause._tag])];
++};
++
++describe("review", () => {
++  test("a repeat of an earlier open action behind another action names the last one as the place to go on", async () => {
++    const seen = await run(
++      at({}, ({ act, runner, chain, session: own, browser }) =>
++        Effect.gen(function* () {
++          browser.during.before = (method) => (method === "Input.dispatchMouseEvent" ? Effect.fail(new Refused({ method, detail: "no" })) : Effect.void);
++          const first = yield* act(changing.click(own));
++          browser.during.before = () => Effect.void;
++          const second = yield* act(changing.press(first.id));
++          const sent = browser.sent();
++          const repeating = runner({ chain: { ...chain, lookup: (action) => chain.lookup({ ...action, repeatOf: first.id }), dispatch: (action, step) => chain.dispatch({ ...action, repeatOf: first.id }, step) } });
++          const repeat = yield* told(repeating(changing.click(second.id)));
++          const none = browser.sent() - sent;
++          const next = "next" in repeat ? repeat.next : undefined;
++          yield* act(snapshot);
++          const followed = yield* told(act(changing.click(next?.after ?? "")));
++          return { first: first.id, second: second.id, repeat, none, followed: brief(followed), sent: browser.sent() - sent };
++        }),
++      ),
++    );
++    console.log(`@@ page ${JSON.stringify(seen)}`);
++    expect(seen).toMatchObject({ repeat: { refused: { _tag: "AttemptOpen", attempt: seen.first }, dispatch: "not-started", next: { kind: "look_then_call_without_repeat", after: seen.second } }, none: 0, followed: ["delivered", "sent", "complete"] });
++  });
++});
+diff --git a/packages/core/repeat-review.test.ts b/packages/core/repeat-review.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7c68e3188be8ec110053147016f9495e286b3ed0
+--- /dev/null
++++ b/packages/core/repeat-review.test.ts
+@@ -0,0 +1,541 @@
++import { describe, expect, test } from "bun:test";
++import { mkdtemp, rm } from "node:fs/promises";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import { errorMeta, toToolResult, type ToolResultError } from "@ownmcp.dev/contracts/errors";
++import { Cause, Clock, DateTime, Deferred, Duration, Effect, Exit, Fiber, Layer, Logger, Option, Result, Schema, type Scope } from "effect";
++import { Digest } from "effect/crypto";
++import { Reactivity } from "effect/reactivity";
++import { SqlError } from "effect/sql";
++import { TestClock } from "effect/testing";
++import { type Allowance, type Bindings, ceilings, type ActionReceipt, type AuthorAction, type AuthorChain, type CaptureDisposition, type Dispatcher, type Limits, makeDispatcher, openSchedule, type ReadBinding, type Session, type Settlement, settingsOf, type WhileOpen, type WriteBinding } from "./dispatcher.ts";
++import { AccountMarked, AccountPaused, CeilingReached, CommittedUnreadable, ConnectionReplaced, type Executor, type ExecutorFailure, ExecutorLease, fixedLease, type LeaseFailure, OriginDenied, ProofFailed, Redirected, Rejected, ReplyLost, SessionChanged, type SessionReply, type SessionRequest, SessionUnavailable, Throttled, UpstreamChanged } from "./executor.ts";
++import { type Journal as AttemptJournal, type Authorities, readAttempt, recordOf } from "./attempt.ts";
++import { owner, principalOf, profileOf, scopeOf } from "./grant.ts";
++import { identityOf } from "./identity.ts";
++import { Carrier } from "../mirror/carrier.ts";
++import { open } from "../mirror/store.ts";
++import { type Admission, Admitted, type Budgets, type ClaimState, type CoolingDown, historySpan, type Journal, journalMigrations, makeJournal, type Outcome } from "./journal.ts";
++import { author, authorRights, chainOf, click, makeRunner, withStore } from "./test/author-chain.ts";
++import { always, fencedBy, fixture, granted, jsonRole, keys, limitsOf, requestOf, send, session, site, writeBinding } from "./test/dispatch.ts";
++import { MirrorAnswers } from "./mirror-answers.ts";
++import { layerZones, type Schedule } from "./schedule.ts";
++import type { TimeZone } from "./time.ts";
++import { periodWindow } from "./windows.ts";
++import { advance, budgetOf, carrier, day, hour, journalKey, runAt, start, withJournal, withSql } from "./test/journal-store.ts";
++import { type Answer, makeOrigin, ok, type Sent } from "./test/origin.ts";
++import type { ReadTool, ToolDefinition } from "./tool.ts";
++import type { RoleSummary, ToolSummary } from "@ownmcp.dev/format/summary";
++
++type Json = Schema.Json;
++
++const parseList = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(Schema.Json)));
++
++const list = { name: "conversation_list", description: "Lists conversations.", input: Schema.Struct({}), output: Schema.Struct({}), annotations: { readOnlyHint: true } } as const satisfies ReadTool;
++const read = { name: "conversation_read", description: "Reads a conversation.", input: Schema.Struct({}), output: Schema.Struct({}), annotations: { readOnlyHint: true } } as const satisfies ReadTool;
++
++type Tools = typeof send | typeof list | typeof read;
++
++type Holds<T extends true> = T;
++type Fits<B, T extends ToolDefinition> = [B] extends [Bindings<T>] ? true : false;
++type Blocked<T> = [T] extends [Effect.Effect<SessionReply, ExecutorFailure, never>] ? false : true;
++
++export type AWriteToolWithoutBindingIsRefused = Holds<Fits<Record<never, never>, typeof send> extends false ? true : false>;
++export type AReadToolWithoutBindingKeepsItsHandler = Holds<Fits<Record<never, never>, typeof list>>;
++export type ASessionWriteOutsideTheHandoffFailsTheTypeCheck = Holds<Blocked<ReturnType<Executor["write"]>>>;
++
++type WriteReplyFailure = Effect.Error<ReturnType<WriteBinding["task"]["write"]["decode"]>>;
++
++export type AWriteReplyCannotEndAsStoppedBeforeTheSite = Holds<[Extract<WriteReplyFailure, OriginDenied | SessionUnavailable | AccountPaused | ConnectionReplaced | AccountMarked | CoolingDown | ProofFailed>] extends [never] ? true : false>;
++
++type Bound<T> = [T] extends [Session] ? true : false;
++
++export type ASessionWithAPlainStringScopeFailsTheTypeCheck = Holds<Bound<Omit<Session, "scope"> & { readonly scope: "profile-1" }> extends false ? true : false>;
++export type ASessionWithTheScopeOfAPrincipalIsAccepted = Holds<Bound<typeof session>>;
++
++const readBinding = (allowance: Allowance): ReadBinding => ({ output: read.output, operation: "conversation.read", origin: fixture, class: "read", route: "read", weight: 1, allowance, task: { kind: "single", read: jsonRole("conversation.read") } });
++
++const listRole = { request: requestOf("conversation.list"), decode: (reply: SessionReply) => Effect.mapError(parseList(reply.body), () => new UpstreamChanged({ operation: "conversation.list" })) };
++
++const listBinding = (allowance: Allowance): ReadBinding => ({
++  output: list.output,
++  operation: "conversation.list",
++  origin: fixture,
++  class: "read",
++  route: "read",
++  weight: 1,
++  allowance,
++  task: { kind: "listThenDetail", list: listRole, detail: jsonRole("conversation.read"), cap: 20 },
++});
++
++const throttled = (headers: Readonly<Record<string, string>>, body = ""): SessionReply => ({ status: 429, headers, body });
++
++interface Allowances {
++  readonly send?: Allowance;
++  readonly list?: Allowance;
++  readonly read?: Allowance;
++}
++
++interface Stage {
++  readonly call: (tool: Tools["name"], input: Json) => Effect.Effect<Called>;
++  readonly origin: ReturnType<typeof makeOrigin>;
++  readonly journal: Journal;
++}
++
++const scratch = async <A>(use: (file: string) => Promise<A>) => {
++  const directory = await mkdtemp(path.join(tmpdir(), "ownmcp-dispatcher-test-"));
++  try {
++    return await use(path.join(directory, "dispatch.sqlite"));
++  } finally {
++    await rm(directory, { recursive: true, force: true });
++  }
++};
++
++type Called = { readonly result: Json } | { readonly error: unknown };
++
++const dispatcherOf = (
++  journal: Journal,
++  executor: Executor,
++  allowances: Allowances = {},
++  bound: Session & { readonly zone?: TimeZone } = session,
++  limits: Limits = limitsOf(),
++  schedule: Effect.Effect<Schedule> = always,
++  lease: ExecutorLease["Service"] = fixedLease(executor),
++) =>
++  makeDispatcher<Tools>(
++    journal,
++    settingsOf(limits, schedule, bound.zone),
++    {
++      message_send: { ...writeBinding, allowance: allowances.send ?? writeBinding.allowance },
++      conversation_list: listBinding(allowances.list ?? { invocation: 4, roles: { "conversation.list": 1, "conversation.read": 3 } }),
++      conversation_read: readBinding(allowances.read ?? { invocation: 1, roles: { "conversation.read": 1 } }),
++    },
++    bound,
++  ).pipe(Effect.provideService(ExecutorLease, lease), Effect.provide(Layer.mergeAll(Digest.layerWebCrypto, layerZones)));
++
++const callOf =
++  (dispatcher: Dispatcher) =>
++  (tool: Tools["name"], input: Json): Effect.Effect<Called> =>
++    Effect.map(Effect.result(Effect.map(dispatcher.dispatch({ tool, input }), ({ value }) => value)), (result) => (Result.isSuccess(result) ? { result: result.success } : { error: toToolResult(result.failure)._meta[errorMeta] }));
++
++const sending = (journal: Journal, executor: Executor, decode: WriteBinding["task"]["write"]["decode"], bound: Session = session, output: WriteBinding["output"] = send.output) =>
++  makeDispatcher<typeof send>(journal, settingsOf(limitsOf(), always), { message_send: { ...writeBinding, output, task: { ...writeBinding.task, write: { ...writeBinding.task.write, decode } } } }, bound).pipe(
++    Effect.map((dispatcher) => (input: Json) => callOf(dispatcher)("message_send", input)),
++    Effect.provideService(ExecutorLease, fixedLease(executor)),
++    Effect.provide(Layer.mergeAll(Digest.layerWebCrypto, layerZones)),
++  );
++
++const staged = <A, E>(answer: (sent: Sent) => Answer, use: (stage: Stage) => Effect.Effect<A, E>, allowances: Allowances = {}, bound: Session = session) =>
++  scratch((file) =>
++    runAt(
++      withJournal(
++        file,
++        (journal) =>
++          Effect.gen(function* () {
++            const origin = makeOrigin(answer);
++            const dispatcher = yield* dispatcherOf(journal, origin.executor, allowances, bound);
++            return yield* use({ call: callOf(dispatcher), origin, journal });
++          }),
++        { generation: "fresh" },
++      ),
++    ),
++  );
++
++const pausing = (inner: Executor, operation = "conversation.live", delivered = false) =>
++  Effect.gen(function* () {
++    const reached = yield* Deferred.make<void>();
++    const opened = yield* Deferred.make<void>();
++    let seen = 0;
++    const waits = Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(opened));
++    const paused =
++      <R>(send: (request: SessionRequest) => Effect.Effect<SessionReply, ExecutorFailure, R>) =>
++      (request: SessionRequest) =>
++        Effect.suspend(() => {
++          if (request.operation !== operation) return send(request);
++          seen += 1;
++          if (seen !== 1) return send(request);
++          return delivered ? Effect.tap(send(request), () => waits) : Effect.andThen(waits, send(request));
++        });
++    const executor: Executor = { prepare: inner.prepare, read: paused(inner.read), write: paused(inner.write) };
++    return { executor, reached: Deferred.await(reached), open: Deferred.succeed(opened, undefined) };
++  });
++
++const counted = budgetOf({ classWindow: periodWindow("utcDay") });
++
++const ledger = (journal: Journal, names: { readonly class: string; readonly route: string }) =>
++  Effect.orDie(
++    Effect.gen(function* () {
++      const balances = yield* journal.balances(session.account, counted, names);
++      const history = yield* journal.extract(session.account);
++      const claims = yield* journal.claims;
++      return {
++        spent: { class: balances.class.spent, route: balances.route.spent, day: balances.day.spent },
++        history: history.map(({ requests }) => requests),
++        claims: claims.map(({ state, outcome }) => [state, outcome]),
++      };
++    }),
++  );
++
++const sends = { class: "message", route: "send" } as const;
++
++const crossingAdmission = (real: Journal) => {
++  let armed = false;
++  const arm = Effect.sync(() => {
++    armed = true;
++  });
++  const crossed =
++    <G>(opened: (now: number) => Effect.Effect<void, G>) =>
++    (now: number) =>
++      Effect.suspend(() => {
++        const passes = armed;
++        armed = false;
++        return Effect.andThen(passes ? advance(1) : Effect.void, opened(now));
++      });
++  const journal: Journal = {
++    ...real,
++    admit: <G = never>(budget: Budgets, admission: Admission, opened: (now: number) => Effect.Effect<void, G> = () => Effect.void) => real.admit(budget, admission, crossed(opened)),
++    resume: <G = never>(claim: string, budget: Budgets, requests: number, opened: (now: number) => Effect.Effect<void, G> = () => Effect.void) => real.resume(claim, budget, requests, crossed(opened)),
++  };
++  return { arm, journal };
++};
++
++const tagOf = (defect: unknown) => (typeof defect === "object" && defect !== null && "_tag" in defect ? String(defect._tag) : String(defect));
++
++const fresh = <A, E>(use: (journal: Journal) => Effect.Effect<A, E, Scope.Scope>) => scratch((file) => runAt(withJournal(file, use, { generation: "fresh" })));
++
++const storedHistory = (file: string) =>
++  Effect.scoped(
++    Effect.gen(function* () {
++      const sql = yield* open({ path: file, key: journalKey, identity: "dispatch", generation: "retained", migrations: journalMigrations });
++      return (yield* sql<{ readonly at: number }>`SELECT at FROM history ORDER BY id`).map(({ at }) => at);
++    }),
++  ).pipe(Effect.provideService(Carrier, carrier), Effect.provide(Reactivity.layer));
++
++const cooldown = (until: string) => ({ error: { class: "Cooldown", code: "cooldown", nextAction: { kind: "wait_until", until, untilOrigin: "provider" } } });
++const throttledWrite = (until: string) => ({ error: { class: "Cooldown", code: "cooldown", nextAction: { kind: "ask_before_new_attempt", after: until } } });
++const tooLarge = { error: { class: "ResultTooLarge", code: "result_too_large", nextAction: { kind: "correct_input" } } };
++const unknownOutcome = { error: { class: "OutcomeUnknown", code: "outcome_unknown", nextAction: { kind: "check_outcome" } } };
++const denied = { error: { class: "GrantDenied", code: "grant_denied", nextAction: { kind: "ask_the_user" } } };
++const noAnswer = { error: { class: "NetworkUnavailable", code: "network_unavailable", nextAction: { kind: "call_again" } } };
++
++const resumedUnder = (current: Authorities) => {
++  let live: Authorities = granted;
++  return staged(
++    site(),
++    ({ call, origin, journal }) =>
++      Effect.gen(function* () {
++        const identity = yield* identityOf({ text: "hello" }).pipe(Effect.provide(Digest.layerWebCrypto));
++        yield* Effect.orDie(
++          journal.admit(counted, { ...session, tool: "message_send", operation: "message.send", effect: "write", origin: fixture, class: "message", route: "send", weight: 1, requests: 3, identity, intent: "intent-1" }),
++        );
++        yield* advance(day);
++        live = current;
++        const before = yield* ledger(journal, sends);
++        const outcome = yield* call("message_send", { text: "hello", intentId: "intent-1" });
++        const after = yield* ledger(journal, sends);
++        return { outcome, sent: origin.sent().length, mutations: origin.mutations(), claims: after.claims, untouched: JSON.stringify(after) === JSON.stringify(before) };
++      }),
++    {},
++    { ...session, authorities: fencedBy(Effect.sync(() => live)) },
++  );
++};
++
++const revoked: Authorities = { ...granted, tools: [] };
++
++const claimsOf = (journal: Journal) => Effect.map(Effect.orDie(journal.claims), (claims) => claims.map(({ state, outcome }) => [state, outcome]));
++
++const revoking = (revokeAt: (sent: Sent) => boolean, answer: (sent: Sent) => Answer = site()) => {
++  let live: Authorities = granted;
++  return {
++    answer: (sent: Sent) => {
++      const reply = answer(sent);
++      if (revokeAt(sent)) live = revoked;
++      return reply;
++    },
++    bound: { ...session, authorities: fencedBy(Effect.sync(() => live)) },
++    revoke: Effect.sync(() => {
++      live = revoked;
++    }),
++  };
++};
++
++describe("review", () => {
++  const hello = { text: "hello" };
++  const answerOf = (dispatcher: Dispatcher) => (input: Json) =>
++    Effect.map(Effect.result(dispatcher.dispatch({ tool: "message_send", input })), (result): unknown => (Result.isSuccess(result) ? { value: result.success.value } : toToolResult(result.failure)));
++  const short = (answer: unknown): unknown => {
++    const held = answer as { readonly value?: unknown; readonly content?: ReadonlyArray<{ readonly text: string }>; readonly _meta?: { readonly [errorMeta]: { readonly class: string; readonly nextAction: { readonly kind: string } } } };
++    const meta = held._meta?.[errorMeta];
++    return meta === undefined ? answer : [meta.class, meta.nextAction.kind, /Attempt (\S+) may/u.exec(held.content?.[0]?.text ?? "")?.[1]];
++  };
++  const claimsNow = (journal: Journal) => Effect.orDie(journal.claims);
++  const show = (label: string, value: unknown) => console.log(`@@ ${label} ${JSON.stringify(value)}`);
++
++  const delivered = (journal: Journal, origin: ReturnType<typeof makeOrigin>) =>
++    Effect.gen(function* () {
++      yield* Effect.scoped(Effect.flatMap(dispatcherOf(journal, origin.executor), (dispatcher) => answerOf(dispatcher)(hello)));
++      return (yield* claimsNow(journal))[0]?.id ?? "";
++    });
++  const openRepeat = (journal: Journal, first: string) => Effect.map(claimsNow(journal), (claims) => claims.find(({ repeatOf }) => repeatOf === first)?.id ?? "");
++
++  test.each([
++    ["claimed", "conversation.live", false],
++    ["on its way", "message.send", false],
++    ["on its way and lost", "message.send", true],
++  ] as const)("running repeat %s is shared", async (state, operation, lost) => {
++    const seen = await fresh((journal) =>
++      Effect.gen(function* () {
++        const origin = makeOrigin(site(({ effect }) => (lost && effect === "write" && origin.mutations() === 2 ? "lost" : undefined)));
++        const first = yield* delivered(journal, origin);
++        const paused = yield* pausing(origin.executor, operation);
++        const answer = answerOf(yield* dispatcherOf(journal, paused.executor));
++        const running = yield* Effect.forkChild(answer({ ...hello, repeatOf: first }));
++        yield* paused.reached;
++        const open = yield* openRepeat(journal, first);
++        const during = yield* claimsOf(journal);
++        const again = yield* Effect.forkChild(answer({ ...hello, repeatOf: first }));
++        const waits = yield* Effect.raceFirst(Fiber.join(again), Effect.as(Effect.promise(() => Bun.sleep(500)), "waits"));
++        yield* paused.open;
++        const [one, two] = [yield* Fiber.join(running), yield* Fiber.join(again)];
++        const next = yield* answer({ ...hello, repeatOf: first });
++        return { state, during, waits, one: short(one), two: short(two), next: short(next), isOpenNamed: JSON.stringify(two).includes(open), end: yield* claimsOf(journal), mutations: origin.mutations() };
++      }),
++    );
++    show(`shared ${state}`, seen);
++    expect(seen.waits).toBe("waits");
++    expect(seen.mutations).toBe(2);
++  });
++
++  test.each([
++    ["claimed", "conversation.live"],
++    ["on its way", "message.send"],
++  ] as const)("repeat cancelled by its caller while %s", async (state, operation) => {
++    const seen = await fresh((journal) =>
++      Effect.gen(function* () {
++        const origin = makeOrigin(site());
++        const first = yield* delivered(journal, origin);
++        const paused = yield* pausing(origin.executor, operation, true);
++        const answer = answerOf(yield* dispatcherOf(journal, paused.executor));
++        const running = yield* Effect.forkChild(answer({ ...hello, repeatOf: first }));
++        yield* paused.reached;
++        yield* Fiber.interrupt(running);
++        const open = yield* openRepeat(journal, first);
++        const cut = yield* claimsOf(journal);
++        const again = yield* answer({ ...hello, repeatOf: first });
++        const direct = yield* answer({ ...hello, repeatOf: open });
++        const mutations = origin.mutations();
++        yield* Effect.orDie(journal.recover);
++        const recovered = yield* answer({ ...hello, repeatOf: first });
++        return { state, cut, again: short(again), text: (again as { readonly content?: unknown }).content, direct: short(direct), mutations, recovered: short(recovered), open };
++      }),
++    );
++    show(`cancelled ${state}`, seen);
++    if (state === "on its way") expect(seen.again).toEqual(["AttemptOpen", "ask_before_new_attempt", seen.open]);
++  });
++
++  test("first attempt cancelled by its caller on its way", async () => {
++    const seen = await fresh((journal) =>
++      Effect.gen(function* () {
++        const origin = makeOrigin(site());
++        const paused = yield* pausing(origin.executor, "message.send", true);
++        const answer = answerOf(yield* dispatcherOf(journal, paused.executor));
++        const running = yield* Effect.forkChild(answer(hello));
++        yield* paused.reached;
++        yield* Fiber.interrupt(running);
++        const first = (yield* claimsNow(journal))[0]?.id ?? "";
++        const cut = yield* claimsOf(journal);
++        return { cut, first, again: short(yield* answer({ ...hello, repeatOf: first })), mutations: origin.mutations() };
++      }),
++    );
++    show("first cancelled", seen);
++    expect(seen.again).toEqual(["AttemptOpen", "ask_before_new_attempt", seen.first]);
++  });
++
++  test.each([
++    ["claimed", "conversation.live"],
++    ["on its way", "message.send"],
++  ] as const)("repeat cut by a restart while %s", async (state, operation) => {
++    const seen = await scratch((file) =>
++      runAt(
++        Effect.gen(function* () {
++          const origin = makeOrigin(site());
++          const first = yield* withJournal(
++            file,
++            (journal) =>
++              Effect.gen(function* () {
++                const id = yield* delivered(journal, origin);
++                const paused = yield* pausing(origin.executor, operation, true);
++                yield* Effect.forkDetach(answerOf(yield* dispatcherOf(journal, paused.executor))({ ...hello, repeatOf: id }));
++                yield* paused.reached;
++                return id;
++              }),
++            { generation: "fresh" },
++          );
++          return yield* withJournal(file, (journal) =>
++            Effect.gen(function* () {
++              const before = yield* claimsOf(journal);
++              yield* Effect.orDie(journal.recover);
++              const open = yield* openRepeat(journal, first);
++              const answer = answerOf(yield* dispatcherOf(journal, origin.executor));
++              const mutations = origin.mutations();
++              const both = yield* Effect.all([answer({ ...hello, repeatOf: first }), answer({ ...hello, repeatOf: first })], { concurrency: "unbounded" });
++              return { state, before, open, both: both.map(short), sentAgain: origin.mutations() - mutations, end: yield* claimsOf(journal) };
++            }),
++          );
++        }),
++      ),
++    );
++    show(`restart ${state}`, seen);
++    if (state === "on its way") expect(seen.both).toEqual([["AttemptOpen", "ask_before_new_attempt", seen.open], ["AttemptOpen", "ask_before_new_attempt", seen.open]]);
++    expect(seen.sentAgain).toBe(state === "claimed" ? 1 : 0);
++  });
++
++  test("two refused calls at once, and one whose attempt settles before its answer", async () => {
++    const seen = await fresh((journal) =>
++      Effect.gen(function* () {
++        const origin = makeOrigin(site());
++        const paused = yield* pausing(origin.executor, "message.send", true);
++        const settledNow = yield* Deferred.make<void>();
++        const store: Journal = {
++          ...journal,
++          admit: <G = never>(budget: Budgets, admission: Admission, opened?: (now: number) => Effect.Effect<void, G>) =>
++            Effect.tapError(journal.admit(budget, admission, opened), (error) => (typeof error === "object" && error !== null && "_tag" in error && error._tag === "RepeatOpen" && admission.repeatOf !== undefined && racing ? Effect.andThen(paused.open, Deferred.await(settledNow)) : Effect.void)),
++        };
++        let racing = false;
++        const answer = answerOf(yield* dispatcherOf(store, paused.executor));
++        const running = yield* Effect.forkChild(Effect.tap(answer(hello), () => Deferred.succeed(settledNow, undefined)));
++        yield* paused.reached;
++        const first = (yield* claimsNow(journal))[0]?.id ?? "";
++        const before = { ledger: yield* ledger(journal, sends), requests: origin.sent().length };
++        const both = yield* Effect.all([answer({ ...hello, repeatOf: first }), answer({ ...hello, repeatOf: first })], { concurrency: "unbounded" });
++        const unchanged = Bun.deepEquals({ ledger: yield* ledger(journal, sends), requests: origin.sent().length }, before);
++        racing = true;
++        const late = yield* answer({ ...hello, repeatOf: first });
++        racing = false;
++        const settled = yield* claimsOf(journal);
++        const mutations = origin.mutations();
++        yield* Fiber.join(running);
++        const after = yield* answer({ ...hello, repeatOf: first });
++        return { both: both.map(short), unchanged, late: short(late), settled, mutations, after: short(after), end: origin.mutations(), first };
++      }),
++    );
++    show("settles between", seen);
++    const open = ["AttemptOpen", "ask_before_new_attempt", seen.first];
++    expect(seen).toMatchObject({ both: [open, open], unchanged: true, late: open, settled: [["settled", "committed"]], mutations: 1, end: 2 });
++  });
++
++  test("a claimed attempt that a restart proved unsent", async () => {
++    const seen = await scratch((file) =>
++      runAt(
++        Effect.gen(function* () {
++          const origin = makeOrigin(site());
++          yield* withJournal(
++            file,
++            (journal) =>
++              Effect.gen(function* () {
++                const paused = yield* pausing(origin.executor, "conversation.live", true);
++                yield* Effect.forkDetach(answerOf(yield* dispatcherOf(journal, paused.executor))(hello));
++                yield* paused.reached;
++              }),
++            { generation: "fresh" },
++          );
++          return yield* withJournal(file, (journal) =>
++            Effect.gen(function* () {
++              yield* Effect.orDie(journal.recover);
++              const first = (yield* claimsNow(journal))[0]?.id ?? "";
++              const stored = Option.getOrUndefined(yield* Effect.orDie(journal.attemptOf(first)));
++              const answer = answerOf(yield* dispatcherOf(journal, origin.executor));
++              const refused = yield* answer({ ...hello, repeatOf: first });
++              const mutations = origin.mutations();
++              return { stored, refused, mutations, plain: short(yield* answer(hello)), sent: origin.mutations() };
++            }),
++          );
++        }),
++      ),
++    );
++    show("claimed after restart", seen);
++    expect(seen).toMatchObject({ mutations: 0, sent: 1 });
++  });
++
++  test("a foreign attempt behind an open repeat reads as an invented one, byte by byte and in time", async () => {
++    const seen = await fresh((journal) =>
++      Effect.gen(function* () {
++        const origin = makeOrigin(site());
++        const answer = answerOf(yield* dispatcherOf(journal, origin.executor));
++        const identity = yield* identityOf(hello).pipe(Effect.provide(Digest.layerWebCrypto));
++        const own: Admission = { account: session.account, scope: session.scope, tool: "message_send", operation: "message.send", effect: "write", origin: fixture, class: "message", route: "send", weight: 1, requests: 1, identity };
++        const others: ReadonlyArray<Partial<Admission>> = [{ scope: "profile-2" }, { account: "account-b" }, { tool: "post_create", operation: "post.create" }, { identity: "other content" }];
++        const targets = yield* Effect.orDie(
++          Effect.forEach(others, (other) =>
++            Effect.gen(function* () {
++              const { claim } = yield* journal.admit(counted, { ...own, ...other });
++              yield* journal.handoff(claim.id, Effect.void);
++              yield* journal.settle(claim.id, { outcome: "committed" }, "succeeded");
++              const repeat = yield* journal.admit(counted, { ...own, ...other, repeatOf: claim.id });
++              yield* journal.handoff(repeat.claim.id, Effect.void);
++              yield* journal.settle(repeat.claim.id, { outcome: "maybe_committed" }, "outcomeUnknown");
++              return [claim.id, repeat.claim.id];
++            }),
++          ),
++        );
++        const texts = yield* Effect.forEach([...targets.flat(), "invented"], (repeatOf) => Effect.map(answer({ ...hello, repeatOf }), (value) => JSON.stringify(value)));
++        const timed = (ids: ReadonlyArray<string>) =>
++          Effect.map(
++            Effect.forEach(Array.from({ length: 200 }, (_, index) => ids[index % ids.length] ?? ""), (repeatOf) =>
++              Effect.gen(function* () {
++                const begun = performance.now();
++                yield* answer({ ...hello, repeatOf });
++                return performance.now() - begun;
++              }),
++            ),
++            (taken) => Number((taken.toSorted((left, right) => left - right)[100] ?? 0).toFixed(3)),
++          );
++        yield* timed(["invented"]);
++        return { distinct: new Set(texts).size, text: texts[0], medians: { foreign: yield* timed(targets.flat()), invented: yield* timed([crypto.randomUUID()]) }, requests: origin.sent().length };
++      }),
++    );
++    show("foreign", seen);
++    expect(seen).toMatchObject({ distinct: 1, requests: 0 });
++  });
++
++  test("a refused, settled attempt can be repeated", async () => {
++    const seen = await fresh((journal) =>
++      Effect.gen(function* () {
++        const origin = makeOrigin(site(({ effect }) => (effect === "write" && origin.mutations() === 1 ? new SessionChanged({ account: session.account }) : undefined)));
++        const answer = answerOf(yield* dispatcherOf(journal, origin.executor));
++        const refused = yield* answer(hello);
++        const [first] = yield* claimsNow(journal);
++        const repeated = yield* answer({ ...hello, repeatOf: first?.id ?? "" });
++        return { refused: short(refused), stored: [first?.state, first?.outcome], repeated: short(repeated), mutations: origin.mutations() };
++      }),
++    );
++    show("rejected repeated", seen);
++    expect(seen).toMatchObject({ stored: ["settled", "rejected"], repeated: { value: { text: "sent" } }, mutations: 2 });
++  });
++
++  test("a page repeat behind an open repeat", async () => {
++    const seen = await scratch((file) =>
++      runAt(
++        withStore(
++          file,
++          (journal) =>
++            Effect.gen(function* () {
++              const chain = yield* chainOf(journal);
++              const id = yield* chain.open("page_click");
++              const runner = makeRunner((sent) => Effect.succeed(sent === 2 ? { outcome: "maybe_committed" } : { outcome: "committed", value: { sent } }));
++              yield* runner.act(chain, click(id, id));
++              const first = (yield* journal.claims)[0]?.id ?? "";
++              yield* runner.act(chain, { ...click(id, first), repeatOf: first });
++              const open = (yield* journal.claims).find(({ repeatOf }) => repeatOf === first)?.id ?? "";
++              const again = yield* runner.act(chain, { ...click(id, open), repeatOf: first });
++              const other = yield* runner.act(chain, { ...click(id, open, "#other"), repeatOf: open });
++              return { again, other, open, sends: runner.sends() };
++            }),
++          { generation: "fresh" },
++        ),
++      ),
++    );
++    show("page behind an open repeat", seen);
++    expect(seen.sends).toBe(2);
++  });
++});
