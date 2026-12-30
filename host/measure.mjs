@@ -76,11 +76,11 @@ const policy = (value) => {
 
 const chromeFile = { linux: "/opt/google/chrome/chrome", win32: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", darwin: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" }[system];
 let count = 0;
-const startChrome = async (before = () => {}, folder) => {
+const startChrome = async (before = () => {}, folder, file = chromeFile, registering = register) => {
   const profile = join(work, `profile ${++count}`);
   mkdirSync(profile);
   before(profile);
-  const child = spawn(chromeFile, [`--user-data-dir=${profile}`, "--remote-debugging-pipe", "--enable-unsafe-extension-debugging", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update", "--disable-sync", ...(system === "linux" ? ["--no-sandbox"] : []), ...(system === "darwin" ? ["--use-mock-keychain"] : []), "--window-size=900,600", "about:blank"], { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
+  const child = spawn(file, [`--user-data-dir=${profile}`, "--remote-debugging-pipe", "--enable-unsafe-extension-debugging", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update", "--disable-sync", ...(system === "linux" ? ["--no-sandbox"] : []), ...(system === "darwin" ? ["--use-mock-keychain"] : []), "--window-size=900,600", "about:blank"], { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
   let errors = "";
   child.stderr.setEncoding("utf8").on("data", (c) => (errors += c));
   let n = 0;
@@ -108,7 +108,7 @@ const startChrome = async (before = () => {}, folder) => {
       child.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
     });
   const { id } = await send("Extensions.loadUnpacked", { path: extension });
-  register(profile, id, folder);
+  registering(profile, id, folder);
   let worker;
   for (let i = 0; i < 200 && !worker; i++) {
     worker = (await send("Target.getTargets")).targetInfos.find((t) => t.type === "service_worker" && t.url.includes(id));
@@ -317,8 +317,193 @@ const throughLink = async () => {
   }
 };
 
+const failure = async (chrome) => {
+  await chrome.ev("open()");
+  for (let i = 0; i < 40; i++) {
+    const seen = await chrome.ev("seen");
+    if (seen.some((e) => e.gone !== undefined)) return { seen: seen.at(-1).gone, processes: ours(list()).length };
+    await delay(100);
+  }
+  return { seen: "connected", processes: ours(list()).length };
+};
+const attempt = async (what, act, ...how) => {
+  let chrome;
+  try {
+    chrome = await startChrome(...how);
+    await act(chrome);
+  } catch (e) {
+    say("STOPPED", what, String(e), chrome?.errors() ?? "");
+    process.exitCode = 1;
+  } finally {
+    if (chrome) await end(chrome);
+  }
+};
+const removal = async (what, chrome, steps) => {
+  await chrome.ev("keep()");
+  for (let i = 0; i < 100 && !ours(list()).some((p) => p.line.includes("ownmcp-engine")); i++) await delay(100);
+  say("REMOVAL", what, "before", ours(list()).map(short));
+  const began = Date.now();
+  for (const [name, step] of steps) say("REMOVAL", what, name, String(await step()).slice(0, 200), `${Date.now() - began} ms`);
+  for (const second of [1, 5, 30]) {
+    await delay(Math.max(0, began + second * 1000 - Date.now()));
+    say("REMOVAL", what, `after ${second} s`, ours(list()).map(short), await chrome.ev("({ tries, last: seen.at(-1)?.gone })"));
+  }
+  await chrome.ev("leave()");
+};
+const placesOnWindows = async () => {
+  const key = `HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${name}`;
+  const small = "C:\\Windows\\SysWOW64\\reg.exe";
+  const folder = join(work, "installed folder");
+  const beside = join(folder, `${name}.json`);
+  const copy = () => {
+    mkdirSync(folder, { recursive: true });
+    for (const file of ["probe-host.exe", "ownmcp-engine.exe"]) if (!existsSync(join(folder, file))) copyFileSync(join(app, file), join(folder, file));
+  };
+  const asSetup = (_, id) => {
+    copy();
+    writeFileSync(beside, JSON.stringify({ name, description: "Probe", path: "probe-host.exe", type: "stdio", allowed_origins: [`chrome-extension://${id}/`] }));
+    say("WRITTEN", run(small, ["add", key, "/ve", "/t", "REG_SZ", "/d", beside, "/f"]));
+    for (const view of ["64", "32"]) say("VIEW", view, run("reg", ["query", key, "/ve", `/reg:${view}`]).replace(/\s+/g, " "));
+  };
+  await attempt("the 32-bit value", async (chrome) => {
+    say("CHROME", (await chrome.send("Browser.getVersion")).product);
+    say("FOUND", "Chrome, written by a 32-bit program, relative path", chain(await connected(chrome)));
+  }, undefined, undefined, undefined, asSetup);
+  await attempt("Edge", async (edge) => {
+    say("CHROME", (await edge.send("Browser.getVersion")).product);
+    say("FOUND", "Edge without a key of its own", await failure(edge), chain(ours(list())));
+  }, undefined, undefined, "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", asSetup);
+  const remove = () => run("reg", ["delete", key, "/f"]);
+  const kill = () => powershell(`Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '*\\installed folder\\*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $_.Name }`);
+  const erase = async () => {
+    for (let i = 0; i < 50; i++) {
+      try {
+        rmSync(folder, { recursive: true });
+        return `gone at try ${i + 1}`;
+      } catch (e) {
+        await delay(100);
+      }
+    }
+    return "HELD";
+  };
+  for (const [what, steps] of [["value first", [["value", remove], ["end", kill], ["files", erase]]], ["host first", [["end", kill], ["wait", () => delay(3000)], ["value", remove], ["files", erase]]]])
+    await attempt(what, (chrome) => removal(what, chrome, steps), undefined, undefined, undefined, asSetup);
+  const policies = "HKLM\\SOFTWARE\\Policies\\Google\\Chrome";
+  for (const [what, on, off] of [
+    ["no user hosts", ["add", policies, "/v", "NativeMessagingUserLevelHosts", "/t", "REG_DWORD", "/d", "0", "/f"], ["delete", policies, "/v", "NativeMessagingUserLevelHosts", "/f"]],
+    ["this name is blocked", ["add", `${policies}\\NativeMessagingBlocklist`, "/v", "1", "/t", "REG_SZ", "/d", name, "/f"], ["delete", `${policies}\\NativeMessagingBlocklist`, "/f"]],
+  ]) {
+    say("POLICY", what, run("reg", on));
+    await attempt(what, async (chrome) => say("POLICY", what, await failure(chrome)), undefined, undefined, undefined, asSetup);
+    run("reg", off);
+  }
+  remove();
+};
+const placesOnLinux = async () => {
+  const root = join(work, "package");
+  const etc = "/etc/opt/chrome/native-messaging-hosts";
+  const pack = (id) => {
+    for (const folder of ["DEBIAN", "usr/bin", etc.slice(1)]) mkdirSync(join(root, folder), { recursive: true });
+    writeFileSync(join(root, "DEBIAN/control"), "Package: probe-host\nVersion: 1\nArchitecture: amd64\nMaintainer: Probe <probe@example.org>\nDescription: Probe\n");
+    copyFileSync(join(code, "apps/desktop/src-tauri/linux/postrm"), join(root, "DEBIAN/postrm"));
+    for (const file of ["probe-host", "ownmcp-engine"]) copyFileSync(join(app, file), join(root, "usr/bin", file));
+    writeFileSync(join(root, etc, `${name}.json`), JSON.stringify({ name, description: "Probe", path: "/usr/bin/probe-host", type: "stdio", allowed_origins: [`chrome-extension://${id}/`] }));
+    run("chmod", ["-R", "u=rwX,go=rX", root]);
+    run("chmod", ["755", join(root, "DEBIAN/postrm"), join(root, "usr/bin/probe-host"), join(root, "usr/bin/ownmcp-engine")]);
+    say("PACKAGE", run("dpkg-deb", ["--root-owner-group", "-b", root, join(work, "probe.deb")]), run("sudo", ["dpkg", "-i", join(work, "probe.deb")]).slice(-100));
+  };
+  const drop = () => run("sudo", ["dpkg", "-r", "probe-host"]);
+  await attempt("the package", async (chrome) => {
+    say("CHROME", (await chrome.send("Browser.getVersion")).product);
+    say("FOUND", "Chrome with a data folder of its own, file under /etc", chain(await connected(chrome)));
+    await chrome.ev("shut()");
+    await removal("dpkg -r", chrome, [["dpkg", drop]]);
+    say("REMOVAL", "files", existsSync(join(etc, `${name}.json`)), existsSync("/usr/bin/probe-host"), existsSync("/usr/bin/ownmcp-engine"));
+  }, undefined, undefined, undefined, (_, id) => pack(id));
+  const managed = "/etc/opt/chrome/policies/managed";
+  for (const [what, value] of [["no user hosts", { NativeMessagingUserLevelHosts: false }], ["this name is blocked", { NativeMessagingBlocklist: [name] }]]) {
+    writeFileSync(join(work, "policy.json"), JSON.stringify(value));
+    say("POLICY", what, run("sudo", ["install", "-D", "-m", "644", join(work, "policy.json"), join(managed, "probe.json")]));
+    await attempt(what, async (chrome) => say("POLICY", what, "host of the user", await failure(chrome)));
+    await attempt(what, async (chrome) => say("POLICY", what, "host of the system", await failure(chrome)), undefined, undefined, undefined, (_, id) => pack(id));
+    drop();
+  }
+  run("sudo", ["rm", join(managed, "probe.json")]);
+};
+const placesOnMac = async () => {
+  const source = join(work, "where.c");
+  writeFileSync(source, '#include <mach-o/dyld.h>\n#include <stdio.h>\n#include <stdlib.h>\nint main(void) { char path[4096]; unsigned size = sizeof path; _NSGetExecutablePath(path, &size); FILE *out = fopen("/tmp/probe-where", "w"); fputs(path, out); fclose(out); return 0; }\n');
+  const bundle = (parent) => {
+    const made = join(parent, "Probe.app");
+    const inside = join(made, "Contents", "MacOS");
+    mkdirSync(inside, { recursive: true });
+    writeFileSync(join(made, "Contents", "Info.plist"), '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>where</string><key>CFBundleIdentifier</key><string>dev.example.probe</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/></dict></plist>');
+    say("BUILD", run("cc", [source, "-o", join(inside, "where")]));
+    for (const file of ["probe-host", "ownmcp-engine"]) copyFileSync(join(app, file), join(inside, file));
+    say("SIGN", run("codesign", ["--force", "--deep", "--sign", "-", made]));
+    return made;
+  };
+  const mark = (file) => run("xattr", ["-r", "-w", "com.apple.quarantine", "0081;67000000;Safari;", file]);
+  const downloads = join(homedir(), "Downloads");
+  const downloaded = bundle(downloads);
+  const opened = async (what, file) => {
+    rmSync("/tmp/probe-where", { force: true });
+    const said = run("open", ["-n", file], 20000);
+    for (let i = 0; i < 100 && !existsSync("/tmp/probe-where"); i++) await delay(100);
+    say("OPENED", what, existsSync("/tmp/probe-where") ? readFileSync("/tmp/probe-where", "utf8") : "NO START", said);
+  };
+  await opened("downloads, no mark", downloaded);
+  mark(downloaded);
+  say("MARK", run("xattr", ["-l", downloaded]), run("spctl", ["--status"]));
+  await opened("downloads, quarantine", downloaded);
+  const file = join(downloaded, "Contents", "MacOS", "probe-host");
+  const at = (path) => (profile, id) => {
+    const folder = join(profile, "NativeMessagingHosts");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, `${name}.json`), JSON.stringify({ name, description: "Probe", path, type: "stdio", allowed_origins: [`chrome-extension://${id}/`] }));
+  };
+  await attempt("quarantined bundle", async (chrome) => {
+    say("CHROME", (await chrome.send("Browser.getVersion")).product);
+    const seen = await failure(chrome);
+    say("FOUND", "Chrome starts the launcher of a quarantined bundle", seen, ours(list()).map((p) => p.line));
+  }, undefined, undefined, undefined, at(file));
+  const image = join(work, "probe.dmg");
+  const holder = join(work, "image");
+  mkdirSync(holder);
+  bundle(holder);
+  say("IMAGE", run("hdiutil", ["create", "-srcfolder", holder, "-volname", "Probe", "-format", "UDZO", image], 120000).slice(-120));
+  mark(image);
+  say("IMAGE", run("hdiutil", ["attach", "-nobrowse", image], 60000).slice(-120));
+  await opened("disk image with a mark", "/Volumes/Probe/Probe.app");
+  say("IMAGE", run("hdiutil", ["detach", "/Volumes/Probe", "-force"]).slice(-120));
+  await attempt("trash", async (chrome) => {
+    await connected(chrome);
+    say("TRASH", "before", ours(list()).map((p) => p.line));
+    const trash = join(homedir(), ".Trash", "Probe.app");
+    say("TRASH", run("mv", [downloaded, trash]));
+    for (const second of [1, 5, 10]) {
+      await delay(second === 1 ? 1000 : 4500);
+      say("TRASH", `after about ${second} s`, ours(list()).map((p) => p.line));
+    }
+    say("TRASH", "a new try", await failure(chrome));
+    rmSync(trash, { recursive: true, force: true });
+  }, undefined, undefined, undefined, at(file));
+  const managed = "/Library/Managed Preferences";
+  for (const [what, setting, value] of [["no user hosts", "NativeMessagingUserLevelHosts", ["-bool", "false"]], ["this name is blocked", "NativeMessagingBlocklist", ["-array", name]]]) {
+    run("sudo", ["mkdir", "-p", managed]);
+    say("POLICY", what, run("sudo", ["defaults", "write", `${managed}/com.google.Chrome`, setting, ...value]), run("sudo", ["killall", "cfprefsd"]));
+    await delay(2000);
+    await attempt(what, async (chrome) => say("POLICY", what, await failure(chrome)));
+    run("sudo", ["rm", `${managed}/com.google.Chrome.plist`]);
+    run("sudo", ["killall", "cfprefsd"]);
+  }
+  rmSync(downloaded, { recursive: true, force: true });
+};
+
 try {
-  if (part === "events") {
+  if (part === "places") {
+    await (windows ? placesOnWindows() : system === "darwin" ? placesOnMac() : placesOnLinux());
+  } else if (part === "events") {
     await look("default");
     if (system === "darwin") await throughLink();
     for (const way of windows ? ["1", "0"] : ["only way"]) {

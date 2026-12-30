@@ -9,3 +9,18 @@ globalThis.open = () => {
 };
 globalThis.sendOf = (size) => { port.postMessage("x".repeat(size - 2)); return true; };
 globalThis.shut = () => { port.disconnect(); return true; };
+globalThis.tries = 0;
+globalThis.kept = false;
+globalThis.keep = () => {
+  kept = true;
+  tries = 0;
+  const again = () => {
+    if (!kept) return;
+    tries += 1;
+    open();
+    port.onDisconnect.addListener(() => setTimeout(again, 1000));
+  };
+  again();
+  return true;
+};
+globalThis.leave = () => { kept = false; port?.disconnect(); return true; };
