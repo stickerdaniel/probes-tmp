@@ -21,7 +21,7 @@ jobs:
       group: slot-linux-8
       queue: max
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { repository: ownmcp/ownmcp, ref: fix/start-limit, persist-credentials: false }
@@ -73,8 +73,8 @@ jobs:
       - name: Planted faults
         run: |
           missed=0
-          for fault in no-limit no-end-after-the-second lock-kept limit-after-the-window; do
-            git checkout -q apps/desktop/src-tauri/src/main.rs
+          for fault in no-limit no-end-after-the-second lock-kept limit-after-the-window own-browser-kept every-browser-ended; do
+            git checkout -q apps/desktop/src-tauri/src
             test=$(python "$RUNNER_TEMP/probe/faults-limit.py" "$fault" | tr -d '\r')
             code=0
             (cd apps/desktop && timeout 400 cargo test --locked -p ownmcp --features custom-protocol --test explorer -- "$test") > "$fault.log" 2>&1 || code=$?
