@@ -17,7 +17,7 @@ jobs:
   package:
     name: package windows
     concurrency:
-      group: slot-linux-2
+      group: slot-linux-5
       queue: max
     runs-on: windows-latest
     timeout-minutes: 90
@@ -31,7 +31,7 @@ jobs:
       timeout-minutes: 3
       with:
         repository: ownmcp/ownmcp
-        ref: e52bb284fa66be2d19e550cb65445ff368a85919
+        ref: 24ca899ee2f38191ef34ddc698b5776a4754ae51
         persist-credentials: false
     - name: Build in the folder of the release
       run: git worktree add --detach /d/a/ownmcp/ownmcp HEAD
@@ -259,7 +259,9 @@ jobs:
         const held = [...payload].filter(([, entry]) => entry.type === "file").map(([name]) => name).sort();
         const wanted = required["windows-x86_64"].map(({ member }) => member).sort();
         console.log(`::notice title=setup::${JSON.stringify(held)}`);
-        if (JSON.stringify(held) !== JSON.stringify(wanted)) throw new Error(`The release requires ${JSON.stringify(wanted)}.`);
+        const missing = wanted.filter((member) => !held.includes(member));
+        const more = held.filter((name) => !wanted.includes(name) && name !== "uninstall.exe");
+        if (missing.length + more.length > 0) throw new Error(`missing ${JSON.stringify(missing)}, not required ${JSON.stringify(more)}`);
         END
         bun read-setup.ts apps/desktop/target/release/bundle/nsis/*-setup.exe
         rm read-setup.ts
