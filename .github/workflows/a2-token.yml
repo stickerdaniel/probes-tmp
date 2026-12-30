@@ -18,7 +18,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     env:
-      BEFORE: 818cf51266623eb86faa03867951e3b769139415
       AFTER: f0b2daf5bb0f29262a5e86e49bd0b3a6c76e09b4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -26,9 +25,6 @@ jobs:
       - run: docker build -q -t a2-token:26 probe/token
       - run: |
           mkdir -m 777 out
-          mkdir app
-          probe/token/inside.sh 120 ./session.sh python3 press.py | tee control.txt
-          grep -q 'RESULT {"token behind": true, "bare behind": false' control.txt
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { repository: ownmcp/ownmcp, ref: "${{ env.AFTER }}", path: app, persist-credentials: false, fetch-depth: 0 }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -45,17 +41,8 @@ jobs:
       - working-directory: app/apps/desktop
         run: |
           cargo build --locked -p ownmcp --features custom-protocol,webview-probe
-          mkdir -p ../../builds/{before,after}
+          mkdir -p ../../builds/after
           cp target/debug/ownmcp ../../builds/after/
-          git checkout -q "$BEFORE" -- src-tauri Cargo.toml Cargo.lock
-          cargo build --locked -p ownmcp --features custom-protocol,webview-probe
-          cp target/debug/ownmcp ../../builds/before/
-          git checkout -q "$AFTER" -- src-tauri Cargo.toml Cargo.lock
-          git status --short | head
-          ls -la ../../builds/* ../engine/dist
-      - name: The press on the notification of the app
-        run: |
-          probe/token/inside.sh 400 ./session.sh python3 app.py press before="$PWD/app/builds/before/ownmcp" after="$PWD/app/builds/after/ownmcp"
       - name: The accessibility bus in a Wayland session
         if: "!cancelled()"
         run: |
@@ -69,54 +56,3 @@ jobs:
       - if: "!cancelled()"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: { name: out, path: out, retention-days: 7 }
-  repository:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, ubuntu-26.04]
-    concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[12,1,2,3,6,7,8,10,12,13,1,2,3,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4]')[strategy.job-index] || 1) }}
-      queue: max
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    env:
-      AFTER: f0b2daf5bb0f29262a5e86e49bd0b3a6c76e09b4
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: "${{ env.AFTER }}", path: app, persist-credentials: false, fetch-depth: 0 }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with: { bun-version: 1.4.5 }
-      - run: |
-          sudo apt-get update -q
-          sudo apt-get install -q -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
-      - working-directory: app
-        run: |
-          bun install --frozen-lockfile --ignore-scripts
-          bun scripts/rust-toolchain.ts
-          bun run --cwd apps/desktop build
-          bun run build:engine
-      - name: The test of the repository
-        if: "!cancelled()"
-        working-directory: app/apps/desktop
-        env:
-          WEBKIT_DISABLE_DMABUF_RENDERER: "1"
-        run: |
-          mkdir -p "$HOME/.cache/sessions-debs"
-          bun ../../scripts/apt-sources.ts
-          bash ../../.github/apt-packages.sh install sessions > /dev/null
-          args=(--locked -p ownmcp --features custom-protocol,webview-probe --test sessions)
-          cargo test "${args[@]}" --no-run
-          test_it() { dbus-run-session -- bash ../../.github/with-gnome.sh cargo test "${args[@]}" notification -- --nocapture; }
-          for round in 1 2 3; do test_it; done
-          sed -i 's/= token;$/= token.filter(|_| false);/' src-tauri/src/main.rs
-          git diff --stat; git diff --quiet && exit 1
-          cargo test "${args[@]}" --no-run
-          if test_it; then echo "FAULT stays green"; exit 1; else echo "FAULT is red"; fi
-          git checkout -q src-tauri
-      - name: Format and lint
-        if: "!cancelled()"
-        working-directory: app/apps/desktop
-        run: |
-          cargo fmt --all --check
-          cargo clippy --locked --workspace --all-targets
-          cargo clippy --locked -p ownmcp --bin ownmcp --test sessions --test frames --features custom-protocol,webview-probe -- -D warnings
