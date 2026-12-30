@@ -39,7 +39,7 @@ FAULTS = [
     ("6 leaves out the number of the format", [(STORE, '          yield* put(sql, "format", "", format);\n', "")], SAVED, "saves its format with its first key"),
     ("6 takes keys without a number as current", [(STORE, "migrationPath(formats, format ?? 0)", "migrationPath(formats, format ?? formats.writes)")], SAVED, "without a number"),
     ("7 deletes the folder of Chrome alone", [(ERASERS, "ids.has(row.integration)", "false")], DELETION, "alone leaves its messages"),
-    ("7 forgets that a session is left", [(ERASERS, "(hasSession ? session.present(scope) : Effect.succeed(false))", "Effect.succeed(hasSession && false)")], DELETION, "is named as open"),
+    ("7 forgets that a session is left", [(ERASERS, "(isBridge ? bridge.present(scope) : Effect.succeed(false))", "Effect.succeed(isBridge && false)")], DELETION, "is named as open"),
     ("8 holds a file whose key is gone", [(STORE, 'looked.failure.reason === "KeyMissing" ? 0', 'looked.failure.reason === "KeyMissing" && false ? 0')], DELETION, "in a file whose key is gone"),
     ("8 asks for the file of a deleted class", [(STORE, "entry.isDirectory() && existsSync(fileOf(store, entry.name)) ? [", "entry.isDirectory() ? ["), (STORE, "          : [],\n", '          : [{ store, generation: "g1", file: fileOf(store, "g1") }],\n'), (STORE, 'looked.failure.reason === "KeyMissing" ? 0', 'looked.failure.reason === "KeyMissing" && false ? 0')], DELETION, "after the messages"),
     ("8 names a locked key store as a broken file", [(STORE, '!== "Ready") return yield* new ClassHeld({ cause: "locked" })', '!== "Ready") return yield* new ClassHeld({ cause: "fileError" })')], DELETION, "is held as locked"),
@@ -69,14 +69,21 @@ FAULTS = [
     ("20 records no failed deletion", [("apps/engine/src/daemon.ts", "    yield* Effect.exit(endSessions);\n", ""), ("apps/engine/src/daemon.ts", "    for (const account of yield* fence.erasures) yield* Effect.exit(finish(account));\n", "")], DELETION, "behind a locked key store fails, and deletes the session at the next start"),
     ("20 deletes the session at a pause", [(LIFECYCLE, "rest: lease.rest,", "rest: (account) => Effect.andThen(lease.rest(account), Effect.ignore(stores.endSession(account))),")], DELETION, "keeps its session"),
     ("19 opens a newer format as readable", [(STORE, "if (Result.isFailure(steps)) return yield* new SessionClosed", "if (Result.isFailure(steps)) return [];\n      if (Result.isFailure(steps)) return yield* new SessionClosed")], SAVED, "of a newer app"),
-    ("21 deletes without the list of bridges", [(ERASERS, "bridgeAccounts(registry, ids)", "bridgeAccounts(registry, new Set())")], DELETION, "alone leaves its messages"),
-    ("21 disconnects without the list of bridges", [("apps/engine/src/platform.ts", "(yield* Bridges).ids", "new Set<string>()")], CONNECTED, "the other account keeps its own"),
-    ("21 lists no bridge of a folder", [(CONNECTIONS, "bridgeStops(lock.mappings, folderBridges.keys())", "bridgeStops(lock.mappings)")], CONNECTED, "as one of the release does"),
-    ("21 lists no bridge of the lock", [(CONNECTIONS, "bridgeStops(lock.mappings, folderBridges.keys())", "bridgeStops([], folderBridges.keys())")], CONNECTED, "the other account keeps its own"),
-    ("21 keeps every session in memory", [(CONNECTIONS, "connected === undefined ? keptInMemory(account) :", "keptInMemory(account) ??")], CONNECTED, "after the end of the engine"),
-    ("21 saves a sign-in on the disk", [(CONNECTIONS, "connected === undefined ? keptInMemory(account) :", "")], CONNECTED, "session of a sign-in in memory"),
-    ("21 keeps a forgotten sign-in", [(CONNECTIONS, "void signingIn.delete(account)", "undefined")], CONNECTED, "session of a sign-in in memory"),
+    ("21 deletes without the list of bridges", [(ERASERS, "bridgeAccounts(installation, registry, ids)", "bridgeAccounts(installation, registry, new Set())")], DELETION, "alone leaves its messages"),
+    ("21 disconnects without the list of bridges", [("apps/engine/src/platform.ts", "(yield* Bridges).ids", "new Set<string>()")], CONNECTED, "also without its private folder"),
+    ("21 lists no bridge of a folder", [(CONNECTIONS, "(yield* folderBridgesIn(installation)).keys()", "[]")], CONNECTED, "in a development run alone"),
+    ("21 lists no bridge of the lock", [(CONNECTIONS, "bridgeStops(lock.mappings, (yield* Dev", "bridgeStops([], (yield* Dev")], CONNECTED, "also without its private folder"),
+    ("21 keeps every session in memory", [(CONNECTIONS, "connected === undefined ? keptInMemory(known) :", "keptInMemory(known) ??")], CONNECTED, "after the end of the engine"),
+    ("21 saves a sign-in on the disk", [(CONNECTIONS, "connected === undefined ? keptInMemory(known) :", "")], CONNECTED, "session of a sign-in in memory"),
+    ("21 keeps the memory of an ended sign-in", [(CONNECTIONS, "keptInMemory(known)", "keptInMemory(stops)")], CONNECTED, "session of a sign-in in memory"),
     ("21 starts a bridge without formats", [(CONNECTIONS, "readable === undefined ? withoutFormat :", "readable === undefined ? memoryKeeper().keeper :")], CONNECTED, "bridge that declares none"),
+    ("22 leaves the private folder", [(ERASERS, "fs.rm(folder, { recursive: true, force: true, maxRetries: 10 })", "Promise.resolve()")], CONNECTED, "loses its private folder with the class browser"),
+    ("22 forgets that the private folder is left", [(ERASERS, "(length > 0 ? Effect.succeed(true) : session.present(scope))", "(length > Infinity ? Effect.succeed(true) : session.present(scope))")], CONNECTED, "loses its private folder with the class browser"),
+    ("23 asks the list of bridges alone", [(ERASERS, "return fence !== undefined &&", "return fence === undefined && fence !== undefined &&")], CONNECTED, "no longer there"),
+    ("24 tries no unwritten deletion again", [("apps/engine/src/account-data.ts", "      yield* Effect.forEach(yield* stores.sessionsLeft, ended);\n", "")], DELETION, "cannot be written down"),
+    ("25 lists a folder in every run", [(CONNECTIONS, "(yield* Development) ?", "(yield* Development) || true ?")], CONNECTED, "in a development run alone"),
+    ("26 leaves old pages to a reader", [(STORE, "return log?.busy === 0 ?", "return log !== undefined ?")], DELETION, "is held while a reader"),
+    ("27 leaves the session of a replaced store", [(STORE, "store !== null && !lifetimes", "store === null && !lifetimes")], DELETION, "in a replaced store"),
     ("21 reads no formats of a folder", [(CONNECTIONS, "yield* folderFormats(development)", "formats[bridge]")], CONNECTED, "as one of the release does"),
 ]
 
@@ -102,7 +109,7 @@ def planted(root, changes):
 
 def main():
     root = pathlib.Path(sys.argv[1]).resolve()
-    chosen = FAULTS[int(sys.argv[2])::int(sys.argv[3])]
+    chosen = [fault for fault in FAULTS if len(sys.argv) < 3 or sys.argv[2] in fault[0]]
     for _, changes, _, _ in chosen:
         planted(root, changes)
     if "--check" in sys.argv:
