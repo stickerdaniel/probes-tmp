@@ -27,9 +27,10 @@ const engine = async (limit: string) => {
   fs.writeFileSync(log, "");
   const env: Environment = { ...isolatedEnvironment(), OWNMCP_HELD_LOG: log, PING_LIMIT: limit };
   folders.push(place, env["HOME"] ?? place);
-  const child = kept(Bun.spawn([process.execPath, ...fixture, "daemon", "--supervised"], { env, stdin: "pipe", stdout: "pipe", stderr: "ignore" }));
+  const child = kept(Bun.spawn([process.execPath, ...fixture, "daemon", "--supervised"], { env, stdin: "pipe", stdout: "pipe", stderr: Bun.file(path.join(place, "stderr.txt")) }));
   const { value } = await child.stdout.getReader().read();
-  if (!new TextDecoder().decode(value).startsWith("ready ")) throw new Error("The engine is not ready.");
+  const first = new TextDecoder().decode(value);
+  if (!first.startsWith("ready ")) throw new Error(`The engine is not ready: ${JSON.stringify(first)}, exit ${await Promise.race([child.exited, Bun.sleep(5_000)])}, ${fs.readFileSync(path.join(place, "stderr.txt"), "utf8").slice(-400)}`);
   const seen = () => fs.readFileSync(log, "utf8").split("\n").filter(Boolean);
   return { env, child, target: childTarget(env["HOME"] ?? ""), seen, opened: (count: number) => until(async () => seen().length >= count, 60_000, `Call ${count}`) };
 };
@@ -125,7 +126,7 @@ const cases: Array<readonly [string, (limit: string) => Promise<object>]> = [
 ];
 
 const began = performance.now();
-const chosen = cases.filter(([name]) => only === undefined || name.includes(only));
+const chosen = cases.filter(([name]) => only === undefined || new RegExp(only).test(name));
 for (const limit of limits) {
   const results = await Promise.all(chosen.map(async ([name, run]) => [name, await run(limit).catch((error: unknown) => ({ error: String(error) }))] as const));
   console.log(`\n### limit ${limit}, ${process.platform}`);
