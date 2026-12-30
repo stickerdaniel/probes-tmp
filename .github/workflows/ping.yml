@@ -13,7 +13,7 @@ defaults:
 jobs:
   stall:
     concurrency:
-      group: slot-linux-3
+      group: slot-linux-10
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ownmcp/ownmcp
-          ref: 01404ba7939e8e08a0ad860439a55b9a5ac183b0
+          ref: 5918a07e9d55328781185bc1d93341eab619e732
           fetch-depth: 0
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -42,34 +42,3 @@ jobs:
       - name: Tests
         if: success() || failure()
         run: bun run test ./packages/actions ./apps/engine/src/rpc.test.ts ./apps/engine/src/stop-answer.test.ts
-  ready:
-    concurrency:
-      group: slot-linux-4
-      queue: max
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ownmcp/ownmcp
-          ref: a0dc5352aba119138ef7fd96c3ed24596d1ac7b2
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with:
-          bun-version: 1.4.5
-      - name: Build the native parts
-        run: |
-          bun install --frozen-lockfile --ignore-scripts
-          bun packages/sqlcipher/build.ts build
-          bun packages/icu/build.ts fetch
-          bun packages/icu/build.ts build
-      - name: Quick checks
-        if: success() || failure()
-        run: |
-          end=0
-          for c in lint typecheck check:api check:boundaries check:desktop; do bun run $c >out.txt 2>&1 && echo "ok $c" || { echo "RED $c"; tail -40 out.txt; end=1; }; done
-          rm out.txt; exit $end
-      - name: Tests
-        if: success() || failure()
-        run: bun run test ./apps/engine/test/engine-lines.test.ts ./apps/engine/test/tailscale-route/switch-ends.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/faces.test.ts ./apps/engine/src/recipes.test.ts ./apps/engine/src/shell-control.test.ts ./apps/engine/src/stop-answer.test.ts ./apps/engine/src/supervised.test.ts ./apps/engine/src/uncaught.test.ts
