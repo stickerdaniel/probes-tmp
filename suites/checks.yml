@@ -43,6 +43,10 @@ jobs:
           bun-version-file: code/package.json
       - run: bun install --frozen-lockfile --ignore-scripts
         working-directory: code
+      - name: Install the system packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends openbox xvfb x11-utils xdotool xauth > /dev/null
       - name: Name the inputs of the native packages
         id: native
         working-directory: code
