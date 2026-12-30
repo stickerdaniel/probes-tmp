@@ -2,11 +2,11 @@ name: extension installed
 on:
   push:
     branches:
-    - probe/ownmcp-extension-installed
+    - probe/ownmcp-extension-installed-2
 permissions:
   contents: read
 concurrency:
-  group: probe/ownmcp-extension-installed
+  group: probe/ownmcp-extension-installed-2
   cancel-in-progress: true
 env:
   BUN_PIN: 1.4.5
@@ -21,7 +21,7 @@ jobs:
   windows:
     name: extension on windows
     concurrency:
-      group: slot-linux-6
+      group: slot-linux-9
       queue: max
     runs-on: windows-latest
     timeout-minutes: 75
@@ -35,7 +35,7 @@ jobs:
       timeout-minutes: 3
       with:
         repository: ownmcp/ownmcp
-        ref: f7efc93cd096208b066b30cd88be3db0c2065b41
+        ref: f28c7136a3e300bff33f26eb9232573b5fe52c02
         persist-credentials: false
     - name: Require the lockfile and an exact Bun pin
       run: |
@@ -293,7 +293,7 @@ jobs:
   linux:
     name: extension on linux
     concurrency:
-      group: slot-linux-11
+      group: slot-linux-10
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 75
@@ -307,7 +307,7 @@ jobs:
       timeout-minutes: 3
       with:
         repository: ownmcp/ownmcp
-        ref: f7efc93cd096208b066b30cd88be3db0c2065b41
+        ref: f28c7136a3e300bff33f26eb9232573b5fe52c02
         persist-credentials: false
     - name: Require the lockfile and an exact Bun pin
       run: |
@@ -579,7 +579,7 @@ jobs:
       timeout-minutes: 3
       with:
         repository: ownmcp/ownmcp
-        ref: f7efc93cd096208b066b30cd88be3db0c2065b41
+        ref: f28c7136a3e300bff33f26eb9232573b5fe52c02
         persist-credentials: false
     - name: Require the lockfile and an exact Bun pin
       run: |
