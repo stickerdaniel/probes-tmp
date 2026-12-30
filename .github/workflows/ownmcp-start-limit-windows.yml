@@ -18,7 +18,7 @@ defaults:
 jobs:
   fix:
     concurrency:
-      group: slot-linux-6
+      group: slot-linux-1
       queue: max
     runs-on: windows-latest
     timeout-minutes: 70
@@ -49,12 +49,19 @@ jobs:
       - name: Explorer tests without a fault
         if: always()
         working-directory: apps/desktop
-        run: cargo test --locked -p ownmcp --features custom-protocol --test explorer -- --nocapture
+        run: |
+          cargo test --locked -p ownmcp --features custom-protocol --test explorer -- --nocapture
+          cargo test --locked -p ownmcp --features custom-protocol --test explorer -- --nocapture
+      - name: Start right after the end of the app
+        if: always()
+        run: |
+          export APP="$(cygpath -w "$PWD/apps/desktop/target/debug/ownmcp.exe")"
+          bun "$RUNNER_TEMP/probe/start.ts" again 6
       - name: Planted faults
         if: always()
         run: |
           missed=0
-          for fault in own-browser-kept every-browser-ended; do
+          for fault in own-browser-kept every-browser-ended lock-kept no-limit no-end-after-the-second limit-after-the-window; do
             git checkout -q apps/desktop/src-tauri/src
             test=$(python "$RUNNER_TEMP/probe/faults-limit.py" "$fault" | tr -d '\r')
             code=0
@@ -65,10 +72,3 @@ jobs:
             if [ -n "$red" ]; then echo "::notice title=$fault::red: $red"; else echo "::error title=$fault::missed by $test, exit $code"; missed=1; fi
           done
           exit $missed
-      - name: Two minutes without the limit
-        if: always()
-        run: |
-          git checkout -q apps/desktop/src-tauri/src
-          (cd apps/desktop && cargo build --locked -p ownmcp --features custom-protocol)
-          export APP="$(cygpath -w "$PWD/apps/desktop/target/debug/ownmcp.exe")"
-          bun "$RUNNER_TEMP/probe/start.ts" patience 10

@@ -359,5 +359,25 @@ if (mode === "patience") {
   }
 }
 
+if (mode === "again") {
+  const env = { OWNMCP_TEST_WINDOW_WITHIN_MS: "600000" };
+  for (const waits of [false, true]) {
+    const rows: Record<string, number> = {};
+    for (let i = 0; i < 25; i++) {
+      await clean(false);
+      const first = start(["--background"], env);
+      await first.wait(60_000);
+      Bun.spawnSync(["taskkill.exe", "/F", "/T", "/PID", String(first.child.pid)]);
+      const left = webviews().length;
+      while (waits && webviews().length > 0) await Bun.sleep(20);
+      const second = start(["--background"], env);
+      const ok = await second.wait(15_000);
+      const row = `${ok ? "stands" : second.child.exitCode === null ? "hangs" : `exit ${second.child.exitCode} ${second.lines.join(" ")}`.replace(/\d+: /g, "")}, browsers left ${left > 0}`;
+      rows[row] = (rows[row] ?? 0) + 1;
+    }
+    say(`start right after the end of the app, waits for its browsers ${waits}`, JSON.stringify(rows));
+  }
+}
+
 await clean(false);
 process.exit(0);
