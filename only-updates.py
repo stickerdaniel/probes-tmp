@@ -8,6 +8,6 @@ for line in ("  if (target.startup !== undefined) await startupCase(target, targ
     assert text.count(line) == 1, line
     text = text.replace(line, "")
 import re
-start = text.index("  await listedCase(target);\n"); end = text.index("  await setupByHandCase(target, setup);\n")
+start = text.index("  await connectedUpdateCase(target, setup);\n"); end = text.index("  await nativeHostUpdateCase(target, setup);\n")
 text = text[:start] + text[end:]
 p.write_text(text)
