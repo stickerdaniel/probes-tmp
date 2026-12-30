@@ -13,13 +13,13 @@ defaults:
 jobs:
   windows:
     concurrency:
-      group: slot-linux-7
+      group: slot-linux-5
       queue: max
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 90f092b908ee8ffff10b28a939d66f960eb71d7a, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 96cb6a62b7e529a2d7ed9caf6f3ac63f2a23116b, persist-credentials: false }
       - run: |
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
