@@ -1,0 +1,107 @@
+name: ownmcp coh feed-a
+on:
+  push:
+    branches: [probe/ownmcp-coh-feed-a]
+permissions:
+  contents: read
+concurrency:
+  group: ownmcp-coh-feed-a
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+jobs:
+  linux0:
+    name: linux 0
+    concurrency:
+      group: slot-linux-13
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: e4aa1f52df3453dd84a1c8e0ff7efd717136d610
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: test "$(git rev-parse HEAD)" = e4aa1f52df3453dd84a1c8e0ff7efd717136d610
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run lint
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run typecheck
+      - if: ${{ !cancelled() }}
+        run: |
+          bun scripts/check-boundaries-api.ts --write-api-reports; bun packages/format/schema.ts; git diff
+      - if: ${{ !cancelled() }}
+        run: |
+          git checkout . ; bun run check:boundaries
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run check:desktop
+  linux1:
+    name: linux 1
+    concurrency:
+      group: slot-linux-1
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: e4aa1f52df3453dd84a1c8e0ff7efd717136d610
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: test "$(git rev-parse HEAD)" = e4aa1f52df3453dd84a1c8e0ff7efd717136d610
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: ${{ !cancelled() }}
+        run: |
+          timeout 900 bun run test ./packages/contracts
+      - if: ${{ !cancelled() }}
+        run: |
+          timeout 900 bun run test ./apps/engine/src/events
+      - if: ${{ !cancelled() }}
+        run: |
+          timeout 900 bun run test ./apps/engine/test/stream
+      - if: ${{ !cancelled() }}
+        run: |
+          timeout 600 bun run test ./apps/engine/src/storage-actions.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/grant-generation.test.ts
