@@ -1,7 +1,7 @@
 name: ownmcp lane
 on:
   push:
-    branches: [probe/ownmcp-frame-suite]
+    branches: [probe/ownmcp-stores]
 permissions:
   contents: read
 concurrency:
@@ -16,12 +16,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "whole-suite-1", "os": "ubuntu-latest", "sha": "3715a9a609acafd44d09235bf4cbab257d4802d9", "native": true}
-          - {"name": "whole-suite-2", "os": "ubuntu-latest", "sha": "3715a9a609acafd44d09235bf4cbab257d4802d9", "native": true}
-          - {"name": "whole-suite-3", "os": "ubuntu-latest", "sha": "3715a9a609acafd44d09235bf4cbab257d4802d9", "native": true}
+          - {"name": "picture-static", "os": "ubuntu-latest", "sha": "23e8943a29c70a9fdc03c817dc3cbbbd80af5995", "native": false}
+          - {"name": "picture-linux", "os": "ubuntu-latest", "sha": "23e8943a29c70a9fdc03c817dc3cbbbd80af5995", "native": true}
+          - {"name": "picture-macos", "os": "macos-latest", "sha": "23e8943a29c70a9fdc03c817dc3cbbbd80af5995", "native": true}
+          - {"name": "picture-windows", "os": "windows-latest", "sha": "23e8943a29c70a9fdc03c817dc3cbbbd80af5995", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[12,13,1,2,3,4,5,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[5,6,1,9,10,11,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -59,5 +60,5 @@ jobs:
         env:
           REPO: ${{ github.workspace }}/repo
           PROBE: ${{ github.workspace }}/probe
-          BASE: "8ce8a740b5ae67ba0ccffde05440ddc247ceb274"
+          BASE: "5d907017689c2052e6f7f5aab27610ef7934b0ec"
         run: bash "$PROBE/jobs/${{ matrix.name }}.sh"
