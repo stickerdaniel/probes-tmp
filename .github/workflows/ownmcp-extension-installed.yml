@@ -35,7 +35,7 @@ jobs:
       timeout-minutes: 3
       with:
         repository: ownmcp/ownmcp
-        ref: 26eaedabeefc1239198004691770b4f2c3dccf61
+        ref: 8ad430a71420be77a2579cef8b947b3458b393c9
         persist-credentials: false
     - name: Require the lockfile and an exact Bun pin
       run: |
@@ -307,7 +307,7 @@ jobs:
       timeout-minutes: 3
       with:
         repository: ownmcp/ownmcp
-        ref: 26eaedabeefc1239198004691770b4f2c3dccf61
+        ref: 8ad430a71420be77a2579cef8b947b3458b393c9
         persist-credentials: false
     - name: Require the lockfile and an exact Bun pin
       run: |
@@ -565,7 +565,7 @@ jobs:
   macos:
     name: extension on macos
     concurrency:
-      group: slot-macos-2
+      group: slot-macos-1
       queue: max
     runs-on: macos-latest
     timeout-minutes: 75
@@ -579,7 +579,7 @@ jobs:
       timeout-minutes: 3
       with:
         repository: ownmcp/ownmcp
-        ref: 26eaedabeefc1239198004691770b4f2c3dccf61
+        ref: 8ad430a71420be77a2579cef8b947b3458b393c9
         persist-credentials: false
     - name: Require the lockfile and an exact Bun pin
       run: |
