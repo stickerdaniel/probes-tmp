@@ -51,6 +51,14 @@ class Suite(unittest.TestCase):
             self.assertEqual((done.returncode, [line.split()[0] for line in done.stdout.splitlines()]), (1, ["caught", "MISSED", "ABSENT"]))
             self.assertEqual((home / "code.txt").read_text(), "one two\n")
 
+    def test_plant_adds_the_words_of_a_fault_to_the_command(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = pathlib.Path(folder)
+            (home / "code.txt").write_text("one two\n")
+            (home / "faults.py").write_text("F = {'seen': ('code.txt', 'two', 'x', 'two', 'code.txt'), 'unseen': ('code.txt', 'two', 'x', 'one', 'code.txt')}")
+            done = subprocess.run([sys.executable, pathlib.Path("suites/plant.py").resolve(), "faults.py", "1/1", "grep", "-q"], cwd=folder, capture_output=True, text=True)
+            self.assertEqual([line.split()[0] for line in done.stdout.splitlines()], ["caught", "MISSED"])
+
     def test_refuses_a_branch_that_the_code_lacks(self):
         with self.assertRaises(suite.Refused):
             suite.commit_of("missing", "")
