@@ -113,11 +113,11 @@ const cases = {
     const outward = inward.toReversed();
     const here = (f) => existsSync(join(root, f));
     const steps = [
-      ...outward.map((file, k) => ({ at: `aside ${k}`, file: join(root, file), reached: () => existsSync(join(root, "put-back-1.cmd")) && olds().length === k && runOnce().length > 0 })),
-      ...inward.map((file, k) => ({ at: `in ${k}`, file: join(root, "new", file), reached: () => olds().length === 7 && inward.every((f, i) => here(f) === i < k) })),
-      { at: "after the last, then the logon", file: join(root, "put-back-1.cmd"), wanted: "v2", reached: () => olds().length === 7 && inward.every(here) },
-      { at: "after the last, then a setup that fails", file: join(root, "put-back-1.cmd"), wanted: "v2", fails: true, reached: () => olds().length === 7 && inward.every(here) },
-      ...inward.map((file, k) => ({ at: `back ${k}`, file: join(root, `${file}.1.old`), extra: join(root, "new", "ownmcp-desktop.exe"), back: true, reached: () => olds().length === 7 - k && existsSync(join(root, "new", "ownmcp-engine.exe")) && inward.every((f, i) => here(f) === i < k) })),
+      ...outward.map((file, k) => ({ at: `aside ${k}`, file: join(root, file), reached: () => existsSync(join(root, "ownmcp-put-back-1.cmd")) && olds().length === k && runOnce().length > 0 })),
+      ...inward.map((file, k) => ({ at: `in ${k}`, file: join(root, "ownmcp-new", file), reached: () => olds().length === 7 && inward.every((f, i) => here(f) === i < k) })),
+      { at: "after the last, then the logon", file: join(root, "ownmcp-put-back-1.cmd"), wanted: "v2", reached: () => olds().length === 7 && inward.every(here) },
+      { at: "after the last, then a setup that fails", file: join(root, "ownmcp-put-back-1.cmd"), wanted: "v2", fails: true, reached: () => olds().length === 7 && inward.every(here) },
+      ...inward.map((file, k) => ({ at: `back ${k}`, file: join(root, `${file}.1.old`), extra: join(root, "ownmcp-new", "ownmcp-desktop.exe"), back: true, reached: () => olds().length === 7 - k && existsSync(join(root, "ownmcp-new", "ownmcp-engine.exe")) && inward.every((f, i) => here(f) === i < k) })),
     ];
     let armed;
     for (const { at: step, file, reached, wanted = "v1", extra, fails, back: isBack } of steps) {
@@ -132,7 +132,7 @@ const cases = {
       child.kill(); for (const b of blockers) b.kill(); await delay(300);
       const between = files();
       const safe = marker("ownmcp-desktop.exe") === "ENOENT" || /^(1{7}|2{7})$/.test(between);
-      if (wanted === "v2") ps(`Set-ItemProperty '${at}' -Name 'OwnMCP put-back-1.cmd' -Value '${armed.replaceAll("'", "''")}'`);
+      if (wanted === "v2") ps(`Set-ItemProperty '${at}' -Name 'OwnMCP ownmcp-put-back-1.cmd' -Value '${armed.replaceAll("'", "''")}'`);
       const commands = runOnce().map((v) => v.split(" = ").slice(1).join(" = "));
       armed ||= commands[0];
       if (fails) {
@@ -145,7 +145,7 @@ const cases = {
         for (const command of commands) ps(`(New-Object -ComObject WScript.Shell).Run('${command.replaceAll("'", "''")}', 0, $true)`);
       }
       const back = await answers(wanted);
-      say("CUT", step, isReached ? "" : "NOT REACHED", between.replaceAll("ENOENT", "-"), safe ? "safe" : "MIXED", `commands ${commands.length}`, files(), back === wanted && files() === wanted[1].repeat(7) && runOnce().length === 0 ? "GOOD" : `WRONG ${back}`, readdirSync(root).filter((f) => /old$|cmd$|^new$/.test(f)));
+      say("CUT", step, isReached ? "" : "NOT REACHED", between.replaceAll("ENOENT", "-"), safe ? "safe" : "MIXED", `commands ${commands.length}`, files(), back === wanted && files() === wanted[1].repeat(7) && runOnce().length === 0 ? "GOOD" : `WRONG ${back}`, readdirSync(root).filter((f) => /old$|cmd$|^ownmcp-new$/.test(f)));
       clear();
       killAll(); await delay(200);
     }
@@ -154,10 +154,10 @@ const cases = {
     if (kind === "today") return;
     for (const then of ["the next logon", "a new setup"]) {
       await reset(kind); await app();
-      const last = holds(join(root, "new", "ownmcp-desktop.exe"), "ReadWrite");
+      const last = holds(join(root, "ownmcp-new", "ownmcp-desktop.exe"), "ReadWrite");
       const old = holds(join(root, "ownmcp.exe.1.old"), "ReadWrite");
       const done = await setup(`${kind}-2`, ...update);
-      const state = { files: files(), olds: olds(), rest: readdirSync(root).filter((f) => /cmd$|^new$/.test(f)), runOnce: runOnce().length };
+      const state = { files: files(), olds: olds(), rest: readdirSync(root).filter((f) => /cmd$|^ownmcp-new$/.test(f)), runOnce: runOnce().length };
       const again = await setup(`${kind}-2`, ...update);
       const later = { files: files(), olds: olds() };
       last.kill(); old.kill(); await delay(500);
@@ -171,7 +171,7 @@ const cases = {
   "a new file that nobody can flush": async (kind, name) => {
     if (kind === "today") return;
     await app();
-    const reader = holds(join(root, "new", "ownmcp-icu.dll"), "Read,Delete");
+    const reader = holds(join(root, "ownmcp-new", "ownmcp-icu.dll"), "Read,Delete");
     await report(kind, name, await setup(`${kind}-2`, ...update), "v1");
     reader.kill();
   },

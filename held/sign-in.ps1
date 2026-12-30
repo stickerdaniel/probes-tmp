@@ -25,7 +25,7 @@ if ($what -eq 'old') {
   Set-ItemProperty $run 'OwnMCP' "`"$([Environment]::GetFolderPath('LocalApplicationData'))\OwnMCP\ownmcp-desktop.exe`" --background"
 }
 if ($what -eq 'new') { Start-Process C:\signin\draft-2.exe '/S /UPDATE /R /ARGS --background' -Wait }
-if ($what -eq 'arm') { Set-ItemProperty $run 'OwnMCP put-back-1.cmd' (Get-Content C:\signin\armed.txt -Raw).Trim() }
+if ($what -eq 'arm') { Set-ItemProperty $run 'OwnMCP ownmcp-put-back-1.cmd' (Get-Content C:\signin\armed.txt -Raw).Trim() }
 $key = Get-Item $run
 $key.GetValueNames() | ForEach-Object { "$_ = $($key.GetValue($_))" } | Set-Content "C:\signin\run-$what.txt"
 '@ | Set-Content "$out\as-signer.ps1"
@@ -47,8 +47,8 @@ Set-ItemProperty 'HKCU:\Software\Microsoft\Terminal Server Client' Authenticatio
 cmdkey /generic:TERMSRV/127.0.0.2 /user:"$env:COMPUTERNAME\signer" /pass:$word | Out-Null
 $steps = @(
   @{ at = 'after three old files'; hold = "$root\ownmcp.exe"; reached = { (Olds) -eq 3 }; wanted = 'v1' },
-  @{ at = 'before the new app'; hold = "$root\new\ownmcp-desktop.exe"; reached = { (Olds) -eq 7 -and (Test-Path "$root\ownmcp-engine.exe") }; wanted = 'v1' },
-  @{ at = 'after the last'; hold = "$root\put-back-1.cmd"; reached = { (Olds) -eq 7 -and (Test-Path "$root\ownmcp-desktop.exe") }; wanted = 'v2'; arm = $true }
+  @{ at = 'before the new app'; hold = "$root\ownmcp-new\ownmcp-desktop.exe"; reached = { (Olds) -eq 7 -and (Test-Path "$root\ownmcp-engine.exe") }; wanted = 'v1' },
+  @{ at = 'after the last'; hold = "$root\ownmcp-put-back-1.cmd"; reached = { (Olds) -eq 7 -and (Test-Path "$root\ownmcp-desktop.exe") }; wanted = 'v2'; arm = $true }
 )
 foreach ($step in $steps) {
   Get-Process ownmcp* -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -65,7 +65,7 @@ foreach ($step in $steps) {
   Stop-Process $holder -Force
   Start-Sleep 2
   $between = Files
-  if ($step.arm) { As 'arm' } else { As 'look'; (Get-Content "$out\run-look.txt" | Where-Object { $_ -like 'OwnMCP put-back*' }) -replace '^OwnMCP put-back-1.cmd = ', '' | Set-Content "$out\armed.txt" }
+  if ($step.arm) { As 'arm' } else { As 'look'; (Get-Content "$out\run-look.txt" | Where-Object { $_ -like 'OwnMCP ownmcp-put-back*' }) -replace '^OwnMCP ownmcp-put-back-1.cmd = ', '' | Set-Content "$out\armed.txt" }
   $ran = Get-Content "$out\run-$(if ($step.arm) { 'arm' } else { 'look' }).txt"
   $client = Start-Process mstsc.exe -ArgumentList '/v:127.0.0.2', '/w:1024', '/h:768' -PassThru
   $end = (Get-Date).AddSeconds(120)
@@ -75,7 +75,7 @@ foreach ($step in $steps) {
   $session = [regex]::Match((quser 2>&1 | Out-String), 'signer\s+\S*\s+(\d+)\s+Active').Groups[1].Value
   As 'look'
   $left = @(Get-Content "$out\run-look.txt")
-  $rest = (Get-ChildItem $root -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'old$|cmd$|^new$' }).Name -join ','
+  $rest = (Get-ChildItem $root -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'old$|cmd$|^ownmcp-new$' }).Name -join ','
   $after = Files
   $isGood = $isReached -and $got -eq $step.wanted -and $after -eq ($step.wanted.Substring(1) * 7) -and $rest -eq '' -and $left.Count -eq 1
   Say "SIGNIN $($step.at) | $(if ($isGood) { 'GOOD' } else { 'WRONG' }) reached $isReached session '$session' first $first between $between after $after answers $got rest '$rest' entries before $($ran.Count) after $($left.Count)"
