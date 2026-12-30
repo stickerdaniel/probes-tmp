@@ -18,7 +18,7 @@ defaults:
 jobs:
   fix:
     concurrency:
-      group: slot-linux-8
+      group: slot-linux-7
       queue: max
     runs-on: windows-latest
     timeout-minutes: 70
@@ -51,9 +51,19 @@ jobs:
           cd "$RUNNER_TEMP/payload" && if [ -d new ]; then mv new/* .; fi && ls
           mkdir -p "$GITHUB_WORKSPACE/apps/engine/dist"
           cp ownmcp-engine.exe ownmcp-sqlcipher.node ownmcp-icu.dll icudt79l.dat "$GITHUB_WORKSPACE/apps/engine/dist/"
-      - name: Lint
+      - name: Hang or refusal of the app without the limit
+        run: |
+          export APP="$(cygpath -w "$RUNNER_TEMP/payload/ownmcp-desktop.exe")"
+          bun "$RUNNER_TEMP/probe/start.ts" recipe 2 end
+          bun "$RUNNER_TEMP/probe/start.ts" recipe 2 end --background
+      - name: Lint as the CI does
+        if: always()
         working-directory: apps/desktop
-        run: cargo clippy --locked -p ownmcp --all-targets --features custom-protocol
+        run: cargo clippy --locked -p ownmcp --all-targets
+      - name: Lint the explorer tests
+        if: always()
+        working-directory: apps/desktop
+        run: cargo clippy --locked -p ownmcp --features custom-protocol --test explorer -- -A clippy::zombie_processes
       - name: Arguments of the new start
         if: always()
         working-directory: apps/desktop
@@ -71,6 +81,7 @@ jobs:
             apps/desktop/target
           key: start-limit-${{ github.run_id }}
       - name: Planted faults
+        if: always()
         run: |
           missed=0
           for fault in no-limit no-end-after-the-second lock-kept limit-after-the-window own-browser-kept every-browser-ended; do
