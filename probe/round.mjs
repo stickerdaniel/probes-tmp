@@ -118,6 +118,21 @@ const titled = (words, limit = 60_000) =>
   }, limit);
 const section = (name) => page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name, exact: true }).click();
 
+const reopen = async () => {
+  shell = spawn(program("ownmcp-desktop.exe"), [], { stdio: "ignore" });
+  browser = await until("The window of OwnMCP", () => chromium.connectOverCDP("http://127.0.0.1:9333").catch(() => undefined), 90_000);
+  page = await until("The page of OwnMCP", () => browser.contexts().flatMap((context) => context.pages()).find((each) => each.url().includes("tauri.localhost")));
+};
+const signInAgain = async () => {
+  await section("Accounts");
+  await page.getByText("Sign in again", { exact: true }).first().click({ timeout: 30_000 });
+  await page.screenshot({ path: path.join(pictures, "sign-in-again.png"), timeout: 5_000 }).catch(() => undefined);
+  await dialog().locator("[data-slot=dialog-footer]").getByRole("button", { name: /^(Sign in|Sign in again|Connect)$/ }).click({ timeout: 5_000 }).catch(() => undefined);
+  await until("The signed-in account", async () => (await reads(launch)).read, 90_000);
+};
+const startEntry = () => ran("reg.exe", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "/v", "OwnMCP"]);
+const running = () => ran("tasklist.exe", ["/NH"]).stdout.split("\n").filter((line) => line.startsWith("ownmcp")).map((line) => line.split(" ")[0]);
+
 const steps = {
   setup: async () => {
     const { status, stderr } = ran(setup, ["/S"], 300_000);
@@ -172,19 +187,49 @@ const steps = {
     check("OwnMCP has the time of the read", profile()?.answeredAt !== undefined, profile());
     await press("Done");
   },
-  restarted: async () => {
-    await until("The engine after the restart", () => cli("status", "show").status === 0, 120_000);
-    check("OwnMCP started by itself", ran("tasklist.exe", ["/FI", "IMAGENAME eq ownmcp-desktop.exe", "/NH"]).stdout.includes("ownmcp-desktop.exe"), "");
-    shell = spawn(program("ownmcp-desktop.exe"), [], { stdio: "ignore" });
-    browser = await until("The window of OwnMCP", () => chromium.connectOverCDP("http://127.0.0.1:9333").catch(() => undefined), 90_000);
-    page = await until("The page of OwnMCP", () => browser.contexts().flatMap((context) => context.pages()).find((each) => each.url().includes("tauri.localhost")));
+  closed: async () => {
     launch = JSON.parse(fs.readFileSync(path.join(extension, "manifest.json"), "utf8")).server.mcp_config;
-    const answered = profile()?.answeredAt;
-    check("Claude is still connected", answered !== undefined && profile().disconnected !== true, profile());
+    console.log(`  running before the question: ${running().join(", ") || "nothing"}`);
     const seen = await reads(launch);
-    check("the same program still gets the tools and a conversation", seen.tools > 0 && seen.read, seen);
-    check("OwnMCP has a newer read", profile().answeredAt > answered, profile());
+    console.log(`  running after the question: ${running().join(", ") || "nothing"}`);
+    check("the assistant gets the tools with OwnMCP closed", seen.tools > 0, seen);
+  },
+  login: async () => {
+    check("no start entry before the switch", startEntry().status !== 0, startEntry());
+    await reopen();
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.locator("#autostart").click();
+    await until("The start entry", () => startEntry().status === 0, 20_000);
+    console.log(`  ${startEntry().stdout.trim()}`);
+  },
+  restarted: async () => {
+    await until("The engine after the restart", () => running().includes("ownmcp-engine.exe"), 120_000);
+    check("OwnMCP started by itself", running().includes("ownmcp-desktop.exe"), running());
+    check("the command answers", cli("status", "show").status === 0, "");
+    launch = JSON.parse(fs.readFileSync(path.join(extension, "manifest.json"), "utf8")).server.mcp_config;
+    check("Claude is still connected", profile()?.answeredAt !== undefined && profile().disconnected !== true, profile());
+    const seen = await reads(launch);
+    check("the same program still gets the tools", seen.tools > 0, seen);
+  },
+  again: async () => {
+    await reopen();
+    launch = JSON.parse(fs.readFileSync(path.join(extension, "manifest.json"), "utf8")).server.mcp_config;
+    const { answeredAt } = profile();
+    if (!(await reads(launch)).read) await signInAgain();
+    const seen = await reads(launch);
+    check("the same program gets a conversation again", seen.tools > 0 && seen.read, seen);
+    check("OwnMCP has a newer read", profile().answeredAt > answeredAt, profile());
     await section("Assistants");
+  },
+  kept: async () => {
+    launch = JSON.parse(fs.readFileSync(path.join(extension, "manifest.json"), "utf8")).server.mcp_config;
+    await reopen();
+    await section("Accounts");
+    await page.getByText("Test site 1").first().waitFor({ timeout: 60_000 });
+    const { answeredAt, disconnected } = profile();
+    check("the account and the disconnected assistant are still there", answeredAt !== undefined && disconnected === true, profile());
+    check("no start entry came back", startEntry().status !== 0, startEntry());
+    check("the program is connected to nothing", (await reads(launch)).tools === 0, "");
   },
   disconnect: async () => {
     if (fault === "disconnect") await lock(bundle);
@@ -209,14 +254,14 @@ const steps = {
     const { status, stderr } = ran(program("uninstall.exe"), ["/S"], 300_000);
     check("the removal ends with 0", status === 0, stderr);
     await until("The empty folder of the program", () => !fs.existsSync(installed), 60_000);
-    check("no start entry is left", ran("reg.exe", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "/v", "OwnMCP"]).status !== 0, "");
+    await until("The end of the start entry", () => startEntry().status !== 0, 20_000);
     untouched("after the removal");
   },
 };
 
 const state = path.join(temp, "before.json");
 fs.mkdirSync(pictures, { recursive: true });
-if (part === "second") before = JSON.parse(fs.readFileSync(state, "utf8"));
+if (["second", "third", "closed", "login", "reinstalled"].includes(part)) before = JSON.parse(fs.readFileSync(state, "utf8"));
 else {
   fs.mkdirSync(path.dirname(places.program), { recursive: true });
   fs.copyFileSync(path.join(temp, "stand-in.exe"), places.program);
@@ -226,7 +271,7 @@ else {
   before = claudeState();
   fs.writeFileSync(state, JSON.stringify(before));
 }
-const parts = { whole: ["setup", "start", "account", "connect", "use", "disconnect", "remove"], first: ["setup", "start", "account", "connect", "use"], second: ["restarted", "disconnect", "remove"] };
+const parts = { whole: ["setup", "start", "account", "connect", "use", "disconnect", "remove"], first: ["setup", "start", "account", "connect", "use"], closed: ["closed"], login: ["login"], second: ["restarted", "again", "disconnect", "remove"], reinstalled: ["setup", "kept", "remove"], third: ["again", "disconnect", "remove"] };
 
 let red;
 for (const [at, name] of parts[part].entries()) {
@@ -247,7 +292,7 @@ for (const [at, name] of parts[part].entries()) {
   }
 }
 for (const child of held) child.kill();
-if (part !== "first") for (const name of ["ownmcp-desktop.exe", "ownmcp-stdio.exe", "ownmcp-engine.exe"]) ran("taskkill.exe", ["/F", "/T", "/IM", name]);
+if (["whole", "second", "third", "reinstalled"].includes(part)) for (const name of ["ownmcp-desktop.exe", "ownmcp-stdio.exe", "ownmcp-engine.exe"]) ran("taskkill.exe", ["/F", "/T", "/IM", name]);
 const wanted = { none: undefined, settings: "connect" };
 const expected = fault in wanted ? wanted[fault] : fault;
 console.log(red === expected ? `AS EXPECTED: ${red ?? "every step is green"}` : `NOT AS EXPECTED: red at ${red ?? "no step"}, expected ${expected ?? "no red step"}`);
