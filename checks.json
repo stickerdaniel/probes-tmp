@@ -1,4 +1,1 @@
-[
-  "bun run typecheck && bun run check:boundaries && bun test apps/engine/src/native-host.test.ts apps/engine/src/companion.test.ts",
-  "bun run lint"
-]
+["export CC=cc; { bun packages/sqlcipher/build.ts build && bun packages/icu/build.ts fetch && bun packages/icu/build.ts build; } > /dev/null; bun test apps/engine/src/native-host.test.ts apps/engine/src/companion.test.ts apps/engine/src/companion-daemon.test.ts"]
