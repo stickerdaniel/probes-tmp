@@ -54,6 +54,11 @@ const linux = async (folder: string) => {
       return { count };
     },
     windows: (): Array<Shown> => shownWindows().map(({ number, owner, details }) => ({ number, owner, ...details() })),
+    hiddenWindows: (pid: number): ReadonlyArray<string> => {
+      const env = Object.fromEntries(readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").map((one) => [one.slice(0, one.indexOf("=")), one.slice(one.indexOf("=") + 1)]).filter(([name]) => name === "DISPLAY" || name === "XAUTHORITY"));
+      const output = (...command: Array<string>) => Bun.spawnSync(command, { env: { ...process.env, ...env }, stderr: "ignore" }).stdout.toString();
+      return (output("xprop", "-root", "_NET_CLIENT_LIST").match(/0x[0-9a-f]+/g) ?? []).map((id) => /= "(.*)"/.exec(output("xprop", "-id", id, "_NET_WM_NAME"))?.[1] ?? "?");
+    },
     stop: () => running.forEach((child) => child.kill()),
   };
 };
@@ -81,6 +86,7 @@ const helped = async (command: Array<string>) => {
       });
       return { count: () => keys };
     },
+    hiddenWindows: (_pid: number): ReadonlyArray<string> => (process.platform === "win32" ? JSON.parse(Bun.spawnSync([...command, "hidden"], { stderr: "inherit" }).stdout.toString() || "[]") : []),
     windows: (): Array<Shown> => JSON.parse(Bun.spawnSync([...command, "windows"], { stderr: "inherit" }).stdout.toString() || "[]"),
     stop: () => running.forEach((child) => child.kill()),
   };

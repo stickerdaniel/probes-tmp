@@ -1,9 +1,14 @@
-import { dlopen, FFIType as T, ptr } from "bun:ffi";
+import { dlopen, FFIType as T, JSCallback, ptr, toArrayBuffer } from "bun:ffi";
 import { shownWindows } from "./user-windows-win32.ts";
 
 const user = dlopen("user32.dll", {
   CreateWindowExW: { args: [T.u32, T.ptr, T.ptr, T.u32, T.i32, T.i32, T.i32, T.i32, T.u64, T.u64, T.u64, T.u64], returns: T.u64 },
   DispatchMessageW: { args: [T.ptr], returns: T.i64 },
+  EnumDesktopWindows: { args: [T.u64, T.ptr, T.i64], returns: T.i32 },
+  EnumDesktopsW: { args: [T.u64, T.ptr, T.i64], returns: T.i32 },
+  GetProcessWindowStation: { args: [], returns: T.u64 },
+  IsWindowVisible: { args: [T.u64], returns: T.i32 },
+  OpenDesktopW: { args: [T.ptr, T.u32, T.i32, T.u32], returns: T.u64 },
   GetForegroundWindow: { args: [], returns: T.u64 },
   GetWindowTextW: { args: [T.u64, T.ptr, T.i32], returns: T.i32 },
   GetWindowThreadProcessId: { args: [T.u64, T.ptr], returns: T.u32 },
@@ -39,6 +44,28 @@ if (mode === "type") {
   for (const flags of [2, 4]) { send(0, (view) => view.setUint32(20, flags, true)); Bun.sleepSync(30); }
 } else if (mode === "windows") {
   console.log(JSON.stringify(shownWindows().map(({ number, owner, details }) => ({ number, owner, ...details() })).filter(({ width, height }) => width > 1 && height > 1)));
+} else if (mode === "hidden") {
+  const names: Array<string> = [];
+  const named = new JSCallback((name: number) => {
+    const bytes = new Uint8Array(toArrayBuffer(name as any, 0, 128));
+    const text = new TextDecoder("utf-16le").decode(bytes);
+    names.push(text.slice(0, text.indexOf("\0")));
+    return 1;
+  }, { args: [T.ptr, T.i64], returns: T.i32 });
+  user.EnumDesktopsW(user.GetProcessWindowStation(), named.ptr, 0n);
+  const titles: Array<string> = [];
+  const found = new JSCallback((window: bigint) => {
+    if (!user.IsWindowVisible(window)) return 1;
+    const text = new Uint16Array(128);
+    titles.push(String.fromCharCode(...text.subarray(0, user.GetWindowTextW(window, ptr(text), text.length))));
+    return 1;
+  }, { args: [T.u64, T.i64], returns: T.i32 });
+  for (const name of names.filter((one) => one.startsWith("ownmcp-"))) {
+    const desktop = user.OpenDesktopW(ptr(wide(name)), 0, 0, 0x0041);
+    if (desktop !== 0n) user.EnumDesktopWindows(desktop, found.ptr, 0n);
+    else titles.push(`${name} does not open`);
+  }
+  console.log(JSON.stringify(titles));
 } else if (mode === "watch") {
   let last = -1n;
   for (;;) {

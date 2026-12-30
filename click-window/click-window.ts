@@ -282,7 +282,7 @@ const main = async (own: any, everyday: any) => {
     const known = new Set((await targets()).map(({ targetId }) => targetId));
     const opened = async () => {
       const found = (await targets()).filter(({ targetId }) => !known.has(targetId));
-      const seen = [];
+      const seen: Array<object> = place === "4" ? [{ atTheHiddenPlace: hand.hiddenWindows(own.pid) }] : [];
       for (const { targetId, type, url, subtype } of found) {
         const where = await ask("Browser.getWindowForTarget", { targetId }).then(({ windowId, bounds }) => ({ windowId, ...bounds }), (error) => String(error.detail ?? error).slice(0, 80));
         const inside = type === "tab" ? undefined : await attach(own, targetId).then((page) => page.evaluate(`[document.visibilityState, document.hasFocus(), window.taken].join()`)).catch((error) => String(error).slice(0, 80));
@@ -303,7 +303,7 @@ const main = async (own: any, everyday: any) => {
       const closed = await ask("Page.handleJavaScriptDialog", { accept: true }, assistant.sessionId).then(() => "was open", (error) => String(error.detail ?? error).slice(0, 80));
       return { outcome: await clicked, dialog: closed, during };
     });
-    await many("file dialog", 1, clickOn("#file"), async () => ({ windows: hand.windows().length }));
+    await many("file dialog", 1, clickOn("#file"), async () => ({ windows: hand.windows().length, atTheHiddenPlace: place === "4" ? hand.hiddenWindows(own.pid) : [] }));
   }
 
   const sum = (numbers: ReadonlyArray<number>) => numbers.reduce((total, one) => total + one, 0);
