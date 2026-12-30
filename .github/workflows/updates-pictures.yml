@@ -1,0 +1,138 @@
+name: updates-pictures
+"on":
+  push:
+    branches:
+      - probe/updates-pictures
+permissions:
+  contents: read
+env:
+  BUN_PIN: 1.4.5
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+defaults:
+  run:
+    shell: bash
+jobs:
+  pictures-windows:
+    concurrency:
+      group: slot-linux-1
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 50
+    env:
+      DRILL_PORT: "47811"
+      DRILL_FROM: 0.1.0
+      DRILL_NEXT: 0.1.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        timeout-minutes: 3
+        with:
+          persist-credentials: false
+          repository: ownmcp/ownmcp
+          ref: ec501819212e0acf5601680cb6e4cd7e57804cea
+      - name: Send the three notifications after the start
+        shell: bash
+        run: "cat > \"$RUNNER_TEMP/patch.py\" <<'EOF'\nimport pathlib\np = pathlib.Path(\"apps/desktop/src-tauri/src/main.rs\")\ns = p.read_text(encoding=\"utf-8\")\nold = \"            drill::start(app.handle());\\n\"\nassert s.count(old) == 1\nnew = \"\"\"            {\n                let handle = app.handle().clone();\n                std::thread::spawn(move || {\n                    for (title, text) in [\n                        (\"OwnMCP 0.1.1 is out\", \"Get it at ownmcp.dev and install it over this version.\"),\n                        (\"OwnMCP 0.1.1 is ready\", \"Restart OwnMCP in Settings to install it.\"),\n                        (\"OwnMCP 0.1.1 did not install\", \"This device keeps OwnMCP 0.1.0.\"),\n                    ] {\n                        std::thread::sleep(Duration::from_secs(20));\n                        let _ = handle.state::<Notices>().0.send(need::Change::single(need::Notice { id: \"update\".into(), link: \"ownmcp://settings\".into(), title: title.into(), text: text.into() }));\n                    }\n                });\n            }\n\"\"\"\np.write_text(s.replace(old, new), encoding=\"utf-8\")\nEOF\npython \"$RUNNER_TEMP/patch.py\" || python3 \"$RUNNER_TEMP/patch.py\""
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "${{ env.BUN_PIN }}"
+          no-cache: true
+      - name: Install the system libraries of the WebView
+        if: "runner.os == 'Linux'"
+        run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bun scripts/apt-get.ts install --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev xvfb dbus xdg-utils libglib2.0-bin desktop-file-utils
+      - name: Install the pinned Rust toolchain
+        run: bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Install the pinned NSIS 3.13 and hand it to the bundler through NSIS_PATH
+        if: "runner.os == 'Windows'"
+        run: "nsis=$(bun scripts/release/nsis.ts install \"$RUNNER_TEMP\")\necho \"NSIS_PATH=$nsis\" >> \"$GITHUB_ENV\"\n"
+      - name: Name the package that the updater takes on this system
+        run: "case \"$RUNNER_OS\" in\n  macOS) lines=(TARGET=darwin-aarch64-app TRIPLE=aarch64-apple-darwin BUNDLES='app dmg' PACKAGE=macos/OwnMCP.app.tar.gz) ;;\n  Windows) lines=(TARGET=windows-x86_64-nsis TRIPLE=x86_64-pc-windows-msvc BUNDLES=nsis PACKAGE=\"nsis/OwnMCP_${DRILL_NEXT}_x64-setup.exe\") ;;\n  Linux) lines=(TARGET=linux-x86_64-deb TRIPLE=x86_64-unknown-linux-gnu BUNDLES=deb PACKAGE=\"deb/ownmcp_${DRILL_NEXT}_amd64.deb\") ;;\nesac\nprintf '%s\\n' \"${lines[@]}\" >> \"$GITHUB_ENV\"\n"
+      - name: Build the SQLCipher addon and the ICU library
+        run: "if [ \"$RUNNER_OS\" = Windows ]; then export CC=clang; fi\nbun packages/sqlcipher/build.ts build\nbun packages/icu/build.ts fetch\nbun packages/icu/build.ts build\n"
+      - name: Build the engine and the launchers
+        run: bun run build:engine
+      - name: "Stage the addon, the ICU library and the ICU data as members of the positive package"
+        run: "case \"$RUNNER_OS\" in\n  macOS)\n    member=Contents/Frameworks/ownmcp-sqlcipher.node\n    library=libownmcp-icu.dylib\n    icu_library=Contents/Frameworks/libownmcp-icu.dylib\n    icu_data=Contents/Resources/icudt79l.dat\n    overlay='{\"bundle\":{\"macOS\":{\"files\":{\"Frameworks/ownmcp-sqlcipher.node\":\"native/ownmcp-sqlcipher.node\",\"Frameworks/libownmcp-icu.dylib\":\"native/libownmcp-icu.dylib\",\"Resources/icudt79l.dat\":\"native/icudt79l.dat\",\"MacOS/ownmcp\":\"native/ownmcp\",\"MacOS/ownmcp-stdio\":\"native/ownmcp-stdio\"}}}}' ;;\n  Windows)\n    member=ownmcp-sqlcipher.node\n    library=ownmcp-icu.dll\n    icu_library=ownmcp-icu.dll\n    icu_data=icudt79l.dat\n    overlay='{\"bundle\":{\"resources\":{\"native/ownmcp-sqlcipher.node\":\"ownmcp-sqlcipher.node\",\"native/ownmcp-icu.dll\":\"ownmcp-icu.dll\",\"native/icudt79l.dat\":\"icudt79l.dat\",\"native/ownmcp.exe\":\"ownmcp.exe\",\"native/ownmcp-stdio.exe\":\"ownmcp-stdio.exe\"}}}' ;;\n  Linux)\n    member=usr/lib/ownmcp/ownmcp-sqlcipher.node\n    library=libownmcp-icu.so\n    icu_library=usr/lib/ownmcp/libownmcp-icu.so\n    icu_data=usr/lib/ownmcp/icudt79l.dat\n    overlay='{\"bundle\":{\"linux\":{\"deb\":{\"files\":{\"/usr/lib/ownmcp/ownmcp-sqlcipher.node\":\"native/ownmcp-sqlcipher.node\",\"/usr/lib/ownmcp/libownmcp-icu.so\":\"native/libownmcp-icu.so\",\"/usr/lib/ownmcp/icudt79l.dat\":\"native/icudt79l.dat\",\"/usr/bin/ownmcp\":\"native/ownmcp\",\"/usr/bin/ownmcp-stdio\":\"native/ownmcp-stdio\"}}}}}' ;;\nesac\nmkdir -p apps/desktop/src-tauri/native\ncp packages/sqlcipher/build/*/sqlcipher.node apps/desktop/src-tauri/native/ownmcp-sqlcipher.node\ncp packages/icu/build/*-*/\"$library\" \"apps/desktop/src-tauri/native/$library\"\ncp packages/icu/build/assets/icudt79l.dat apps/desktop/src-tauri/native/icudt79l.dat\nsuffix=$([ \"$RUNNER_OS\" = Windows ] && echo .exe || true)\nfor launcher in ownmcp ownmcp-stdio; do\n  cp \"apps/engine/dist/$launcher$suffix\" \"apps/desktop/src-tauri/native/$launcher$suffix\"\ndone\necho \"$overlay\" > \"$RUNNER_TEMP/native.json\"\n{\n  echo \"ADDON_MEMBER=$member\"\n  echo \"ICU_LIBRARY_MEMBER=$icu_library\"\n  echo \"ICU_DATA_MEMBER=$icu_data\"\n} >> \"$GITHUB_ENV\"\n"
+      - name: Turn the macOS app icon into icon.icns
+        working-directory: apps/desktop
+        run: "bun run tauri icon src-tauri/icons/macos/app-icon.png --output \"$RUNNER_TEMP/macos-icons\"\ncp \"$RUNNER_TEMP/macos-icons/icon.icns\" src-tauri/icons/macos/icon.icns\n"
+      - name: Generate a trusted and a foreign test Minisign key
+        working-directory: apps/desktop
+        run: "bun run tauri signer generate --ci -p '' -w \"$RUNNER_TEMP/trusted.key\"\nbun run tauri signer generate --ci -p '' -w \"$RUNNER_TEMP/foreign.key\"\n"
+      - name: "Generate the drill's TUF keys and root"
+        run: "bun scripts/release/drill-tuf.ts root \"$RUNNER_TEMP/tuf-keys\" \"$RUNNER_TEMP/tuf\""
+      - name: "Build both versions with the trusted key and the drill's TUF root"
+        working-directory: apps/desktop
+        run: "export TAURI_SIGNING_PRIVATE_KEY=\"$RUNNER_TEMP/trusted.key\" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=\"\"\nexport OWNMCP_DRILL_ROOT=\"$RUNNER_TEMP/tuf/metadata/root.json\"\nexport OWNMCP_DRILL_METADATA=\"http://127.0.0.1:$DRILL_PORT/tuf/metadata/\"\nexport OWNMCP_DRILL_TARGETS=\"http://127.0.0.1:$DRILL_PORT/tuf/targets/\"\nsuffix=$([ \"$RUNNER_OS\" = Windows ] && echo .exe || true)\nread -ra bundles <<< \"$BUNDLES\"\nmkdir -p src-tauri/binaries\nfor version in \"$DRILL_FROM\"; do\n  OWNMCP_BUILD_ID=\"drill-$version\" bun run --cwd ../.. build:engine\n  cp \"../engine/dist/ownmcp-engine$suffix\" \"src-tauri/binaries/ownmcp-engine-$TRIPLE$suffix\"\n  jq -n --arg version \"$version\" --arg pubkey \"$(cat \"$RUNNER_TEMP/trusted.key.pub\")\" --arg endpoint \"http://127.0.0.1:$DRILL_PORT/feed\" \\\n    '{version: $version, plugins: {updater: {pubkey: $pubkey, endpoints: [$endpoint], dangerousInsecureTransportProtocol: true}}}' > \"$RUNNER_TEMP/drill-$version.json\"\n  rm -rf target/release/bundle\n  bun run tauri build --ci --config src-tauri/tauri.release.json --config \"$RUNNER_TEMP/native.json\" --config \"$RUNNER_TEMP/drill-$version.json\" --bundles \"${bundles[@]}\" --features update-drill,fixture-root -- --locked\n  mv target/release/bundle \"$RUNNER_TEMP/$version\"\ndone\n"
+      - name: Take the pictures
+        shell: pwsh
+        run: "$setup = Get-ChildItem \"$env:RUNNER_TEMP/0.1.0/nsis/*.exe\" | Select-Object -First 1\nStart-Process $setup.FullName -ArgumentList '/S' -Wait\n$app = Get-ChildItem \"$env:LOCALAPPDATA\" -Recurse -Filter ownmcp.exe -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'OwnMCP' }\n$app | ForEach-Object { $_.FullName }\nNew-Item -ItemType Directory -Force \"$env:RUNNER_TEMP/pictures\" | Out-Null\nStart-Process $app[0].FullName\nAdd-Type -AssemblyName System.Drawing, System.Windows.Forms\nStart-Sleep 5\nforeach ($at in 10..29) {\n  $area = [System.Windows.Forms.SystemInformation]::VirtualScreen\n  $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height\n  [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)\n  $image.Save(\"$env:RUNNER_TEMP/pictures/$at.png\")\n  Start-Sleep 3\n}"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pictures-windows
+          path: "${{ runner.temp }}/pictures"
+          retention-days: 3
+  pictures-linux:
+    concurrency:
+      group: slot-linux-2
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      DRILL_PORT: "47811"
+      DRILL_FROM: 0.1.0
+      DRILL_NEXT: 0.1.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        timeout-minutes: 3
+        with:
+          persist-credentials: false
+          repository: ownmcp/ownmcp
+          ref: ec501819212e0acf5601680cb6e4cd7e57804cea
+      - name: Send the three notifications after the start
+        shell: bash
+        run: "cat > \"$RUNNER_TEMP/patch.py\" <<'EOF'\nimport pathlib\np = pathlib.Path(\"apps/desktop/src-tauri/src/main.rs\")\ns = p.read_text(encoding=\"utf-8\")\nold = \"            drill::start(app.handle());\\n\"\nassert s.count(old) == 1\nnew = \"\"\"            {\n                let handle = app.handle().clone();\n                std::thread::spawn(move || {\n                    for (title, text) in [\n                        (\"OwnMCP 0.1.1 is out\", \"Get it at ownmcp.dev and install it over this version.\"),\n                        (\"OwnMCP 0.1.1 is ready\", \"Restart OwnMCP in Settings to install it.\"),\n                        (\"OwnMCP 0.1.1 did not install\", \"This device keeps OwnMCP 0.1.0.\"),\n                    ] {\n                        std::thread::sleep(Duration::from_secs(20));\n                        let _ = handle.state::<Notices>().0.send(need::Change::single(need::Notice { id: \"update\".into(), link: \"ownmcp://settings\".into(), title: title.into(), text: text.into() }));\n                    }\n                });\n            }\n\"\"\"\np.write_text(s.replace(old, new), encoding=\"utf-8\")\nEOF\npython \"$RUNNER_TEMP/patch.py\" || python3 \"$RUNNER_TEMP/patch.py\""
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "${{ env.BUN_PIN }}"
+          no-cache: true
+      - name: Install the system libraries of the WebView
+        if: "runner.os == 'Linux'"
+        run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bun scripts/apt-get.ts install --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev xvfb dbus xdg-utils libglib2.0-bin desktop-file-utils
+      - name: Install the pinned Rust toolchain
+        run: bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Install the pinned NSIS 3.13 and hand it to the bundler through NSIS_PATH
+        if: "runner.os == 'Windows'"
+        run: "nsis=$(bun scripts/release/nsis.ts install \"$RUNNER_TEMP\")\necho \"NSIS_PATH=$nsis\" >> \"$GITHUB_ENV\"\n"
+      - name: Name the package that the updater takes on this system
+        run: "case \"$RUNNER_OS\" in\n  macOS) lines=(TARGET=darwin-aarch64-app TRIPLE=aarch64-apple-darwin BUNDLES='app dmg' PACKAGE=macos/OwnMCP.app.tar.gz) ;;\n  Windows) lines=(TARGET=windows-x86_64-nsis TRIPLE=x86_64-pc-windows-msvc BUNDLES=nsis PACKAGE=\"nsis/OwnMCP_${DRILL_NEXT}_x64-setup.exe\") ;;\n  Linux) lines=(TARGET=linux-x86_64-deb TRIPLE=x86_64-unknown-linux-gnu BUNDLES=deb PACKAGE=\"deb/ownmcp_${DRILL_NEXT}_amd64.deb\") ;;\nesac\nprintf '%s\\n' \"${lines[@]}\" >> \"$GITHUB_ENV\"\n"
+      - name: Build the SQLCipher addon and the ICU library
+        run: "if [ \"$RUNNER_OS\" = Windows ]; then export CC=clang; fi\nbun packages/sqlcipher/build.ts build\nbun packages/icu/build.ts fetch\nbun packages/icu/build.ts build\n"
+      - name: Build the engine and the launchers
+        run: bun run build:engine
+      - name: "Stage the addon, the ICU library and the ICU data as members of the positive package"
+        run: "case \"$RUNNER_OS\" in\n  macOS)\n    member=Contents/Frameworks/ownmcp-sqlcipher.node\n    library=libownmcp-icu.dylib\n    icu_library=Contents/Frameworks/libownmcp-icu.dylib\n    icu_data=Contents/Resources/icudt79l.dat\n    overlay='{\"bundle\":{\"macOS\":{\"files\":{\"Frameworks/ownmcp-sqlcipher.node\":\"native/ownmcp-sqlcipher.node\",\"Frameworks/libownmcp-icu.dylib\":\"native/libownmcp-icu.dylib\",\"Resources/icudt79l.dat\":\"native/icudt79l.dat\",\"MacOS/ownmcp\":\"native/ownmcp\",\"MacOS/ownmcp-stdio\":\"native/ownmcp-stdio\"}}}}' ;;\n  Windows)\n    member=ownmcp-sqlcipher.node\n    library=ownmcp-icu.dll\n    icu_library=ownmcp-icu.dll\n    icu_data=icudt79l.dat\n    overlay='{\"bundle\":{\"resources\":{\"native/ownmcp-sqlcipher.node\":\"ownmcp-sqlcipher.node\",\"native/ownmcp-icu.dll\":\"ownmcp-icu.dll\",\"native/icudt79l.dat\":\"icudt79l.dat\",\"native/ownmcp.exe\":\"ownmcp.exe\",\"native/ownmcp-stdio.exe\":\"ownmcp-stdio.exe\"}}}' ;;\n  Linux)\n    member=usr/lib/ownmcp/ownmcp-sqlcipher.node\n    library=libownmcp-icu.so\n    icu_library=usr/lib/ownmcp/libownmcp-icu.so\n    icu_data=usr/lib/ownmcp/icudt79l.dat\n    overlay='{\"bundle\":{\"linux\":{\"deb\":{\"files\":{\"/usr/lib/ownmcp/ownmcp-sqlcipher.node\":\"native/ownmcp-sqlcipher.node\",\"/usr/lib/ownmcp/libownmcp-icu.so\":\"native/libownmcp-icu.so\",\"/usr/lib/ownmcp/icudt79l.dat\":\"native/icudt79l.dat\",\"/usr/bin/ownmcp\":\"native/ownmcp\",\"/usr/bin/ownmcp-stdio\":\"native/ownmcp-stdio\"}}}}}' ;;\nesac\nmkdir -p apps/desktop/src-tauri/native\ncp packages/sqlcipher/build/*/sqlcipher.node apps/desktop/src-tauri/native/ownmcp-sqlcipher.node\ncp packages/icu/build/*-*/\"$library\" \"apps/desktop/src-tauri/native/$library\"\ncp packages/icu/build/assets/icudt79l.dat apps/desktop/src-tauri/native/icudt79l.dat\nsuffix=$([ \"$RUNNER_OS\" = Windows ] && echo .exe || true)\nfor launcher in ownmcp ownmcp-stdio; do\n  cp \"apps/engine/dist/$launcher$suffix\" \"apps/desktop/src-tauri/native/$launcher$suffix\"\ndone\necho \"$overlay\" > \"$RUNNER_TEMP/native.json\"\n{\n  echo \"ADDON_MEMBER=$member\"\n  echo \"ICU_LIBRARY_MEMBER=$icu_library\"\n  echo \"ICU_DATA_MEMBER=$icu_data\"\n} >> \"$GITHUB_ENV\"\n"
+      - name: Turn the macOS app icon into icon.icns
+        working-directory: apps/desktop
+        run: "bun run tauri icon src-tauri/icons/macos/app-icon.png --output \"$RUNNER_TEMP/macos-icons\"\ncp \"$RUNNER_TEMP/macos-icons/icon.icns\" src-tauri/icons/macos/icon.icns\n"
+      - name: Generate a trusted and a foreign test Minisign key
+        working-directory: apps/desktop
+        run: "bun run tauri signer generate --ci -p '' -w \"$RUNNER_TEMP/trusted.key\"\nbun run tauri signer generate --ci -p '' -w \"$RUNNER_TEMP/foreign.key\"\n"
+      - name: "Generate the drill's TUF keys and root"
+        run: "bun scripts/release/drill-tuf.ts root \"$RUNNER_TEMP/tuf-keys\" \"$RUNNER_TEMP/tuf\""
+      - name: "Build both versions with the trusted key and the drill's TUF root"
+        working-directory: apps/desktop
+        run: "export TAURI_SIGNING_PRIVATE_KEY=\"$RUNNER_TEMP/trusted.key\" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=\"\"\nexport OWNMCP_DRILL_ROOT=\"$RUNNER_TEMP/tuf/metadata/root.json\"\nexport OWNMCP_DRILL_METADATA=\"http://127.0.0.1:$DRILL_PORT/tuf/metadata/\"\nexport OWNMCP_DRILL_TARGETS=\"http://127.0.0.1:$DRILL_PORT/tuf/targets/\"\nsuffix=$([ \"$RUNNER_OS\" = Windows ] && echo .exe || true)\nread -ra bundles <<< \"$BUNDLES\"\nmkdir -p src-tauri/binaries\nfor version in \"$DRILL_FROM\"; do\n  OWNMCP_BUILD_ID=\"drill-$version\" bun run --cwd ../.. build:engine\n  cp \"../engine/dist/ownmcp-engine$suffix\" \"src-tauri/binaries/ownmcp-engine-$TRIPLE$suffix\"\n  jq -n --arg version \"$version\" --arg pubkey \"$(cat \"$RUNNER_TEMP/trusted.key.pub\")\" --arg endpoint \"http://127.0.0.1:$DRILL_PORT/feed\" \\\n    '{version: $version, plugins: {updater: {pubkey: $pubkey, endpoints: [$endpoint], dangerousInsecureTransportProtocol: true}}}' > \"$RUNNER_TEMP/drill-$version.json\"\n  rm -rf target/release/bundle\n  bun run tauri build --ci --config src-tauri/tauri.release.json --config \"$RUNNER_TEMP/native.json\" --config \"$RUNNER_TEMP/drill-$version.json\" --bundles \"${bundles[@]}\" --features update-drill,fixture-root -- --locked\n  mv target/release/bundle \"$RUNNER_TEMP/$version\"\ndone\n"
+      - name: Take the pictures
+        run: "sudo apt-get install -y --no-install-recommends \"$RUNNER_TEMP\"/0.1.0/deb/*.deb xfce4-notifyd imagemagick adwaita-icon-theme gnome-keyring openbox >/dev/null\nmkdir -p \"$RUNNER_TEMP/pictures\"\ncat > \"$RUNNER_TEMP/take.sh\" <<'EOF'\nopenbox & xsetroot -solid '#3b4252' || true\n$(find /usr/lib -name xfce4-notifyd -type f | head -1) & sleep 3\nownmcp > \"$RUNNER_TEMP/pictures/log.txt\" 2>&1 & sleep 5\nfor at in $(seq 10 24); do import -window root \"$RUNNER_TEMP/pictures/$at.png\"; sleep 4; done\nEOF\ndbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' bash \"$RUNNER_TEMP/take.sh\""
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pictures-linux
+          path: "${{ runner.temp }}/pictures"
+          retention-days: 3
