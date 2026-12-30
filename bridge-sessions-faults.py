@@ -13,6 +13,7 @@ STORE, REMOTE, SERVING, WIRE, MIGRATE = (B + n for n in ("session-store.ts", "re
 WORKER, POOL = B + "worker.ts", B + "pool.ts"
 ERASERS = "apps/engine/src/account-erasers.ts"
 LIFECYCLE = "apps/engine/src/account-lifecycle.ts"
+CONNECTIONS, CONNECTED = B + "connections.ts", B + "connections.test.ts"
 SAVED, DELETION, CHAT = (B + n for n in ("session-store.test.ts", "session-deletion.test.ts", "chat.test.ts"))
 
 ONE_FRAME = [
@@ -37,7 +38,7 @@ FAULTS = [
     ("5 answers a failed commit with success", [(STORE, "Effect.fail(error) : unsaved)", "Effect.fail(error) : Effect.succeed(undefined as never))")], SAVED, "on a full disk"),
     ("6 leaves out the number of the format", [(STORE, '          yield* put(sql, "format", "", format);\n', "")], SAVED, "saves its format with its first key"),
     ("6 takes keys without a number as current", [(STORE, "migrationPath(formats, format ?? 0)", "migrationPath(formats, format ?? formats.writes)")], SAVED, "without a number"),
-    ("7 deletes the folder of Chrome alone", [(ERASERS, "versions.some(({ id }) => id === row.integration)", "false")], DELETION, "alone leaves its messages"),
+    ("7 deletes the folder of Chrome alone", [(ERASERS, "ids.has(row.integration)", "false")], DELETION, "alone leaves its messages"),
     ("7 forgets that a session is left", [(ERASERS, "(hasSession ? session.present(scope) : Effect.succeed(false))", "Effect.succeed(hasSession && false)")], DELETION, "is named as open"),
     ("8 holds a file whose key is gone", [(STORE, 'looked.failure.reason === "KeyMissing" ? 0', 'looked.failure.reason === "KeyMissing" && false ? 0')], DELETION, "in a file whose key is gone"),
     ("8 asks for the file of a deleted class", [(STORE, "entry.isDirectory() && existsSync(fileOf(store, entry.name)) ? [", "entry.isDirectory() ? ["), (STORE, "          : [],\n", '          : [{ store, generation: "g1", file: fileOf(store, "g1") }],\n'), (STORE, 'looked.failure.reason === "KeyMissing" ? 0', 'looked.failure.reason === "KeyMissing" && false ? 0')], DELETION, "after the messages"),
@@ -68,13 +69,22 @@ FAULTS = [
     ("20 records no failed deletion", [("apps/engine/src/daemon.ts", "    yield* Effect.exit(endSessions);\n", ""), ("apps/engine/src/daemon.ts", "    for (const account of yield* fence.erasures) yield* Effect.exit(finish(account));\n", "")], DELETION, "behind a locked key store fails, and deletes the session at the next start"),
     ("20 deletes the session at a pause", [(LIFECYCLE, "rest: lease.rest,", "rest: (account) => Effect.andThen(lease.rest(account), Effect.ignore(stores.endSession(account))),")], DELETION, "keeps its session"),
     ("19 opens a newer format as readable", [(STORE, "if (Result.isFailure(steps)) return yield* new SessionClosed", "if (Result.isFailure(steps)) return [];\n      if (Result.isFailure(steps)) return yield* new SessionClosed")], SAVED, "of a newer app"),
+    ("21 deletes without the list of bridges", [(ERASERS, "bridgeAccounts(registry, ids)", "bridgeAccounts(registry, new Set())")], DELETION, "alone leaves its messages"),
+    ("21 disconnects without the list of bridges", [("apps/engine/src/platform.ts", "(yield* Bridges).ids", "new Set<string>()")], CONNECTED, "the other account keeps its own"),
+    ("21 lists no bridge of a folder", [(CONNECTIONS, "bridgeStops(lock.mappings, folderBridges.keys())", "bridgeStops(lock.mappings)")], CONNECTED, "as one of the release does"),
+    ("21 lists no bridge of the lock", [(CONNECTIONS, "bridgeStops(lock.mappings, folderBridges.keys())", "bridgeStops([], folderBridges.keys())")], CONNECTED, "the other account keeps its own"),
+    ("21 keeps every session in memory", [(CONNECTIONS, "connected === undefined ? keptInMemory(account) :", "keptInMemory(account) ??")], CONNECTED, "after the end of the engine"),
+    ("21 saves a sign-in on the disk", [(CONNECTIONS, "connected === undefined ? keptInMemory(account) :", "")], CONNECTED, "session of a sign-in in memory"),
+    ("21 keeps a forgotten sign-in", [(CONNECTIONS, "void signingIn.delete(account)", "undefined")], CONNECTED, "session of a sign-in in memory"),
+    ("21 starts a bridge without formats", [(CONNECTIONS, "readable === undefined ? withoutFormat :", "readable === undefined ? memoryKeeper().keeper :")], CONNECTED, "bridge that declares none"),
+    ("21 reads no formats of a folder", [(CONNECTIONS, "yield* folderFormats(development)", "formats[bridge]")], CONNECTED, "as one of the release does"),
 ]
 
 
 def run(root, file, name):
     pattern = re.escape(name)
     try:
-        done = subprocess.run(["bun", "test", "./" + file, "-t", pattern], cwd=root, capture_output=True, text=True, timeout=300)
+        done = subprocess.run(["bun", "test", "--timeout", "60000", "./" + file, "-t", pattern], cwd=root, capture_output=True, text=True, timeout=300)
         return done.returncode, done.stdout + done.stderr
     except subprocess.TimeoutExpired as error:
         return 124, str(error)
