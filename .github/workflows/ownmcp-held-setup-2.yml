@@ -28,7 +28,7 @@ jobs:
           - logon-puts-back-after-the-end setup-puts-back-after-the-end text-error-ignored
           - command-kept-by-the-setup command-gone-before-the-put-back command-kept-by-the-script
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[11,8,9,11,1,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[7,8,12,2,3,5,6,7,8,12,2,3,4,5,6,7,8,9,10,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: windows-latest
     timeout-minutes: 60
@@ -48,7 +48,7 @@ jobs:
           bun install --frozen-lockfile --ignore-scripts
           echo "NSIS_PATH=$(bun scripts/release/nsis.ts install "$RUNNER_TEMP")" >> "$GITHUB_ENV"
           7z x -bso0 -o"$RUNNER_TEMP/payload" "$RUNNER_TEMP"/built/*-setup.exe
-          cd "$RUNNER_TEMP/payload" && ls
+          cd "$RUNNER_TEMP/payload" && mv new/* . && rmdir new && ls
           python - <<'END'
           import pathlib
           p = pathlib.Path("ownmcp-desktop.exe")
