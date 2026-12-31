@@ -7,7 +7,6 @@ concurrency:
   group: probe/ownmcp-desktop-vm
   cancel-in-progress: true
 permissions:
-  actions: read
   contents: read
 env:
   DISK: ubuntu-26.04.1-desktop-2
@@ -17,46 +16,62 @@ defaults:
   run:
     shell: bash
 jobs:
-  round:
-    name: ${{ matrix.desktop }}
-    strategy:
-      fail-fast: false
-      matrix:
-        desktop: [xfce]
+  package:
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[2,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6]')[strategy.job-index] || 1) }}
+      group: slot-linux-12
       queue: max
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 45
+    env:
+      TRIPLE: x86_64-unknown-linux-gnu
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { persist-credentials: false }
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with: { path: "disk.qcow2\nvars.fd", key: "${{ env.DISK }}", fail-on-cache-miss: true }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with: { name: given, path: given, run-id: 53008702779, github-token: "${{ github.token }}" }
-      - name: Install the package on the desktop and use it as a person would
-        timeout-minutes: 30
-        run: |
-          sudo chmod 666 /dev/kvm
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf imagemagick ffmpeg sshpass > /dev/null
-          qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 8192 -machine q35 -display none -device virtio-vga,xres=1280,yres=800 -serial file:serial-2.log -qmp unix:qmp.sock,server=on,wait=off \
-            -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=vars.fd \
-            -drive file=disk.qcow2,if=virtio,cache=unsafe -device virtio-tablet-pci -device virtio-keyboard-pci -nic user,model=virtio,hostfwd=tcp:127.0.0.1:2222-:22 &
-          inside=(sshpass -p round ssh -q -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 round@127.0.0.1)
-          for _ in $(seq 60); do if "${inside[@]}" true; then break; fi; sleep 3; done
-          chmod +x given/bun
-          tar -c given | "${inside[@]}" tar -x
-          python3 desktop/round.py "$DESKTOP"
+        with: { repository: ownmcp/ownmcp, ref: 94e44e6318e446a645e7e405de5b2814f2d40d80, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: probe, persist-credentials: false }
+      - run: mv probe "$RUNNER_TEMP/probe"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5, no-cache: true }
+      - name: Start the Debian 13 build container of the release
         env:
-          DESKTOP: ${{ matrix.desktop }}
+          IMAGE: mirror.gcr.io/library/debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+        run: |
+          bun scripts/rust-toolchain.ts
+          docker run -d --name build -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -v "$RUNNER_TEMP:$RUNNER_TEMP" -v "$HOME/.cargo:$HOME/.cargo" -v "$HOME/.rustup:$HOME/.rustup" -v "$(readlink -f "$(command -v bun)"):/usr/local/bin/bun:ro" "$IMAGE" sleep infinity
+          docker exec -e DEBIAN_FRONTEND=noninteractive build sh -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl git gnupg unzip xz-utils build-essential binutils pkg-config file libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev > /dev/null && git config --global --add safe.directory "*"'
+          cat > "$RUNNER_TEMP/in-image" <<'EOF'
+          #!/bin/bash
+          docker exec -w "$PWD" -e HOME -e CI -e RUNNER_OS -e RUNNER_TEMP -e GITHUB_ENV -e GITHUB_WORKSPACE -e TRIPLE -e CARGO_TERM_COLOR -e CARGO_INCREMENTAL \
+            -e CARGO_HOME="$HOME/.cargo" -e RUSTUP_HOME="$HOME/.rustup" -e PATH="$HOME/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" build "$@"
+          status=$?
+          docker exec build chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" "$HOME/.cargo" "$HOME/.rustup"
+          exit $status
+          EOF
+          chmod +x "$RUNNER_TEMP/in-image"
+          echo "IN_IMAGE=$RUNNER_TEMP/in-image" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/in-image" bun scripts/release/deb.ts image
+      - name: Build the package that trusts the test registry
+        run: |
+          bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bun scripts/apt-get.ts install --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev xdg-utils libglib2.0-bin desktop-file-utils > /dev/null
+          bun install --frozen-lockfile --ignore-scripts
+          $IN_IMAGE bun packages/sqlcipher/build.ts build
+          $IN_IMAGE bun packages/icu/build.ts fetch && $IN_IMAGE bun packages/icu/build.ts build
+          bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json
+          bun packages/mirror/selection.ts check-unicode packages/icu/build/*-*/build-record.json
+          bun run build:engine
+          mkdir -p apps/desktop/src-tauri/native apps/desktop/src-tauri/binaries given
+          cp apps/engine/dist/ownmcp-engine "apps/desktop/src-tauri/binaries/ownmcp-engine-$TRIPLE"
+          cp packages/sqlcipher/build/*/sqlcipher.node apps/desktop/src-tauri/native/ownmcp-sqlcipher.node
+          cp packages/icu/build/*-*/libownmcp-icu.so packages/icu/build/assets/icudt79l.dat apps/engine/dist/ownmcp apps/engine/dist/ownmcp-stdio apps/desktop/src-tauri/native/
+          echo '{"bundle":{"linux":{"deb":{"files":{"/usr/lib/ownmcp/ownmcp-sqlcipher.node":"native/ownmcp-sqlcipher.node","/usr/lib/ownmcp/libownmcp-icu.so":"native/libownmcp-icu.so","/usr/lib/ownmcp/icudt79l.dat":"native/icudt79l.dat","/usr/bin/ownmcp":"native/ownmcp","/usr/bin/ownmcp-stdio":"native/ownmcp-stdio"}}}}}' > "$RUNNER_TEMP/native.json"
+          bun scripts/release/test-registry.ts "$PWD/given/registry"
+          (cd apps/desktop && bun run tauri icon src-tauri/icons/macos/app-icon.png --output "$RUNNER_TEMP/macos-icons" > /dev/null && cp "$RUNNER_TEMP/macos-icons/icon.icns" src-tauri/icons/macos/icon.icns)
+          (cd apps/desktop && $IN_IMAGE bun run tauri build --ci --no-sign --config src-tauri/tauri.release.json --config "$RUNNER_TEMP/native.json" --bundles deb --features fixture-root -- --locked)
+          cp apps/desktop/target/release/bundle/deb/*.deb given/ownmcp.deb
+          python3 "$RUNNER_TEMP/probe/desktop/start-page.py" fixtures/site/site.ts
+          cp "$RUNNER_TEMP/probe/desktop/serve.ts" fixtures/site/serve.ts
+          bun build --target bun --outfile given/site.js fixtures/site/serve.ts
+          cp "$(readlink -f "$(command -v bun)")" given/bun
+          dpkg-deb -I given/ownmcp.deb; ls -l given
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: round-${{ matrix.desktop }}
-          retention-days: 5
-          path: |
-            round-pictures
-            round-*.txt
-            round-*.mp4
+        with: { name: given, path: given, if-no-files-found: error, retention-days: 2 }
