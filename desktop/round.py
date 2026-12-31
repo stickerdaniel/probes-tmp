@@ -76,6 +76,7 @@ def restart():
 
 greeter = "gdm"
 if desktop == "xfce":
+    inside("sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xserver-xorg 2>&1 | tail -3; which X Xorg", 300)
     inside("printf '[Seat:*]\\nuser-session=xfce\\n' | sudo tee /etc/lightdm/lightdm.conf; echo /usr/sbin/lightdm | sudo tee /etc/X11/default-display-manager; sudo ln -sf /usr/lib/systemd/system/lightdm.service /etc/systemd/system/display-manager.service; which Xorg lightdm-gtk-greeter; dpkg-query -W 'xserver-xorg*' | head -5")
     restart()
     if not until("lightdm runs", lambda: inside("systemctl is-active lightdm", 10, True)[1] == "active", 30):
@@ -95,6 +96,7 @@ inside("for s in $(loginctl list-sessions --no-legend | awk '{print $1}'); do lo
 picture("desktop")
 inside(f"{SESSION}systemctl --user show-environment | grep -E 'DISPLAY|XDG_CURRENT|XDG_SESSION'")
 inside(f"{SESSION}busctl --user list | grep -i -E 'Notifications|a11y'")
+inside("pgrep -a gnome-initial; pkill gnome-initial")
 inside(f"{SESSION}gsettings set org.gnome.desktop.interface toolkit-accessibility true; systemd-run --user --unit=reader -q orca --replace --debug-file=/tmp/orca.log; sleep 8; systemctl --user is-active reader; ls -la /tmp/orca.log")
 inside(f"{SESSION}systemd-run --user -q --unit=registry python3 -m http.server 31812 --bind 127.0.0.1 -d /home/round/given/registry/first; systemd-run --user -q --unit=site /home/round/given/bun /home/round/given/site.js; sleep 3; curl -s -o /dev/null -w '%{{http_code}} ' http://127.0.0.1:8787/ http://127.0.0.1:31812/metadata/timestamp.json")
 if desktop == "gnome":
@@ -132,7 +134,7 @@ for state in ("opening", "waiting", "checking", "checking"):
 picture("connected")
 code, out = cli("account list")
 try:
-    listed = json.loads(out.splitlines()[-1]); account = next(entry["id"] for entry in listed["accounts"])
+    listed = json.loads(out.splitlines()[-1]); account = next(entry["selector"] for entry in listed["accounts"])
 except Exception as error:
     account = None; note("no account", repr(error))
 cli("tool call --tool whoami" + (f" --account {account}" if account else ""), {})
@@ -149,11 +151,16 @@ for case in ("behind", "hidden"):
     picture(f"{case}-before")
     inside(f"{SESSION}systemctl --user restart site; sleep 3")
     cli("tool call --tool whoami --fresh true" + (f" --account {account}" if account else ""), {})
-    time.sleep(1.5)
+    picture(f"{case}-first-401")
+    time.sleep(63)
+    cli("tool call --tool whoami --fresh true" + (f" --account {account}" if account else ""), {})
+    time.sleep(2)
     picture(f"{case}-notification")
     screen.click(640, 85) if desktop == "gnome" else screen.click(1110, 70)
     time.sleep(4)
     picture(f"{case}-after-the-press")
+    inside("journalctl --user -b --no-pager -o cat | grep -E 'accounts in need|^shown|window (hidden|visible)|NoticeFailed' | tail -8")
+    cli("account list")
     if case == "behind":
         code, again = cli("account connect", {"form": "start", "account": account})
         time.sleep(10); screen.press("ret"); time.sleep(4); picture("signed-in-again")
