@@ -8,7 +8,10 @@ F={
  'the names above a text are left out':('snapshot.ts','text === said ? above : [...above, nodes.length - 1]','text === said ? above.slice(-1) : [nodes.length - 1]','nameFromAbove|labelInRow|frameInNamed'),
  'the check ends where the structure ends':('page.ts','const limits: WalkLimits = { elements: 200_000, characters: structureLimits.characters, read: 1_048_576 };','const limits: WalkLimits = structureLimits;','endOfMany'),
  'a text that the page draws elsewhere is not looked for':('page.ts','asked.size === 0','asked.size >= 0','columnsFar'),
- 'a closed part of the page is laid out by the reading':('page.ts','asked.has(data) && isLaid(node)','data.trim() !== "" && isLaid(node)','closedDetails|skippedText'),
+ 'a closed part of the page is laid out by the reading':('page.ts','asked.has(data) && !drawn.has(data) && isLaid(node)','data.trim() !== "" && isLaid(node)','closedDetails|skippedText'),
+ 'a shadow far from its text is not looked for':('areas.ts','near.has(node) || isDrawnElsewhere(node)','near.has(node)','farShadow|farReflection'),
+ 'a shadow of a first line far away is not looked for':('page.ts',' || isOutlined(node.parentElement)','','farFirstLine'),
+ 'a document that is no frame may have a filter':('areas.ts',' || drawn.inner(node) !== undefined','','filterAroundObject'),
 }
 bad=0
 for n,(f,a,b,k) in F.items():
