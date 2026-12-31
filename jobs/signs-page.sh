@@ -19,7 +19,7 @@ const html = (text: string) => new Response(`<!doctype html><title>x</title>${te
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (request) => { const url = new URL(request.url); if (url.pathname === "/used") { used.add(url.searchParams.get("t") ?? (await request.text())); return new Response("ok"); } return url.pathname === "/t" ? Response.json({ note: url.searchParams.get("t") }) : html(url.pathname); } });
 const origin = `http://127.0.0.1:${server.port}`, away = `http://localhost:${server.port}`;
 const events = ["Target.attachedToTarget", "Target.detachedFromTarget", "Target.targetCreated", "Target.targetDestroyed", "Page.frameNavigated", "Page.frameAttached", "Page.windowOpen", "Page.frameRequestedNavigation", "Inspector.detached", "Network.requestWillBeSent", "Network.requestWillBeSentExtraInfo", "Network.responseReceived", "Network.responseReceivedExtraInfo", "Network.loadingFinished", "Network.dataReceived"];
-const answers = ["Target.attachToTarget", "Target.attachToBrowserTarget", "Target.setDiscoverTargets", "Page.enable", "Page.getFrameTree", "Network.enable", "Target.setAutoAttach", "Runtime.runIfWaitingForDebugger", "Runtime.evaluate", "Network.getResponseBody", "Browser.getVersion", "Target.detachFromTarget"];
+const answers = ["Target.attachToTarget", "Target.attachToBrowserTarget", "Target.setDiscoverTargets", "Page.enable", "Page.getFrameTree", "Network.enable", "Target.setAutoAttach", "Runtime.runIfWaitingForDebugger", "Runtime.evaluate", "Network.getResponseBody", "Browser.getVersion", "Target.detachFromTarget", "Target.getTargets"];
 const all = [...events.map((name) => ({ kind: "event", name, of: "any" })), ...answers.flatMap((name) => ["page", "other"].map((of) => ({ kind: "answer", name, of })))];
 const [index, of] = part.split("/").map(Number) as [number, number];
 const picked = how === "usual" ? [{ kind: "none", name: "nothing", of: "any" }] : all.filter((_, n) => n % of === index - 1);
@@ -255,6 +255,47 @@ for (const mode of modes) for (let index = 0; index < Number(process.argv[2] ?? 
   await run(round(mode, index, first)).catch((failure: unknown) => console.log(`${mode} ${index} | probe failed ${String(failure).slice(0, 300)}\n${log.join("\n")}`));
   first = false;
 }
+process.exit(0);
+PROBE
+cat > $RUNNER_TEMP/p/worker-store.ts <<"PROBE"
+// usage: worker-store <address|body> <rounds> [drop]   a worker uses a token that the page got, and ends: does the store of the recorder hold it in clear?
+// drop: the network events of the workers never arrive, so the count of LEAK must rise (the check of this probe itself)
+const T = process.env["TREE"]!; const [via = "address", many = "9", drop = ""] = process.argv.slice(2); const rounds = Number(many);
+const { Effect, Duration, PubSub }: any = await import(Bun.resolveSync("effect", `${T}/packages/browser`));
+const { run, opened, started, data }: any = await import(`${T}/packages/browser/test/chrome.ts`);
+const { record, makeMarks }: any = await import(`${T}/packages/browser/authoring/recorder.ts`);
+const { memoryCustodian }: any = await import(Bun.resolveSync("@ownmcp.dev/core/redact", `${T}/packages/browser`));
+const used = new Set<string>(); let arrived = Promise.withResolvers<Response>();
+const use = via === "address" ? `fetch("/used?access_token=" + t, { keepalive })` : `fetch("/used", { method: "POST", body: new URLSearchParams({ access_token: t }), keepalive })`;
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (request) => { const u = new URL(request.url); if (u.pathname === "/arrived") return (arrived = Promise.withResolvers<Response>()).promise;
+  if (u.pathname === "/used") { used.add(u.searchParams.get("access_token") ?? new URLSearchParams(await request.text()).get("access_token") ?? ""); arrived.resolve(new Response("ok")); return new Response("ok"); }
+  if (u.pathname === "/t") return Response.json({ note: u.searchParams.get("t") });
+  if (u.pathname === "/w.js") return new Response(`onmessage = ({ data: { t, how, keepalive } }) => { const use = () => ${use}.catch(() => 0); if (how === "answered") use().then(() => self.close()); else { use(); if (how === "at once") self.close(); if (how === "says") postMessage(1); } };`, { headers: { "content-type": "text/javascript" } });
+  return new Response("<!doctype html><title>x</title><h1>x</h1>", { headers: { "content-type": "text/html" } }); } });
+const origin = `http://127.0.0.1:${server.port}`;
+const says = (how: string) => `w.postMessage({ t: note, how: "${how}", keepalive: KEEP })`;
+const ways: Record<string, string> = { "stays": says("stays"), "closes after its answer": says("answered"), "closes at once": says("at once"), "is ended by the page once it has asked": `w.onmessage = () => w.terminate(); ${says("says")}`, "is ended by the page as the request reaches the site": `fetch("/arrived").then(() => w.terminate()); ${says("stays")}` };
+const words = ["birch", "cobalt", "dune", "ember", "grove", "harbor", "island", "kelp", "lagoon", "meadow"]; let round = 0;
+await run(Effect.gen(function* () {
+  const browser = yield* started(yield* data); console.log(`${process.platform} | ${(yield* browser.call("Browser.getVersion")).product} | via ${via}${drop && " | events of workers dropped"}`);
+  const page: any = yield* opened(browser, origin); const sum = { rounds: 0, site: 0, ended: 0, leaks: 0 };
+  for (const born of ["new", "running"]) for (const [name, act] of Object.entries(ways)) { const count = { site: 0, ended: 0, clear: 0, leaks: 0 };
+    for (let i = 0; i < rounds; i += 1) { const token = `amber-${words[Math.floor(round / 100) % 10]}-${words[Math.floor(round / 10) % 10]}-${words[round % 10]}`; round += 1;
+      const make = `globalThis.w = new Worker("/w.js");`; if (born === "running") { yield* page.evaluate(`${make} 1`); yield* Effect.sleep(Duration.millis(60)); }
+      const { closed, clear } = yield* Effect.scoped(Effect.gen(function* () {
+        const own: any = yield* PubSub.unbounded(); const workers = new Set<string>(); const real = yield* browser.events;
+        yield* Effect.forkScoped(Effect.forever(Effect.flatMap(PubSub.take(real), (e: any) => { if (e.params?.targetInfo?.type === "worker") workers.add(e.params.sessionId); return drop !== "" && workers.has(e.sessionId) && e.method.startsWith("Network.") ? Effect.void : PubSub.publish(own, e); })));
+        const kept: Array<any> = [];
+        const recorder = yield* record({ generation: { ended: browser.ended, call: browser.call, events: PubSub.subscribe(own) }, target: page.targetId, navigates: false, typed: [], required: ["accounts"], custodians: Effect.succeed([memoryCustodian("accounts", [])]), marks: makeMarks("s"), sink: { request: (o: any) => Effect.sync(() => void kept.push(o)), observed: (o: any) => Effect.sync(() => void kept.push(o)), stopped: Effect.never } });
+        const startedAt = Date.now(); yield* page.evaluate(`fetch("/t?t=${token}").then((r) => r.json()).then(({ note }) => { ${born === "new" ? make : ""} ${act.replace("KEEP", String(i % 2 === 0))}; return 1; })`); yield* Effect.sleep(Duration.millis(200));
+        const receipt: any = yield* recorder.end({ startedAt, listeners: [] }); return { closed: receipt.closed, clear: JSON.stringify(kept).includes(token) };
+      }));
+      yield* page.evaluate(`globalThis.w?.terminate(); 1`);
+      if (used.has(token)) { count.site += 1; if (closed === "ended") count.ended += 1; if (clear) count.clear += 1; if (clear && closed !== "lost") count.leaks += 1; } }
+    sum.rounds += rounds; sum.site += count.site; sum.ended += count.ended; sum.leaks += count.leaks;
+    console.log(`${born} worker that ${name} | reached the site ${count.site} of ${rounds} | kept ${count.ended}, lost ${count.site - count.ended} | in clear ${count.clear} | LEAK ${count.leaks}`); }
+  console.log(`SUM via ${via}${drop && " dropped"} | ${sum.rounds} rounds, ${sum.site} reached the site, ${sum.ended} kept | LEAK ${sum.leaks}`);
+}));
 process.exit(0);
 PROBE
 for via in address body; do for how in usual never late; do VIA=$via timeout 600 $X bun $RUNNER_TEMP/p/each-sign.ts page $how 1/1 2>&1 | grep -E "\| page |^[A-Z]+ +page|rror" ; done; done

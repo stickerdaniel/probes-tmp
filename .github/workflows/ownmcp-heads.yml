@@ -1,7 +1,7 @@
 name: ownmcp lane
 on:
   push:
-    branches: [probe/ownmcp-part2-suite]
+    branches: [probe/ownmcp-frame-suite]
 permissions:
   contents: read
 concurrency:
@@ -16,17 +16,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "rule-static", "os": "ubuntu-latest", "sha": "64a03e0ea6e503d54e3941c8252aaa4c45625dbf", "native": false}
-          - {"name": "rule-linux", "os": "ubuntu-latest", "sha": "64a03e0ea6e503d54e3941c8252aaa4c45625dbf", "native": true}
-          - {"name": "rule-windows", "os": "windows-latest", "sha": "64a03e0ea6e503d54e3941c8252aaa4c45625dbf", "native": true}
-          - {"name": "signs-frame", "os": "ubuntu-latest", "sha": "64a03e0ea6e503d54e3941c8252aaa4c45625dbf", "native": true}
-          - {"name": "signs-page", "os": "ubuntu-latest", "sha": "64a03e0ea6e503d54e3941c8252aaa4c45625dbf", "native": true}
-          - {"name": "signs-tab", "os": "ubuntu-latest", "sha": "64a03e0ea6e503d54e3941c8252aaa4c45625dbf", "native": true}
-          - {"name": "signs-fresh", "os": "ubuntu-latest", "sha": "64a03e0ea6e503d54e3941c8252aaa4c45625dbf", "native": true}
-          - {"name": "price", "os": "ubuntu-latest", "sha": "64a03e0ea6e503d54e3941c8252aaa4c45625dbf", "native": true}
+          - {"name": "rule-static", "os": "ubuntu-latest", "sha": "df8110d9a4449adbc6989c5d17e99d2d17b20398", "native": false}
+          - {"name": "rule-linux", "os": "ubuntu-latest", "sha": "df8110d9a4449adbc6989c5d17e99d2d17b20398", "native": true}
+          - {"name": "rule-windows", "os": "windows-latest", "sha": "df8110d9a4449adbc6989c5d17e99d2d17b20398", "native": true}
+          - {"name": "signs-frame", "os": "ubuntu-latest", "sha": "df8110d9a4449adbc6989c5d17e99d2d17b20398", "native": true}
+          - {"name": "signs-page", "os": "ubuntu-latest", "sha": "df8110d9a4449adbc6989c5d17e99d2d17b20398", "native": true}
+          - {"name": "signs-tab", "os": "ubuntu-latest", "sha": "df8110d9a4449adbc6989c5d17e99d2d17b20398", "native": true}
+          - {"name": "signs-fresh", "os": "ubuntu-latest", "sha": "df8110d9a4449adbc6989c5d17e99d2d17b20398", "native": true}
+          - {"name": "price", "os": "ubuntu-latest", "sha": "df8110d9a4449adbc6989c5d17e99d2d17b20398", "native": true}
+          - {"name": "workers-faults-linux", "os": "ubuntu-latest", "sha": "df8110d9a4449adbc6989c5d17e99d2d17b20398", "native": true}
+          - {"name": "workers-windows", "os": "windows-latest", "sha": "df8110d9a4449adbc6989c5d17e99d2d17b20398", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[9,10,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,1,1,1,1,1,2,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[11,1,4,5,7,8,9,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
