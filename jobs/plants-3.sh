@@ -77,12 +77,15 @@ F={
  'the worker of the page before counts again':(P,'if (proof.target !== undefined) targetsBefore.add(proof.target);',''),
  'each running worker counts as one of the page before':(P,'isOfPageBefore: (target) => targetsBefore.has(target)','isOfPageBefore: () => targetsBefore.size > 0'),
  'the form that opened the page is no loss':(O,'[body.document, body.request].includes(document())','body.document === document()'),
+ 'letters in groups stay':(G,'isGrouped(parts) || ',''),
+ 'groups of several lengths count as groups':(G,' && part.length === parts[0]?.length',''),
+ 'the pairs of the groups are not looked at':(G,' && usualIn(parts) < usual',''),
  'a random name stays':(M,' || isRandomName(run)',''),
  'a random name of a program size is marked':(M,'const randomNameFloor = 20;','const randomNameFloor = 16;'),
  'random letters stay':(M,'const isOpaque = (run: string) => isScattered(run.replace(/\\d+/gu, "")) || ','const isOpaque = (run: string) => '),
  'random letters without a digit stay':(M,' || isScattered(run))) return [];',')) return [];'),
  'letters that turn between large and small stay':(G,'run.length < lettersPerTurn * turnsIn(run) || ',''),
- 'pairs of letters are not looked at':(G,' || usualIn(run) < usual',''),
+ 'pairs of letters are not looked at':(G,' || usualIn([run]) < usual',''),
  'a change to a capital letter counts as an unusual pair':(G,'if (/[a-z]/u.test(first) && /[A-Z]/u.test(second)) continue;',''),
 }
 bad=0
