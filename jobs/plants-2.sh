@@ -48,6 +48,8 @@ F={
  'a new shared worker is not counted':(X,'if (hasBegun) started += 1;',''),
  'a running shared worker is not heard':(X,'...[...shared].map((targetId) => ({ targetId, isTab: false }))',''),
  'a body that Chrome does not hand over is no loss':(R,'missing + posted.missing() + tabs','missing + tabs'),
+ 'a form without a body counts as missed':(O,'() => empty.has(sent.requestId),\n          () =>','() => false,\n          () =>'),
+ 'each form that Chrome keeps no body of counts as empty':(O,'value.trim() === "0"','true'),
  'a body is not asked for':(R,'const read = scope.hears(event) ? posted.see(event) : undefined;','const read = undefined;'),
  'a body in Base64 is not decoded':(O,'base64Encoded ? Buffer.from(postData, "base64").toString() : postData','postData'),
  'an answer that nobody can read is no loss':(O,'        Effect.flatMap(Answer),\n','        Effect.flatMap((answer) => Effect.orElseSucceed(Answer(answer), () => ({ postData: "" }))),\n'),
@@ -81,4 +83,4 @@ for k,(n,(f,a,b)) in enumerate(F.items()):
     print('RED  ' if x else 'GREEN',n,'|',len(x),'|',(x or [''])[0][-120:],flush=True)
 sys.exit(bad>0)
 PROBE
-python3 -I "$RUNNER_TEMP/faults.py" 1/2
+python3 -I "$RUNNER_TEMP/faults.py" 2/2
