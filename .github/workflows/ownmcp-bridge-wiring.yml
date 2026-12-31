@@ -24,7 +24,7 @@
   },
   "jobs": {
     "checks": {
-      "name": "suite 1 of 5",
+      "name": "checks",
       "runs-on": "ubuntu-latest",
       "timeout-minutes": 30,
       "env": {
@@ -56,16 +56,6 @@
         {
           "name": "Compare the installed Bun with the pin",
           "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
-        },
-        {
-          "id": "webview-debs-cache",
-          "if": "runner.os == 'Linux'",
-          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-          "with": {
-            "path": "${{ steps.webview-debs.outputs.path }}",
-            "key": "${{ steps.webview-debs.outputs.key }}",
-            "restore-keys": "${{ steps.webview-debs.outputs.prefix }}"
-          }
         },
         {
           "id": "bun-cache",
@@ -101,12 +91,12 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-8",
+        "group": "slot-linux-10",
         "queue": "max"
       }
     },
     "tests": {
-      "name": "suite 1 of 5",
+      "name": "tests",
       "runs-on": "ubuntu-latest",
       "timeout-minutes": 45,
       "env": {
@@ -138,16 +128,6 @@
         {
           "name": "Compare the installed Bun with the pin",
           "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
-        },
-        {
-          "id": "webview-debs-cache",
-          "if": "runner.os == 'Linux'",
-          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-          "with": {
-            "path": "${{ steps.webview-debs.outputs.path }}",
-            "key": "${{ steps.webview-debs.outputs.key }}",
-            "restore-keys": "${{ steps.webview-debs.outputs.prefix }}"
-          }
         },
         {
           "id": "bun-cache",
@@ -224,12 +204,12 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-9",
+        "group": "slot-linux-12",
         "queue": "max"
       }
     },
     "faults_1": {
-      "name": "suite 1 of 5",
+      "name": "faults_1",
       "runs-on": "ubuntu-latest",
       "timeout-minutes": 45,
       "env": {
@@ -261,16 +241,6 @@
         {
           "name": "Compare the installed Bun with the pin",
           "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
-        },
-        {
-          "id": "webview-debs-cache",
-          "if": "runner.os == 'Linux'",
-          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-          "with": {
-            "path": "${{ steps.webview-debs.outputs.path }}",
-            "key": "${{ steps.webview-debs.outputs.key }}",
-            "restore-keys": "${{ steps.webview-debs.outputs.prefix }}"
-          }
         },
         {
           "id": "bun-cache",
@@ -354,12 +324,12 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-5",
+        "group": "slot-linux-13",
         "queue": "max"
       }
     },
     "faults_2": {
-      "name": "suite 1 of 5",
+      "name": "faults_2",
       "runs-on": "ubuntu-latest",
       "timeout-minutes": 45,
       "env": {
@@ -391,16 +361,6 @@
         {
           "name": "Compare the installed Bun with the pin",
           "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
-        },
-        {
-          "id": "webview-debs-cache",
-          "if": "runner.os == 'Linux'",
-          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-          "with": {
-            "path": "${{ steps.webview-debs.outputs.path }}",
-            "key": "${{ steps.webview-debs.outputs.key }}",
-            "restore-keys": "${{ steps.webview-debs.outputs.prefix }}"
-          }
         },
         {
           "id": "bun-cache",
@@ -484,12 +444,12 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-7",
+        "group": "slot-linux-1",
         "queue": "max"
       }
     },
     "engine_1": {
-      "name": "suite 1 of 5",
+      "name": "engine_1",
       "runs-on": "ubuntu-latest",
       "timeout-minutes": 45,
       "env": {
@@ -521,16 +481,6 @@
         {
           "name": "Compare the installed Bun with the pin",
           "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
-        },
-        {
-          "id": "webview-debs-cache",
-          "if": "runner.os == 'Linux'",
-          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-          "with": {
-            "path": "${{ steps.webview-debs.outputs.path }}",
-            "key": "${{ steps.webview-debs.outputs.key }}",
-            "restore-keys": "${{ steps.webview-debs.outputs.prefix }}"
-          }
         },
         {
           "id": "bun-cache",
@@ -607,12 +557,12 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-8",
+        "group": "slot-linux-7",
         "queue": "max"
       }
     },
     "engine_2": {
-      "name": "suite 1 of 5",
+      "name": "engine_2",
       "runs-on": "ubuntu-latest",
       "timeout-minutes": 45,
       "env": {
@@ -644,16 +594,6 @@
         {
           "name": "Compare the installed Bun with the pin",
           "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
-        },
-        {
-          "id": "webview-debs-cache",
-          "if": "runner.os == 'Linux'",
-          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-          "with": {
-            "path": "${{ steps.webview-debs.outputs.path }}",
-            "key": "${{ steps.webview-debs.outputs.key }}",
-            "restore-keys": "${{ steps.webview-debs.outputs.prefix }}"
-          }
         },
         {
           "id": "bun-cache",
@@ -730,7 +670,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-9",
+        "group": "slot-linux-8",
         "queue": "max"
       }
     }
