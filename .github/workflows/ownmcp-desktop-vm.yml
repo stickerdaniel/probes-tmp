@@ -18,7 +18,7 @@ defaults:
 jobs:
   package:
     concurrency:
-      group: slot-linux-6
+      group: slot-linux-10
       queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -46,6 +46,7 @@ jobs:
           cp packages/icu/build/*-*/libownmcp-icu.so packages/icu/build/assets/icudt79l.dat apps/engine/dist/ownmcp apps/engine/dist/ownmcp-stdio apps/desktop/src-tauri/native/
           echo '{"bundle":{"linux":{"deb":{"files":{"/usr/lib/ownmcp/ownmcp-sqlcipher.node":"native/ownmcp-sqlcipher.node","/usr/lib/ownmcp/libownmcp-icu.so":"native/libownmcp-icu.so","/usr/lib/ownmcp/icudt79l.dat":"native/icudt79l.dat","/usr/bin/ownmcp":"native/ownmcp","/usr/bin/ownmcp-stdio":"native/ownmcp-stdio"}}}}}' > "$RUNNER_TEMP/native.json"
           bun scripts/release/test-registry.ts "$PWD/given/registry"
+          (cd apps/desktop && bun run tauri icon src-tauri/icons/macos/app-icon.png --output "$RUNNER_TEMP/macos-icons" > /dev/null && cp "$RUNNER_TEMP/macos-icons/icon.icns" src-tauri/icons/macos/icon.icns)
           (cd apps/desktop && bun run tauri build --ci --no-sign --config src-tauri/tauri.release.json --config "$RUNNER_TEMP/native.json" --bundles deb --features fixture-root -- --locked)
           cp apps/desktop/target/release/bundle/deb/*.deb given/ownmcp.deb
           python3 "$RUNNER_TEMP/probe/desktop/start-page.py" fixtures/site/site.ts
@@ -57,7 +58,7 @@ jobs:
         with: { name: given, path: given, if-no-files-found: error, retention-days: 2 }
   disk:
     concurrency:
-      group: slot-linux-2
+      group: slot-linux-4
       queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -103,7 +104,7 @@ jobs:
       matrix:
         desktop: [gnome, xfce]
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[4,5,6,13,1,2,3,4,5,6,7,8,9,10,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[5,8,9,10,11,4,5,6,8,9,10,11,1,2,3,4,5,6,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 40
