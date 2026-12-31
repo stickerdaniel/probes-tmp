@@ -1,4 +1,4 @@
-"""Usage: python3 sessions-faults.py <repository root> [part of a fault name]
+"""Usage: python3 sessions-faults.py <repository root> [--check] [part of a fault name | --shard <index> <count>]
 
 Plants each fault, runs its test and restores the file. A fault holds one or more changes (file, old text, new text).
 Exit code 0: every fault turned its test red through a failed assertion or a timeout, and every test is green without it.
@@ -86,6 +86,8 @@ FAULTS = [
     ("27 leaves the session of a replaced store", [(STORE, "store !== null && !lifetimes", "store === null && !lifetimes")], DELETION, "in a replaced store"),
     ("21 reads no formats of a folder", [(CONNECTIONS, "yield* folderFormats(development)", "formats[bridge]")], CONNECTED, "as one of the release does"),
     ("28 leaves the account closed when its session could not be ended", [("apps/engine/src/account-turns.ts", ".pipe(Effect.ensuring(reopened));", ".pipe(Effect.tapError(() => reopened), Effect.andThen(reopened));")], "apps/engine/src/account-turns.test.ts", "whose session could not be ended"),
+    ("29 shows an open session in an answer", [(ERASERS, "entry.name !== sessionClass && (", "(")], DELETION, "that a failed disconnect left open is held under the class browser alone"),
+    ("29 leaves out the saved files", [(ERASERS, "...files.classes, sessions", "sessions")], DELETION, "goes with its messages and leaves its saved files"),
 ]
 
 
@@ -110,7 +112,11 @@ def planted(root, changes):
 
 def main():
     root = pathlib.Path(sys.argv[1]).resolve()
-    chosen = [fault for fault in FAULTS if len(sys.argv) < 3 or sys.argv[2] in fault[0]]
+    rest = [part for part in sys.argv[2:] if part != "--check"]
+    if rest[:1] == ["--shard"]:
+        chosen = FAULTS[int(rest[1])::int(rest[2])]
+    else:
+        chosen = [fault for fault in FAULTS if not rest or rest[0] in fault[0]]
     for _, changes, _, _ in chosen:
         planted(root, changes)
     if "--check" in sys.argv:
