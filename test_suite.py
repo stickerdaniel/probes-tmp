@@ -59,6 +59,18 @@ class Suite(unittest.TestCase):
             done = subprocess.run([sys.executable, pathlib.Path("suites/plant.py").resolve(), "faults.py", "1/1", "grep", "-q"], cwd=folder, capture_output=True, text=True)
             self.assertEqual([line.split()[0] for line in done.stdout.splitlines()], ["caught", "MISSED"])
 
+    def test_plant_shows_the_output_of_the_run_without_a_fault(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = pathlib.Path(folder)
+            (home / "code.txt").write_text("one two\n")
+            (home / "faults.py").write_text("F = {'any': ('code.txt', 'one', 'x')}")
+            command = [sys.executable, pathlib.Path("suites/plant.py").resolve(), "faults.py", "1/1"]
+            red = subprocess.run([*command, "sh", "-c", "echo out; echo err >&2; exit 3"], cwd=folder, capture_output=True, text=True)
+            self.assertEqual((red.returncode, red.stdout), (1, "out\n"))
+            self.assertIn("err\nWithout a fault, this fails: sh", red.stderr)
+            green = subprocess.run([*command, "grep", "one", "code.txt"], cwd=folder, capture_output=True, text=True)
+            self.assertEqual((green.returncode, green.stdout), (0, "one two\ncaught  any\n"))
+
     def test_refuses_a_branch_that_the_code_lacks(self):
         with self.assertRaises(suite.Refused):
             suite.commit_of("missing", "")

@@ -1,7 +1,8 @@
 """python3 plant.py FAULTS PART COMMAND...
 
 FAULTS is a Python file with F = {name: (file, old, new, *words)}, the words go to the end of COMMAND. PART is 1/4 for the first of four parts.
-Each fault goes into the clean checkout alone, then COMMAND runs. It has to fail. Exit 1 names the faults that it missed.
+COMMAND runs without a fault first, and its output is shown. It has to pass.
+Then each fault goes into the clean checkout alone, and COMMAND runs. It has to fail. Exit 1 names the faults that it missed.
 """
 
 import pathlib
@@ -11,9 +12,9 @@ import sys
 LIMIT = 300
 
 
-def passes(command):
+def passes(command, output=subprocess.DEVNULL):
     try:
-        return subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=LIMIT).returncode == 0
+        return subprocess.run(command, stdout=output, stderr=output, timeout=LIMIT).returncode == 0
     except subprocess.TimeoutExpired:
         return False
 
@@ -24,7 +25,7 @@ def main(source, part, *command):
     index, count = map(int, part.split("/"))
     faults = list(scope["F"].items())[index - 1 :: count]
     for words in dict.fromkeys(tuple(fault[3:]) for _, fault in faults):
-        if not passes([*command, *words]):
+        if not passes([*command, *words], output=None):
             sys.exit(f"Without a fault, this fails: {' '.join([*command, *words])}")
     wrong = []
     for name, (file, old, new, *words) in faults:
