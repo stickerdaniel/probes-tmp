@@ -20,7 +20,7 @@ defaults:
 jobs:
   build-windows:
     concurrency:
-      group: slot-linux-3
+      group: slot-linux-12
       queue: max
     runs-on: windows-latest
     timeout-minutes: 45
@@ -34,7 +34,7 @@ jobs:
         with:
           persist-credentials: false
           repository: ownmcp/ownmcp
-          ref: 7f6c410887009dd116ab69b60da9a9ae507a9c78
+          ref: eac4c33aeb9f6ee8d8b182d07c82d98ca568d404
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: "${{ env.BUN_PIN }}"
@@ -92,7 +92,7 @@ jobs:
       matrix:
         rounds: [one to eight, nine to sixteen]
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[4,5,6,7,8,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: windows-latest
     timeout-minutes: 50
@@ -106,7 +106,7 @@ jobs:
         with:
           persist-credentials: false
           repository: ownmcp/ownmcp
-          ref: 7f6c410887009dd116ab69b60da9a9ae507a9c78
+          ref: eac4c33aeb9f6ee8d8b182d07c82d98ca568d404
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: "${{ env.BUN_PIN }}"
