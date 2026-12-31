@@ -1,10 +1,10 @@
-name: both versions for row 106
+name: a setup while WMI hangs
 'on':
   push:
     branches:
-    - probe/ownmcp-row-106-texts
+    - probe/ownmcp-setup-limit
 concurrency:
-  group: probe/ownmcp-row-106-texts
+  group: probe/ownmcp-setup-limit
   cancel-in-progress: true
 permissions:
   actions: read
@@ -21,7 +21,7 @@ defaults:
 jobs:
   build:
     concurrency:
-      group: slot-linux-4
+      group: slot-linux-3
       queue: max
     runs-on: windows-latest
     timeout-minutes: 45
@@ -48,7 +48,7 @@ jobs:
         persist-credentials: false
         path: probe
     - run: mv probe "$RUNNER_TEMP/probe"
-    - run: cp "$RUNNER_TEMP"/probe/row106/{hooks.nsh,installer.nsi} apps/desktop/src-tauri/windows/ && git diff --stat
+    - run: cp "$RUNNER_TEMP"/probe/limit/{hooks.nsh,installer.nsi} apps/desktop/src-tauri/windows/ && git diff --stat
     - name: Install the pinned Rust toolchain
       run: bun scripts/rust-toolchain.ts
     - run: bun install --frozen-lockfile --ignore-scripts
@@ -93,7 +93,7 @@ jobs:
       run: bun scripts/release/drill-tuf.ts root "$RUNNER_TEMP/tuf-keys" "$RUNNER_TEMP/tuf"
     - name: Build both versions with the trusted key and the drill's TUF root
       working-directory: apps/desktop
-      run: "export TAURI_SIGNING_PRIVATE_KEY=\"$RUNNER_TEMP/trusted.key\" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=\"\"\nexport OWNMCP_DRILL_ROOT=\"$RUNNER_TEMP/tuf/metadata/root.json\"\nexport OWNMCP_DRILL_METADATA=\"http://127.0.0.1:$DRILL_PORT/tuf/metadata/\"\nexport OWNMCP_DRILL_TARGETS=\"http://127.0.0.1:$DRILL_PORT/tuf/targets/\"\nsuffix=$([ \"$RUNNER_OS\" = Windows ] && echo .exe || true)\nread -ra bundles <<< \"$BUNDLES\"\nmkdir -p src-tauri/binaries\nfor version in \"$DRILL_FROM\" \"$DRILL_NEXT\"; do\n  OWNMCP_BUILD_ID=\"drill-$version\" bun run --cwd ../.. build:engine\n  cp \"../engine/dist/ownmcp-engine$suffix\" \"src-tauri/binaries/ownmcp-engine-$TRIPLE$suffix\"\n  jq -n --arg version \"$version\" --arg pubkey \"$(cat \"$RUNNER_TEMP/trusted.key.pub\")\" --arg endpoint \"http://127.0.0.1:$DRILL_PORT/feed\" \\\n    '{version: $version, plugins: {updater: {pubkey: $pubkey, endpoints: [$endpoint], dangerousInsecureTransportProtocol: true}}}' > \"$RUNNER_TEMP/drill-$version.json\"\n  rm -rf target/release/bundle\n  bun run tauri build --ci --config src-tauri/tauri.release.json --config \"$RUNNER_TEMP/native.json\" --config \"$RUNNER_TEMP/drill-$version.json\" --bundles \"${bundles[@]}\" --features update-drill,fixture-root -- --locked\n  mv target/release/bundle \"$RUNNER_TEMP/$version\"\ndone\nls -l \"$RUNNER_TEMP/$DRILL_NEXT/$PACKAGE\" \"$RUNNER_TEMP/$DRILL_NEXT/$PACKAGE.sig\"\n"
+      run: "export TAURI_SIGNING_PRIVATE_KEY=\"$RUNNER_TEMP/trusted.key\" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=\"\"\nexport OWNMCP_DRILL_ROOT=\"$RUNNER_TEMP/tuf/metadata/root.json\"\nexport OWNMCP_DRILL_METADATA=\"http://127.0.0.1:$DRILL_PORT/tuf/metadata/\"\nexport OWNMCP_DRILL_TARGETS=\"http://127.0.0.1:$DRILL_PORT/tuf/targets/\"\nsuffix=$([ \"$RUNNER_OS\" = Windows ] && echo .exe || true)\nread -ra bundles <<< \"$BUNDLES\"\nmkdir -p src-tauri/binaries\nfor version in \"$DRILL_NEXT\"; do\n  OWNMCP_BUILD_ID=\"drill-$version\" bun run --cwd ../.. build:engine\n  cp \"../engine/dist/ownmcp-engine$suffix\" \"src-tauri/binaries/ownmcp-engine-$TRIPLE$suffix\"\n  jq -n --arg version \"$version\" --arg pubkey \"$(cat \"$RUNNER_TEMP/trusted.key.pub\")\" --arg endpoint \"http://127.0.0.1:$DRILL_PORT/feed\" \\\n    '{version: $version, plugins: {updater: {pubkey: $pubkey, endpoints: [$endpoint], dangerousInsecureTransportProtocol: true}}}' > \"$RUNNER_TEMP/drill-$version.json\"\n  rm -rf target/release/bundle\n  bun run tauri build --ci --config src-tauri/tauri.release.json --config \"$RUNNER_TEMP/native.json\" --config \"$RUNNER_TEMP/drill-$version.json\" --bundles \"${bundles[@]}\" --features update-drill,fixture-root -- --locked\n  mv target/release/bundle \"$RUNNER_TEMP/$version\"\ndone\nls -l \"$RUNNER_TEMP/$DRILL_NEXT/$PACKAGE\" \"$RUNNER_TEMP/$DRILL_NEXT/$PACKAGE.sig\"\n"
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: both
@@ -102,8 +102,12 @@ jobs:
         path: ${{ runner.temp }}/0.1.*/nsis/*-setup.exe
   try:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        cases: [without, with uninstall, normal stays]
     concurrency:
-      group: slot-linux-5
+      group: ${{ format('slot-linux-{0}', fromJSON('[4,5,7,9,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: windows-latest
     timeout-minutes: 25
@@ -114,7 +118,25 @@ jobs:
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
       with:
         name: both
-        path: built
-    - name: Try each step of the round without a machine that stops
+        path: with
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: both
+        path: without
+        run-id: 53031387506
+        github-token: ${{ github.token }}
+    - name: Update while WMI gives no answer
       shell: pwsh
-      run: "New-Item -ItemType Directory -Force C:\\round\\temp | Out-Null\nGet-ChildItem built -Recurse -Filter OwnMCP_*-setup.exe | Where-Object FullName -notmatch 'stops|never' | Copy-Item -Destination C:\\round\nCopy-Item row106\\case.ps1 C:\\round\nGet-ChildItem C:\\round | ForEach-Object { \"$($_.Name) $($_.Length)\" }\n$folder = \"$env:LOCALAPPDATA\\OwnMCP\"\nforeach ($step in 'install', 'whole', 'install', 'hold', 'whole', 'install', 'hold') {\n  $process = Start-Process powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\\round\\case.ps1', $step -PassThru\n  if ($step -eq 'hold') {\n    $end = (Get-Date).AddSeconds(120)\n    while (-not (Test-Path C:\\round\\temp\\held) -and -not $process.HasExited -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 50 }\n    Start-Sleep -Milliseconds 300\n    Get-Process OwnMCP_* -ErrorAction SilentlyContinue | Stop-Process -Force\n    Stop-Process $process -Force\n    \"=== files right after the end of the setup\"; Get-ChildItem $folder | ForEach-Object Name\n    $command = (Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run).PSObject.Properties | Where-Object Name -like 'OwnMCP ownmcp-put-back*'\n    \"start entry: $($command.Name) = $($command.Value)\"\n    Get-Process ownmcp-desktop, ownmcp-engine -ErrorAction SilentlyContinue | Stop-Process -Force\n    if ($command) { cmd.exe /d /c ($command.Value -replace '^cmd /d /c ', '') ; Start-Sleep 15 }\n  } else { $process.WaitForExit(300000) | Out-Null }\n  \"=== $step\"; Get-Content \"C:\\round\\temp\\$step.log\"\n  \"app: $((Get-Item $folder\\ownmcp-desktop.exe -ErrorAction SilentlyContinue).VersionInfo.FileVersion) processes: $((Get-Process ownmcp* -ErrorAction SilentlyContinue | ForEach-Object Name) -join ', ')\"\n}\n"
+      env:
+        CASES: ${{ matrix.cases }}
+      run: |
+        New-Item -ItemType Directory -Force C:\round | Out-Null
+        $old = Get-ChildItem without -Recurse -Filter OwnMCP_0.1.0_x64-setup.exe | Where-Object FullName -notmatch 'stops|never' | Select-Object -First 1
+        $without = Get-ChildItem without -Recurse -Filter OwnMCP_0.1.1_x64-setup.exe | Where-Object FullName -notmatch 'stops|never' | Select-Object -First 1
+        $with = Get-ChildItem with -Recurse -Filter OwnMCP_0.1.1_x64-setup.exe | Select-Object -First 1
+        Copy-Item $old C:\round
+        New-Item -ItemType Directory -Force C:\round\without, C:\round\with | Out-Null
+        Copy-Item $without C:\round\without; Copy-Item $with C:\round\with
+        Get-FileHash C:\round\*.exe, C:\round\*\*.exe | ForEach-Object { "$($_.Hash.Substring(0, 8)) $($_.Path)" }
+        $cases = $env:CASES -split ' '
+        & .\limit\case.ps1 C:\round C:\round\without\OwnMCP_0.1.1_x64-setup.exe C:\round\with\OwnMCP_0.1.1_x64-setup.exe @cases
