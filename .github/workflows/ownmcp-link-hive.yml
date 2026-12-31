@@ -1,10 +1,10 @@
-name: a setup while WMI hangs
+name: what a setup has written when it ends
 'on':
   push:
     branches:
-    - probe/ownmcp-setup-limit
+    - probe/ownmcp-link-hive
 concurrency:
-  group: probe/ownmcp-setup-limit
+  group: probe/ownmcp-link-hive
   cancel-in-progress: true
 permissions:
   actions: read
@@ -21,7 +21,7 @@ defaults:
 jobs:
   build:
     concurrency:
-      group: slot-linux-3
+      group: slot-linux-12
       queue: max
     runs-on: windows-latest
     timeout-minutes: 45
@@ -102,12 +102,8 @@ jobs:
         path: ${{ runner.temp }}/0.1.*/nsis/*-setup.exe
   try:
     needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        cases: [without, with uninstall, normal stays]
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[4,5,7,9,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8]')[strategy.job-index] || 1) }}
+      group: slot-linux-2
       queue: max
     runs-on: windows-latest
     timeout-minutes: 25
@@ -125,18 +121,11 @@ jobs:
         path: without
         run-id: 53031387506
         github-token: ${{ github.token }}
-    - name: Update while WMI gives no answer
+    - name: Read the volume right after each setup
       shell: pwsh
-      env:
-        CASES: ${{ matrix.cases }}
       run: |
-        New-Item -ItemType Directory -Force C:\round | Out-Null
-        $old = Get-ChildItem without -Recurse -Filter OwnMCP_0.1.0_x64-setup.exe | Where-Object FullName -notmatch 'stops|never' | Select-Object -First 1
         $without = Get-ChildItem without -Recurse -Filter OwnMCP_0.1.1_x64-setup.exe | Where-Object FullName -notmatch 'stops|never' | Select-Object -First 1
         $with = Get-ChildItem with -Recurse -Filter OwnMCP_0.1.1_x64-setup.exe | Select-Object -First 1
-        Copy-Item $old C:\round
-        New-Item -ItemType Directory -Force C:\round\without, C:\round\with | Out-Null
-        Copy-Item $without C:\round\without; Copy-Item $with C:\round\with
-        Get-FileHash C:\round\*.exe, C:\round\*\*.exe | ForEach-Object { "$($_.Hash.Substring(0, 8)) $($_.Path)" }
-        $cases = $env:CASES -split ' '
-        & .\limit\case.ps1 C:\round C:\round\without\OwnMCP_0.1.1_x64-setup.exe C:\round\with\OwnMCP_0.1.1_x64-setup.exe @cases
+        Copy-Item $without "$env:RUNNER_TEMP\without.exe"; Copy-Item $with "$env:RUNNER_TEMP\with.exe"
+        Get-FileHash "$env:RUNNER_TEMP\with*.exe" | ForEach-Object { "$($_.Hash) $($_.Path)" }
+        written\probe.ps1 "$env:RUNNER_TEMP\without.exe" "$env:RUNNER_TEMP\with.exe"

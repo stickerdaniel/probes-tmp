@@ -361,7 +361,7 @@ Var SetupLock
   ${If} ${RunningX64}
     StrCpy $R8 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
   ${EndIf}
-  nsExec::Exec /TIMEOUT=60000 `"$R8" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\end-programs.ps1" "$INSTDIR" "${programs}"`
+  nsExec::Exec `"$R8" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\end-programs.ps1" "$INSTDIR" "${programs}"`
   Pop $R9
 !macroend
 
