@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 3ef7c6d7a3adc81bf0f4838d102e912468eb869e, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: ce2d1f4c81555f3f2ba90844ec0c8a46328bbc1d, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: .probe, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
