@@ -514,8 +514,6 @@ def new_not_mounted(case):
 
 
 def new_replaced(case):
-    if KIND != "sshfs":
-        return
     connected(case, CODEX_HOME=seeded(case, case.folder / "codex"))
     case.watch()
     case.silence()
@@ -528,7 +526,22 @@ def new_replaced(case):
     case.call("client", "setup", limit=40)
 
 
-ALL = (new_undo, new_restart, new_path, new_link, new_not_mounted, new_replaced)
+def new_click(case):
+    connected(case, CODEX_HOME=seeded(case, case.folder / "codex"))
+    case.watch()
+    case.silence()
+    time.sleep(2)
+    case.call("client", "undo", "--client", "codex-cli", limit=60)
+    time.sleep(12)
+    case.tell("umount", root("umount", "-l", str(DRIVE), check=False).returncode)
+    drive.attach()
+    entry(case, "codex")
+    case.call("client", "undo", "--client", "codex-cli", limit=60)
+    entry(case, "codex")
+    case.call("client", "setup", limit=40)
+
+
+ALL = (new_undo, new_restart, new_path, new_link, new_not_mounted, *((new_replaced, new_click) if KIND == "sshfs" else ()))
 
 
 def main():
