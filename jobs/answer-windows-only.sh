@@ -25,7 +25,7 @@ const at = (list: ReadonlyArray<number>, share: number) => list[Math.min(list.le
 const cases: ReadonlyArray<readonly [string, Kind, number]> = [["worker", "idle", 1], ["worker", "idle", 10], ["worker", "tasks", 2], ["worker", "long", 2], ["worker", "starting", 4], ["iframe", "idle", 1], ["iframe", "idle", 5], ["iframe", "tasks", 2], ["iframe", "long", 2], ["iframe", "starting", 3]];
 const measured = (load: string) => run(Effect.gen(function* () {
   const browser = yield* started(yield* data);
-  for (const [what, kind, count] of cases) {
+  for (const [what, kind, count] of cases.filter(([one]) => one === (process.env.ONLY ?? one))) {
     const took: Array<number> = [];
     let [silent, wanted] = [0, 0];
     for (let round = 0; round < rounds; round += 1) {
@@ -43,7 +43,7 @@ const measured = (load: string) => run(Effect.gen(function* () {
         }), { concurrency: "unbounded" });
         yield* Effect.ignore(browser.call("Target.closeTarget", { targetId: tab.targetId }));
         return answers;
-      }));
+      })).pipe(Effect.retry({ times: 3 }));
       wanted += what === "worker" ? count : 1;
       for (const one of seen) if (one === undefined) silent += 1; else took.push(one);
     }
@@ -56,4 +56,4 @@ else { const all = burners(cpus().length * 2); await measured(`${all.length} bus
 process.exit(0);
 PROBE
 bash .github/chrome-stable.sh
-ROUNDS=10 LOAD=only bun packages/browser/test/last-answer.ts
+ONLY=iframe ROUNDS=10 LOAD=only bun packages/browser/test/last-answer.ts

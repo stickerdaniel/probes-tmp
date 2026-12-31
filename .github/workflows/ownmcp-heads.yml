@@ -16,15 +16,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "answer-ubuntu-0", "os": "ubuntu-latest", "sha": "42a2452cf0b32d5c2ddc4933030c1c1dab9945bb", "native": true}
-          - {"name": "answer-ubuntu-only", "os": "ubuntu-latest", "sha": "42a2452cf0b32d5c2ddc4933030c1c1dab9945bb", "native": true}
-          - {"name": "answer-macos-0", "os": "macos-latest", "sha": "42a2452cf0b32d5c2ddc4933030c1c1dab9945bb", "native": true}
-          - {"name": "answer-macos-only", "os": "macos-latest", "sha": "42a2452cf0b32d5c2ddc4933030c1c1dab9945bb", "native": true}
-          - {"name": "answer-windows-0", "os": "windows-latest", "sha": "42a2452cf0b32d5c2ddc4933030c1c1dab9945bb", "native": true}
-          - {"name": "answer-windows-only", "os": "windows-latest", "sha": "42a2452cf0b32d5c2ddc4933030c1c1dab9945bb", "native": true}
+          - {"name": "answer-windows-only", "os": "windows-latest", "sha": "ed535f07c0790ea3a8ed55975d525c3994dce855", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[5,6,1,1,3,4,5,6,8,9,11,12,2,3,4,5,6,7,8,9,10,11,12,2,3,4,5,6,7,8,9,10,11,12,13,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[11,2,3,6,7,9,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
