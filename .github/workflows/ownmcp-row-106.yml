@@ -2,9 +2,9 @@ name: both versions for row 106
 'on':
   push:
     branches:
-    - probe/ownmcp-row-106
+    - probe/ownmcp-row-106-texts
 concurrency:
-  group: probe/ownmcp-row-106
+  group: probe/ownmcp-row-106-texts
   cancel-in-progress: true
 permissions:
   actions: read
@@ -21,7 +21,7 @@ defaults:
 jobs:
   build:
     concurrency:
-      group: slot-linux-6
+      group: slot-linux-12
       queue: max
     runs-on: windows-latest
     timeout-minutes: 45
@@ -48,6 +48,7 @@ jobs:
         persist-credentials: false
         path: probe
     - run: mv probe "$RUNNER_TEMP/probe"
+    - run: cp "$RUNNER_TEMP/probe/row106/hooks.nsh" apps/desktop/src-tauri/windows/hooks.nsh && git diff --stat
     - name: Install the pinned Rust toolchain
       run: bun scripts/rust-toolchain.ts
     - run: bun install --frozen-lockfile --ignore-scripts
@@ -102,7 +103,7 @@ jobs:
   try:
     needs: build
     concurrency:
-      group: slot-linux-9
+      group: slot-linux-12
       queue: max
     runs-on: windows-latest
     timeout-minutes: 25
