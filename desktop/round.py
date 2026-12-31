@@ -76,7 +76,7 @@ def restart():
 
 greeter = "gdm"
 if desktop == "xfce":
-    inside("sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xserver-xorg 2>&1 | tail -3; which X Xorg", 300)
+    inside("sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xserver-xorg x11-utils 2>&1 | tail -3; which X Xorg", 300)
     inside("printf '[Seat:*]\\nuser-session=xfce\\n' | sudo tee /etc/lightdm/lightdm.conf; echo /usr/sbin/lightdm | sudo tee /etc/X11/default-display-manager; sudo ln -sf /usr/lib/systemd/system/lightdm.service /etc/systemd/system/display-manager.service; which Xorg lightdm-gtk-greeter; dpkg-query -W 'xserver-xorg*' | head -5")
     restart()
     if not until("lightdm runs", lambda: inside("systemctl is-active lightdm", 10, True)[1] == "active", 30):
@@ -111,9 +111,14 @@ else:
 screen.type("OwnMCP" if desktop == "gnome" else "ownmcp-desktop"); time.sleep(3)
 picture("open-the-app")
 screen.press("ret")
-until("the app runs", lambda: inside("pgrep -x ownmcp-desktop", 10, True)[0] == 0, 40)
+runs = until("the app runs", lambda: inside("pgrep -x ownmcp-desktop", 10, True)[0] == 0, 40)
+seen = f"{SESSION}journalctl --user -b --no-pager -o cat | grep -q '^window visible'" if desktop == "gnome" else f"{SESSION}export $(systemctl --user show-environment | grep -E '^(DISPLAY|XAUTHORITY)='); xwininfo -root -tree | grep -E '\"OwnMCP\".* [0-9]{{3,}}x[0-9]{{3,}}'"
+shown = runs and until("a window of the app", lambda: inside(seen, 10, True)[0] == 0, 40)
 time.sleep(12)
 picture("app")
+inside(seen)
+if not shown:
+    inside(f"{SESSION}export $(systemctl --user show-environment | grep -E '^(DISPLAY|XAUTHORITY)='); xwininfo -root -tree | head -60; journalctl --user -b --no-pager | tail -40"); sys.exit(1)
 for _ in range(8):
     screen.press("tab"); time.sleep(1.2)
 picture("app-after-tab")
