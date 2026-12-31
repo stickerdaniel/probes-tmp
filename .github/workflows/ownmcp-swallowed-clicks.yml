@@ -1,10 +1,10 @@
-name: same version clicks
+name: swallowed start clicks
 "on":
   push:
     branches:
-      - probe/ownmcp-same-version-clicks
+      - probe/ownmcp-swallowed-clicks
 concurrency:
-  group: probe/ownmcp-same-version-clicks
+  group: probe/ownmcp-swallowed-clicks
   cancel-in-progress: true
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           persist-credentials: false
           repository: ownmcp/ownmcp
-          ref: 989b9ce4e6b3859124818c71212a9e300656002e
+          ref: 534d84f15bf454772303a2ad2c6cc88b5924aa75
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: "${{ env.BUN_PIN }}"
@@ -42,6 +42,12 @@ jobs:
       - name: Install the system libraries of the WebView
         if: "runner.os == 'Linux'"
         run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bun scripts/apt-get.ts install --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev xvfb dbus xdg-utils libglib2.0-bin desktop-file-utils
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - name: Note the reason of each setup that stops
+        run: python probe/note-reasons.py && mv probe "$RUNNER_TEMP/probe"
       - name: Install the pinned Rust toolchain
         run: bun scripts/rust-toolchain.ts
       - run: bun install --frozen-lockfile --ignore-scripts
@@ -86,7 +92,7 @@ jobs:
       matrix:
         rounds: [one to eight, nine to sixteen]
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[13,1,2,3,4,5,6,7,8,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: windows-latest
     timeout-minutes: 50
@@ -100,7 +106,7 @@ jobs:
         with:
           persist-credentials: false
           repository: ownmcp/ownmcp
-          ref: 989b9ce4e6b3859124818c71212a9e300656002e
+          ref: 534d84f15bf454772303a2ad2c6cc88b5924aa75
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: "${{ env.BUN_PIN }}"
@@ -134,3 +140,7 @@ jobs:
         if: always()
         shell: pwsh
         run: ./probe/audit-read.ps1
+      - name: The reason of each setup that stopped
+        if: always()
+        shell: pwsh
+        run: if (Test-Path "$env:LOCALAPPDATA/ownmcp-setups.txt") { Get-Content "$env:LOCALAPPDATA/ownmcp-setups.txt" } else { 'NO SETUP STOPPED WITH A REASON' }
