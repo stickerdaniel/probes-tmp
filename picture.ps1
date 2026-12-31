@@ -41,7 +41,7 @@ function Through($arguments, $name) {
     $w = [Win]::Setup()
     if ($w -eq [IntPtr]::Zero) { continue }
     $next = [Win]::GetDlgItem($w, 1)
-    if (([Win]::Texts($w) -join ' ') -match 'Aborted|Finish') { break }
+    if (([Win]::Texts($w) -join ' ') -match 'Aborted|Finish|is open') { break }
     if ([Win]::IsWindowEnabled($next)) { $null = [Win]::PostMessageW($next, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) }
   }
   Save $name
@@ -59,6 +59,17 @@ $held = [IO.File]::Open("$usual\ownmcp-stdio.exe", 'Open', 'Read', 'Read')
 Set-ItemProperty $key -Name DisplayVersion -Value '0.0.1'
 Through $null 'held-file'
 $held.Close()
+$app = Start-Process "$usual\ownmcp-desktop.exe" -PassThru
+Start-Sleep 5
+Through $null 'app-is-open'
+Get-Process ownmcp* -ErrorAction SilentlyContinue | Stop-Process -Force
+$lock = [IO.File]::Open("$env:LOCALAPPDATA\OwnMCP-setup.lock", 'OpenOrCreate', 'ReadWrite', 'None')
+$p = Start-Process $setup -PassThru
+Start-Sleep 5
+Save 'another-setup'
+$null = [Win]::PostMessageW([Win]::Setup(), 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+$null = $p.WaitForExit(20000)
+$lock.Close()
 Set-ItemProperty $key -Name DisplayVersion -Value '0.2.0'
 $p = Start-Process $setup -PassThru
 Start-Sleep 5

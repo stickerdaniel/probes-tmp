@@ -20,7 +20,11 @@ jobs:
       fail-fast: false
       matrix:
         setups:
-          - quick
+          - none
+          - no-lock-from-the-start held-on-the-first-page held-on-the-last-page
+          - no-lock-for-the-installation-by-hand version-read-once version-not-read-for-the-page
+          - app-after-a-refusal size-not-compared missing-file-passed-over
+          - way-back-beside-a-setup way-back-waits-for-a-left-file lock-file-kept
     concurrency:
       group: ${{ format('slot-linux-{0}', fromJSON('[10,11,12,3,4,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3]')[strategy.job-index] || 1) }}
       queue: max
