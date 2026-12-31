@@ -4,7 +4,21 @@ import os from "node:os";
 import path from "node:path";
 import { Effect } from "effect";
 import { endpoint } from "../src/endpoint.ts";
-import { callAction } from "./platform-engine.ts";
+import { type ActionName, actions, type Input } from "@ownmcp.dev/actions/registry";
+import type { Endpoint } from "../src/endpoint.ts";
+import { callerOver } from "../src/rpc.ts";
+import { connect } from "../src/transport.ts";
+
+const callAction = <Name extends ActionName>(target: Endpoint, name: Name, input: Input<Name>) =>
+  Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const duplex = yield* connect(target);
+        if (duplex === "absent") return yield* Effect.die(new Error("The engine does not listen."));
+        return yield* (yield* callerOver(duplex, actions))(name, input);
+      }),
+    ),
+  );
 
 const [label = "", out = ""] = process.argv.slice(2);
 const reads = Number(process.env["LOAD_READS"] ?? 100);
