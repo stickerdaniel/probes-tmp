@@ -22,6 +22,22 @@ curl -fsSL https://raw.githubusercontent.com/stickerdaniel/probes-tmp/main/slots
 - The command leaves out `guard.yml`, the guard has a place of its own.
 - After a change to `slots.py`, run `python3 test_slots.py`.
 
+## Turns for whole suites
+
+One whole suite runs here at a time. [`turn.py`](turn.py) holds the line in `~/.local/state/suite-turn` on the machine the suites are started from.
+
+```sh
+python3 turn.py enter probe/my-suite <commit> my-lane
+python3 turn.py take probe/my-suite && git push origin HEAD:refs/heads/probe/my-suite
+python3 turn.py back probe/my-suite
+python3 turn.py show
+```
+
+- A row is `waiting`, `running` or `done`. `take` waits for the turn and exits 0 with it.
+- A row whose `take` is not running is passed over and keeps its place. Rows entered with `--release` go first.
+- A row is done once its run on GitHub has ended. `back` is for a turn or a place that nobody needs any more.
+- After a change, run `python3 test_turn.py`.
+
 ## Suites and checks
 
 One command runs a desktop suite or checks of `ownmcp/ownmcp` at a pushed branch or commit. It writes the workflow with its slots, pushes `probe/ownmcp-suite-<name>` and prints the run.
