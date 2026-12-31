@@ -39,7 +39,7 @@ class Film(Screen):
                 note("film ends", repr(error)); return
             if self.count % 20 == 0:
                 subprocess.run(["mogrify", "-resize", "1280x", "-format", "jpg", *map(str, sorted(frames.glob("*.ppm"))[:-1])]); [p.unlink() for p in sorted(frames.glob("*.ppm"))[:-1]]
-            time.sleep(0.5)
+            time.sleep(0.25)
     def click(self, x, y):
         self.ask("input-send-event", events=[{"type": "abs", "data": {"axis": axis, "value": int(value * 32767 / size)}} for axis, value, size in (("x", x, 1280), ("y", y, 800))])
         time.sleep(0.4)
@@ -67,7 +67,12 @@ def mapped():
 def in_front():
     return '"OwnMCP"' in inside(f"{SESSION}{X}xprop -id $(xprop -root _NET_ACTIVE_WINDOW | grep -o '0x[0-9a-f]*' | head -1) WM_NAME", 10, True)[1]
 def on_top():
-    return '"OwnMCP"' in inside(f"{SESSION}{X}xprop -id $(xprop -root _NET_CLIENT_LIST_STACKING | grep -o '0x[0-9a-f]*' | tail -1) WM_NAME", 10, True)[1]
+    top = inside(SESSION + X + """for id in $(xprop -root _NET_CLIENT_LIST_STACKING | grep -o '0x[0-9a-f]*'); do xprop -id "$id" _NET_WM_WINDOW_TYPE | grep -q -E 'DOCK|NOTIFICATION|DESKTOP' || xprop -id "$id" WM_NAME; done | tail -1""", 10, True)[1]
+    return '"OwnMCP"' in top
+def signs_out(case):
+    before = time.time()
+    cli("tool call --tool whoami --fresh true" + (f" --account {account}" if account else ""), {})
+    note(f"signed out, {case}: call from {before:.2f} to {time.time():.2f}")
 missed = []
 
 def cli(words, body=None, limit=90):
@@ -178,8 +183,8 @@ for case in ("behind", "hidden"):
     cli("tool call --tool whoami --fresh true" + (f" --account {account}" if account else ""), {})
     picture(f"{case}-first-401")
     time.sleep(63)
-    cli("tool call --tool whoami --fresh true" + (f" --account {account}" if account else ""), {})
-    time.sleep(2)
+    signs_out(case)
+    time.sleep(6)
     picture(f"{case}-notification")
     screen.click(640, 85) if desktop == "gnome" else screen.click(1202, 135)
     if desktop == "xfce":
@@ -221,8 +226,7 @@ if desktop == "xfce":
     inside(f"{SESSION}systemctl --user restart site; sleep 3")
     cli("tool call --tool whoami --fresh true" + (f" --account {account}" if account else ""), {})
     time.sleep(63)
-    cli("tool call --tool whoami --fresh true" + (f" --account {account}" if account else ""), {})
-    note("signed out with the window in front")
+    signs_out("in front")
     time.sleep(75)
     picture("visible-after")
 inside("ls -R ~/.local/share/dev.ownmcp* ~/.local/state 2>/dev/null | head -30; journalctl --user -b --no-pager | grep -i -E 'ownmcp|orca' | tail -40")
