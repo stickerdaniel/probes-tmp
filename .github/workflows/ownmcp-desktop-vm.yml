@@ -18,7 +18,7 @@ defaults:
 jobs:
   package:
     concurrency:
-      group: slot-linux-10
+      group: slot-linux-13
       queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -58,7 +58,7 @@ jobs:
         with: { name: given, path: given, if-no-files-found: error, retention-days: 2 }
   disk:
     concurrency:
-      group: slot-linux-4
+      group: slot-linux-5
       queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -68,12 +68,19 @@ jobs:
       - id: held
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with: { path: "disk.qcow2\nvars.fd", key: "${{ env.DISK }}", lookup-only: true }
-      - name: Install Ubuntu 26.04 from its desktop image
+      - id: bare
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: steps.held.outputs.cache-hit != 'true'
+        with: { path: "disk.qcow2\nvars.fd", key: "${{ env.DISK }}-bare" }
+      - name: Get the tools of the VM
         if: steps.held.outputs.cache-hit != 'true'
         run: |
           sudo chmod 666 /dev/kvm
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf cloud-image-utils sshpass > /dev/null
+      - name: Install Ubuntu 26.04 from its desktop image
+        if: steps.held.outputs.cache-hit != 'true' && steps.bare.outputs.cache-hit != 'true'
+        run: |
           desktop/install.sh
           qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 8192 -machine q35 -display none -vga std -serial file:serial.log \
             -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=vars.fd \
@@ -81,7 +88,9 @@ jobs:
             -kernel vmlinuz -initrd initrd -append 'autoinstall console=tty0 console=ttyS0 ---' -no-reboot -nic user,model=virtio
           rm ubuntu-26.04.1-desktop-amd64.iso
       - name: Add Chrome, Xfce and the reader, as a user would from the package lists
+        id: finish
         if: steps.held.outputs.cache-hit != 'true'
+        continue-on-error: true
         run: |
           qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 8192 -machine q35 -display none -vga virtio \
             -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=vars.fd \
@@ -89,13 +98,17 @@ jobs:
           machine=$!
           inside() { sshpass -p round ssh -q -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 round@127.0.0.1 "$@"; }
           for _ in $(seq 60); do if inside true; then break; fi; sleep 3; done
-          inside bash -s < desktop/finish.sh
+          code=0
+          inside bash -s < desktop/finish.sh || code=$?
           inside 'sudo poweroff' || true
           timeout 120 tail --pid=$machine -f /dev/null
           ls -lh disk.qcow2
+          exit $code
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        if: steps.held.outputs.cache-hit != 'true'
-        with: { path: "disk.qcow2\nvars.fd", key: "${{ env.DISK }}" }
+        if: steps.held.outputs.cache-hit != 'true' && (steps.finish.outcome == 'success' || steps.bare.outputs.cache-hit != 'true')
+        with: { path: "disk.qcow2\nvars.fd", key: "${{ env.DISK }}${{ steps.finish.outcome == 'success' && '' || '-bare' }}" }
+      - if: steps.finish.outcome == 'failure'
+        run: exit 1
   round:
     needs: [package, disk]
     name: ${{ matrix.desktop }}
@@ -104,7 +117,7 @@ jobs:
       matrix:
         desktop: [gnome, xfce]
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[5,8,9,10,11,4,5,6,8,9,10,11,1,2,3,4,5,6,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[6,8,9,10,11,12,13,1,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 40
