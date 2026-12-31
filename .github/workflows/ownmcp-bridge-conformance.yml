@@ -133,7 +133,7 @@
       ],
       "name": "o1_windows",
       "concurrency": {
-        "group": "slot-linux-9",
+        "group": "slot-linux-7",
         "queue": "max"
       }
     },
@@ -247,7 +247,7 @@
       ],
       "name": "plain_windows",
       "concurrency": {
-        "group": "slot-linux-10",
+        "group": "slot-linux-8",
         "queue": "max"
       }
     },
@@ -261,11 +261,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "2a4eadd0240378b7b4e082653c717e5cc139df69"
+            "ref": "693c92ba842a5981dfd6ef657c99bf4a604fbdd3"
           }
         },
         {
-          "run": "test \"$(git rev-parse HEAD)\" = 2a4eadd0240378b7b4e082653c717e5cc139df69"
+          "run": "test \"$(git rev-parse HEAD)\" = 693c92ba842a5981dfd6ef657c99bf4a604fbdd3"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -361,7 +361,7 @@
       ],
       "name": "programs_windows",
       "concurrency": {
-        "group": "slot-linux-1",
+        "group": "slot-linux-9",
         "queue": "max"
       }
     },
@@ -481,7 +481,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-3",
+        "group": "slot-linux-10",
         "queue": "max"
       }
     }
