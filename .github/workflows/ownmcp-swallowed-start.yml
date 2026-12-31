@@ -21,10 +21,10 @@ jobs:
       group: slot-linux-9
       queue: max
     runs-on: windows-latest
-    timeout-minutes: 70
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 8d71d346d583fceb0d161237ab11f2e1ae5e5ddc, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 88fe55f7944df4c032120a42a79b11325ff8102c, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: .probe, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -56,10 +56,10 @@ jobs:
       group: slot-linux-10
       queue: max
     runs-on: windows-latest
-    timeout-minutes: 70
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 8d71d346d583fceb0d161237ab11f2e1ae5e5ddc, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 88fe55f7944df4c032120a42a79b11325ff8102c, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: .probe, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -80,7 +80,7 @@ jobs:
       - name: Faults
         run: |
           cd "$GITHUB_WORKSPACE"
-          for fault in handle-kept not-asked window-not-asked background-told; do
+          for fault in handle-kept not-asked window-not-asked background-told background-goes-on; do
             git checkout -q -- apps/desktop/src-tauri/src
             python "$RUNNER_TEMP/probe/faults-swallowed.py" "$fault"
             echo "=== FAULT $fault"
