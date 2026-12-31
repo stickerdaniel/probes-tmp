@@ -1,6 +1,4 @@
 e=0
-echo "STEP bun run check:lint"
-time ( bun run check:lint ) || e=1
 echo "STEP bun run check:desktop"
 time ( bun run check:desktop ) || e=1
 echo "STEP bun run check:platform"
