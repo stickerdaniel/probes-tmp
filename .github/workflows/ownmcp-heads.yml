@@ -1,7 +1,7 @@
 name: ownmcp lane
 on:
   push:
-    branches: [probe/ownmcp-stores]
+    branches: [probe/ownmcp-part2-suite]
 permissions:
   contents: read
 concurrency:
@@ -16,10 +16,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "split-linux", "os": "ubuntu-latest", "sha": "7c485eef8cf4995d83813c726476bc3ec8b8c877", "native": true}
+          - {"name": "leaving-static", "os": "ubuntu-latest", "sha": "c8e5b7b120476264b198c4f992119345ae44c070", "native": false}
+          - {"name": "leaving-faults", "os": "ubuntu-latest", "sha": "c8e5b7b120476264b198c4f992119345ae44c070", "native": true}
+          - {"name": "leaving-linux", "os": "ubuntu-latest", "sha": "c8e5b7b120476264b198c4f992119345ae44c070", "native": true}
+          - {"name": "leaving-macos", "os": "macos-latest", "sha": "c8e5b7b120476264b198c4f992119345ae44c070", "native": true}
+          - {"name": "leaving-windows", "os": "windows-latest", "sha": "c8e5b7b120476264b198c4f992119345ae44c070", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[3,11,3,4,5,6,9,10,11,13,1,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[11,11,12,1,13,1,3,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
