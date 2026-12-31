@@ -1,0 +1,277 @@
+import json
+import os
+import pathlib
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+APP, DIST, OUT = (pathlib.Path(value).resolve() for value in sys.argv[1:4])
+KIND = sys.argv[4]
+DRIVE = pathlib.Path("/mnt/drive")
+SERVED = pathlib.Path("/srv/drive")
+HOMES = pathlib.Path("/var/tmp/homes")
+COMMAND = str(DIST / "ownmcp")
+SETTINGS = '[mcp_servers.other]\ncommand = "true"\n'
+
+
+def root(*command, check=True):
+    return subprocess.run(["sudo", *command], check=check, capture_output=True, text=True)
+
+
+class Nfs:
+    def attach(self):
+        root("sh", "-c", f"echo '{SERVED} 127.0.0.1(rw,sync,no_subtree_check,no_root_squash)' > /etc/exports && exportfs -ra")
+        root("mount", "-t", "nfs", "-o", "hard,vers=4.2", f"127.0.0.1:{SERVED}", str(DRIVE))
+
+    def silence(self):
+        root("iptables", "-I", "INPUT", "-p", "tcp", "--dport", "2049", "-j", "DROP")
+
+    def answer(self):
+        root("iptables", "-D", "INPUT", "-p", "tcp", "--dport", "2049", "-j", "DROP", check=False)
+
+
+class Sshfs:
+    def attach(self):
+        subprocess.run(["sshfs", "-o", "StrictHostKeyChecking=no", f"127.0.0.1:{SERVED}", str(DRIVE)], check=True)
+
+    def silence(self):
+        subprocess.run(["pkill", "-STOP", "-f", "sftp-server"], check=True)
+
+    def answer(self):
+        subprocess.run(["pkill", "-CONT", "-f", "sftp-server"], check=False)
+
+
+drive = {"nfs": Nfs, "sshfs": Sshfs}[KIND]()
+
+
+class Case:
+    def __init__(self, name):
+        self.name = name
+        self.started = time.time()
+        self.home = HOMES / name
+        self.folder = DRIVE / name
+        self.folder.mkdir(parents=True)
+        for part in ("run", "data", "config", "cache"):
+            (self.home / part).mkdir(parents=True, mode=0o700)
+        self.out = OUT / KIND / name
+        self.out.mkdir(parents=True)
+        self.app = None
+        self.watching = threading.Event()
+        self.engines = None
+        self.said = None
+
+    def env(self, **more):
+        home = str(self.home)
+        folders = {"HOME": home, "XDG_RUNTIME_DIR": f"{home}/run", "XDG_DATA_HOME": f"{home}/data", "XDG_CONFIG_HOME": f"{home}/config", "XDG_CACHE_HOME": f"{home}/cache"}
+        return {**{key: value for key, value in os.environ.items() if key != "CODEX_HOME"}, **folders, "WEBKIT_DISABLE_DMABUF_RENDERER": "1", **more}
+
+    def tell(self, *words):
+        line = f"{KIND} {self.name} {time.time() - self.started:7.1f} " + " ".join(str(word) for word in words)
+        print(line, flush=True)
+        with open(self.out / "lines.txt", "a") as lines:
+            lines.write(line + "\n")
+
+    def call(self, *words, limit=170, quiet=False):
+        begun = time.time()
+        try:
+            ran = subprocess.run([COMMAND, *words, "--json"], env=self.env(), capture_output=True, text=True, timeout=limit)
+            said = f"exit {ran.returncode} {' '.join((ran.stdout + ran.stderr).split())[:700]}"
+        except subprocess.TimeoutExpired:
+            said = f"no answer within {limit} s"
+        took = time.time() - begun
+        if not quiet:
+            self.tell(f"[{' '.join(words)}] began {begun - self.started:.1f}, took {took:.1f} s, {said}")
+        return took, said
+
+    def engine(self):
+        found = []
+        for pid in subprocess.run(["pgrep", "-x", "ownmcp-engine"], capture_output=True, text=True).stdout.split():
+            state = pathlib.Path(f"/proc/{pid}/stat")
+            try:
+                letter = state.read_text().rsplit(")", 1)[1].split()[0]
+            except OSError:
+                continue
+            found.append(f"{pid}{letter}")
+        return " ".join(found) or "none"
+
+    def watch(self):
+        def engines():
+            while not self.watching.is_set():
+                now = self.engine()
+                if now != self.engines:
+                    self.engines = now
+                    self.tell("engines", now)
+                time.sleep(0.2)
+
+        def answers():
+            while not self.watching.is_set():
+                took, said = self.call("settings", "show", limit=60, quiet=True)
+                word = f"{'slow' if took > 3 else 'quick'} {said[:160]}"
+                if took > 3 or word != self.said:
+                    self.tell(f"second call took {took:.1f} s, {word}")
+                self.said = word
+                time.sleep(1)
+
+        for work in (engines, answers):
+            threading.Thread(target=work, daemon=True).start()
+
+    def start(self, **more):
+        self.app = subprocess.Popen([str(APP)], env=self.env(**more), stdin=subprocess.DEVNULL, stdout=open(self.out / "app.log", "a"), stderr=subprocess.STDOUT)
+        self.tell("app starts", json.dumps(more))
+
+    def ready(self, within=90):
+        end = time.time() + within
+        while time.time() < end:
+            took, said = self.call("settings", "show", limit=30, quiet=True)
+            if said.startswith("exit 0"):
+                return self.tell("engine answers")
+            time.sleep(0.5)
+        self.tell("engine does not answer:", said)
+
+    def quit(self):
+        begun = time.time()
+        self.app.send_signal(signal.SIGTERM)
+        try:
+            self.app.wait(40)
+        except subprocess.TimeoutExpired:
+            self.tell("app stays 40 s after SIGTERM")
+            self.app.kill()
+            self.app.wait()
+        self.tell(f"app gone after {time.time() - begun:.1f} s, engines {self.engine()}")
+
+    def picture(self, name):
+        subprocess.run(["import", "-window", "root", str(self.out / f"{name}.png")], check=False, timeout=30)
+
+    def silence(self):
+        root("sh", "-c", "sync; echo 3 > /proc/sys/vm/drop_caches")
+        drive.silence()
+        self.tell("DRIVE SILENT")
+
+    def answer(self):
+        drive.answer()
+        self.tell("DRIVE ANSWERS")
+
+    def stack(self):
+        for word in self.engine().split():
+            pid = word[:-1]
+            if pid.isdigit():
+                read = root("cat", f"/proc/{pid}/stack", check=False).stdout.split("\n")
+                self.tell("stack", pid, " < ".join(line.split("+")[0].replace("[<0>] ", "") for line in read[:7]))
+
+    def later(self, *words, limit=170):
+        asked = threading.Thread(target=self.call, args=words, kwargs={"limit": limit}, daemon=True)
+        asked.start()
+        return asked
+
+    def pictures(self, *seconds):
+        begun = time.time()
+        for second in seconds:
+            time.sleep(max(0, begun + second - time.time()))
+            self.picture(f"{second:03d}")
+            if second in (5, 30):
+                self.stack()
+
+    def finish(self):
+        drive.answer()
+        time.sleep(1)
+        self.watching.set()
+        if self.app.poll() is None:
+            self.quit()
+        subprocess.run(["pkill", "-KILL", "-x", "ownmcp-engine"], check=False)
+        time.sleep(1)
+        for log in (self.home / "data").rglob("*.log"):
+            shutil.copy(log, self.out / f"log-{log.name}")
+
+
+def seeded(case, folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "config.toml").write_text(SETTINGS)
+    return str(folder)
+
+
+def connected(case, **more):
+    case.start(**more)
+    case.ready()
+    case.picture("start")
+    case.call("client", "connect", "codex-cli")
+
+
+def control(case):
+    connected(case, CODEX_HOME=seeded(case, case.folder / "codex"))
+    for words in (("client", "list"), ("client", "setup"), ("client", "detect"), ("client", "undo", "codex-cli")):
+        case.call(*words)
+
+
+def undo_current(case):
+    connected(case, CODEX_HOME=seeded(case, case.folder / "codex"))
+    case.watch()
+    case.silence()
+    case.later("client", "undo", "codex-cli")
+    case.pictures(5, 12, 20, 30, 60, 100, 150)
+    case.answer()
+    case.pictures(10, 30)
+    case.call("client", "undo", "codex-cli", limit=40)
+
+
+def idle(case):
+    connected(case, CODEX_HOME=seeded(case, case.folder / "codex"))
+    case.watch()
+    case.silence()
+    for words in (("client", "list"), ("client", "setup"), ("client", "detect")):
+        case.call(*words, limit=40)
+    case.pictures(10, 30)
+
+
+def undo_former(case):
+    connected(case, CODEX_HOME=seeded(case, case.folder / "codex"))
+    case.quit()
+    seeded(case, case.home / ".codex")
+    case.start()
+    case.ready()
+    case.watch()
+    case.silence()
+    case.later("client", "undo", "codex-cli")
+    case.pictures(5, 12, 20, 30, 60, 100, 150)
+    case.quit()
+    case.start()
+    case.pictures(10, 30, 60, 120)
+    case.answer()
+    case.pictures(15, 40)
+    case.call("client", "undo", "codex-cli", limit=40)
+
+
+def connect_other(case):
+    connected(case, CODEX_HOME=seeded(case, case.folder / "codex"))
+    case.watch()
+    case.silence()
+    case.later("client", "connect", "claude-code", limit=60)
+    case.pictures(5, 30, 60)
+
+
+def program_path(case):
+    places = case.folder / "bin"
+    places.mkdir()
+    seeded(case, case.home / ".codex")
+    case.start(PATH=f"{places}:{os.environ['PATH']}")
+    case.ready()
+    case.watch()
+    case.silence()
+    for words in (("client", "list"), ("client", "setup"), ("client", "detect")):
+        case.call(*words, limit=40)
+    case.later("client", "connect", "codex-cli", limit=60)
+    case.pictures(5, 30, 60)
+
+
+subprocess.run(["sudo", "install", "-d", "-o", str(os.getuid()), str(SERVED), str(DRIVE), str(HOMES)], check=True)
+drive.attach()
+for work in (control, idle, undo_current, undo_former, connect_other, program_path):
+    case = Case(work.__name__)
+    try:
+        work(case)
+    except Exception as error:
+        case.tell("PROBE ERROR", repr(error))
+    finally:
+        case.finish()

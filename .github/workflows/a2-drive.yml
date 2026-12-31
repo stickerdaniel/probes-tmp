@@ -1,0 +1,62 @@
+name: a2-drive
+on:
+  push:
+    branches: [probe/ownmcp-a2-drive]
+concurrency:
+  group: probe/ownmcp-a2-drive
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  APP: 267bf71345c9ef21430328be4aacb075ea4175a6
+jobs:
+  drive:
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [nfs, sshfs]
+    concurrency:
+      group: ${{ format('slot-linux-{0}', fromJSON('[5,6,7,8,10,11,12,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: probe, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: "${{ env.APP }}", path: app, persist-credentials: false, fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - name: The drive
+        env: { KIND: "${{ matrix.kind }}" }
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -q -y --no-install-recommends openbox iptables nfs-kernel-server nfs-common sshfs openssh-server
+          sudo npm install -g --prefix /usr/local @openai/codex@0.180.0 && codex --version
+          sudo install -d -o "$(id -u)" /srv/drive /mnt/drive
+          if [ "$KIND" = nfs ]; then
+            sudo modprobe nfsd || { sudo apt-get install -q -y "linux-modules-extra-$(uname -r)" && sudo modprobe nfsd; }
+            sudo systemctl restart nfs-kernel-server && systemctl is-active nfs-kernel-server
+          else
+            mkdir -p ~/.ssh && ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
+            sudo systemctl restart ssh
+            ssh -o StrictHostKeyChecking=no 127.0.0.1 true && echo "ssh answers"
+          fi
+      - working-directory: app
+        run: |
+          bash .github/apt-packages.sh install platform
+          bun install --frozen-lockfile --ignore-scripts
+          bun scripts/rust-toolchain.ts
+          bun run --cwd apps/desktop build
+          bun run build:engine
+          ls -la apps/engine/dist
+      - working-directory: app/apps/desktop
+        run: cargo build --locked -p ownmcp --features custom-protocol
+      - name: Measure
+        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24 -noreset" bash app/.github/with-openbox.sh python3 probe/drive/measure.py app/apps/desktop/target/debug/ownmcp app/apps/engine/dist out ${{ matrix.kind }}
+      - if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: "out-${{ matrix.kind }}", path: out, retention-days: 7 }
