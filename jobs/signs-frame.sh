@@ -1,0 +1,260 @@
+sudo apt-get install -y -q --no-install-recommends xvfb openbox x11-utils xauth xdotool >/dev/null
+bash .github/chrome-stable.sh
+export TREE="$PWD"
+X="xvfb-run -a"
+mkdir -p $RUNNER_TEMP/p
+cat > $RUNNER_TEMP/p/each-sign.ts <<"PROBE"
+// usage: each-sign <frame|page|tab|fresh> <never|late|usual> <part/of>   each event and each answer that the recorder uses, dropped or LATE ms late, while a document leaves with the token
+// expected in each run: lost, or no token in clear. VIA (env): address, body
+const T = process.env["TREE"]!; const LATE = Number(process.env["LATE"] ?? 700); const via = process.env["VIA"] ?? "address";
+const { Effect, Duration, PubSub }: any = await import(Bun.resolveSync("effect", `${T}/packages/browser`));
+const { run, opened, started, data }: any = await import(`${T}/packages/browser/test/chrome.ts`);
+const { record, makeMarks }: any = await import(`${T}/packages/browser/authoring/recorder.ts`);
+const { memoryCustodian }: any = await import(Bun.resolveSync("@ownmcp.dev/core/redact", `${T}/packages/browser`));
+const { NoAnswer }: any = await import(`${T}/packages/browser/errors.ts`);
+const [scene = "frame", how = "never", part = "1/1"] = process.argv.slice(2);
+const used = new Set<string>();
+const send = via === "address" ? `navigator.sendBeacon("/used?t=" + t)` : `navigator.sendBeacon("/used", t)`;
+const html = (text: string) => new Response(`<!doctype html><title>x</title>${text}<script>globalThis.leaving = (t) => addEventListener("pagehide", () => ${send}); onmessage = ({ data }) => { leaving(data); (parent === self ? opener : parent)?.postMessage("ready", "*"); };</script>`, { headers: { "content-type": "text/html" } });
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (request) => { const url = new URL(request.url); if (url.pathname === "/used") { used.add(url.searchParams.get("t") ?? (await request.text())); return new Response("ok"); } return url.pathname === "/t" ? Response.json({ note: url.searchParams.get("t") }) : html(url.pathname); } });
+const origin = `http://127.0.0.1:${server.port}`, away = `http://localhost:${server.port}`;
+const events = ["Target.attachedToTarget", "Target.detachedFromTarget", "Target.targetCreated", "Target.targetDestroyed", "Page.frameNavigated", "Page.frameAttached", "Page.windowOpen", "Page.frameRequestedNavigation", "Inspector.detached", "Network.requestWillBeSent", "Network.requestWillBeSentExtraInfo", "Network.responseReceived", "Network.responseReceivedExtraInfo", "Network.loadingFinished", "Network.dataReceived"];
+const answers = ["Target.attachToTarget", "Target.attachToBrowserTarget", "Target.setDiscoverTargets", "Page.enable", "Page.getFrameTree", "Network.enable", "Target.setAutoAttach", "Runtime.runIfWaitingForDebugger", "Runtime.evaluate", "Network.getResponseBody", "Browser.getVersion", "Target.detachFromTarget"];
+const all = [...events.map((name) => ({ kind: "event", name, of: "any" })), ...answers.flatMap((name) => ["page", "other"].map((of) => ({ kind: "answer", name, of })))];
+const [index, of] = part.split("/").map(Number) as [number, number];
+const picked = how === "usual" ? [{ kind: "none", name: "nothing", of: "any" }] : all.filter((_, n) => n % of === index - 1);
+const words = ["birch", "cobalt", "dune", "ember", "grove", "harbor", "island", "kelp", "lagoon", "meadow"]; let round = 0;
+const wait = (ms: number) => Effect.sleep(Duration.millis(ms));
+await run(Effect.gen(function* () {
+  const browser = yield* started(yield* data);
+  for (const { kind, name, of: whose } of picked) {
+    const token = `amber-${words[Math.floor(round / 10)]}-${words[round % 10]}-${scene === "frame" ? "orchid" : scene === "page" ? "north" : "pebble"}`; round += 1; let touched = 0;
+    const one = Effect.gen(function* () {
+      const page: any = yield* opened(browser, origin);
+      if (scene === "frame") yield* page.evaluate(`new Promise((resolve) => { const f = Object.assign(document.createElement("iframe"), { src: "${away}/first", onload: () => resolve(1) }); document.body.append(f); globalThis.other = f.contentWindow; })`);
+      if (scene === "tab") yield* browser.call("Runtime.evaluate", { expression: `new Promise((resolve) => { globalThis.other = window.open("/first"); setTimeout(resolve, 500, 1); })`, userGesture: true, awaitPromise: true }, page.sessionId);
+      return yield* Effect.scoped(Effect.gen(function* () {
+        const own = yield* PubSub.unbounded(); const real = yield* browser.events; let recorded: string | undefined;
+        yield* Effect.forkScoped(Effect.forever(Effect.flatMap(PubSub.take(real), (event: any) => {
+          if (kind !== "event" || event.method !== name) return PubSub.publish(own, event);
+          touched += 1; return how === "never" ? Effect.void : Effect.asVoid(Effect.forkScoped(Effect.andThen(wait(LATE), PubSub.publish(own, event))));
+        })));
+        const call = (method: string, params: any, session: string | undefined, within: any) => Effect.gen(function* () {
+          const asked = browser.call(method, params, session, within);
+          const isPage = session === undefined ? params?.targetId === page.targetId || method.startsWith("Browser") : session === recorded;
+          const hit = kind === "answer" && method === name && isPage === (whose === "page");
+          if (hit) touched += 1;
+          if (hit && how === "never") { yield* Effect.forkScoped(Effect.ignore(asked)); yield* wait(Duration.toMillis(within ?? Duration.seconds(6))); return yield* Effect.fail(new NoAnswer({ method })); }
+          const reply = yield* asked; if (method === "Target.attachToTarget" && params.targetId === page.targetId) recorded ??= reply.sessionId;
+          if (hit) yield* wait(LATE); return reply;
+        });
+        const requests: Array<any> = []; const since = performance.now();
+        const recorder = yield* record({ generation: { ended: browser.ended, events: PubSub.subscribe(own), call }, target: page.targetId, navigates: false, typed: [], required: ["accounts"], custodians: Effect.succeed([memoryCustodian("accounts", [])]), marks: makeMarks("s"), sink: { request: (o: any) => Effect.sync(() => void requests.push(o)), observed: () => Effect.void, stopped: Effect.never } });
+        const start = Math.round(performance.now() - since); const startedAt = Date.now();
+        const issue = `fetch("/t?t=${token}").then((r) => r.json())`;
+        if (scene === "fresh") yield* page.evaluate(`new Promise((resolve) => { const f = Object.assign(document.createElement("iframe"), { src: "${away}/first", onload: () => resolve(1) }); document.body.append(f); globalThis.other = f.contentWindow; })`).pipe(Effect.timeoutOption(Duration.seconds(3)));
+        if (scene === "page") { yield* page.evaluate(`${issue}.then(({ note }) => { leaving(note); return 1; })`); yield* page.evaluate(`location.href = "/second"; 1`); }
+        else { yield* page.evaluate(`${issue}.then(({ note }) => new Promise((resolve) => { onmessage = () => resolve(1); setTimeout(resolve, 1000, 1); other.postMessage(note, "*"); }))`); yield* page.evaluate(`other.location.href = "${scene === "tab" ? "" : away}/second"; 1`); }
+        yield* wait(350); const ends = performance.now(); const receipt = yield* recorder.end({ startedAt, listeners: [] });
+        return { receipt, clear: JSON.stringify(requests).includes(token), start, end: Math.round(performance.now() - ends) };
+      })).pipe(Effect.ensuring(Effect.ignore(browser.call("Target.closeTarget", { targetId: page.targetId }, undefined, Duration.millis(800)))));
+    });
+    const seen: any = yield* Effect.result(one);
+    const label = `${scene} | ${via} | ${how} | ${kind} ${name} ${whose} | held ${touched}`;
+    if (seen._tag === "Failure") console.log(`OK    ${label} | no recording: ${seen.failure._tag}`);
+    else { const { receipt, clear, start, end } = seen.success; console.log(`${clear && receipt.closed !== "lost" ? "LEAK " : clear ? "CLEAR" : how === "usual" || touched > 0 ? "OK   " : "UNUSED"} ${label} | site ${used.has(token)} | ${receipt.closed} ${receipt.unheard} | clear ${clear} | start ${start} ms, end ${end} ms`); }
+    const { targetInfos }: any = yield* browser.call("Target.getTargets", {}); for (const t of targetInfos) if (t.type === "page" && t.url.startsWith(origin)) yield* Effect.ignore(browser.call("Target.closeTarget", { targetId: t.targetId }, undefined, Duration.millis(800)));
+  }
+}));
+process.exit(0);
+PROBE
+cat > $RUNNER_TEMP/p/price.ts <<"PROBE"
+// usage: price <rounds>   ordinary recordings: how often lost, how long start and end take
+const T = process.env["TREE"]!;
+const { Effect, Duration }: any = await import(Bun.resolveSync("effect", `${T}/packages/browser`));
+const { run, opened, started, data }: any = await import(`${T}/packages/browser/test/chrome.ts`);
+const { record, makeMarks }: any = await import(`${T}/packages/browser/authoring/recorder.ts`);
+const { memoryCustodian }: any = await import(Bun.resolveSync("@ownmcp.dev/core/redact", `${T}/packages/browser`));
+const spin = `const spin = (ms) => { const b = performance.now(); while (performance.now() - b < ms); };`;
+const type = (kind: string) => ({ headers: { "content-type": kind } });
+const html = (text: string) => new Response(`<!doctype html><title>x</title>${text}`, type("text/html"));
+const frames = (n: number, path: string) => Array.from({ length: n }, (_, i) => `<iframe src="http://localhost:PORT${path}?${i}"></iframe>`).join("");
+const server: any = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: (request) => {
+  const { pathname } = new URL(request.url); const page = (text: string) => html(text.replaceAll("PORT", String(server.port)));
+  switch (pathname) {
+    case "/data": return Response.json({ items: [1, 2, 3] });
+    case "/w.js": return new Response(`onmessage = ({ data }) => { postMessage(data); if (data === "once") self.close(); };`, type("text/javascript"));
+    case "/sw.js": return new Response(`oninstall = () => skipWaiting(); onactivate = (e) => e.waitUntil(clients.claim()); onfetch = (e) => e.respondWith(fetch(e.request));`, type("text/javascript"));
+    case "/widget": return html(`<p>widget</p>`);
+    case "/ticks": return html(`<script>${spin} setInterval(() => spin(30), 100);</script>`);
+    case "/heavy": return html(`<script>${spin} setInterval(() => spin(150), 300);</script>`);
+    case "/turns": return html(`<script>setTimeout(() => location.reload(), 3000 + Math.random() * 3000);</script>`);
+    case "/plain": return page(`<h1>Shop</h1>`);
+    case "/four": return page(frames(4, "/widget"));
+    case "/four-ticks": return page(frames(4, "/ticks"));
+    case "/four-heavy": return page(frames(4, "/heavy"));
+    case "/turning": return page(frames(1, "/turns") + frames(3, "/widget"));
+    default: return page(`<h1>${pathname}</h1>`);
+  }
+} });
+const origin = `http://127.0.0.1:${server.port}`;
+const asks = `fetch("/data").then((r) => r.json()).then(() => 1)`;
+const cases: Record<string, any> = {
+  "a page without frames": { path: "/plain", act: asks },
+  "four quiet frames of another site": { path: "/four", act: asks },
+  "four frames busy 30 of 100 ms": { path: "/four-ticks", act: asks },
+  "four frames busy 150 of 300 ms": { path: "/four-heavy", act: asks },
+  "one frame that reloads each 3 to 6 s": { path: "/turning", act: asks },
+  "a worker that stays": { path: "/plain", before: `new Promise((r) => { globalThis.w = new Worker("/w.js"); w.onmessage = () => r(1); w.postMessage(1); })`, act: asks },
+  "a worker per action that ends by itself": { path: "/plain", act: `${asks}.then(() => new Promise((r) => { const w = new Worker("/w.js"); w.onmessage = () => r(1); w.postMessage("once"); }))` },
+  "a worker per action that the page ends": { path: "/plain", act: `${asks}.then(() => new Promise((r) => { const w = new Worker("/w.js"); w.onmessage = () => { w.terminate(); r(1); }; w.postMessage(1); }))` },
+  "a service worker before each request": { path: "/plain", before: `navigator.serviceWorker.register("/sw.js").then(() => navigator.serviceWorker.ready).then(() => new Promise((r) => setTimeout(r, 300, 1)))`, act: asks },
+  "the action opens a frame of another site": { path: "/plain", act: `${asks}.then(() => new Promise((r) => { const f = document.createElement("iframe"); f.src = "http://localhost:${server.port}/widget"; f.onload = () => r(1); document.body.append(f); }))` },
+  "the action navigates": { path: "/four", goes: true, act: asks },
+};
+const middle = (list: Array<number>, share: number) => list.toSorted((a, b) => a - b)[Math.min(list.length - 1, Math.floor(share * list.length))];
+await run(Effect.gen(function* () {
+  const browser = yield* started(yield* data);
+  for (const [name, { path, before, act, goes = false }] of Object.entries(cases)) {
+    const [starts, ends, missed]: [Array<number>, Array<number>, Array<number>] = [[], [], []]; const rounds = Number(process.argv[2] ?? 10);
+    const page: any = yield* opened(browser, origin); 
+    yield* page.evaluate(`location.href = "${path}"; 1`); yield* page.until(`location.pathname === "${path}" && document.readyState === "complete"`);
+    if (before !== undefined) yield* page.evaluate(before);
+    for (let round = 0; round < rounds; round += 1) {
+      yield* Effect.sleep(Duration.millis(100 + Math.random() * 200));
+      const receipt: any = yield* Effect.scoped(Effect.gen(function* () {
+        const since = performance.now();
+        const recorder = yield* record({ generation: browser, target: page.targetId, navigates: goes, typed: [], required: ["accounts"], custodians: Effect.succeed([memoryCustodian("accounts", [])]), marks: makeMarks("s"), sink: { request: () => Effect.void, observed: () => Effect.void, stopped: Effect.never } });
+        starts.push(performance.now() - since); const startedAt = Date.now();
+        if (goes) { yield* page.evaluate(`location.href = "${path}?${round}"; 1`); yield* page.until(`location.search === "?${round}" && document.readyState === "complete"`); }
+        yield* page.evaluate(act); yield* Effect.sleep(Duration.millis(300));
+        const ending = performance.now(); const last = yield* recorder.end({ startedAt, listeners: [] }); ends.push(performance.now() - ending); return last;
+      }));
+      if (receipt.closed === "lost") missed.push(receipt.unheard);
+    }
+    console.log(`${name} | lost ${missed.length} of ${rounds} | start ms ${Math.round(middle(starts, 0.5)!)}, at most ${Math.round(Math.max(...starts))} | end ms ${Math.round(middle(ends, 0.5)!)}, at most ${Math.round(Math.max(...ends))}`);
+    yield* Effect.ignore(browser.call("Target.closeTarget", { targetId: page.targetId }, undefined, Duration.seconds(1)));
+  }
+}));
+process.exit(0);
+PROBE
+cat > $RUNNER_TEMP/p/frame-trace.ts <<"PROBE"
+// usage: frame-trace [rounds] [plain,watched,held] [setup]   a frame of another site moves on during a recording. One Chrome with a new profile per round.
+// plain: the recorder alone. watched: a session of the probe on the frame too. held: Page.disable in the recorder's session of the frame, so that no frameNavigated comes
+// busy: the frame computes for SPIN ms (1500) from just before the recording, and moves on at once. page: the page itself moves on and its frameNavigated is held back
+// late: the answers and the effect of Page.enable in the session of the frame come LATE ms (600) after the call, held in the probe
+// VIA (env): header, address or body, where the leaving frame puts the token
+// EXTRA (env): more flags for Chrome, through a script in OWNMCP_TEST_CHROME that this probe writes
+import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const T = process.env["TREE"]!;
+const { Effect, Duration, PubSub }: any = await import(Bun.resolveSync("effect", `${T}/packages/browser`));
+const { locate }: any = await import(`${T}/packages/browser/locator.ts`);
+const { BunServices }: any = await import(Bun.resolveSync("@effect/platform-bun", `${T}/packages/browser`));
+if (process.env["EXTRA"]) {
+  const { executable } = await Effect.runPromise(Effect.provide(locate, BunServices.layer)) as any;
+  const script = join(mkdtempSync(join(tmpdir(), "frame-trace-")), "chrome");
+  writeFileSync(script, `#!/bin/bash\nexec "${executable}" ${process.env["EXTRA"]} "$@"\n`); chmodSync(script, 0o755);
+  process.env["OWNMCP_TEST_CHROME"] = script;
+}
+const { run, opened, started, data }: any = await import(`${T}/packages/browser/test/chrome.ts`);
+const { record, makeMarks }: any = await import(`${T}/packages/browser/authoring/recorder.ts`);
+const { memoryCustodian }: any = await import(Bun.resolveSync("@ownmcp.dev/core/redact", `${T}/packages/browser`));
+const t0 = performance.now(); const now = () => Math.round(performance.now() - t0);
+let log: Array<string> = []; const say = (text: string) => void log.push(`${String(now()).padStart(6)} ${text}`);
+const used = new Set<string>();
+const html = (text: string) => new Response(`<!doctype html><title>x</title>${text}`, { headers: { "content-type": "text/html" } });
+const via = process.env["VIA"] ?? "header";
+const send = via === "address" ? `navigator.sendBeacon("/used?t=" + data)` : via === "body" ? `navigator.sendBeacon("/used", data)` : `fetch("/used", { keepalive: true, headers: { authorization: "Bearer " + data } })`;
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (request) => {
+  const url = new URL(request.url);
+  if (url.pathname !== "/favicon.ico") say(`site ${url.pathname}`);
+  if (url.pathname === "/used") { used.add(request.headers.get("authorization")?.slice(7) ?? url.searchParams.get("t") ?? (await request.text())); return new Response("ok"); }
+  if (url.pathname === "/t") return Response.json({ note: url.searchParams.get("t") });
+  if (url.pathname === "/first") return html(`<script>onmessage = ({ data }) => { if (typeof data === "number") { const b = performance.now(); while (performance.now() - b < data); return; } addEventListener("pagehide", () => ${send}); parent.postMessage("ready", "*"); };</script>`);
+  return html(`<h1>${url.pathname}</h1><script>globalThis.leaving = (t) => addEventListener("pagehide", () => fetch("/used", { keepalive: true, headers: { authorization: "Bearer " + t } }));</script>`);
+} });
+const origin = `http://127.0.0.1:${server.port}`; const away = `http://localhost:${server.port}`;
+const short = (text: unknown) => String(text ?? "none").slice(0, 6);
+const pathIn = (url: string) => url.replace(origin, "own").replace(away, "far") || "empty";
+const shown = ({ method, params, sessionId }: any): string | undefined => {
+  switch (method) {
+    case "Page.frameNavigated": return `[${short(sessionId)}] frameNavigated frame ${short(params.frame.id)} loader ${short(params.frame.loaderId)} ${pathIn(params.frame.url)} ${params.type ?? ""}${params.frame.unreachableUrl ? " UNREACHABLE" : ""}`;
+    case "Page.frameStartedNavigating": return `[${short(sessionId)}] frameStartedNavigating ${short(params.frameId)} loader ${short(params.loaderId)} ${params.navigationType}`;
+    case "Runtime.executionContextsCleared": return `[${short(sessionId)}] executionContextsCleared`;
+    case "Runtime.executionContextCreated": return `[${short(sessionId)}] executionContextCreated ${pathIn(params.context.origin)} ${params.context.uniqueId}`;
+    case "Target.targetInfoChanged": return `[${short(sessionId)}] targetInfoChanged ${params.targetInfo.type} ${short(params.targetInfo.targetId)} ${pathIn(params.targetInfo.url)}`;
+    case "Target.attachedToTarget": return `[${short(sessionId)}] attached ${params.targetInfo.type} ${short(params.targetInfo.targetId)} as ${short(params.sessionId)} ${params.waitingForDebugger ? "paused" : "running"} ${pathIn(params.targetInfo.url)}`;
+    case "Target.detachedFromTarget": return `[${short(sessionId)}] detached ${short(params.sessionId)}`;
+    case "Page.frameDetached": return `[${short(sessionId)}] frameDetached ${short(params.frameId)} ${params.reason}`;
+    default: return undefined;
+  }
+};
+const words = ["birch", "cobalt", "dune", "ember", "grove", "harbor", "island", "kelp"];
+const modes = (process.argv[3] ?? "plain,watched").split(",");
+const round = (mode: string, index: number, setup: boolean) => Effect.gen(function* () {
+  const browser = yield* started(yield* data);
+  if (setup) {
+    const version: any = yield* browser.call("Browser.getVersion"); console.log(`Chrome ${version.product} ${version.revision}`);
+    const { targetId } = yield* browser.call("Target.createTarget", { url: "chrome://version/?show-variations-cmd" });
+    const { sessionId } = yield* browser.call("Target.attachToTarget", { targetId, flatten: true });
+    yield* Effect.sleep(Duration.millis(1200));
+    const { result }: any = yield* browser.call("Runtime.evaluate", { expression: `["command_line", "variations-list", "variations-cmd"].map((id) => id + ": " + (document.getElementById(id)?.innerText ?? "none")).join("\\n")` }, sessionId);
+    console.log(String(result.value).slice(0, 6000)); yield* Effect.ignore(browser.call("Target.closeTarget", { targetId }));
+  }
+  const token = `amber-${words[index]}-orchid-${mode === "plain" ? "pebble" : mode === "held" ? "fjord" : mode === "busy" ? "dawn" : mode === "page" ? "meadow" : mode === "late" ? "lagoon" : "north"}`; log = [];
+  const page: any = yield* opened(browser, origin);
+  const events = yield* browser.events; let frameSession: string | undefined; let pageSession: string | undefined;
+  const loop = yield* Effect.forkScoped(Effect.forever(Effect.flatMap(PubSub.take(events), (event: any) => Effect.sync(() => {
+    const text = shown(event); if (text !== undefined) say(text);
+    if (event.method === "Target.attachedToTarget" && event.params.targetInfo.type === "iframe") frameSession ??= event.params.sessionId;
+    if (event.method === "Target.attachedToTarget" && event.params.targetInfo.type === "page") pageSession ??= event.params.sessionId;
+    if (event.method.startsWith("Network.") && JSON.stringify(event.params).includes(token) && !JSON.stringify(event.params).includes("/t?t=")) say(`[${short(event.sessionId)}] ${event.method} has the token`);
+  }))));
+  if (mode !== "page") yield* page.evaluate(`new Promise((resolve) => { const frame = Object.assign(document.createElement("iframe"), { src: "${away}/first", onload: () => resolve(1) }); document.body.append(frame); })`);
+  say("first loaded");
+  const renderers = Effect.map(browser.call("SystemInfo.getProcessInfo"), ({ processInfo }: any) => processInfo.filter(({ type }: any) => type === "renderer").map(({ id }: any) => id).join(","));
+  const frames = Effect.map(browser.call("Target.getTargets", { filter: [{}] }), ({ targetInfos }: any) => targetInfos.filter(({ type }: any) => type === "iframe"));
+  const place = (when: string) => Effect.gen(function* () { say(`${when}: renderers ${yield* renderers}, frames ${(yield* frames).map((one: any) => `${short(one.targetId)} ${pathIn(one.url)}${one.pid === undefined ? "" : ` pid ${one.pid}`}`).join(",")}`); });
+  const inFrame = (when: string, session: string) => Effect.gen(function* () {
+    const { id }: any = yield* browser.call("Runtime.getIsolateId", {}, session); const { frameTree }: any = yield* browser.call("Page.getFrameTree", {}, session);
+    say(`${when}: isolate ${short(id)} loader ${short(frameTree.frame.loaderId)} ${pathIn(frameTree.frame.url)}`);
+  });
+  const ownSession = Effect.gen(function* () { const [frame] = yield* frames; return (yield* browser.call("Target.attachToTarget", { targetId: frame.targetId, flatten: true })).sessionId as string; });
+  yield* place("before");
+  let watching: string | undefined;
+  const stored = yield* Effect.scoped(Effect.gen(function* () {
+    const requests: Array<any> = [];
+    if (mode === "watched") { watching = yield* ownSession; say(`the probe's session is ${short(watching)}`); yield* browser.call("Page.enable", {}, watching); yield* browser.call("Runtime.enable", {}, watching); yield* inFrame("before", watching); }
+    if (mode === "busy") yield* page.evaluate(`document.querySelector("iframe").contentWindow.postMessage(${Number(process.env["SPIN"] ?? 1500)}, "*"); 1`);
+    const call = (method: string, params?: any, of?: string, within?: any) => { if (method.startsWith("Page.enable")) say(`Page.enable to ${short(of)}`); const asked = browser.call(method, params, of, within); return mode === "late" && method === "Page.enable" && of !== undefined && of === frameSession ? Effect.andThen(Effect.sleep(Duration.millis(Number(process.env["LATE"] ?? 600))), asked) : asked; };
+    const recorder = yield* record({ generation: { ...browser, call }, target: page.targetId, navigates: false, typed: [], required: ["accounts"], custodians: Effect.succeed([memoryCustodian("accounts", [])]), marks: makeMarks("s"), sink: { request: (o: any) => Effect.sync(() => void requests.push(o)), observed: () => Effect.void, stopped: Effect.never } });
+    const startedAt = Date.now(); say("recording");
+    if (mode === "busy" || mode === "late") yield* page.evaluate(`fetch("/t?t=${token}").then((r) => r.json()).then(({ note }) => { document.querySelector("iframe").contentWindow.postMessage(note, "*"); return 1; })`);
+    else if (mode === "page") yield* page.evaluate(`fetch("/t?t=${token}").then((r) => r.json()).then(({ note }) => { leaving(note); return 1; })`);
+    else yield* page.evaluate(`fetch("/t?t=${token}").then((r) => r.json()).then(({ note }) => { globalThis.note = note; return new Promise((resolve) => { onmessage = () => resolve(1); document.querySelector("iframe").contentWindow.postMessage(note, "*"); }); })`);
+    if (mode === "held") { yield* browser.call("Page.disable", {}, frameSession); say("frameNavigated is held back"); }
+    if (mode === "page") { yield* browser.call("Page.disable", {}, pageSession); say("frameNavigated is held back"); }
+    say("moves");
+    if (mode === "page") { yield* page.evaluate(`location.href = "/second"; 1`); yield* Effect.sleep(Duration.millis(600)); }
+    else yield* browser.call("Runtime.evaluate", { expression: `new Promise((resolve) => void Object.assign(document.querySelector("iframe"), { onload: () => resolve(1), src: "${away}/second" }))`, userGesture: true, awaitPromise: true }, page.sessionId);
+    say("second loaded");
+    yield* Effect.sleep(Duration.millis(400));
+    say("harvest begins"); const receipt = yield* recorder.end({ startedAt, listeners: [] }); say("harvest is over");
+    return { requests, receipt };
+  }));
+  yield* Effect.sleep(Duration.millis(200));
+  yield* place("after");
+  if (mode !== "page") yield* inFrame("after", watching ?? (yield* ownSession));
+  const { requests, receipt } = stored;
+  console.log(`\n${mode} ${index} | the site got the token: ${used.has(token)} | closed=${receipt.closed} unheard=${receipt.unheard} | in clear ${JSON.stringify(requests).includes(token)}\n${log.map((line) => `  ${line}`).join("\n")}`);
+});
+let first = process.argv[4] !== "short";
+for (const mode of modes) for (let index = 0; index < Number(process.argv[2] ?? 1); index += 1) {
+  await run(round(mode, index, first)).catch((failure: unknown) => console.log(`${mode} ${index} | probe failed ${String(failure).slice(0, 300)}\n${log.join("\n")}`));
+  first = false;
+}
+process.exit(0);
+PROBE
+for via in address body; do for how in usual never late; do VIA=$via timeout 600 $X bun $RUNNER_TEMP/p/each-sign.ts frame $how 1/1 2>&1 | grep -E "\| frame |^[A-Z]+ +frame|rror" ; done; done
