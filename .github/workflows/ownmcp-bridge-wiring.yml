@@ -39,11 +39,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "46fc186287ff0126a65444036d29fce133aa3bef"
+            "ref": "7d75e0074eb10601560d39379568edd5fbc10ab6"
           }
         },
         {
-          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = 46fc186287ff0126a65444036d29fce133aa3bef"
+          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = 7d75e0074eb10601560d39379568edd5fbc10ab6"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -93,7 +93,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-6",
+        "group": "slot-linux-10",
         "queue": "max"
       }
     },
@@ -111,11 +111,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "46fc186287ff0126a65444036d29fce133aa3bef"
+            "ref": "7d75e0074eb10601560d39379568edd5fbc10ab6"
           }
         },
         {
-          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = 46fc186287ff0126a65444036d29fce133aa3bef"
+          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = 7d75e0074eb10601560d39379568edd5fbc10ab6"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -202,11 +202,11 @@
         },
         {
           "name": "tests",
-          "run": "bun test --timeout 60000 apps/engine/src/bridge/calls.test.ts apps/engine/src/bridge/chat.test.ts apps/engine/src/bridge/connections.test.ts apps/engine/src/bridge/fingerprint.test.ts apps/engine/src/bridge/host.test.ts apps/engine/src/bridge/intake.test.ts apps/engine/src/bridge/loader.test.ts apps/engine/src/bridge/lock.test.ts apps/engine/src/bridge/network.test.ts apps/engine/src/bridge/outcomes.test.ts apps/engine/src/bridge/pool.test.ts apps/engine/src/bridge/resolution.test.ts apps/engine/src/bridge/tar.test.ts apps/engine/src/bridge/wire.test.ts apps/engine/src/bridge/worker-compiled.test.ts apps/engine/src/bridge/worker-end.test.ts apps/engine/src/bridge/worker.test.ts"
+          "run": "bun test --timeout 60000 apps/engine/src/bridge/calls.test.ts apps/engine/src/bridge/chat.test.ts apps/engine/src/bridge/connections.test.ts apps/engine/src/bridge/fingerprint.test.ts apps/engine/src/bridge/host.test.ts apps/engine/src/bridge/intake.test.ts apps/engine/src/bridge/loader.test.ts apps/engine/src/bridge/lock.test.ts apps/engine/src/bridge/network.test.ts apps/engine/src/bridge/outcomes.test.ts apps/engine/src/bridge/pool.test.ts apps/engine/src/bridge/resolution.test.ts apps/engine/src/bridge/tar.test.ts apps/engine/src/bridge/wire.test.ts apps/engine/src/bridge/worker-compiled.test.ts apps/engine/src/bridge/worker-end.test.ts apps/engine/src/bridge/worker.test.ts ./apps/engine/test/bridge/folder.test.ts"
         }
       ],
       "concurrency": {
-        "group": "slot-linux-7",
+        "group": "slot-linux-11",
         "queue": "max"
       }
     },
@@ -220,11 +220,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "46fc186287ff0126a65444036d29fce133aa3bef"
+            "ref": "7d75e0074eb10601560d39379568edd5fbc10ab6"
           }
         },
         {
-          "run": "test \"$(git rev-parse HEAD)\" = 46fc186287ff0126a65444036d29fce133aa3bef"
+          "run": "test \"$(git rev-parse HEAD)\" = 7d75e0074eb10601560d39379568edd5fbc10ab6"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -315,7 +315,7 @@
         },
         {
           "name": "bridge tests",
-          "run": "bun test --timeout 60000 ./apps/engine/src/bridge/ ./apps/engine/src/fence.test.ts"
+          "run": "bun test --timeout 60000 ./apps/engine/src/bridge/ ./apps/engine/src/fence.test.ts ./apps/engine/test/bridge/folder.test.ts"
         }
       ],
       "name": "macos",
@@ -334,11 +334,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "46fc186287ff0126a65444036d29fce133aa3bef"
+            "ref": "7d75e0074eb10601560d39379568edd5fbc10ab6"
           }
         },
         {
-          "run": "test \"$(git rev-parse HEAD)\" = 46fc186287ff0126a65444036d29fce133aa3bef"
+          "run": "test \"$(git rev-parse HEAD)\" = 7d75e0074eb10601560d39379568edd5fbc10ab6"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -429,12 +429,12 @@
         },
         {
           "name": "bridge tests",
-          "run": "bun test --timeout 60000 ./apps/engine/src/bridge/ ./apps/engine/src/fence.test.ts"
+          "run": "bun test --timeout 60000 ./apps/engine/src/bridge/ ./apps/engine/src/fence.test.ts ./apps/engine/test/bridge/folder.test.ts"
         }
       ],
       "name": "windows",
       "concurrency": {
-        "group": "slot-linux-9",
+        "group": "slot-linux-12",
         "queue": "max"
       }
     }
