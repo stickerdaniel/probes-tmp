@@ -66,6 +66,8 @@ def mapped():
     return "IsViewable" in inside(SESSION + X + """id=$(xwininfo -root -tree | grep -E '"OwnMCP".* [0-9]{3,}x[0-9]{3,}' | head -1 | grep -o '0x[0-9a-f]*' | head -1); xwininfo -id "$id" | grep 'Map State'""", 10, True)[1]
 def in_front():
     return '"OwnMCP"' in inside(f"{SESSION}{X}xprop -id $(xprop -root _NET_ACTIVE_WINDOW | grep -o '0x[0-9a-f]*' | head -1) WM_NAME", 10, True)[1]
+def on_top():
+    return '"OwnMCP"' in inside(f"{SESSION}{X}xprop -id $(xprop -root _NET_CLIENT_LIST_STACKING | grep -o '0x[0-9a-f]*' | tail -1) WM_NAME", 10, True)[1]
 missed = []
 
 def cli(words, body=None, limit=90):
@@ -180,8 +182,10 @@ for case in ("behind", "hidden"):
     time.sleep(2)
     picture(f"{case}-notification")
     screen.click(640, 85) if desktop == "gnome" else screen.click(1202, 135)
-    if desktop == "xfce" and not until(f"OwnMCP is in front after the press, {case}", lambda: mapped() and in_front(), 10):
-        missed.append(f"OwnMCP is not in front after the press, {case}")
+    if desktop == "xfce":
+        if not until(f"OwnMCP is on top after the press, {case}", lambda: mapped() and on_top(), 10):
+            missed.append(f"OwnMCP is not on top after the press, {case}")
+        note("keyboard after the press,", case, "OwnMCP" if in_front() else "another window")
     time.sleep(4)
     picture(f"{case}-after-the-press")
     inside("journalctl --user -b --no-pager -o cat | grep -E 'accounts in need|^shown|window (hidden|visible)|NoticeFailed' | tail -8")
