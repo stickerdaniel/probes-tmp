@@ -1,12 +1,13 @@
-name: close check of the setup
+name: silent setup over an open app
 "on":
   push:
     branches:
-      - probe/ownmcp-close-check
+      - probe/ownmcp-silent-close
 concurrency:
-  group: probe/ownmcp-close-check
+  group: probe/ownmcp-silent-close
   cancel-in-progress: true
 permissions:
+  actions: read
   contents: read
 env:
   BUN_PIN: 1.4.5
@@ -20,7 +21,7 @@ defaults:
 jobs:
   build-windows:
     concurrency:
-      group: slot-linux-3
+      group: slot-linux-8
       queue: max
     runs-on: windows-latest
     timeout-minutes: 45
@@ -34,7 +35,7 @@ jobs:
         with:
           persist-credentials: false
           repository: ownmcp/ownmcp
-          ref: eac4c33aeb9f6ee8d8b182d07c82d98ca568d404
+          ref: 988a424be82fe8bb1bff89658c580a33b872a386
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: "${{ env.BUN_PIN }}"
@@ -46,8 +47,7 @@ jobs:
         with:
           persist-credentials: false
           path: probe
-      - name: Note the reason of each setup that stops
-        run: python probe/note-reasons.py && python probe/note-check.py today && mv probe "$RUNNER_TEMP/probe"
+      - run: mv probe "$RUNNER_TEMP/probe"
       - name: Install the pinned Rust toolchain
         run: bun scripts/rust-toolchain.ts
       - run: bun install --frozen-lockfile --ignore-scripts
@@ -78,12 +78,11 @@ jobs:
         run: "mkdir -p \"$RUNNER_TEMP/foreign\"\ncp \"$RUNNER_TEMP/$DRILL_NEXT/$PACKAGE\" \"$RUNNER_TEMP/foreign/package\"\nbun run tauri signer sign -f \"$RUNNER_TEMP/foreign.key\" -p '' --app-version \"$DRILL_NEXT\" \"$RUNNER_TEMP/foreign/package\"\n"
       - name: Sign the package as a TUF target under the trusted key
         run: "bun scripts/release/drill-tuf.ts targets \"$RUNNER_TEMP/tuf-keys\" \"$RUNNER_TEMP/tuf\" \"$RUNNER_TEMP/trusted.key.pub\" \"$RUNNER_TEMP/$DRILL_NEXT/$PACKAGE\" \"$DRILL_NEXT\" \"$TARGET\""
-      - name: Bundle the setup that passes over the check and the one that tries once
+      - name: Bundle the noted setup and the two with a fault
         run: |
-          for mode in pass try; do
+          for mode in noted stops never; do
             git checkout -q -- apps/desktop/src-tauri/windows
-            python "$RUNNER_TEMP/probe/note-reasons.py"
-            python "$RUNNER_TEMP/probe/note-check.py" "$mode"
+            python "$RUNNER_TEMP/probe/make-setup.py" "$mode"
             python - <<'END'
           import pathlib
           p = pathlib.Path("apps/desktop/target/release/ownmcp-desktop.exe")
@@ -103,15 +102,14 @@ jobs:
           if-no-files-found: error
           retention-days: 2
           path: "${{ runner.temp }}/0.1.*/\n!${{ runner.temp }}/0.1.*/macos/*.app/**\n${{ runner.temp }}/foreign/package.sig\n${{ runner.temp }}/tuf/"
-  drill-windows:
-    needs: build-windows
+  early:
     name: ${{ matrix.rounds }}
     strategy:
       fail-fast: false
       matrix:
-        rounds: [open, clicks 1, clicks 2, clicks 3, clicks 4, clicks 5, clicks 6]
+        rounds: [early]
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[10,11,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: windows-latest
     timeout-minutes: 50
@@ -125,7 +123,75 @@ jobs:
         with:
           persist-credentials: false
           repository: ownmcp/ownmcp
-          ref: eac4c33aeb9f6ee8d8b182d07c82d98ca568d404
+          ref: 988a424be82fe8bb1bff89658c580a33b872a386
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "${{ env.BUN_PIN }}"
+          no-cache: true
+      - name: Install the system libraries of the WebView
+        if: "runner.os == 'Linux'"
+        run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bun scripts/apt-get.ts install --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev xvfb dbus xdg-utils libglib2.0-bin desktop-file-utils
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Name the package that the updater takes on this system
+        run: "case \"$RUNNER_OS\" in\n  macOS) lines=(TARGET=darwin-aarch64-app TRIPLE=aarch64-apple-darwin BUNDLES='app dmg' PACKAGE=macos/OwnMCP.app.tar.gz) ;;\n  Windows) lines=(TARGET=windows-x86_64-nsis TRIPLE=x86_64-pc-windows-msvc BUNDLES=nsis PACKAGE=\"nsis/OwnMCP_${DRILL_NEXT}_x64-setup.exe\") ;;\n  Linux) lines=(TARGET=linux-x86_64-deb TRIPLE=x86_64-unknown-linux-gnu BUNDLES=deb PACKAGE=\"deb/ownmcp_${DRILL_NEXT}_amd64.deb\") ;;\nesac\nprintf '%s\\n' \"${lines[@]}\" >> \"$GITHUB_ENV\"\n"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: built-windows
+          run-id: 52901739326
+          github-token: ${{ github.token }}
+          path: "${{ runner.temp }}"
+      - name: Install the Secret Service for the installed app
+        if: "runner.os == 'Linux'"
+        run: bun scripts/apt-get.ts install --no-install-recommends gnome-keyring libsecret-1-0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - name: Repeat the row with a click in every app
+        if: startsWith(matrix.rounds, 'clicks')
+        run: ROUNDS=2 bun probe/every.ts
+      - name: Take only the rows over an open app
+        if: matrix.rounds == 'early'
+        run: |
+          bun probe/over-open.ts
+          echo "SETUPS=$RUNNER_TEMP/$DRILL_NEXT,$RUNNER_TEMP/$DRILL_NEXT-pass,$RUNNER_TEMP/$DRILL_NEXT-try" | sed 's#\\#/#g' >> "$GITHUB_ENV"
+      - name: Note every process
+        shell: pwsh
+        run: ./probe/audit-on.ps1
+      - name: Update the installed version in the app
+        timeout-minutes: 45
+        run: "${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a' || '' }} bun apps/engine/test/installed-update.ts \"$RUNNER_TEMP/$DRILL_FROM\" \"$RUNNER_TEMP/$DRILL_NEXT\" \"$RUNNER_TEMP/$DRILL_NEXT/$PACKAGE\" \"$RUNNER_TEMP/$DRILL_NEXT/$PACKAGE.sig\" \"$RUNNER_TEMP/foreign/package.sig\" \"$RUNNER_TEMP/tuf\""
+      - name: Every process of OwnMCP
+        if: always()
+        shell: pwsh
+        run: ./probe/audit-read.ps1
+      - name: The reason of each setup that stopped
+        if: always()
+        shell: pwsh
+        run: if (Test-Path "$env:LOCALAPPDATA/ownmcp-setups.txt") { Get-Content "$env:LOCALAPPDATA/ownmcp-setups.txt" } else { 'NO SETUP STOPPED WITH A REASON' }
+  drill-windows:
+    needs: build-windows
+    name: ${{ matrix.rounds }}
+    strategy:
+      fail-fast: false
+      matrix:
+        rounds: [rows, whole, clicks 1, clicks 2]
+    concurrency:
+      group: ${{ format('slot-linux-{0}', fromJSON('[11,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 50
+    env:
+      DRILL_PORT: "47811"
+      DRILL_FROM: 0.1.0
+      DRILL_NEXT: 0.1.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        timeout-minutes: 3
+        with:
+          persist-credentials: false
+          repository: ownmcp/ownmcp
+          ref: 988a424be82fe8bb1bff89658c580a33b872a386
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: "${{ env.BUN_PIN }}"
@@ -148,13 +214,13 @@ jobs:
           persist-credentials: false
           path: probe
       - name: Repeat the row with a click in every app
-        if: matrix.rounds != 'open'
+        if: startsWith(matrix.rounds, 'clicks')
         run: ROUNDS=2 bun probe/every.ts
-      - name: Update beside an open app with each setup
-        if: matrix.rounds == 'open'
+      - name: Take only the rows over an open app
+        if: matrix.rounds == 'rows'
         run: |
-          bun probe/open.ts
-          { echo "TODAY=$RUNNER_TEMP/$DRILL_NEXT/nsis"; echo "PASS=$RUNNER_TEMP/$DRILL_NEXT-pass"; echo "TRY=$RUNNER_TEMP/$DRILL_NEXT-try"; } | sed 's#\\#/#g' >> "$GITHUB_ENV"
+          bun probe/over-open.ts
+          echo "SETUPS=$RUNNER_TEMP/$DRILL_NEXT*3,$RUNNER_TEMP/$DRILL_NEXT-noted*3,$RUNNER_TEMP/$DRILL_NEXT-stops,$RUNNER_TEMP/$DRILL_NEXT-never" | sed 's#\\#/#g' >> "$GITHUB_ENV"
       - name: Note every process
         shell: pwsh
         run: ./probe/audit-on.ps1
