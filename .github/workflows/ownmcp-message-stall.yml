@@ -1,12 +1,12 @@
-name: message of a failed start linux
+name: message of a failed start under a stall
 on:
   push:
-    branches: [probe/ownmcp-message-linux]
+    branches: [probe/ownmcp-message-stall]
 permissions:
   actions: read
   contents: read
 concurrency:
-  group: probe/ownmcp-message-linux
+  group: probe/ownmcp-message-stall
   cancel-in-progress: true
 env:
   CARGO_TERM_COLOR: never
@@ -18,13 +18,13 @@ defaults:
 jobs:
   linux:
     concurrency:
-      group: slot-linux-8
+      group: slot-linux-4
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: c3b75013f6e757726081a60fbc44efe3eb127d89, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 265a111feedf8f1dd44a688ed9f67601f0a9347d, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: .probe, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -44,20 +44,24 @@ jobs:
         if: always()
         working-directory: apps/desktop
         run: cargo clippy --locked -p ownmcp --features custom-protocol --test owner --bin ownmcp
-      - name: Owner and runtime tests without a fault
+      - name: Owner tests without a stall
         if: always()
         working-directory: apps/desktop
         env: { WEBKIT_DISABLE_DMABUF_RENDERER: "1" }
-        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked -p ownmcp --features custom-protocol --test runtime --test owner
-      - name: Faults
+        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked -p ownmcp --features custom-protocol --test owner
+      - name: The click under a stall
         if: always()
         env: { WEBKIT_DISABLE_DMABUF_RENDERER: "1" }
         run: |
-          for fault in message-in-the-app app-stays; do
-            git checkout -q -- apps/desktop/src-tauri/src
-            python3 "$RUNNER_TEMP/probe/faults-message.py" "$fault"
-            echo "=== FAULT $fault"
+          export DELAY="$RUNNER_TEMP/probe/delay-the-engine.py"
+          python3 "$RUNNER_TEMP/probe/stall-the-test.py"
+          red=0
+          for STALL in early lock early lock; do
+            export STALL
+            echo "=== STALL $STALL"
             code=0
-            (cd apps/desktop && timeout 900 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked -p ownmcp --features custom-protocol --test owner -- --nocapture message) || code=$?
-            echo "=== FAULT $fault exit $code"
+            (cd apps/desktop && timeout 600 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked -p ownmcp --features custom-protocol --test owner -- --nocapture a_click_beside) || code=$?
+            echo "=== STALL $STALL exit $code"
+            [ "$code" = 0 ] || red=1
           done
+          exit $red
