@@ -43,12 +43,12 @@ if sys.argv[1] == "read":
         print(json.dumps(row, ensure_ascii=False))
 elif sys.argv[1] == "press":
     for node, row in rows():
-        if "button" in row["role"] and row["text"] == sys.argv[2]:
+        if ("button" in row["role"] or row["role"] == "link") and row["text"] == sys.argv[2]:
             x, y, width, height = row["box"]
             subprocess.run(["xdotool", "mousemove", str(x + width // 2), str(y + height // 2), "sleep", "0.2", "click", "1"], check=True)
             print("pressed", json.dumps(row, ensure_ascii=False))
             break
     else:
-        sys.exit(f"no button {sys.argv[2]}")
+        sys.exit(f"no button or link {sys.argv[2]}")
 elif sys.argv[1] == "picture":
     subprocess.run(["import", "-window", "root", sys.argv[2]], check=True)

@@ -94,6 +94,15 @@ await script(async () => {
       return false;
     }
   }, 30_000, "The removal of the profile");
+  const signed = async () => {
+    const held = target.dataRoots.map((root) => path.join(root, "registry", "scratch", "timestamp.json")).filter((file) => fs.existsSync(file));
+    for (const file of held) {
+      const { version, expires } = JSON.parse(fs.readFileSync(file, "utf8")).signed;
+      say(`timestamp.json in the app: version ${version}, ends ${expires}`);
+    }
+    const answer = await fetch(`https://${host}/1/metadata/timestamp.json`).then((response) => response.json(), (error: unknown) => ({ signed: { version: `none, ${error}` } }));
+    say(`timestamp.json at the address: version ${answer.signed.version}, ends ${answer.signed.expires}`);
+  };
   const stored = () => {
     const found = target.dataRoots.flatMap((root) => (fs.existsSync(path.join(root, "registry")) ? fs.readdirSync(path.join(root, "registry"), { recursive: true, withFileTypes: true }).filter((file) => file.isFile()).map((file) => path.join(file.parentPath, file.name)) : []));
     for (const file of found) say(`stored ${path.basename(path.dirname(file))}/${path.basename(file)} ${new Bun.CryptoHasher("sha256").update(fs.readFileSync(file)).digest("hex").slice(0, 12)} ${fs.statSync(file).size}`);
@@ -123,10 +132,18 @@ await script(async () => {
     say(`by hand in the window: ${JSON.stringify(before)} -> ${JSON.stringify(await status())}`);
     await asked("integration", "refresh");
     await press("Close");
-    await run(target.opener("ownmcp://settings"), { timeoutMs: 30_000 });
+    await press("Settings");
     await Bun.sleep(3000);
     await page(`${name}-settings`);
     stored();
+    await signed();
+    if (name === "public-again") {
+      await press("Accounts");
+      const opened = await run(target.opener("ownmcp://settings"), { timeoutMs: 30_000 });
+      say(`the link to Settings: ${shown(opened)}`);
+      await Bun.sleep(4000);
+      await page(`${name}-link`);
+    }
     say(`the engine answers: ${(await run([target.engine, "doctor"], { timeoutMs: 20_000 })).exitCode === 0}`);
     await killed();
   };

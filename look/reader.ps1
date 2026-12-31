@@ -32,6 +32,6 @@ foreach ($one in $window.FindAll('Descendants', [Windows.Automation.Condition]::
   $box = $now.BoundingRectangle
   $row = [ordered]@{ role = $now.ControlType.ProgrammaticName -replace '^ControlType\.', ''; text = $now.Name; box = @($box.X, $box.Y, $box.Width, $box.Height) } | ConvertTo-Json -Compress
   if ($what -eq 'read') { $row }
-  elseif ($now.Name -eq $value -and $row -match '"role":"Button"') { $one.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); "pressed $row"; exit 0 }
+  elseif ($now.Name -eq $value -and $row -match '"role":"(Button|Hyperlink)"') { $one.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); "pressed $row"; exit 0 }
 }
 if ($what -eq 'press') { throw "no button $value" }

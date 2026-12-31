@@ -41,13 +41,13 @@ func walk(_ element: AXUIElement, _ depth: Int) {
   count += 1
   if depth > 60 || count > 8000 { return }
   let role = value(element, "AXRole") as? String ?? ""
-  let own = role == "AXButton" ? inner(element, 3) : text(element)
+  let own = (role == "AXButton" || role == "AXLink") ? inner(element, 3) : text(element)
   let place = box(element)
   if !own.isEmpty {
     let row: [String: Any] = ["role": role, "text": own, "box": [place.minX, place.minY, place.width, place.height].map { Int($0) }]
     let line = String(data: try! JSONSerialization.data(withJSONObject: row, options: [.sortedKeys, .withoutEscapingSlashes]), encoding: .utf8)!
     if words[1] == "read" { print(line) }
-    else if role == "AXButton" && own == words[2] {
+    else if (role == "AXButton" || role == "AXLink") && own == words[2] {
       let done = AXUIElementPerformAction(element, kAXPressAction as CFString)
       print("pressed \(line) \(done.rawValue)"); exit(done == .success ? 0 : 5)
     }
