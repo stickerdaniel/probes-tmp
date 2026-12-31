@@ -1,0 +1,8 @@
+[
+  "bun run lint",
+  "bun run typecheck",
+  "bun run check:api",
+  "bun run check:boundaries",
+  "bun run check:desktop",
+  "bun test --timeout 60000 ./packages/bridge-sdk ./packages/browser/paused.test.ts ./packages/browser/supervisor.test.ts ./packages/browser/profile.test.ts"
+]
