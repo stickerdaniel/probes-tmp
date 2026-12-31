@@ -91,8 +91,10 @@ class Case:
         for pid in subprocess.run(["pgrep", "-x", "ownmcp-engine"], capture_output=True, text=True).stdout.split():
             state = pathlib.Path(f"/proc/{pid}/stat")
             try:
-                letter = state.read_text().rsplit(")", 1)[1].split()[0]
+                letter, parent = state.read_text().rsplit(")", 1)[1].split()[:2]
             except OSError:
+                continue
+            if self.app is not None and int(parent) not in (self.app.pid, 1):
                 continue
             found.append(f"{pid}{letter}")
         return " ".join(found) or "none"
@@ -192,16 +194,22 @@ def seeded(case, folder):
     return str(folder)
 
 
+def assistants(case, name):
+    subprocess.run(["xdotool", "mousemove", "83", "152", "click", "1"], check=False)
+    time.sleep(3)
+    case.picture(name)
+
+
 def connected(case, **more):
     case.start(**more)
     case.ready()
-    case.picture("start")
-    case.call("client", "connect", "codex-cli")
+    case.call("client", "connect", "--client", "codex-cli")
+    assistants(case, "start")
 
 
 def control(case):
     connected(case, CODEX_HOME=seeded(case, case.folder / "codex"))
-    for words in (("client", "list"), ("client", "setup"), ("client", "detect"), ("client", "undo", "codex-cli")):
+    for words in (("client", "list"), ("client", "setup"), ("client", "detect"), ("client", "undo", "--client", "codex-cli")):
         case.call(*words)
 
 
@@ -209,11 +217,11 @@ def undo_current(case):
     connected(case, CODEX_HOME=seeded(case, case.folder / "codex"))
     case.watch()
     case.silence()
-    case.later("client", "undo", "codex-cli")
+    case.later("client", "undo", "--client", "codex-cli")
     case.pictures(5, 12, 20, 30, 60, 100, 150)
     case.answer()
     case.pictures(10, 30)
-    case.call("client", "undo", "codex-cli", limit=40)
+    case.call("client", "undo", "--client", "codex-cli", limit=40)
 
 
 def idle(case):
@@ -233,21 +241,23 @@ def undo_former(case):
     case.ready()
     case.watch()
     case.silence()
-    case.later("client", "undo", "codex-cli")
+    case.later("client", "undo", "--client", "codex-cli")
     case.pictures(5, 12, 20, 30, 60, 100, 150)
     case.quit()
     case.start()
+    time.sleep(8)
+    assistants(case, "again")
     case.pictures(10, 30, 60, 120)
     case.answer()
     case.pictures(15, 40)
-    case.call("client", "undo", "codex-cli", limit=40)
+    case.call("client", "undo", "--client", "codex-cli", limit=40)
 
 
 def connect_other(case):
     connected(case, CODEX_HOME=seeded(case, case.folder / "codex"))
     case.watch()
     case.silence()
-    case.later("client", "connect", "claude-code", limit=60)
+    case.later("client", "connect", "--client", "claude-code", limit=60)
     case.pictures(5, 30, 60)
 
 
@@ -259,9 +269,9 @@ def program_path(case):
     case.ready()
     case.watch()
     case.silence()
-    for words in (("client", "list"), ("client", "setup"), ("client", "detect")):
-        case.call(*words, limit=40)
-    case.later("client", "connect", "codex-cli", limit=60)
+    assistants(case, "assistants")
+    case.call("client", "detect", limit=40)
+    case.later("client", "connect", "--client", "codex-cli", limit=60)
     case.pictures(5, 30, 60)
 
 
