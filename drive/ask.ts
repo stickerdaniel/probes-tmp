@@ -9,7 +9,7 @@ try {
   await client.connect(new StdioClientTransport({ command, args, env: process.env as Record<string, string>, stderr: "ignore" }));
   const { tools } = await client.listTools();
   say("tools", tools.length, tools.map((tool) => tool.name).join(" ").slice(0, 300));
-  for (const tool of ["account_list", "client_list"]) {
+  for (const tool of ["ownmcp_status_show", "ownmcp_settings_show", "ownmcp_client_list"]) {
     if (!tools.some((other) => other.name === tool)) continue;
     say("calls", tool, JSON.stringify(await client.callTool({ name: tool, arguments: {} })).slice(0, 400));
   }
