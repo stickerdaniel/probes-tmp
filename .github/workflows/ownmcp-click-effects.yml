@@ -1,0 +1,71 @@
+name: click effects
+on:
+  push:
+    branches: [probe/ownmcp-click-effects]
+permissions:
+  contents: read
+concurrency:
+  group: click-effects-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  cells:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {"name": "linux", "os": "ubuntu-latest", "cells": "linux-variants.sh"}
+    name: ${{ matrix.name }}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[12,1,6,7,8,9,12,13,1,2,3,4,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: probe
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 3715a9a609acafd44d09235bf4cbab257d4802d9
+          persist-credentials: false
+          path: repo
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - working-directory: repo
+        run: bun install --frozen-lockfile --ignore-scripts
+      - working-directory: repo
+        run: bash .github/chrome-stable.sh
+      - if: runner.os == 'Linux'
+        run: sudo apt-get install -y -q --no-install-recommends xvfb openbox x11-utils x11-xserver-utils xauth xdotool xterm dbus-bin libglib2.0-bin xdg-utils desktop-file-utils >/dev/null
+      - if: runner.os == 'macOS'
+        run: |
+          swiftc -O -suppress-warnings probe/click-effects/hand.swift -o "$RUNNER_TEMP/hand"
+          echo "PROBE_HAND=$RUNNER_TEMP/hand" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/hand" trusted
+          sw_vers
+      - name: Cells
+        env:
+          CELLS: ${{ matrix.cells }}
+          REPO: ${{ github.workspace }}/repo
+          PROBE_FILES: ${{ github.workspace }}/probe/click-effects
+        run: |
+          cp probe/click-effects/*.ts repo/packages/browser/test/
+          export COPIED=1
+          case "$RUNNER_OS" in
+            Linux) bash probe/click-effects/linux-variants.sh ;;
+            macOS)
+              export PROBE_MAIL_LOG=/tmp/ownmcp-probe-mail.log
+              bash probe/click-effects/mail-macos.sh || echo "mail-macos.sh ended with an error"
+              bash probe/click-effects/cells.sh ;;
+            Windows)
+              export PROBE_MAIL_LOG="$RUNNER_TEMP\\mail.log"
+              pwsh -File probe/click-effects/mail-windows.ps1 -script "$(cygpath -w "$PWD/repo/packages/browser/test/click-window-win32.ts")" -log "$PROBE_MAIL_LOG" || echo "mail-windows.ps1 ended with an error"
+              bash probe/click-effects/cells.sh ;;
+          esac
