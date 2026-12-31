@@ -13,18 +13,24 @@ defaults:
 jobs:
   token:
     concurrency:
-      group: slot-linux-2
+      group: slot-linux-6
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 75
     env:
-      AFTER: f0b2daf5bb0f29262a5e86e49bd0b3a6c76e09b4
+      AFTER: 074e115c8f0c2f79c14526a29dc35f9aeb27143f
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: probe, persist-credentials: false }
-      - run: docker build -q -t a2-token:26 probe/token
       - run: |
-          mkdir -m 777 out
+          for release in 26.10 26.04; do
+            docker build -q --build-arg RELEASE=$release -t a2-token:$release probe/token &
+          done
+          wait %1 && wait %2
+          mkdir -p out && mkdir -m 777 out/26.10 out/26.04
+          for release in 26.10 26.04; do
+            docker run --rm a2-token:$release sh -c 'grep PRETTY_NAME /etc/os-release; id person; dpkg-query -W gnome-shell libgtk-3-0t64 libwebkit2gtk-4.1-0 at-spi2-core libatspi2.0-0t64 libatk-bridge2.0-0t64 libc6 dbus-daemon'
+          done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { repository: ownmcp/ownmcp, ref: "${{ env.AFTER }}", path: app, persist-credentials: false, fetch-depth: 0 }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -43,16 +49,24 @@ jobs:
           cargo build --locked -p ownmcp --features custom-protocol,webview-probe
           mkdir -p ../../builds/after
           cp target/debug/ownmcp ../../builds/after/
-      - name: The accessibility bus in a Wayland session
+      - name: The accessibility bus in a Wayland session of Ubuntu 26.10
         if: "!cancelled()"
-        run: |
-          probe/token/inside.sh 240 ./session.sh python3 app.py wayland after="$PWD/app/builds/after/ownmcp"
-      - name: The accessibility bus under X11
+        env: { RELEASE: "26.10" }
+        run: probe/token/inside.sh 240 ./session.sh python3 app.py wayland after="$PWD/app/builds/after/ownmcp"
+      - name: The accessibility bus under X11 on Ubuntu 26.10
         if: "!cancelled()"
-        run: |
-          probe/token/inside.sh 240 xvfb-run -a -s "-screen 0 1280x800x24 -noreset" python3 app.py x11 after="$PWD/app/builds/after/ownmcp"
+        env: { RELEASE: "26.10" }
+        run: probe/token/inside.sh 240 xvfb-run -a -s "-screen 0 1280x800x24 -noreset" python3 app.py x11 after="$PWD/app/builds/after/ownmcp"
+      - name: The accessibility bus in a Wayland session of Ubuntu 26.04
+        if: "!cancelled()"
+        env: { RELEASE: "26.04" }
+        run: probe/token/inside.sh 240 ./session.sh python3 app.py wayland after="$PWD/app/builds/after/ownmcp"
+      - name: The accessibility bus under X11 on Ubuntu 26.04
+        if: "!cancelled()"
+        env: { RELEASE: "26.04" }
+        run: probe/token/inside.sh 240 xvfb-run -a -s "-screen 0 1280x800x24 -noreset" python3 app.py x11 after="$PWD/app/builds/after/ownmcp"
       - if: "!cancelled()"
-        run: tail -n 200 out/*.log
+        run: tail -n 200 out/*/*.log
       - if: "!cancelled()"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: { name: out, path: out, retention-days: 7 }
