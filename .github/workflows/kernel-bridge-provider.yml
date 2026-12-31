@@ -1,0 +1,64 @@
+name: kernel bridge-provider
+on:
+  push:
+    branches: [probe/kernel-bridge-provider]
+concurrency:
+  group: probe/kernel-bridge-provider
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  part:
+    name: ${{ matrix.part.title }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        part:
+          - {"title": "types", "os": "ubuntu-latest", "command": "bun run typecheck"}
+          - {"title": "lint", "os": "ubuntu-latest", "command": "bun run lint"}
+          - {"title": "api", "os": "ubuntu-latest", "command": "bun scripts/check-boundaries-api.ts --write-api-reports && bun run check:api && bun scripts/action-schema.ts --compare"}
+          - {"title": "boundaries", "os": "ubuntu-latest", "command": "bun run check:boundaries"}
+          - {"title": "desktop", "os": "ubuntu-latest", "command": "bun run check:desktop"}
+          - {"title": "bridge", "os": "ubuntu-latest", "command": "cd apps/engine && bun test --timeout 60000 ./src/bridge/outcomes.test.ts ./src/bridge/host.test.ts ./src/bridge/provider.test.ts ./test/bridge/kernel.test.ts ./test/bridge/harness.test.ts"}
+          - {"title": "engine-one", "os": "ubuntu-latest", "command": "cd apps/engine && bun test --timeout 60000 ./src/offered.test.ts ./src/dispatch.test.ts ./src/provider-context.test.ts ./src/signed-out.test.ts ./src/stored-answer.test.ts ./src/policy.test.ts ./src/account-turns.test.ts ./src/catalog-actions.test.ts ./src/grant-actions.test.ts ./src/faces.test.ts ./src/settings.test.ts ./src/account-without-recipe.test.ts"}
+          - {"title": "engine-two", "os": "ubuntu-latest", "command": "bun test --timeout 60000 ./packages/actions/ ./packages/contracts/ ./apps/engine/test/settings.test.ts ./apps/engine/test/stores.test.ts ./apps/engine/src/portable-settings.test.ts ./apps/engine/src/account-delete-repair.test.ts ./apps/engine/src/account-registry.test.ts ./apps/engine/src/storage-actions.test.ts ./apps/engine/src/registration.test.ts ./apps/engine/src/mirror-face.test.ts ./apps/engine/src/need.test.ts ./apps/engine/src/client-setup.test.ts ./apps/engine/src/connect.test.ts"}
+          - {"title": "faults-one", "os": "ubuntu-latest", "command": "python3 -I ../probe/kernel/lite.py ../probe/kernel/faults.py --part 1/2 -- 'cd apps/engine && bun test --timeout 60000'"}
+          - {"title": "faults-two", "os": "ubuntu-latest", "command": "python3 -I ../probe/kernel/lite.py ../probe/kernel/faults.py --part 2/2 -- 'cd apps/engine && bun test --timeout 60000'"}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.part.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[3,4,5,6,8,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.part.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: probe, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 9f9819d8e30922f4f45138e437808d54d564bb6a, path: repo, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: set up
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          [ ! -s ../probe/kernel/change.patch ] || git apply --index --binary ../probe/kernel/change.patch
+          git -c user.name=probe -c user.email=probe@example.invalid commit -q --allow-empty -m probe
+          bun install --frozen-lockfile --ignore-scripts
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+          [ "$RUNNER_OS" != Linux ] || { bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh install platform; }
+      - name: check
+        working-directory: repo
+        env: { COMMAND: "${{ matrix.part.command }}" }
+        run: |
+          code=0; bash -c "$COMMAND" || code=$?
+          git add -A
+          echo "@@patch"; git diff --cached --binary | base64 | tr -d '\n'; echo; echo "@@exit $code"
+          exit $code
