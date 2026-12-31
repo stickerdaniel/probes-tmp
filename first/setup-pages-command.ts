@@ -47,6 +47,23 @@ public static class Setup {
     }, IntPtr.Zero);
     return choices;
   }
+  [StructLayout(LayoutKind.Sequential)] struct Rect { public int L, T, R, B; }
+  [StructLayout(LayoutKind.Sequential)] struct Point { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] struct Gui { public int Size, Flags; public IntPtr Active, Focus, Capture, Menu, Move, Caret; public Rect At; }
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint owner);
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref Gui gui);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int w, int h, uint flags);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+  static string How(IntPtr window) {
+    uint owner; var gui = new Gui(); gui.Size = Marshal.SizeOf(typeof(Gui));
+    var known = GetGUIThreadInfo(GetWindowThreadProcessId(window, out owner), ref gui);
+    var front = GetForegroundWindow();
+    return "{front " + (front == window ? "setup" : front == IntPtr.Zero ? "none" : "other " + Title(front)) + ", active " + (!known ? "unknown" : gui.Active == window ? "setup" : gui.Active == IntPtr.Zero ? "none" : "other") + "} ";
+  }
   static string Page(IntPtr window) {
     var texts = new List<string>();
     EnumChildWindows(window, (child, none) => {
@@ -60,7 +77,7 @@ public static class Setup {
     return string.Join(" / ", texts);
   }
   static void Tell(IntPtr window, bool clicks) {
-    System.IO.File.AppendAllText(Environment.GetEnvironmentVariable("CLICKS"), DateTime.UtcNow.ToString("HH:mm:ss.fff") + (clicks ? " click on [" : " no click on [") + Title(window) + "] " + Page(window) + "\\n");
+    System.IO.File.AppendAllText(Environment.GetEnvironmentVariable("CLICKS"), DateTime.UtcNow.ToString("HH:mm:ss.fff") + (clicks ? " click on [" : " no click on [") + Title(window) + "] " + How(window) + Page(window) + "\\n");
   }
   public static string[] Look() {
     var seen = new List<string>();

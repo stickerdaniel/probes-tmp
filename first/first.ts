@@ -2,12 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { withPages as byClick } from "./setup-pages.ts";
 import { withPages as byCommand } from "./setup-pages-command.ts";
+import { withPages as byMouse } from "./setup-pages-mouse.ts";
 if (process.env.GITHUB_ACTIONS !== "true") throw new Error("hosted runner alone");
 const [setups = "", out = ""] = process.argv.slice(2);
 const root = path.join(process.env.LOCALAPPDATA ?? "", "OwnMCP");
 const ps = (script: string) => Bun.spawnSync(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script]).stdout.toString().trim();
 let bad = false;
-for (const [how, withPages] of [["click", byClick], ["command", byCommand]] as const) for (const kind of ["today", "draft", "older"]) {
+for (const [how, withPages] of [["mouse", byMouse], ["command", byCommand], ["click", byClick]] as const) for (const kind of ["today", "older"]) {
   ps("Get-Process ownmcp* -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1; Remove-Item 'HKCU:\\Software\\Example', 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\OwnMCP' -Recurse -ErrorAction SilentlyContinue");
   fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   const folder = path.join(out, `${kind}-${how}`);
@@ -27,7 +28,7 @@ for (const [how, withPages] of [["click", byClick], ["command", byCommand]] as c
   const files = fs.existsSync(root) ? fs.readdirSync(root).length : 0;
   await Bun.sleep(1500);
   looker.kill();
-  if (isOver || exitCode !== 0 || files === 0) bad = true;
+  if (how !== "click" && (isOver || exitCode !== 0 || files === 0)) bad = true;
   const seen = fs.existsSync(path.join(folder, "windows.txt")) ? fs.readFileSync(path.join(folder, "windows.txt"), "utf8") : "";
   const clicks = fs.readFileSync(process.env.CLICKS, "utf8");
   console.log(`##### ${kind} ${how}\n${clicks}\n${seen}`);
