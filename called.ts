@@ -1,6 +1,6 @@
 import fs from "node:fs";
 const file = "apps/engine/test/installed-update.ts";
-const text = fs.readFileSync(file, "utf8");
+const text = fs.readFileSync(file, "utf8").replaceAll("\r\n", "\n");
 const from = text.indexOf("    await click(target, feed, false);");
 const to = text.indexOf("    await nothingOfThePerson(feed);\n  });", from);
 if (from < 0 || to < 0) throw new Error("The rows are not where they were.");
