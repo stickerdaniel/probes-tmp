@@ -1,0 +1,145 @@
+name: ownmcp coh bun-trim
+on:
+  push:
+    branches: [probe/ownmcp-coh-bun-trim]
+permissions:
+  contents: read
+concurrency:
+  group: ownmcp-coh-bun-trim
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+jobs:
+  linux0:
+    name: linux 0
+    concurrency:
+      group: slot-linux-11
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 211f79768e3fcdb8701a24126fef9a8e71beaf49
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = 211f79768e3fcdb8701a24126fef9a8e71beaf49
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: coh
+          persist-credentials: false
+      - run: if [ -d coh/over ]; then cp -R coh/over/. .; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:skeleton
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:front
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:local-boundary
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:development
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:command
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:connect-client
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:agent-setup
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:bridge
+      - if: ${{ !cancelled() }}
+        run: |
+          bash pack-sizes.sh 1.5.0-trim
+      - if: ${{ !cancelled() }}
+        run: |
+          bash installed.sh
+  windows0:
+    name: windows 0
+    concurrency:
+      group: slot-linux-3
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 211f79768e3fcdb8701a24126fef9a8e71beaf49
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = 211f79768e3fcdb8701a24126fef9a8e71beaf49
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: coh
+          persist-credentials: false
+      - run: if [ -d coh/over ]; then cp -R coh/over/. .; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:skeleton
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:front
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:local-boundary
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:development
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:command
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:connect-client
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:agent-setup
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:bridge
+      - if: ${{ !cancelled() }}
+        run: |
+          bash pack-sizes.sh 1.5.0-trim
+      - if: ${{ !cancelled() }}
+        run: |
+          bash installed.sh
