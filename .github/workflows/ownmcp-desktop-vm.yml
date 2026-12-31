@@ -18,7 +18,7 @@ defaults:
 jobs:
   package:
     concurrency:
-      group: slot-linux-2
+      group: slot-linux-7
       queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -77,7 +77,7 @@ jobs:
         with: { name: given, path: given, if-no-files-found: error, retention-days: 2 }
   disk:
     concurrency:
-      group: slot-linux-3
+      group: slot-linux-8
       queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -136,7 +136,7 @@ jobs:
       matrix:
         desktop: [gnome, xfce]
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[4,6,7,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[11,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 40

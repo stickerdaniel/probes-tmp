@@ -68,11 +68,25 @@ def cli(words, body=None, limit=90):
 until("ssh", lambda: inside("true", 10, True)[0] == 0, 180)
 inside("cd given && sudo apt-get install -y ./ownmcp.deb 2>&1 | tail -4; dpkg-query -W ownmcp own-mcp 2>/dev/null; which ownmcp ownmcp-desktop", 240)
 inside("ls /usr/libexec/gdm* /usr/share/xsessions /usr/share/wayland-sessions 2>&1")
+def restart():
+    _, before = inside("cat /proc/sys/kernel/random/boot_id", 10, True)
+    inside("sudo systemctl reboot", 15, True)
+    until("the restart", lambda: (lambda ran: ran[0] == 0 and ran[1] != before)(inside("cat /proc/sys/kernel/random/boot_id", 10, True)), 180)
+    time.sleep(15)
+
+greeter = "gdm"
 if desktop == "xfce":
-    inside("printf '[Seat:*]\\nuser-session=xfce\\n' | sudo tee /etc/lightdm/lightdm.conf; echo /usr/sbin/lightdm | sudo tee /etc/X11/default-display-manager; sudo systemctl stop gdm; sudo ln -sf /usr/lib/systemd/system/lightdm.service /etc/systemd/system/display-manager.service; sudo systemctl daemon-reload; sudo systemctl restart lightdm; systemctl is-active lightdm")
+    inside("printf '[Seat:*]\\nuser-session=xfce\\n' | sudo tee /etc/lightdm/lightdm.conf; echo /usr/sbin/lightdm | sudo tee /etc/X11/default-display-manager; sudo ln -sf /usr/lib/systemd/system/lightdm.service /etc/systemd/system/display-manager.service; which Xorg lightdm-gtk-greeter; dpkg-query -W 'xserver-xorg*' | head -5")
+    restart()
+    if not until("lightdm runs", lambda: inside("systemctl is-active lightdm", 10, True)[1] == "active", 30):
+        inside("systemctl status lightdm --no-pager -l | tail -20; sudo journalctl -b -u lightdm --no-pager | tail -30; sudo tail -n 40 /var/log/lightdm/lightdm.log")
+        inside("echo /usr/sbin/gdm3 | sudo tee /etc/X11/default-display-manager; sudo ln -sf /usr/lib/systemd/system/gdm.service /etc/systemd/system/display-manager.service; printf '[User]\\nSession=xfce\\nXSession=xfce\\nSystemAccount=false\\n' | sudo tee /var/lib/AccountsService/users/round")
+        restart()
+    else:
+        greeter = "lightdm"
 time.sleep(12)
 picture("login-screen")
-if desktop == "gnome":
+if greeter == "gdm":
     screen.press("ret"); time.sleep(3)
 screen.type("round\n")
 until("a session of the user on the seat", lambda: "seat0" in inside("loginctl list-sessions --no-legend | grep round", 10, True)[1], 60)
@@ -109,7 +123,7 @@ try:
 except Exception as error:
     attempt = None; note("no attempt", repr(error))
     inside("journalctl --user -b --no-pager | tail -30; ls -la /usr/lib/ownmcp")
-for state in ("opening", "waiting", "checking"):
+for state in ("opening", "waiting", "checking", "checking"):
     _, out = cli("account connect", {"form": "follow", "attempt": attempt, "state": state}, 40)
     if '"connected"' in out:
         break
@@ -118,7 +132,7 @@ for state in ("opening", "waiting", "checking"):
 picture("connected")
 code, out = cli("account list")
 try:
-    listed = json.loads(out.splitlines()[-1]); account = next(entry["id"] for entry in (listed.get("accounts") or listed))
+    listed = json.loads(out.splitlines()[-1]); account = next(entry["id"] for entry in listed["accounts"])
 except Exception as error:
     account = None; note("no account", repr(error))
 cli("tool call --tool whoami" + (f" --account {account}" if account else ""), {})
