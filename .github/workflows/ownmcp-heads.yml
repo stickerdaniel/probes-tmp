@@ -16,11 +16,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "closing-macos", "os": "macos-latest", "sha": "75d33c5d6b5041ed92a3f0a8da60fd4cbdbc5526", "native": true}
-          - {"name": "closing-windows", "os": "windows-latest", "sha": "75d33c5d6b5041ed92a3f0a8da60fd4cbdbc5526", "native": true}
+          - {"name": "split-linux", "os": "ubuntu-latest", "sha": "7c485eef8cf4995d83813c726476bc3ec8b8c877", "native": true}
+          - {"name": "split-macos", "os": "macos-latest", "sha": "7c485eef8cf4995d83813c726476bc3ec8b8c877", "native": true}
+          - {"name": "split-windows", "os": "windows-latest", "sha": "7c485eef8cf4995d83813c726476bc3ec8b8c877", "native": true}
+          - {"name": "check-windows", "os": "windows-latest", "sha": "7c485eef8cf4995d83813c726476bc3ec8b8c877", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[2,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[1,11,13,3,4,5,6,7,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[13,1,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -58,5 +60,5 @@ jobs:
         env:
           REPO: ${{ github.workspace }}/repo
           PROBE: ${{ github.workspace }}/probe
-          BASE: "6ac39fbf4488c69dff3eb60561951dbe451d7aa4"
+          BASE: "27eecb5d5f6dfadea4456b1d3e985d5d445f881b"
         run: bash "$PROBE/jobs/${{ matrix.name }}.sh"
