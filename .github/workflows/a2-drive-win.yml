@@ -28,7 +28,7 @@ jobs:
           Copy-Item install/program.exe next.exe
           $word = "Pr0be-" + [guid]::NewGuid().ToString("N").Substring(0, 12)
           echo "::add-mask::$word"
-          net user probe $word /add | Out-Null
+          New-LocalUser -Name probe -Password (ConvertTo-SecureString $word -AsPlainText -Force) | Out-Null
           icacls served /grant "probe:(OI)(CI)F" | Out-Null
           New-SmbShare -Name probe -Path "$PWD\served" -FullAccess probe | Format-List Name, Path
           Get-SmbServerConfiguration | Format-List RequireSecuritySignature, EncryptData
