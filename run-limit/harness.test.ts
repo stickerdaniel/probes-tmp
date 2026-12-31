@@ -63,7 +63,7 @@ test("a program ends within its limit, also when a child of it keeps the output 
   fs.writeFileSync(path.join(directory, "child.ts"), "setTimeout(() => {}, 20_000);");
   fs.writeFileSync(
     path.join(directory, "parent.ts"),
-    `const child = Bun.spawn([process.execPath, "child.ts"], { cwd: import.meta.dir, stdio: ["ignore", "inherit", "inherit"] });
+    `const child = Bun.spawn([process.execPath, "child.ts"], { cwd: import.meta.dir, detached: true, stdio: ["ignore", "inherit", "inherit"] });
 await Bun.write(${JSON.stringify(pid)}, String(child.pid));
 console.log("started");
 setTimeout(() => {}, 20_000);`,
