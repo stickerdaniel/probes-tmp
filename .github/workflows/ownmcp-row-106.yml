@@ -21,7 +21,7 @@ defaults:
 jobs:
   build:
     concurrency:
-      group: slot-linux-7
+      group: slot-linux-6
       queue: max
     runs-on: windows-latest
     timeout-minutes: 45
@@ -103,7 +103,7 @@ jobs:
   try:
     needs: build
     concurrency:
-      group: slot-linux-11
+      group: slot-linux-7
       queue: max
     runs-on: windows-latest
     timeout-minutes: 25
