@@ -1,5 +1,5 @@
 bash .github/chrome-stable.sh
-export TREE="$(cygpath -m "$PWD")"
+export TREE="$PWD"
 mkdir -p $RUNNER_TEMP/p
 cat > $RUNNER_TEMP/p/each-sign.ts <<"PROBE"
 // usage: each-sign <frame|page|tab|fresh> <never|late|usual> <part/of>   each event and each answer that the recorder uses, dropped or LATE ms late, while a document leaves with the token
@@ -394,4 +394,19 @@ await run(Effect.gen(function* () { const b = yield* started(yield* data);
       yield* Effect.ignore(page.evaluate(`navigator.serviceWorker.getRegistrations().then((all) => Promise.all(all.map((r) => r.unregister()))).then(() => 1)`)); yield* Effect.ignore(b.call("Target.closeTarget", { targetId: page.targetId }, undefined, Duration.seconds(1))); } }
 })); process.exit(0);
 PROBE
-for v in address body address; do timeout 600 bun $RUNNER_TEMP/p/worker-store.ts $v 15; done
+T() { local s=$1; shift; perl -e "alarm shift; exec @ARGV" "$s" "$@"; }
+F=$RUNNER_TEMP/p/frame-trace.ts
+echo "== suite"; bun test --timeout 120000 ./packages/browser/authoring ./packages/browser/framing.test.ts ./packages/browser/supervisor.test.ts ./packages/mirror/capture.test.ts ./fixtures/site || true
+bun run e2e:executor || true
+echo "== new head"; VIA=address T 300 bun $F 3 plain,watched,busy || true
+VIA=header T 200 bun $F 3 plain || true
+echo "== new head, field trials off"; EXTRA="--enable-benchmarking" VIA=address T 200 bun $F 3 plain,busy || true
+for n in 1 2 3; do T 200 bun test --timeout 60000 ./packages/browser/test/recorder.ts -t "holds no credential|rendered before anybody" || true; done
+for v in address body; do T 300 bun $RUNNER_TEMP/p/worker-store.ts $v 5 || true; done
+T 200 bun $RUNNER_TEMP/p/places.ts || true
+T 200 bun $RUNNER_TEMP/p/service.ts 3 || true
+HOLD=never T 100 bun $RUNNER_TEMP/p/service.ts 2 "running before" || true
+git fetch -q --depth 1 https://github.com/ownmcp/ownmcp.git c8e5b7b120476264b198c4f992119345ae44c070 && git checkout -q FETCH_HEAD -- packages/browser/authoring && rm -f packages/browser/authoring/proofs.ts packages/browser/authoring/reported.ts
+echo "== old head"; VIA=address T 300 bun $F 3 plain,watched,busy || true
+VIA=header T 200 bun $F 3 plain || true
+echo "== old head, field trials off"; EXTRA="--enable-benchmarking" VIA=address T 200 bun $F 3 plain,busy || true
