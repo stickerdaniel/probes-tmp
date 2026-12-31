@@ -12,4 +12,4 @@ open(p,'w',encoding='utf8',newline='').write(s)
 LOOKEND
 P=$(command -v python3 || command -v python)
 "$P" -I "$RUNNER_TEMP/look.py" || exit 1
-xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash .github/with-openbox.sh bun run e2e:executor
+xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bun run e2e:executor
