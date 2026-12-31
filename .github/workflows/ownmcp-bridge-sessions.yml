@@ -15,7 +15,9 @@
     "contents": "read"
   },
   "env": {
-    "BUN_PIN": "1.4.5"
+    "BUN_PIN": "1.4.5",
+    "GIT_HTTP_LOW_SPEED_LIMIT": 1000,
+    "GIT_HTTP_LOW_SPEED_TIME": 30
   },
   "defaults": {
     "run": {
@@ -37,11 +39,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "204934a965a839b818f2acb580b07aaa41490169"
+            "ref": "fc1e2444de51bbd7951c61ea85daba958ae6cb3b"
           }
         },
         {
-          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = 204934a965a839b818f2acb580b07aaa41490169"
+          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = fc1e2444de51bbd7951c61ea85daba958ae6cb3b"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -91,7 +93,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-4",
+        "group": "slot-linux-10",
         "queue": "max"
       }
     },
@@ -109,11 +111,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "204934a965a839b818f2acb580b07aaa41490169"
+            "ref": "fc1e2444de51bbd7951c61ea85daba958ae6cb3b"
           }
         },
         {
-          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = 204934a965a839b818f2acb580b07aaa41490169"
+          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = fc1e2444de51bbd7951c61ea85daba958ae6cb3b"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -204,33 +206,33 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-5",
+        "group": "slot-linux-11",
         "queue": "max"
       }
     },
-    "faults_1": {
-      "name": "faults_1",
-      "runs-on": "ubuntu-latest",
-      "timeout-minutes": 45,
-      "env": {
-        "CARGO_TERM_COLOR": "never",
-        "CARGO_INCREMENTAL": "0"
-      },
+    "macos": {
+      "runs-on": "macos-latest",
+      "timeout-minutes": 30,
       "steps": [
         {
           "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "timeout-minutes": 3,
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "204934a965a839b818f2acb580b07aaa41490169"
+            "ref": "fc1e2444de51bbd7951c61ea85daba958ae6cb3b"
           }
         },
         {
-          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = 204934a965a839b818f2acb580b07aaa41490169"
+          "run": "test \"$(git rev-parse HEAD)\" = fc1e2444de51bbd7951c61ea85daba958ae6cb3b"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
           "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "name": "Keep temporary files on the workspace volume",
+          "run": "echo \"TEMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\necho \"TMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\n"
         },
         {
           "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
@@ -312,45 +314,39 @@
           "run": "if [ \"$HIT\" = true ]; then\n  bun packages/icu/build.ts verify\nelse\n  bun packages/icu/build.ts build --repeat\nfi\n"
         },
         {
-          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "with": {
-            "persist-credentials": false,
-            "path": "probe"
-          }
-        },
-        {
-          "name": "faults",
-          "run": "cp probe/bridge-sessions-faults.py \"$RUNNER_TEMP/faults.py\" && rm -rf probe && python3 \"$RUNNER_TEMP/faults.py\" \"$PWD\" 0 2"
+          "name": "bridge tests",
+          "run": "bun test --timeout 60000 ./apps/engine/src/bridge/ ./apps/engine/src/fence.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/saved-accounts.test.ts"
         }
       ],
+      "name": "macos",
       "concurrency": {
-        "group": "slot-linux-12",
+        "group": "slot-macos-2",
         "queue": "max"
       }
     },
-    "faults_2": {
-      "name": "faults_2",
-      "runs-on": "ubuntu-latest",
-      "timeout-minutes": 45,
-      "env": {
-        "CARGO_TERM_COLOR": "never",
-        "CARGO_INCREMENTAL": "0"
-      },
+    "windows": {
+      "runs-on": "windows-latest",
+      "timeout-minutes": 30,
       "steps": [
         {
           "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "timeout-minutes": 3,
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "204934a965a839b818f2acb580b07aaa41490169"
+            "ref": "fc1e2444de51bbd7951c61ea85daba958ae6cb3b"
           }
         },
         {
-          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = 204934a965a839b818f2acb580b07aaa41490169"
+          "run": "test \"$(git rev-parse HEAD)\" = fc1e2444de51bbd7951c61ea85daba958ae6cb3b"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
           "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "name": "Keep temporary files on the workspace volume",
+          "run": "echo \"TEMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\necho \"TMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\n"
         },
         {
           "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
@@ -432,19 +428,13 @@
           "run": "if [ \"$HIT\" = true ]; then\n  bun packages/icu/build.ts verify\nelse\n  bun packages/icu/build.ts build --repeat\nfi\n"
         },
         {
-          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "with": {
-            "persist-credentials": false,
-            "path": "probe"
-          }
-        },
-        {
-          "name": "faults",
-          "run": "cp probe/bridge-sessions-faults.py \"$RUNNER_TEMP/faults.py\" && rm -rf probe && python3 \"$RUNNER_TEMP/faults.py\" \"$PWD\" 1 2"
+          "name": "bridge tests",
+          "run": "bun test --timeout 60000 ./apps/engine/src/bridge/ ./apps/engine/src/fence.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/saved-accounts.test.ts"
         }
       ],
+      "name": "windows",
       "concurrency": {
-        "group": "slot-linux-13",
+        "group": "slot-linux-4",
         "queue": "max"
       }
     }
