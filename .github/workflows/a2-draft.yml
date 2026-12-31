@@ -16,16 +16,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { name: clients windows, os: windows-latest, run: "bun run test ./apps/engine/src/clients ./apps/engine/src/client-connect.test.ts ./apps/engine/src/client-setup.test.ts" }
+          - { name: connect windows, os: windows-latest, run: "bun run e2e:connect-client" }
+          - { name: engine linux, os: ubuntu-latest, run: "bun run test ./apps/engine" }
           - { name: rest linux, os: ubuntu-latest, run: "bun run test ./apps/desktop ./packages ./scripts" }
+          - { name: types linux, os: ubuntu-latest, run: "bun run lint && bun run typecheck && bun run check:boundaries" }
+          - { name: page linux, os: ubuntu-latest, run: "cd apps/desktop && bunx playwright install --with-deps webkit chromium && bunx playwright test --workers=2 --project=webkit --project=chromium e2e/assistants.e2e.ts e2e/assistant-connect.e2e.ts e2e/assistant-disconnect.e2e.ts e2e/headings.e2e.ts e2e/width.e2e.ts" }
     name: ${{ matrix.name }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[13,1,2,6,7,8,9,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[12,2,3,5,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 1ba2bfbef4a5cb003950ba8c25c14d7e0f4e18de, fetch-depth: 0, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: cc659f059b1b589f04c67b42677e0416a350c044, fetch-depth: 0, persist-credentials: false }
       - if: runner.os == 'Windows'
         run: |
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
@@ -38,5 +43,6 @@ jobs:
           bun packages/sqlcipher/build.ts build
           bun packages/icu/build.ts fetch
           bun packages/icu/build.ts build
-      - run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh install platform
+      - if: matrix.name == 'rest linux'
+        run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh install platform
       - run: ${{ matrix.run }}
