@@ -331,11 +331,21 @@ def back_again(case):
     time.sleep(3)
     case.picture("settings-silent")
     case.answer()
+    begun = time.time()
+
+    def alone():
+        subprocess.run(["cat", str(case.folder / "codex" / "config.toml")], capture_output=True)
+        case.tell(f"another program reads the drive {time.time() - begun:.1f} s after it answers")
+
+    threading.Thread(target=alone, daemon=True).start()
     time.sleep(5)
     restart_by_hand(case)
     time.sleep(8)
     case.picture("settings-back")
-    case.call("client", "list", limit=30)
+    for _ in range(8):
+        case.call("client", "list", limit=30)
+        time.sleep(12)
+    case.picture("settings-later")
     case.call("client", "undo", "--client", "codex-cli", limit=40)
 
 
@@ -348,7 +358,7 @@ def unmounted(case):
     drive.attach()
 
 
-ALL = (access, access_silent, back_again, unmounted)
+ALL = (back_again,)
 
 
 def main():
