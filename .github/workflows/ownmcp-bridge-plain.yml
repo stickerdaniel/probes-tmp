@@ -25,7 +25,7 @@
     }
   },
   "jobs": {
-    "macos": {
+    "mac_stack": {
       "runs-on": "macos-latest",
       "timeout-minutes": 30,
       "steps": [
@@ -35,11 +35,241 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "c9029b928d8dca1da892fa91ddaa920522948a2f"
+            "ref": "881eb6c1f074ed630be7048e86e93a3b4aa6cb9e"
           }
         },
         {
-          "run": "test \"$(git rev-parse HEAD)\" = c9029b928d8dca1da892fa91ddaa920522948a2f"
+          "run": "test \"$(git rev-parse HEAD)\" = 881eb6c1f074ed630be7048e86e93a3b4aa6cb9e"
+        },
+        {
+          "name": "Require the lockfile and an exact Bun pin",
+          "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "name": "Keep temporary files on the workspace volume",
+          "run": "echo \"TEMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\necho \"TMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\n"
+        },
+        {
+          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "with": {
+            "bun-version": "${{ env.BUN_PIN }}"
+          }
+        },
+        {
+          "name": "Compare the installed Bun with the pin",
+          "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "id": "bun-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.bun/install/cache",
+            "key": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}",
+            "restore-keys": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
+          }
+        },
+        {
+          "run": "bun install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "name": "Describe the inputs of the SQLCipher addon",
+          "id": "sqlcipher",
+          "run": "if [ \"$RUNNER_OS\" = Windows ]; then export CC=clang; fi\nkey=$(bun packages/sqlcipher/build.ts key)\necho \"key=sqlcipher-$key\" >> \"$GITHUB_OUTPUT\"\n"
+        },
+        {
+          "id": "sqlcipher-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "packages/sqlcipher/build",
+            "key": "${{ steps.sqlcipher.outputs.key }}"
+          }
+        },
+        {
+          "name": "Build or verify the SQLCipher addon",
+          "env": {
+            "HIT": "${{ steps.sqlcipher-cache.outputs.cache-hit }}"
+          },
+          "run": "if [ \"$RUNNER_OS\" = Windows ]; then export CC=clang; fi\nif [ \"$HIT\" = true ]; then\n  bun packages/sqlcipher/build.ts verify\nelse\n  bun packages/sqlcipher/build.ts build --repeat\nfi\n"
+        },
+        {
+          "name": "Describe the pinned ICU4C 79.1 release assets",
+          "id": "icu-assets",
+          "run": "echo \"key=icu-assets-$(bun packages/icu/build.ts assets-key)\" >> \"$GITHUB_OUTPUT\""
+        },
+        {
+          "id": "icu-assets-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "packages/icu/build/assets",
+            "key": "${{ steps.icu-assets.outputs.key }}"
+          }
+        },
+        {
+          "name": "Fetch the ICU4C assets and check their digests, md5 lists and signatures",
+          "run": "bun packages/icu/build.ts fetch"
+        },
+        {
+          "name": "Describe the inputs of the ICU library",
+          "id": "icu",
+          "run": "echo \"key=icu-$(bun packages/icu/build.ts key)\" >> \"$GITHUB_OUTPUT\"\n"
+        },
+        {
+          "id": "icu-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "packages/icu/build/${{ runner.os == 'Windows' && 'win32' || runner.os == 'macOS' && 'darwin' || 'linux' }}-*",
+            "key": "${{ steps.icu.outputs.key }}"
+          }
+        },
+        {
+          "name": "Build or verify the ICU library",
+          "env": {
+            "HIT": "${{ steps.icu-cache.outputs.cache-hit }}"
+          },
+          "run": "if [ \"$HIT\" = true ]; then\n  bun packages/icu/build.ts verify\nelse\n  bun packages/icu/build.ts build --repeat\nfi\n"
+        },
+        {
+          "name": "bridge tests",
+          "run": "bun test --timeout 60000 ./release/bridge-imports.test.ts ./release/bridge-lock.test.ts ./scripts/bridge-conformance.test.ts ./scripts/bridge-conformance-connect.test.ts ./scripts/bridge-conformance-end.test.ts ./scripts/bridge-conformance-files.test.ts ./scripts/bridge-conformance-lookup.test.ts ./scripts/bridge-conformance-session.test.ts ./packages/bridge-sdk/ ./apps/engine/test/bridge/ && bun scripts/bridge-conformance.ts"
+        }
+      ],
+      "name": "macos",
+      "concurrency": {
+        "group": "slot-macos-1",
+        "queue": "max"
+      }
+    },
+    "mac_sessions": {
+      "runs-on": "macos-latest",
+      "timeout-minutes": 30,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "timeout-minutes": 3,
+          "with": {
+            "persist-credentials": false,
+            "repository": "ownmcp/ownmcp",
+            "ref": "ba1b173b57c7cee1805255a44ca0d669c0d060fd"
+          }
+        },
+        {
+          "run": "test \"$(git rev-parse HEAD)\" = ba1b173b57c7cee1805255a44ca0d669c0d060fd"
+        },
+        {
+          "name": "Require the lockfile and an exact Bun pin",
+          "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "name": "Keep temporary files on the workspace volume",
+          "run": "echo \"TEMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\necho \"TMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\n"
+        },
+        {
+          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "with": {
+            "bun-version": "${{ env.BUN_PIN }}"
+          }
+        },
+        {
+          "name": "Compare the installed Bun with the pin",
+          "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+        },
+        {
+          "id": "bun-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.bun/install/cache",
+            "key": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}",
+            "restore-keys": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
+          }
+        },
+        {
+          "run": "bun install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "name": "Describe the inputs of the SQLCipher addon",
+          "id": "sqlcipher",
+          "run": "if [ \"$RUNNER_OS\" = Windows ]; then export CC=clang; fi\nkey=$(bun packages/sqlcipher/build.ts key)\necho \"key=sqlcipher-$key\" >> \"$GITHUB_OUTPUT\"\n"
+        },
+        {
+          "id": "sqlcipher-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "packages/sqlcipher/build",
+            "key": "${{ steps.sqlcipher.outputs.key }}"
+          }
+        },
+        {
+          "name": "Build or verify the SQLCipher addon",
+          "env": {
+            "HIT": "${{ steps.sqlcipher-cache.outputs.cache-hit }}"
+          },
+          "run": "if [ \"$RUNNER_OS\" = Windows ]; then export CC=clang; fi\nif [ \"$HIT\" = true ]; then\n  bun packages/sqlcipher/build.ts verify\nelse\n  bun packages/sqlcipher/build.ts build --repeat\nfi\n"
+        },
+        {
+          "name": "Describe the pinned ICU4C 79.1 release assets",
+          "id": "icu-assets",
+          "run": "echo \"key=icu-assets-$(bun packages/icu/build.ts assets-key)\" >> \"$GITHUB_OUTPUT\""
+        },
+        {
+          "id": "icu-assets-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "packages/icu/build/assets",
+            "key": "${{ steps.icu-assets.outputs.key }}"
+          }
+        },
+        {
+          "name": "Fetch the ICU4C assets and check their digests, md5 lists and signatures",
+          "run": "bun packages/icu/build.ts fetch"
+        },
+        {
+          "name": "Describe the inputs of the ICU library",
+          "id": "icu",
+          "run": "echo \"key=icu-$(bun packages/icu/build.ts key)\" >> \"$GITHUB_OUTPUT\"\n"
+        },
+        {
+          "id": "icu-cache",
+          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "packages/icu/build/${{ runner.os == 'Windows' && 'win32' || runner.os == 'macOS' && 'darwin' || 'linux' }}-*",
+            "key": "${{ steps.icu.outputs.key }}"
+          }
+        },
+        {
+          "name": "Build or verify the ICU library",
+          "env": {
+            "HIT": "${{ steps.icu-cache.outputs.cache-hit }}"
+          },
+          "run": "if [ \"$HIT\" = true ]; then\n  bun packages/icu/build.ts verify\nelse\n  bun packages/icu/build.ts build --repeat\nfi\n"
+        },
+        {
+          "name": "bridge tests",
+          "run": "bun test --timeout 60000 ./apps/engine/src/bridge/ ./apps/engine/src/fence.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/saved-accounts.test.ts ./apps/engine/test/bridge/folder.test.ts ./apps/engine/src/account-files.test.ts ./apps/engine/src/stores.test.ts ./packages/mirror/migrate.test.ts"
+        }
+      ],
+      "name": "macos",
+      "needs": "mac_stack",
+      "if": "always()",
+      "concurrency": {
+        "group": "slot-macos-2",
+        "queue": "max"
+      }
+    },
+    "mac_plain": {
+      "runs-on": "macos-latest",
+      "timeout-minutes": 30,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "timeout-minutes": 3,
+          "with": {
+            "persist-credentials": false,
+            "repository": "ownmcp/ownmcp",
+            "ref": "aed87a175b60fd83eac30e3e625e6a4b59769885"
+          }
+        },
+        {
+          "run": "test \"$(git rev-parse HEAD)\" = aed87a175b60fd83eac30e3e625e6a4b59769885"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -133,193 +363,13 @@
           "run": "bun test --timeout 60000 ./apps/engine/src/bridge/ ./apps/engine/src/fence.test.ts ./packages/browser/job.test.ts ./release/bridge-imports.test.ts ./release/bridge-lock.test.ts ./release/verify.test.ts"
         }
       ],
+      "name": "macos",
+      "needs": [
+        "mac_sessions"
+      ],
+      "if": "always()",
       "concurrency": {
         "group": "slot-macos-1",
-        "queue": "max"
-      }
-    },
-    "windows": {
-      "runs-on": "windows-latest",
-      "timeout-minutes": 30,
-      "steps": [
-        {
-          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "timeout-minutes": 3,
-          "with": {
-            "persist-credentials": false,
-            "repository": "ownmcp/ownmcp",
-            "ref": "c9029b928d8dca1da892fa91ddaa920522948a2f"
-          }
-        },
-        {
-          "run": "test \"$(git rev-parse HEAD)\" = c9029b928d8dca1da892fa91ddaa920522948a2f"
-        },
-        {
-          "name": "Require the lockfile and an exact Bun pin",
-          "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
-        },
-        {
-          "name": "Keep temporary files on the workspace volume",
-          "run": "echo \"TEMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\necho \"TMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\n"
-        },
-        {
-          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
-          "with": {
-            "bun-version": "${{ env.BUN_PIN }}"
-          }
-        },
-        {
-          "name": "Compare the installed Bun with the pin",
-          "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
-        },
-        {
-          "id": "bun-cache",
-          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-          "with": {
-            "path": "~/.bun/install/cache",
-            "key": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}",
-            "restore-keys": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
-          }
-        },
-        {
-          "run": "bun install --frozen-lockfile --ignore-scripts"
-        },
-        {
-          "name": "Describe the inputs of the SQLCipher addon",
-          "id": "sqlcipher",
-          "run": "if [ \"$RUNNER_OS\" = Windows ]; then export CC=clang; fi\nkey=$(bun packages/sqlcipher/build.ts key)\necho \"key=sqlcipher-$key\" >> \"$GITHUB_OUTPUT\"\n"
-        },
-        {
-          "id": "sqlcipher-cache",
-          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-          "with": {
-            "path": "packages/sqlcipher/build",
-            "key": "${{ steps.sqlcipher.outputs.key }}"
-          }
-        },
-        {
-          "name": "Build or verify the SQLCipher addon",
-          "env": {
-            "HIT": "${{ steps.sqlcipher-cache.outputs.cache-hit }}"
-          },
-          "run": "if [ \"$RUNNER_OS\" = Windows ]; then export CC=clang; fi\nif [ \"$HIT\" = true ]; then\n  bun packages/sqlcipher/build.ts verify\nelse\n  bun packages/sqlcipher/build.ts build --repeat\nfi\n"
-        },
-        {
-          "name": "Describe the pinned ICU4C 79.1 release assets",
-          "id": "icu-assets",
-          "run": "echo \"key=icu-assets-$(bun packages/icu/build.ts assets-key)\" >> \"$GITHUB_OUTPUT\""
-        },
-        {
-          "id": "icu-assets-cache",
-          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-          "with": {
-            "path": "packages/icu/build/assets",
-            "key": "${{ steps.icu-assets.outputs.key }}"
-          }
-        },
-        {
-          "name": "Fetch the ICU4C assets and check their digests, md5 lists and signatures",
-          "run": "bun packages/icu/build.ts fetch"
-        },
-        {
-          "name": "Describe the inputs of the ICU library",
-          "id": "icu",
-          "run": "echo \"key=icu-$(bun packages/icu/build.ts key)\" >> \"$GITHUB_OUTPUT\"\n"
-        },
-        {
-          "id": "icu-cache",
-          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-          "with": {
-            "path": "packages/icu/build/${{ runner.os == 'Windows' && 'win32' || runner.os == 'macOS' && 'darwin' || 'linux' }}-*",
-            "key": "${{ steps.icu.outputs.key }}"
-          }
-        },
-        {
-          "name": "Build or verify the ICU library",
-          "env": {
-            "HIT": "${{ steps.icu-cache.outputs.cache-hit }}"
-          },
-          "run": "if [ \"$HIT\" = true ]; then\n  bun packages/icu/build.ts verify\nelse\n  bun packages/icu/build.ts build --repeat\nfi\n"
-        },
-        {
-          "name": "bridge tests",
-          "run": "bun test --timeout 60000 ./apps/engine/src/bridge/ ./apps/engine/src/fence.test.ts ./packages/browser/job.test.ts ./apps/engine/src/windows/ffi.test.ts ./release/bridge-lock.test.ts ./release/verify.test.ts"
-        }
-      ],
-      "concurrency": {
-        "group": "slot-linux-4",
-        "queue": "max"
-      }
-    },
-    "checks": {
-      "runs-on": "ubuntu-latest",
-      "timeout-minutes": 30,
-      "steps": [
-        {
-          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "timeout-minutes": 3,
-          "with": {
-            "persist-credentials": false,
-            "repository": "ownmcp/ownmcp",
-            "ref": "c9029b928d8dca1da892fa91ddaa920522948a2f"
-          }
-        },
-        {
-          "run": "test \"$(git rev-parse HEAD)\" = c9029b928d8dca1da892fa91ddaa920522948a2f"
-        },
-        {
-          "name": "Require the lockfile and an exact Bun pin",
-          "run": "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
-        },
-        {
-          "name": "Keep temporary files on the workspace volume",
-          "run": "echo \"TEMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\necho \"TMP=$RUNNER_TEMP\" >> \"$GITHUB_ENV\"\n"
-        },
-        {
-          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
-          "with": {
-            "bun-version": "${{ env.BUN_PIN }}"
-          }
-        },
-        {
-          "name": "Compare the installed Bun with the pin",
-          "run": "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
-        },
-        {
-          "id": "bun-cache",
-          "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-          "with": {
-            "path": "~/.bun/install/cache",
-            "key": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}",
-            "restore-keys": "bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-"
-          }
-        },
-        {
-          "run": "bun install --frozen-lockfile --ignore-scripts"
-        },
-        {
-          "name": "lint",
-          "if": "always()",
-          "run": "bun run lint"
-        },
-        {
-          "name": "api",
-          "if": "always()",
-          "run": "bun run check:api"
-        },
-        {
-          "name": "boundaries",
-          "if": "always()",
-          "run": "bun run check:boundaries"
-        },
-        {
-          "name": "types",
-          "if": "always()",
-          "run": "bun run typecheck"
-        }
-      ],
-      "concurrency": {
-        "group": "slot-linux-5",
         "queue": "max"
       }
     }
