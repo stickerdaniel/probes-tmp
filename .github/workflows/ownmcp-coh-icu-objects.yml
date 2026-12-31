@@ -1,0 +1,45 @@
+name: ownmcp coh icu-objects
+on:
+  push:
+    branches: [probe/ownmcp-coh-icu-objects]
+permissions:
+  contents: read
+concurrency:
+  group: ownmcp-coh-icu-objects
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+jobs:
+  windows0:
+    name: windows 0
+    concurrency:
+      group: slot-linux-3
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: a033655bb8d40514ba24fea0e9609654462fff5a
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: test "$(git rev-parse HEAD)" = a033655bb8d40514ba24fea0e9609654462fff5a
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: coh
+          persist-credentials: false
+      - run: if [ -d coh/over ]; then cp -R coh/over/. .; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          bash objects.sh
