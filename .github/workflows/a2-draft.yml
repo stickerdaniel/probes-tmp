@@ -24,13 +24,13 @@ jobs:
           - { name: page linux, os: ubuntu-latest, run: "cd apps/desktop && bunx playwright install --with-deps webkit chromium && bunx playwright test --workers=2 --project=webkit --project=chromium e2e/assistants.e2e.ts e2e/assistant-connect.e2e.ts e2e/assistant-disconnect.e2e.ts e2e/headings.e2e.ts e2e/width.e2e.ts" }
     name: ${{ matrix.name }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[4,5,6,9,10,11,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[5,6,13,2,3,4,5,6,7,10,11,12,13,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: fbe94d7ec986ee32eb379d4bee45bc4a8aadf4d4, fetch-depth: 0, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: f0f4233fb048ce280464c820bc4843bdf685080b, fetch-depth: 0, persist-credentials: false }
       - if: runner.os == 'Windows'
         run: |
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
