@@ -18,7 +18,7 @@ defaults:
 jobs:
   package:
     concurrency:
-      group: slot-linux-13
+      group: slot-linux-2
       queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -32,13 +32,32 @@ jobs:
       - run: mv probe "$RUNNER_TEMP/probe"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.4.5, no-cache: true }
+      - name: Start the Debian 13 build container of the release
+        env:
+          IMAGE: mirror.gcr.io/library/debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+        run: |
+          bun scripts/rust-toolchain.ts
+          docker run -d --name build -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -v "$RUNNER_TEMP:$RUNNER_TEMP" -v "$HOME/.cargo:$HOME/.cargo" -v "$HOME/.rustup:$HOME/.rustup" -v "$(readlink -f "$(command -v bun)"):/usr/local/bin/bun:ro" "$IMAGE" sleep infinity
+          docker exec -e DEBIAN_FRONTEND=noninteractive build sh -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl git gnupg unzip xz-utils build-essential binutils pkg-config file libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev > /dev/null && git config --global --add safe.directory "*"'
+          cat > "$RUNNER_TEMP/in-image" <<'EOF'
+          #!/bin/bash
+          docker exec -w "$PWD" -e HOME -e CI -e RUNNER_OS -e RUNNER_TEMP -e GITHUB_ENV -e GITHUB_WORKSPACE -e TRIPLE -e CARGO_TERM_COLOR -e CARGO_INCREMENTAL \
+            -e CARGO_HOME="$HOME/.cargo" -e RUSTUP_HOME="$HOME/.rustup" -e PATH="$HOME/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" build "$@"
+          status=$?
+          docker exec build chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" "$HOME/.cargo" "$HOME/.rustup"
+          exit $status
+          EOF
+          chmod +x "$RUNNER_TEMP/in-image"
+          echo "IN_IMAGE=$RUNNER_TEMP/in-image" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/in-image" bun scripts/release/deb.ts image
       - name: Build the package that trusts the test registry
         run: |
           bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bun scripts/apt-get.ts install --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev xdg-utils libglib2.0-bin desktop-file-utils > /dev/null
-          bun scripts/rust-toolchain.ts
           bun install --frozen-lockfile --ignore-scripts
-          bun packages/sqlcipher/build.ts build
-          bun packages/icu/build.ts fetch && bun packages/icu/build.ts build
+          $IN_IMAGE bun packages/sqlcipher/build.ts build
+          $IN_IMAGE bun packages/icu/build.ts fetch && $IN_IMAGE bun packages/icu/build.ts build
+          bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json
+          bun packages/mirror/selection.ts check-unicode packages/icu/build/*-*/build-record.json
           bun run build:engine
           mkdir -p apps/desktop/src-tauri/native apps/desktop/src-tauri/binaries given
           cp apps/engine/dist/ownmcp-engine "apps/desktop/src-tauri/binaries/ownmcp-engine-$TRIPLE"
@@ -47,7 +66,7 @@ jobs:
           echo '{"bundle":{"linux":{"deb":{"files":{"/usr/lib/ownmcp/ownmcp-sqlcipher.node":"native/ownmcp-sqlcipher.node","/usr/lib/ownmcp/libownmcp-icu.so":"native/libownmcp-icu.so","/usr/lib/ownmcp/icudt79l.dat":"native/icudt79l.dat","/usr/bin/ownmcp":"native/ownmcp","/usr/bin/ownmcp-stdio":"native/ownmcp-stdio"}}}}}' > "$RUNNER_TEMP/native.json"
           bun scripts/release/test-registry.ts "$PWD/given/registry"
           (cd apps/desktop && bun run tauri icon src-tauri/icons/macos/app-icon.png --output "$RUNNER_TEMP/macos-icons" > /dev/null && cp "$RUNNER_TEMP/macos-icons/icon.icns" src-tauri/icons/macos/icon.icns)
-          (cd apps/desktop && bun run tauri build --ci --no-sign --config src-tauri/tauri.release.json --config "$RUNNER_TEMP/native.json" --bundles deb --features fixture-root -- --locked)
+          (cd apps/desktop && $IN_IMAGE bun run tauri build --ci --no-sign --config src-tauri/tauri.release.json --config "$RUNNER_TEMP/native.json" --bundles deb --features fixture-root -- --locked)
           cp apps/desktop/target/release/bundle/deb/*.deb given/ownmcp.deb
           python3 "$RUNNER_TEMP/probe/desktop/start-page.py" fixtures/site/site.ts
           cp "$RUNNER_TEMP/probe/desktop/serve.ts" fixtures/site/serve.ts
@@ -58,7 +77,7 @@ jobs:
         with: { name: given, path: given, if-no-files-found: error, retention-days: 2 }
   disk:
     concurrency:
-      group: slot-linux-5
+      group: slot-linux-3
       queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -117,7 +136,7 @@ jobs:
       matrix:
         desktop: [gnome, xfce]
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[6,8,9,10,11,12,13,1,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[4,6,7,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 40

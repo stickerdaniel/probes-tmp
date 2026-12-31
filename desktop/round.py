@@ -108,6 +108,7 @@ try:
     attempt = json.loads(started.splitlines()[-1]); attempt = attempt.get("attempt") or attempt.get("id")
 except Exception as error:
     attempt = None; note("no attempt", repr(error))
+    inside("journalctl --user -b --no-pager | tail -30; ls -la /usr/lib/ownmcp")
 for state in ("opening", "waiting", "checking"):
     _, out = cli("account connect", {"form": "follow", "attempt": attempt, "state": state}, 40)
     if '"connected"' in out:
@@ -123,7 +124,9 @@ except Exception as error:
 cli("tool call --tool whoami" + (f" --account {account}" if account else ""), {})
 for case in ("behind", "hidden"):
     if case == "hidden":
-        screen.press("alt", "f4"); time.sleep(3)
+        inside(f"{SESSION}systemctl --user stop other-behind; pkill -x nautilus; pkill -x thunar; sleep 3; systemd-run --user -q --unit=again /usr/bin/ownmcp-desktop; sleep 5")
+        picture("hidden-shown-again")
+        screen.press("alt", "f4"); time.sleep(4)
         inside("pgrep -a -x ownmcp-desktop")
     else:
         inside(f"{SESSION}systemd-run --user -q --unit=other-{case} {'nautilus --new-window' if desktop == 'gnome' else 'thunar'} /home/round")
