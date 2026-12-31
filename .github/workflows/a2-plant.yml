@@ -10,7 +10,7 @@ permissions:
 jobs:
   plant:
     concurrency:
-      group: slot-linux-2
+      group: slot-linux-3
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: probe, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: c368cf2720f299fe67f7660447db2fd7efe975f3, path: code, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 9588aaa59e1fa48c2cc966ba6fc5463c4dce8bd9, path: code, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with: { bun-version: 1.4.5 }
       - working-directory: code
