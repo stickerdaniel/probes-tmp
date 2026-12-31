@@ -1,0 +1,51 @@
+name: ownmcp coh bun-mac-start-3
+on:
+  push:
+    branches: [probe/ownmcp-coh-bun-mac-start-3]
+permissions:
+  contents: read
+concurrency:
+  group: ownmcp-coh-bun-mac-start-3
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+jobs:
+  macos0:
+    name: macos 0
+    concurrency:
+      group: slot-macos-2
+      queue: max
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: f436cd7cb58d6210c02a39cc37e9e613efff8329
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = f436cd7cb58d6210c02a39cc37e9e613efff8329
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: coh
+          persist-credentials: false
+      - run: if [ -d coh/over ]; then cp -R coh/over/. .; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          bash measure.sh
