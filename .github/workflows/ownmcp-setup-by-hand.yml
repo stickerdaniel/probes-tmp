@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: ce2d1f4c81555f3f2ba90844ec0c8a46328bbc1d, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 9e92f5112e164f05dd069f2b08dc0a6c0fe78acb, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: .probe, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -79,6 +79,7 @@ jobs:
             code=0
             timeout 1200 bun apps/engine/test/installed.ts "bundles/$setup" > "$setup.log" 2>&1 || code=$?
             cat "$setup.log"
+            powershell.exe -NoProfile -Command 'Get-Process | Where-Object { $_.Path -like "*-setup.exe" -or $_.Name -match "^(Un|Un_.|Au_|uninstall|ownmcp.*)$" } | ForEach-Object { "left: $($_.Name) $($_.Path) [$($_.MainWindowTitle)]"; Stop-Process -Id $_.Id -Force }' || true
             text=$( (grep -E '^FAIL|^OPEN setup' "$setup.log" | cut -c1-900; grep -E '^PASS (update|setup by hand|folder of|removal after)' "$setup.log" | cut -c1-110) | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}1')
             echo "::notice title=$setup exit $code::$text"
             if [ "$setup" = none ] && [ $code != 0 ]; then status=1; fi
