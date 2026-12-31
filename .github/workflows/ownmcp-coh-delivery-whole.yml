@@ -1,0 +1,52 @@
+name: whole suite grants
+on:
+  push:
+    branches: [probe/ownmcp-coh-delivery-whole]
+permissions:
+  contents: read
+concurrency:
+  group: ownmcp-coh-delivery-whole
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+jobs:
+  tests:
+    name: tests ${{ matrix.part }} of 4
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    concurrency:
+      group: ${{ format('slot-linux-{0}', fromJSON('[2,5,11,13,1,2,3,4,5,6,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 03fb4732a52ad7dbe91111289de4dc7d6ce59a73
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: |
+          test "$(git rev-parse HEAD)" = 03fb4732a52ad7dbe91111289de4dc7d6ce59a73
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+          bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - run: bun run test --shard=${{ matrix.part }}/4
+
