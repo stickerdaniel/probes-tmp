@@ -18,7 +18,7 @@ defaults:
 jobs:
   package:
     concurrency:
-      group: slot-linux-7
+      group: slot-linux-3
       queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -26,7 +26,7 @@ jobs:
       TRIPLE: x86_64-unknown-linux-gnu
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 19f9588e32d509382ccb2bf78feb4c4294271459, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 267bf71345c9ef21430328be4aacb075ea4175a6, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: probe, persist-credentials: false }
       - run: mv probe "$RUNNER_TEMP/probe"
@@ -77,7 +77,7 @@ jobs:
         with: { name: given, path: given, if-no-files-found: error, retention-days: 2 }
   disk:
     concurrency:
-      group: slot-linux-8
+      group: slot-linux-4
       queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -136,7 +136,7 @@ jobs:
       matrix:
         desktop: [gnome, xfce]
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[11,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[6,9,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 40
