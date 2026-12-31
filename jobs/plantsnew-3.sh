@@ -62,6 +62,7 @@ F={
  'a redirect that keeps the body forgives it':(O,'hasPostData: Schema.optionalKey(Schema.Literal(false))','hasPostData: Schema.optionalKey(Schema.Boolean)'),
  'a body is asked for though its process is gone':(R,'whileThere(of ?? session, generation.call("Network.getRequestPostData", { requestId }, of))','generation.call("Network.getRequestPostData", { requestId }, of)'),
  'a body whose process is gone is forgiven':(O,'Effect.catchTag("Refused", () => Effect.sync(','Effect.catchIf(isAbsent, () => Effect.sync('),
+ 'the parts of a random name are not looked at':(M,'run.split(/[_-]+/u).some((part) => isScattered(part.replace(/\\d+/gu, "")))','isScattered(run.replace(/\\d+/gu, ""))'),
  'a random name is judged by its run alone':(M,' || isTangled(word))',')'),
  'the mark covers one part of a random value':(M,'(isBroken ? !readable.test(run) : opaque.length > 1 && isMixed(run))','(opaque.length > 1 && isMixed(run))'),
  'the mark covers the words before a random value':(M,'isBroken ? !readable.test(run) :','isBroken ? true :'),
