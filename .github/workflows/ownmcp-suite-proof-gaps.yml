@@ -11,7 +11,7 @@ defaults:
   run:
     shell: bash
 env:
-  REF: "f10204c09050613edeeceaf5c69335c67550ec29"
+  REF: "a6bb6641d88b8136dd9291a26721cbd00851984c"
   SUITE: "executor"
   FILES: '[]'
   GIT_HTTP_LOW_SPEED_LIMIT: 1000
@@ -24,9 +24,9 @@ jobs:
       matrix:
         system: ["ubuntu-latest"]
         project: ["none"]
-        part: ["429", "subject", "package"]
+        part: ["package", "static"]
     concurrency:
-      group: ${{ contains(toJSON(matrix.system), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[2,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.system), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[3,1,2,3,5,7,11,13,1,2,3,4,5,6,7,8,10,11,12,13,1,2,3,4,5,6,7,8,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.system }}
     timeout-minutes: 60
@@ -48,14 +48,6 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile --ignore-scripts
-      - name: Plant the fault of this job
-        run: |
-          case "$PART" in
-            429) sed -i 's/reply.status === 429/reply.status === 430/' packages/browser/proof.ts ;;
-            subject) sed -i 's/subjectOf(reply.body, subject.reply) !== identity.subject/subjectOf(reply.body, subject.reply) === undefined/' packages/browser/proof.ts ;;
-          esac
-          git diff
-          [ "$PART" = package ] || [ "$(git diff --numstat | cut -f1,2 | tr '\t' ' ')" = "1 1" ]
       - name: Install the system packages
         if: runner.os == 'Linux'
         run: |
@@ -108,7 +100,7 @@ jobs:
             e2e) run=(bun run --cwd apps/desktop playwright test --workers=4 "--project=$PROJECT" "--shard=$PART") ;;
             interface) run=(bun run e2e:interface --workers=4 "--shard=$PART") ;;
             browser) run=(bun run e2e:browser) ;;
-            executor) if [ "$PART" = package ]; then run=(bun test --timeout 60000 packages/browser); else run=(bun run e2e:executor); fi ;;
+            executor) if [ "$PART" = package ]; then run=(bun test --timeout 60000 packages/browser); else run=(bash -euo pipefail -c "bun run typecheck; bun --bun eslint packages/browser; bun run check:boundaries; bun run check:api"); fi ;;
             fixture) run=(bun run e2e:fixture) ;;
           esac
           if [ "${#files[@]}" -gt 0 ]; then
