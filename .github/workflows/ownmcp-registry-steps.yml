@@ -1,0 +1,100 @@
+name: the added steps with a job token
+'on':
+  push:
+    branches:
+    - probe/ownmcp-registry-steps
+concurrency:
+  group: probe/ownmcp-registry-steps
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  green:
+    concurrency:
+      group: slot-linux-3
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      ADDRESS: https://registry.ownmcp.dev/1/
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        repository: ownmcp/ownmcp
+        ref: 60ceaed03c185a6d6b56ab6d437160e8ff86dcf5
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: 1.4.5
+    - name: Fail when timestamp.json is older than three days
+      run: 'young() { bun --no-install release/registry/site.ts age "$ADDRESS" 3; }
+
+        young || { sleep 60; young; }
+
+        '
+    - name: Fail when refresh.yml of the registry had no green run for three days
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: 'since=$(date -u -d ''3 days ago'' +%Y-%m-%dT%H:%M:%SZ)
+
+        green() { gh api "repos/ownmcp-integrations/registry/actions/workflows/refresh.yml/runs?branch=main&status=success&created=%3E%3D$since&per_page=1" --jq ''.workflow_runs[0].html_url // empty'' | grep .; }
+
+        green || { sleep 60; green; }
+
+        '
+    - name: Fail when the certificate of the registry ends within 14 days
+      run: 'lasting() { openssl s_client -connect registry.ownmcp.dev:443 -servername registry.ownmcp.dev < /dev/null 2> /dev/null | openssl x509 -noout -enddate -checkend 1209600; }
+
+        lasting || { sleep 60; lasting; }
+
+        '
+  red:
+    concurrency:
+      group: slot-linux-5
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      ADDRESS: https://registry.ownmcp.dev/1/
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        repository: ownmcp/ownmcp
+        ref: 60ceaed03c185a6d6b56ab6d437160e8ff86dcf5
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: 1.4.5
+    - name: RED Fail when timestamp.json is older than three days
+      run: 'young() { bun --no-install release/registry/site.ts age "$ADDRESS" -1; }
+
+        young || { echo SECOND TRY; sleep 1; young; }
+
+        '
+      continue-on-error: true
+      id: r0
+    - name: RED Fail when refresh.yml of the registry had no green run for three days
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: 'since=$(date -u -d ''1 day'' +%Y-%m-%dT%H:%M:%SZ)
+
+        green() { gh api "repos/ownmcp-integrations/registry/actions/workflows/refresh.yml/runs?branch=main&status=success&created=%3E%3D$since&per_page=1" --jq ''.workflow_runs[0].html_url // empty'' | grep .; }
+
+        green || { echo SECOND TRY; sleep 1; green; }
+
+        '
+      continue-on-error: true
+      id: r1
+    - name: RED Fail when the certificate of the registry ends within 14 days
+      run: 'lasting() { openssl s_client -connect registry.ownmcp.dev:443 -servername registry.ownmcp.dev < /dev/null 2> /dev/null | openssl x509 -noout -enddate -checkend 31536000; }
+
+        lasting || { echo SECOND TRY; sleep 1; lasting; }
+
+        '
+      continue-on-error: true
+      id: r2
+    - name: All three were red
+      run: test "${{ steps.r0.outcome }}${{ steps.r1.outcome }}${{ steps.r2.outcome }}" = failurefailurefailure
