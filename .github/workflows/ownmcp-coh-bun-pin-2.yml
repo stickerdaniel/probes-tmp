@@ -1,0 +1,388 @@
+name: ownmcp coh bun-pin-2
+on:
+  push:
+    branches: [probe/ownmcp-coh-bun-pin-2]
+permissions:
+  contents: read
+concurrency:
+  group: ownmcp-coh-bun-pin-2
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+jobs:
+  linux0:
+    name: linux 0
+    concurrency:
+      group: slot-linux-9
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 9365605fda0b99565cce175ac79bf794aa346dd7
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = 9365605fda0b99565cce175ac79bf794aa346dd7
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: coh
+          persist-credentials: false
+      - run: if [ -d coh/over ]; then cp -R coh/over/. .; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run check:platform
+  linux1:
+    name: linux 1
+    concurrency:
+      group: slot-linux-8
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 9365605fda0b99565cce175ac79bf794aa346dd7
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = 9365605fda0b99565cce175ac79bf794aa346dd7
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: coh
+          persist-credentials: false
+      - run: if [ -d coh/over ]; then cp -R coh/over/. .; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run lint
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:skeleton
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:front
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:local-boundary
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:development
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:command
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:connect-client
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:agent-setup
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:tailscale-route
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:bridge
+  linux2:
+    name: linux 2
+    concurrency:
+      group: slot-linux-9
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 9365605fda0b99565cce175ac79bf794aa346dd7
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = 9365605fda0b99565cce175ac79bf794aa346dd7
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: coh
+          persist-credentials: false
+      - run: if [ -d coh/over ]; then cp -R coh/over/. .; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run --cwd apps/desktop build
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run build:engine
+      - if: ${{ !cancelled() }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then run() { dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "$@"; }; else run() { "$@"; }; fi; export WEBKIT_DISABLE_DMABUF_RENDERER=1; cd apps/desktop && run cargo test --locked -p ownmcp --features custom-protocol --test runtime --test owner --test explorer
+  linux3:
+    name: linux 3
+    concurrency:
+      group: slot-linux-11
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 9365605fda0b99565cce175ac79bf794aa346dd7
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = 9365605fda0b99565cce175ac79bf794aa346dd7
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: coh
+          persist-credentials: false
+      - run: if [ -d coh/over ]; then cp -R coh/over/. .; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          bash pack-sizes.sh 1.4.5 1.5.0-trim 1.5.0
+      - if: ${{ !cancelled() }}
+        run: |
+          bash installed.sh
+  windows0:
+    name: windows 0
+    concurrency:
+      group: slot-linux-6
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 9365605fda0b99565cce175ac79bf794aa346dd7
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = 9365605fda0b99565cce175ac79bf794aa346dd7
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: coh
+          persist-credentials: false
+      - run: if [ -d coh/over ]; then cp -R coh/over/. .; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run check:platform
+  windows1:
+    name: windows 1
+    concurrency:
+      group: slot-linux-7
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 9365605fda0b99565cce175ac79bf794aa346dd7
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = 9365605fda0b99565cce175ac79bf794aa346dd7
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: coh
+          persist-credentials: false
+      - run: if [ -d coh/over ]; then cp -R coh/over/. .; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run lint
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:skeleton
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:front
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:local-boundary
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:development
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:command
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:connect-client
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:agent-setup
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:tailscale-route
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:bridge
+  windows2:
+    name: windows 2
+    concurrency:
+      group: slot-linux-8
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 9365605fda0b99565cce175ac79bf794aa346dd7
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = 9365605fda0b99565cce175ac79bf794aa346dd7
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: coh
+          persist-credentials: false
+      - run: if [ -d coh/over ]; then cp -R coh/over/. .; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run --cwd apps/desktop build
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run build:engine
+      - if: ${{ !cancelled() }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then run() { dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "$@"; }; else run() { "$@"; }; fi; export WEBKIT_DISABLE_DMABUF_RENDERER=1; cd apps/desktop && run cargo test --locked -p ownmcp --features custom-protocol --test runtime --test owner --test explorer
+  windows3:
+    name: windows 3
+    concurrency:
+      group: slot-linux-9
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 9365605fda0b99565cce175ac79bf794aa346dd7
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = 9365605fda0b99565cce175ac79bf794aa346dd7
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: coh
+          persist-credentials: false
+      - run: if [ -d coh/over ]; then cp -R coh/over/. .; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          bash pack-sizes.sh 1.4.5 1.5.0-trim 1.5.0
+      - if: ${{ !cancelled() }}
+        run: |
+          bash installed.sh
