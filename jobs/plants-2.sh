@@ -90,6 +90,15 @@ F={
 }
 bad=0
 part,of=map(int,(sys.argv[1] if len(sys.argv)>1 else '1/1').split('/'))
+def failing():
+    o=subprocess.run(['bun','test','--timeout','30000','./packages/browser/authoring/recorder.test.ts','./packages/browser/authoring/letters.test.ts','./packages/browser/authoring/marks.test.ts'],cwd=T,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,stdin=subprocess.DEVNULL).stdout
+    ran=re.search(r'^Ran (\d+) tests',o,re.M)
+    if not ran: print(o[-1500:],flush=True)
+    return list(dict.fromkeys(re.findall(r'^\(fail\) (.*?)(?: \[[\d.]+m?s\])?$',o,re.M))), int(ran[1]) if ran else 0
+if '--check' not in sys.argv:
+    before,rows=failing()
+    print('BEFORE',rows,'rows,',len(before),'red without a fault',before[:3],flush=True)
+    if before or not rows: sys.exit(2)
 for k,(n,(f,a,b)) in enumerate(F.items()):
     if k%of!=part-1: continue
     p=pathlib.Path(T,B,f); s=p.read_text()
@@ -98,11 +107,10 @@ for k,(n,(f,a,b)) in enumerate(F.items()):
     if '--check' in sys.argv: continue
     try:
         p.write_text(s.replace(a,b))
-        o=subprocess.run(['bun','test','--timeout','4000','./packages/browser/authoring/recorder.test.ts','./packages/browser/authoring/letters.test.ts','./packages/browser/authoring/marks.test.ts'],cwd=T,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,stdin=subprocess.DEVNULL).stdout
+        x,ran=failing()
     finally: p.write_text(s)
-    x=re.findall(r'^\(fail\) (.*?) \[',o,re.M)
-    bad+=not x
-    print('RED  ' if x else 'GREEN',n,'|',len(x),'|',(x or [''])[0][-120:],flush=True)
+    bad+=not x or not ran
+    print(('RED  ' if ran else 'BROKEN') if x or not ran else 'GREEN',n,'|',len(x),'of',ran,'|',(x or [''])[0][-150:],flush=True)
 sys.exit(bad>0)
 PROBE
-python3 -I "$RUNNER_TEMP/faults.py" 2/3
+python3 -I "$RUNNER_TEMP/faults.py" 2/6
