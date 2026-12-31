@@ -1,3 +1,4 @@
+import ctypes
 import os
 import pathlib
 import shutil
@@ -26,6 +27,43 @@ def replaced():
         return "yes"
     except OSError as error:
         return f"no, {error.winerror} {error.strerror}"
+
+
+def set_aside(number):
+    aside = PROGRAM.with_name(f"program.exe.{number}.old")
+    try:
+        PROGRAM.rename(aside)
+        shutil.copyfile(NEXT, PROGRAM)
+    except OSError as error:
+        return f"no, {error.winerror} {error.strerror}"
+    child, ended = program("reads", str(HERE / "next.exe"))
+    try:
+        aside.unlink()
+        left = "old file deleted"
+    except OSError as error:
+        left = f"old file stays, {error.winerror} {error.strerror}"
+    return f"yes | new program: {ended}, {child.stdout.read().strip().splitlines()[1:2]} | {left}"
+
+
+def in_job(*words):
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateJobObjectW.restype = ctypes.c_void_p
+    job = ctypes.c_void_p(kernel.CreateJobObjectW(None, None))
+    limits = (ctypes.c_byte * 144)()
+    ctypes.c_uint32.from_buffer(limits, 16).value = 0x2000
+    kept = kernel.SetInformationJobObject(job, 9, limits, 144)
+    child = subprocess.Popen([str(PROGRAM), *words], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env={**os.environ, "ENDS": "stay"})
+    joined = kernel.AssignProcessToJobObject(job, ctypes.c_void_p(int(child._handle)))
+    time.sleep(6)
+    begun = time.time()
+    closed = kernel.CloseHandle(job)
+    took = time.time() - begun
+    try:
+        child.wait(20)
+        ended = f"engine ended {time.time() - begun:.1f} s after the job closed"
+    except subprocess.TimeoutExpired:
+        ended = "engine still there 20 s after the job closed"
+    return f"{kept} {joined} {closed} | close took {took:.1f} s | {ended} | {running() or 'nothing runs'}"
 
 
 def program(*words, limit=30, **env):
@@ -72,10 +110,11 @@ for ends in ("exit", "kill"):
     subprocess.run(["taskkill", "/F", "/IM", "program.exe"], capture_output=True)
     time.sleep(3)
     say("  after taskkill:", running() or "nothing runs", "| exe replaced:", replaced())
+    say("  set aside as the setup does:", set_aside(1 if ends == "exit" else 2))
     answer()
+say("engine in a job:", in_job("engine", *silence("job")))
+say("  set aside as the setup does:", set_aside(3))
+answer()
 child, ended = program("reads", *silence("reads"))
 say("engine that reads by itself:", ended, running() or "nothing runs", "| exe replaced:", replaced())
-answer()
-child, ended = program("reads", *silence("long"), limit=200, WAIT="180000")
-say("how long a read waits:", ended, child.stdout.read().replace("\n", " | ") if child.poll() is not None else "")
 answer()

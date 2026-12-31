@@ -23,6 +23,7 @@ if (mode === "engine") {
   const answered = await Promise.race([child.exited.then(() => "answered"), Bun.sleep(3000).then(() => "silent")]);
   say("helper", child.pid, answered);
   if (process.env["ENDS"] === "kill") child.kill();
+  if (process.env["ENDS"] === "stay") await Bun.sleep(600_000);
   say("leaves");
   process.exit(0);
 }
