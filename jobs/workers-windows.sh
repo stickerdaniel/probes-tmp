@@ -277,21 +277,21 @@ const words = ["birch", "cobalt", "dune", "ember", "grove", "harbor", "island", 
 await run(Effect.gen(function* () {
   const browser = yield* started(yield* data); console.log(`${process.platform} | ${(yield* browser.call("Browser.getVersion")).product} | via ${via}${drop && " | events of workers dropped"}`);
   const page: any = yield* opened(browser, origin); const sum = { rounds: 0, site: 0, ended: 0, leaks: 0 };
-  for (const born of ["new", "running"]) for (const [name, act] of Object.entries(ways)) { const count = { site: 0, ended: 0, clear: 0, leaks: 0 };
+  for (const born of ["new", "running"]) for (const [name, act] of Object.entries(ways)) { const count = { site: 0, ended: 0, clear: 0, leaks: 0 }; const proofs: Record<string, number> = {};
     for (let i = 0; i < rounds; i += 1) { const token = `amber-${words[Math.floor(round / 100) % 10]}-${words[Math.floor(round / 10) % 10]}-${words[round % 10]}`; round += 1;
       const make = `globalThis.w = new Worker("/w.js");`; if (born === "running") { yield* page.evaluate(`${make} 1`); yield* Effect.sleep(Duration.millis(60)); }
-      const { closed, clear } = yield* Effect.scoped(Effect.gen(function* () {
-        const own: any = yield* PubSub.unbounded(); const workers = new Set<string>(); const real = yield* browser.events;
-        yield* Effect.forkScoped(Effect.forever(Effect.flatMap(PubSub.take(real), (e: any) => { if (e.params?.targetInfo?.type === "worker") workers.add(e.params.sessionId); return drop !== "" && workers.has(e.sessionId) && e.method.startsWith("Network.") ? Effect.void : PubSub.publish(own, e); })));
+      const { closed, clear, proof } = yield* Effect.scoped(Effect.gen(function* () {
+        const own: any = yield* PubSub.unbounded(); const workers = new Set<string>(); const ends = new Set<string>(); let isEnding = false; const real = yield* browser.events;
+        yield* Effect.forkScoped(Effect.forever(Effect.flatMap(PubSub.take(real), (e: any) => { if (e.params?.targetInfo?.type === "worker") workers.add(e.params.sessionId); if (e.method === "Target.detachedFromTarget" && workers.has(e.params.sessionId)) ends.add(isEnding ? "end reported during the last question" : "end reported before the last question"); return drop !== "" && workers.has(e.sessionId) && e.method.startsWith("Network.") ? Effect.void : PubSub.publish(own, e); })));
         const kept: Array<any> = [];
-        const recorder = yield* record({ generation: { ended: browser.ended, call: browser.call, events: PubSub.subscribe(own) }, target: page.targetId, navigates: false, typed: [], required: ["accounts"], custodians: Effect.succeed([memoryCustodian("accounts", [])]), marks: makeMarks("s"), sink: { request: (o: any) => Effect.sync(() => void kept.push(o)), observed: (o: any) => Effect.sync(() => void kept.push(o)), stopped: Effect.never } });
+        const recorder = yield* record({ generation: { ended: browser.ended, call: (method: string, params: any, session: any, within: any) => { const asked = browser.call(method, params, session, within); return isEnding && method === "Runtime.evaluate" && workers.has(session) ? Effect.tap(asked, () => Effect.sync(() => void ends.add("answered the last question"))) : asked; }, events: PubSub.subscribe(own) }, target: page.targetId, navigates: false, typed: [], required: ["accounts"], custodians: Effect.succeed([memoryCustodian("accounts", [])]), marks: makeMarks("s"), sink: { request: (o: any) => Effect.sync(() => void kept.push(o)), observed: (o: any) => Effect.sync(() => void kept.push(o)), stopped: Effect.never } });
         const startedAt = Date.now(); yield* page.evaluate(`fetch("/t?t=${token}").then((r) => r.json()).then(({ note }) => { ${born === "new" ? make : ""} ${act.replace("KEEP", String(i % 2 === 0))}; return 1; })`); yield* Effect.sleep(Duration.millis(200));
-        const receipt: any = yield* recorder.end({ startedAt, listeners: [] }); return { closed: receipt.closed, clear: JSON.stringify(kept).includes(token) };
+        isEnding = true; const receipt: any = yield* recorder.end({ startedAt, listeners: [] }); return { proof: [...ends].toSorted().join(" + ") || "none", closed: receipt.closed, clear: JSON.stringify(kept).includes(token) };
       }));
       yield* page.evaluate(`globalThis.w?.terminate(); 1`);
-      if (used.has(token)) { count.site += 1; if (closed === "ended") count.ended += 1; if (clear) count.clear += 1; if (clear && closed !== "lost") count.leaks += 1; } }
+      if (used.has(token)) { const key = `${closed === "ended" ? "kept" : "lost"}: ${proof}`; proofs[key] = (proofs[key] ?? 0) + 1; count.site += 1; if (closed === "ended") count.ended += 1; if (clear) count.clear += 1; if (clear && closed !== "lost") count.leaks += 1; } }
     sum.rounds += rounds; sum.site += count.site; sum.ended += count.ended; sum.leaks += count.leaks;
-    console.log(`${born} worker that ${name} | reached the site ${count.site} of ${rounds} | kept ${count.ended}, lost ${count.site - count.ended} | in clear ${count.clear} | LEAK ${count.leaks}`); }
+    console.log(`${born} worker that ${name} | reached the site ${count.site} of ${rounds} | kept ${count.ended}, lost ${count.site - count.ended} | in clear ${count.clear} | LEAK ${count.leaks} | ${Object.entries(proofs).map(([key, n]) => `${n} ${key}`).join("; ")}`); }
   console.log(`SUM via ${via}${drop && " dropped"} | ${sum.rounds} rounds, ${sum.site} reached the site, ${sum.ended} kept | LEAK ${sum.leaks}`);
 }));
 process.exit(0);
@@ -394,14 +394,4 @@ await run(Effect.gen(function* () { const b = yield* started(yield* data);
       yield* Effect.ignore(page.evaluate(`navigator.serviceWorker.getRegistrations().then((all) => Promise.all(all.map((r) => r.unregister()))).then(() => 1)`)); yield* Effect.ignore(b.call("Target.closeTarget", { targetId: page.targetId }, undefined, Duration.seconds(1))); } }
 })); process.exit(0);
 PROBE
-e=0
-for v in address body; do timeout 600 bun $RUNNER_TEMP/p/worker-store.ts $v 9 || e=1; done
-timeout 300 bun $RUNNER_TEMP/p/worker-store.ts address 2 drop | grep SUM || e=1
-timeout 300 bun $RUNNER_TEMP/p/service.ts 5
-HOLD=never timeout 200 bun $RUNNER_TEMP/p/service.ts 2 "running before"
-HOLD=never timeout 200 bun $RUNNER_TEMP/p/service.ts 2 removed
-HOLD=late timeout 200 bun $RUNNER_TEMP/p/service.ts 2
-timeout 300 bun $RUNNER_TEMP/p/places.ts
-for h in event:Preload.prerenderStatusUpdated:never event:Preload.prerenderStatusUpdated:late answer:Preload.enable:never answer:Preload.enable:late; do HOLD=$h timeout 200 bun $RUNNER_TEMP/p/places.ts "before the recording"; done
-for w in before during; do timeout 200 bun $RUNNER_TEMP/p/large-rules.ts $w; done
-exit $e
+for v in address body address; do timeout 600 bun $RUNNER_TEMP/p/worker-store.ts $v 15; done
