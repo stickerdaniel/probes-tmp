@@ -1,0 +1,396 @@
+name: ownmcp coh bun-pin
+on:
+  push:
+    branches: [probe/ownmcp-coh-bun-pin]
+permissions:
+  contents: read
+concurrency:
+  group: ownmcp-coh-bun-pin
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+jobs:
+  linux0:
+    name: linux 0
+    concurrency:
+      group: slot-linux-10
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: a8a2c3395d3af9f6ce343c90fa638db288799d2c
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = a8a2c3395d3af9f6ce343c90fa638db288799d2c
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run check:platform
+  linux1:
+    name: linux 1
+    concurrency:
+      group: slot-linux-11
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: a8a2c3395d3af9f6ce343c90fa638db288799d2c
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = a8a2c3395d3af9f6ce343c90fa638db288799d2c
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run lint
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run check:desktop
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run check:api
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:skeleton
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:front
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:local-boundary
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:development
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:command
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:connect-client
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:agent-setup
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run test:bridge-conformance
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:bridge
+  linux2:
+    name: linux 2
+    concurrency:
+      group: slot-linux-12
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: a8a2c3395d3af9f6ce343c90fa638db288799d2c
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = a8a2c3395d3af9f6ce343c90fa638db288799d2c
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: ${{ !cancelled() }}
+        run: |
+          (cd apps/desktop && bunx playwright install chromium --only-shell)
+      - if: ${{ !cancelled() }}
+        run: |
+          bash .github/chrome-stable.sh
+      - if: ${{ !cancelled() }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash .github/with-openbox.sh bun run e2e:interface --workers=4; else bun run e2e:interface --workers=4; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash .github/with-openbox.sh bun run e2e:browser; else bun run e2e:browser; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bun run e2e:executor; else bun run e2e:executor; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash .github/with-openbox.sh bun run e2e:fixture; else bun run e2e:fixture; fi
+  linux3:
+    name: linux 3
+    concurrency:
+      group: slot-linux-13
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: a8a2c3395d3af9f6ce343c90fa638db288799d2c
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = a8a2c3395d3af9f6ce343c90fa638db288799d2c
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run --cwd apps/desktop build
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run test apps/desktop
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run build:engine
+      - if: ${{ !cancelled() }}
+        run: |
+          cd apps/desktop && export WEBKIT_DISABLE_DMABUF_RENDERER=1 && if [ "$RUNNER_OS" = Linux ]; then L="dbus-run-session -- xvfb-run -a"; else L=; fi && cargo test --locked --workspace
+      - if: ${{ !cancelled() }}
+        run: |
+          cd apps/desktop && export WEBKIT_DISABLE_DMABUF_RENDERER=1 && if [ "$RUNNER_OS" = Linux ]; then L="dbus-run-session -- xvfb-run -a"; else L=; fi && $L cargo test --locked -p ownmcp --features custom-protocol --test runtime --test owner --test explorer
+  windows0:
+    name: windows 0
+    concurrency:
+      group: slot-linux-1
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: a8a2c3395d3af9f6ce343c90fa638db288799d2c
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = a8a2c3395d3af9f6ce343c90fa638db288799d2c
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run check:platform
+  windows1:
+    name: windows 1
+    concurrency:
+      group: slot-linux-2
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: a8a2c3395d3af9f6ce343c90fa638db288799d2c
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = a8a2c3395d3af9f6ce343c90fa638db288799d2c
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run lint
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run check:desktop
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run check:api
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:skeleton
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:front
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:local-boundary
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:development
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:command
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:connect-client
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:agent-setup
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run test:bridge-conformance
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run e2e:bridge
+  windows2:
+    name: windows 2
+    concurrency:
+      group: slot-linux-4
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: a8a2c3395d3af9f6ce343c90fa638db288799d2c
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = a8a2c3395d3af9f6ce343c90fa638db288799d2c
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: ${{ !cancelled() }}
+        run: |
+          (cd apps/desktop && bunx playwright install chromium --only-shell)
+      - if: ${{ !cancelled() }}
+        run: |
+          bash .github/chrome-stable.sh
+      - if: ${{ !cancelled() }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash .github/with-openbox.sh bun run e2e:interface --workers=4; else bun run e2e:interface --workers=4; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash .github/with-openbox.sh bun run e2e:browser; else bun run e2e:browser; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bun run e2e:executor; else bun run e2e:executor; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash .github/with-openbox.sh bun run e2e:fixture; else bun run e2e:fixture; fi
+  windows3:
+    name: windows 3
+    concurrency:
+      group: slot-linux-6
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: a8a2c3395d3af9f6ce343c90fa638db288799d2c
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = a8a2c3395d3af9f6ce343c90fa638db288799d2c
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run --cwd apps/desktop build
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run test apps/desktop
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run build:engine
+      - if: ${{ !cancelled() }}
+        run: |
+          cd apps/desktop && export WEBKIT_DISABLE_DMABUF_RENDERER=1 && if [ "$RUNNER_OS" = Linux ]; then L="dbus-run-session -- xvfb-run -a"; else L=; fi && cargo test --locked --workspace
+      - if: ${{ !cancelled() }}
+        run: |
+          cd apps/desktop && export WEBKIT_DISABLE_DMABUF_RENDERER=1 && if [ "$RUNNER_OS" = Linux ]; then L="dbus-run-session -- xvfb-run -a"; else L=; fi && $L cargo test --locked -p ownmcp --features custom-protocol --test runtime --test owner --test explorer
