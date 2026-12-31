@@ -417,18 +417,48 @@ def new_restart(case):
     case.call("client", "setup", limit=40)
 
 
+def helpers(case):
+    pids = subprocess.run(["pgrep", "-f", "ownmcp-engine file-check"], capture_output=True, text=True).stdout.split()
+    held = [f"{pid} {len(list(pathlib.Path(f'/proc/{pid}/task').iterdir()))} threads" for pid in pids if pathlib.Path(f"/proc/{pid}/task").exists()]
+    case.tell("helpers", held)
+
+
 def new_path(case):
-    places = case.folder / "bin"
-    places.mkdir()
+    places = [case.folder / f"bin{number}" for number in range(6)]
+    for place in places:
+        place.mkdir()
     seeded(case, case.home / ".codex")
-    case.start(PATH=f"{places}:{os.environ['PATH']}")
+    case.start(PATH=":".join([*map(str, places), os.environ["PATH"]]))
     case.ready()
     case.watch()
     case.silence()
     time.sleep(2)
     case.call("client", "detect", limit=40)
+    helpers(case)
     case.call("client", "connect", "--client", "codex-cli", limit=60)
-    case.call("client", "undo", "--client", "codex-cli", limit=60)
+    case.call("client", "undo", "--client", "codex-cli", limit=40)
+    helpers(case)
+
+
+def new_link(case):
+    folder = case.home / ".codex"
+    folder.mkdir(parents=True)
+    (case.folder / "config.toml").write_text(SETTINGS)
+    (folder / "config.toml").symlink_to(case.folder / "config.toml")
+    connected(case)
+    case.watch()
+    case.silence()
+    time.sleep(2)
+    case.call("client", "setup", limit=40)
+    case.call("client", "connect", "--client", "claude-code", limit=40)
+    case.call("client", "undo", "--client", "codex-cli", limit=40)
+    case.call("client", "setup", limit=40)
+    time.sleep(10)
+    helpers(case)
+    case.answer()
+    time.sleep(40)
+    case.call("client", "setup", limit=40)
+    helpers(case)
 
 
 def new_back_alone(case):
@@ -452,7 +482,7 @@ def new_back_alone(case):
     case.call("client", "setup", limit=40)
 
 
-ALL = (new_undo, new_restart, new_path, new_back_alone)
+ALL = (new_undo, new_restart, new_path, new_link, new_back_alone)
 
 
 def main():

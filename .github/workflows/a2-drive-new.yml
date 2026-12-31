@@ -11,7 +11,7 @@ defaults:
   run:
     shell: bash
 env:
-  APP: 1ba2bfbef4a5cb003950ba8c25c14d7e0f4e18de
+  APP: fbe94d7ec986ee32eb379d4bee45bc4a8aadf4d4
 jobs:
   drive:
     strategy:
@@ -19,7 +19,7 @@ jobs:
       matrix:
         kind: [nfs, sshfs]
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[6,7,8,9,10,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 75
