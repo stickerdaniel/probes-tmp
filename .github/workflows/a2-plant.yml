@@ -10,7 +10,7 @@ permissions:
 jobs:
   plant:
     concurrency:
-      group: slot-linux-9
+      group: slot-linux-2
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -24,5 +24,9 @@ jobs:
       - working-directory: code
         run: |
           bun install --frozen-lockfile --ignore-scripts
+          export CC=clang
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
           bun test ./apps/engine/src/clients/reach.test.ts ./apps/engine/src/clients/silent-drive.test.ts
           python3 ../probe/suites/plant.py ../probe/plant/faults.py 1/1 bun test ./apps/engine/src/clients/reach.test.ts ./apps/engine/src/clients/silent-drive.test.ts
