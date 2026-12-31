@@ -26,7 +26,7 @@ jobs:
       matrix:
         rounds: [early]
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[5,6,7,10,11,12,13,1,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[6,10,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: windows-latest
     timeout-minutes: 50
@@ -40,7 +40,7 @@ jobs:
         with:
           persist-credentials: false
           repository: ownmcp/ownmcp
-          ref: 560d5c93a3cccda9dcaa1a9e2d2c0213cc85ecac
+          ref: ac31e04e947da36da51c27bdbf91996112101042
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: "${{ env.BUN_PIN }}"
@@ -54,7 +54,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: built-windows
-          run-id: 52901739326
+          run-id: 52905182887
           github-token: ${{ github.token }}
           path: "${{ runner.temp }}"
       - name: Install the Secret Service for the installed app
@@ -71,7 +71,7 @@ jobs:
         if: matrix.rounds == 'early'
         run: |
           bun probe/over-open.ts
-          echo "SETUPS=$RUNNER_TEMP/$DRILL_NEXT-try*2,$RUNNER_TEMP/$DRILL_NEXT,$RUNNER_TEMP/$DRILL_NEXT-pass" | sed 's#\\#/#g' >> "$GITHUB_ENV"
+          echo "SETUPS=$RUNNER_TEMP/$DRILL_NEXT,$RUNNER_TEMP/$DRILL_NEXT-stops" | sed 's#\\#/#g' >> "$GITHUB_ENV"
       - name: Note every process
         shell: pwsh
         run: ./probe/audit-on.ps1
