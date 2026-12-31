@@ -8,73 +8,134 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+env:
+  DISK: ubuntu-26.04.1-desktop-2
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+defaults:
+  run:
+    shell: bash
 jobs:
-  install:
+  package:
     concurrency:
-      group: slot-linux-7
+      group: slot-linux-6
+      queue: max
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TRIPLE: x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 19f9588e32d509382ccb2bf78feb4c4294271459, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: probe, persist-credentials: false }
+      - run: mv probe "$RUNNER_TEMP/probe"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5, no-cache: true }
+      - name: Build the package that trusts the test registry
+        run: |
+          bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bun scripts/apt-get.ts install --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev xdg-utils libglib2.0-bin desktop-file-utils > /dev/null
+          bun scripts/rust-toolchain.ts
+          bun install --frozen-lockfile --ignore-scripts
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch && bun packages/icu/build.ts build
+          bun run build:engine
+          mkdir -p apps/desktop/src-tauri/native apps/desktop/src-tauri/binaries given
+          cp apps/engine/dist/ownmcp-engine "apps/desktop/src-tauri/binaries/ownmcp-engine-$TRIPLE"
+          cp packages/sqlcipher/build/*/sqlcipher.node apps/desktop/src-tauri/native/ownmcp-sqlcipher.node
+          cp packages/icu/build/*-*/libownmcp-icu.so packages/icu/build/assets/icudt79l.dat apps/engine/dist/ownmcp apps/engine/dist/ownmcp-stdio apps/desktop/src-tauri/native/
+          echo '{"bundle":{"linux":{"deb":{"files":{"/usr/lib/ownmcp/ownmcp-sqlcipher.node":"native/ownmcp-sqlcipher.node","/usr/lib/ownmcp/libownmcp-icu.so":"native/libownmcp-icu.so","/usr/lib/ownmcp/icudt79l.dat":"native/icudt79l.dat","/usr/bin/ownmcp":"native/ownmcp","/usr/bin/ownmcp-stdio":"native/ownmcp-stdio"}}}}}' > "$RUNNER_TEMP/native.json"
+          bun scripts/release/test-registry.ts "$PWD/given/registry"
+          (cd apps/desktop && bun run tauri build --ci --no-sign --config src-tauri/tauri.release.json --config "$RUNNER_TEMP/native.json" --bundles deb --features fixture-root -- --locked)
+          cp apps/desktop/target/release/bundle/deb/*.deb given/ownmcp.deb
+          python3 "$RUNNER_TEMP/probe/desktop/start-page.py" fixtures/site/site.ts
+          cp "$RUNNER_TEMP/probe/desktop/serve.ts" fixtures/site/serve.ts
+          bun build --target bun --outfile given/site.js fixtures/site/serve.ts
+          cp "$(readlink -f "$(command -v bun)")" given/bun
+          dpkg-deb -I given/ownmcp.deb; ls -l given
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: given, path: given, if-no-files-found: error, retention-days: 2 }
+  disk:
+    concurrency:
+      group: slot-linux-2
       queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Prepare the machine
+        with: { persist-credentials: false }
+      - id: held
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with: { path: "disk.qcow2\nvars.fd", key: "${{ env.DISK }}", lookup-only: true }
+      - name: Install Ubuntu 26.04 from its desktop image
+        if: steps.held.outputs.cache-hit != 'true'
         run: |
           sudo chmod 666 /dev/kvm
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf cloud-image-utils imagemagick sshpass > /dev/null
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf cloud-image-utils sshpass > /dev/null
           desktop/install.sh
-          df -h /
-      - name: Install Ubuntu 26.04 from its desktop image
-        timeout-minutes: 40
-        run: |
-          began=$SECONDS
-          qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 8192 -machine q35 -display none -vga std -serial file:serial.log -qmp unix:qmp.sock,server=on,wait=off \
+          qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 8192 -machine q35 -display none -vga std -serial file:serial.log \
             -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=vars.fd \
             -drive file=disk.qcow2,if=virtio,cache=unsafe -drive file=seed.img,if=virtio,format=raw,readonly=on -cdrom ubuntu-26.04.1-desktop-amd64.iso \
-            -kernel vmlinuz -initrd initrd -append 'autoinstall console=tty0 console=ttyS0 ---' -no-reboot -nic user,model=virtio &
-          machine=$!
-          python3 desktop/screen.py qmp.sock install-pictures 20 &
-          code=0
-          timeout 2100 tail --pid=$machine -f /dev/null || code=$?
-          if [ $code != 0 ]; then kill $machine; fi
-          echo "installation ended with $code after $((SECONDS - began)) s"
-          ls -lh disk.qcow2; df -h /
-          exit $code
-      - name: Start the installed desktop and log in at its login screen
-        timeout-minutes: 10
+            -kernel vmlinuz -initrd initrd -append 'autoinstall console=tty0 console=ttyS0 ---' -no-reboot -nic user,model=virtio
+          rm ubuntu-26.04.1-desktop-amd64.iso
+      - name: Add Chrome, Xfce and the reader, as a user would from the package lists
+        if: steps.held.outputs.cache-hit != 'true'
         run: |
-          qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 8192 -machine q35 -display none -vga virtio -serial file:serial-2.log -qmp unix:qmp.sock,server=on,wait=off \
+          qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 8192 -machine q35 -display none -vga virtio \
             -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=vars.fd \
-            -drive file=disk.qcow2,if=virtio,cache=unsafe -device virtio-tablet-pci -device virtio-keyboard-pci -nic user,model=virtio,hostfwd=tcp:127.0.0.1:2222-:22 &
+            -drive file=disk.qcow2,if=virtio,cache=unsafe -nic user,model=virtio,hostfwd=tcp:127.0.0.1:2222-:22 &
+          machine=$!
           inside() { sshpass -p round ssh -q -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 round@127.0.0.1 "$@"; }
           for _ in $(seq 60); do if inside true; then break; fi; sleep 3; done
-          inside 'cat /etc/os-release | head -2; systemctl is-active gdm; dpkg-query -W gdm3 gnome-shell orca ubuntu-desktop-minimal; ls /usr/share/wayland-sessions /usr/share/xsessions' || true
-          sleep 15
-          mkdir -p login-pictures
-          python3 - <<'PY'
-          import sys, time
-          sys.path.insert(0, "desktop")
-          from screen import Screen
-          screen = Screen("qmp.sock")
-          screen.picture("login-pictures/1-login")
-          screen.press("ret"); time.sleep(3)
-          screen.picture("login-pictures/2-password")
-          screen.type("round\n"); time.sleep(25)
-          screen.picture("login-pictures/3-desktop")
-          PY
-          inside 'loginctl list-sessions --no-legend; for s in $(loginctl list-sessions --no-legend | awk "{print \$1}"); do loginctl show-session $s -p Type -p Class -p Service -p State | tr "\n" " "; echo; done'
+          inside bash -s < desktop/finish.sh
           inside 'sudo poweroff' || true
-          sleep 20
-      - name: The console
-        if: always()
-        run: tail -c 4000 serial.log | tr -cd '\11\12\15\40-\176' || true
+          timeout 120 tail --pid=$machine -f /dev/null
+          ls -lh disk.qcow2
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: steps.held.outputs.cache-hit != 'true'
+        with: { path: "disk.qcow2\nvars.fd", key: "${{ env.DISK }}" }
+  round:
+    needs: [package, disk]
+    name: ${{ matrix.desktop }}
+    strategy:
+      fail-fast: false
+      matrix:
+        desktop: [gnome, xfce]
+    concurrency:
+      group: ${{ format('slot-linux-{0}', fromJSON('[4,5,6,13,1,2,3,4,5,6,7,8,9,10,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with: { path: "disk.qcow2\nvars.fd", key: "${{ env.DISK }}", fail-on-cache-miss: true }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: { name: given, path: given }
+      - name: Install the package on the desktop and use it as a person would
+        timeout-minutes: 30
+        run: |
+          sudo chmod 666 /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf imagemagick ffmpeg sshpass > /dev/null
+          qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 8192 -machine q35 -display none -device virtio-vga,xres=1280,yres=800 -serial file:serial-2.log -qmp unix:qmp.sock,server=on,wait=off \
+            -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=vars.fd \
+            -drive file=disk.qcow2,if=virtio,cache=unsafe -device virtio-tablet-pci -device virtio-keyboard-pci -nic user,model=virtio,hostfwd=tcp:127.0.0.1:2222-:22 &
+          inside=(sshpass -p round ssh -q -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 round@127.0.0.1)
+          for _ in $(seq 60); do if "${inside[@]}" true; then break; fi; sleep 3; done
+          chmod +x given/bun
+          tar -c given | "${inside[@]}" tar -x
+          python3 desktop/round.py "$DESKTOP"
+        env:
+          DESKTOP: ${{ matrix.desktop }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: pictures
-          retention-days: 3
+          name: round-${{ matrix.desktop }}
+          retention-days: 5
           path: |
-            install-pictures
-            login-pictures
+            round-pictures
+            round-*.txt
+            round-*.mp4
