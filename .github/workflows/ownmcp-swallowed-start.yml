@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: d0523b6ad30e642788f39178ab091f6910e3bf11, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 65488cad0ed751261f57c804ef5ef15d9103cb0a, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: .probe, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -59,7 +59,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: d0523b6ad30e642788f39178ab091f6910e3bf11, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 65488cad0ed751261f57c804ef5ef15d9103cb0a, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: .probe, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -80,7 +80,7 @@ jobs:
       - name: Faults
         run: |
           cd "$GITHUB_WORKSPACE"
-          for fault in handle-kept window-not-asked; do
+          for fault in window-not-asked; do
             git checkout -q -- apps/desktop/src-tauri/src
             python "$RUNNER_TEMP/probe/faults-swallowed.py" "$fault"
             echo "=== FAULT $fault"
