@@ -45,7 +45,9 @@ function Through($arguments, $name) {
     if ([Win]::IsWindowEnabled($next)) { $null = [Win]::PostMessageW($next, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) }
   }
   Save $name
-  if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit() }
+  $w = [Win]::Setup()
+  if ($w -ne [IntPtr]::Zero) { $null = [Win]::PostMessageW($w, 0x0111, [IntPtr]2, [Win]::GetDlgItem($w, 2)) }
+  if (-not $p.WaitForExit(20000)) { Write-Host "::warning title=$name::ended by force"; $p.Kill(); $p.WaitForExit() }
 }
 $bad = $false
 $null = New-Item -ItemType Directory -Force $out
