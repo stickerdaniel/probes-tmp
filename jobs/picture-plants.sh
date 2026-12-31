@@ -15,8 +15,9 @@ F={
  'a shadow around a slot far away is not looked for':('page.ts','own.assignedSlot ?? own.parentElement','own.parentElement','farShadowOfSlot'),
  'the search ends after its first piece':('page.ts','isDone: open.length === 0','isDone: true','columnsFarOnLongPage'),
  'an object may have a filter':('areas.ts','"iframe", "object"]);\n\nconst holdsDocument = (drawn: Drawn, node: number) => frames.has(drawn.name(node)) || drawn.inner(node) !== undefined;','"iframe"]);\n\nconst holdsDocument = (drawn: Drawn, node: number) => frames.has(drawn.name(node));','filterAroundObject'),
- 'a page that still shows what left it gets a picture':('snapshot.ts','isKept && document.querySelector(changing) !== null','false','still shows'),
- 'a shadow tree that still shows what left it gets a picture':('snapshot.ts','isChanging ||= element.shadowRoot.querySelector(changing) !== null','isChanging ||= false','still shows'),
+ 'a page that still shows what left it gets a picture':('snapshot.ts','let isChanging = isKept && this.hasChanged','let isChanging = false','page'),
+ 'a shadow tree that still shows what left it gets a picture':('snapshot.ts','isChanging ||= element.shadowRoot.querySelector(":active-view-transition") !== null','isChanging ||= false','still shows'),
+ 'nobody watches between two readings':('snapshot.ts','if (!this.hasChanged) requestAnimationFrame(look);','','elsewhere between'),
  'the walk ends after its first piece':('snapshot.ts','isDone: open.length === 0','isDone: true','endOf'),
 }
 bad=0

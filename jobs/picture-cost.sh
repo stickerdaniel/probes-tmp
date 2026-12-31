@@ -225,7 +225,7 @@ export const runAll = async (cases: Record<string, Case>, flags: string[] = [], 
 PROBE
 mkdir -p "$RUNNER_TEMP/q/picture-code-probe-4"
 cat > "$RUNNER_TEMP/q/picture-code-probe-4/harness4.ts" <<"PROBE"
-import { session as was, Effect, Option, compared, clipOf, maskedPicture, areasOver, readingOf, snapshotAsked, decode, S, A, B, tree, structure, type Case } from "../picture-code-probe/harness.ts";
+import { fx, session as was, Effect, Option, compared, clipOf, maskedPicture, areasOver, readingOf, snapshotAsked, decode, S, A, B, tree, structure, type Case } from "../picture-code-probe/harness.ts";
 export { Effect, S, A, B, decode, compared, maskedPicture, areasOver };
 const { pageOf } = await import(`${tree}/packages/browser/authoring/page.ts`);
 const { bind, worldOf } = await import(`${tree}/packages/browser/authoring/binding.ts`);
@@ -240,7 +240,13 @@ export const open2 = async (cases: Record<string, Case>, flags: string[] = [], p
   const names = (copied: any) => Effect.runPromise(inBound((b: any) => Effect.flatMap(worldOf(b), (w: any) => Effect.map(structureOf(w, copied), (r: any) => r.elements.map(({ role, name = "" }: any) => `${role} ${name}`)))));
   const hidden = async () => { const plain: any = await names((t: string) => Effect.succeed(t)), copies: any = await names(structure); return plain.flatMap((t: string, i: number) => (t !== copies[i] ? [`${t.slice(0, 60)} => ${copies[i]!.slice(0, 50)}`] : [])); };
   const read = async () => { const a = await s.answers(); return Effect.runPromise(Effect.result(inBound((b: any) => Effect.flatMap(pageOf(b), (p: any) => readingOf(a, compared, p))))); };
-  const look = async (name: string) => {
+  const watching = async () => {
+    const { Scope, Exit } = fx; const scope = await Effect.runPromise(Scope.make());
+    const p: any = await Effect.runPromise(Effect.result(Scope.provide(Effect.flatMap(bind({ generation, current: Effect.succeed(Option.some(generation)), target: s.tab.targetId, origin: s.origin }), (b: any) => pageOf(b)), scope)));
+    return { read: async () => { const a = await s.answers(); return p._tag === "Failure" ? p : ((await Effect.runPromise(Effect.result(readingOf(a, compared, p.success)))) as any); }, end: () => Effect.runPromise(Scope.close(scope, Exit.void)) };
+  };
+  const look = async (name: string) => { const w = await watching(); try { return await lookWith(name, w.read); } finally { await w.end(); } };
+  const lookWith = async (name: string, read: () => Promise<any>) => {
     const r: any = await read();
     const m = r._tag === "Failure" ? undefined : r.success;
     const view = m?.view; if (!view) { return { verdict: `NO PICTURE ${r.failure.reason ?? JSON.stringify(r.failure).slice(0, 200)}` }; }
@@ -253,7 +259,7 @@ export const open2 = async (cases: Record<string, Case>, flags: string[] = [], p
     const g: any = globalThis; if (g.tally) { const o = decode(Buffer.from(made.png).toString("base64")); const by = o.w / view.width; const clear = g.tally.slice(0, g.firstEnds).filter(([st]: any) => st === "clear").flatMap(([, , , boxes]: any) => boxes); g.outside = 0; for (let i = 0; i < o.w * o.h; i++) { const q = i * o.bpp; if (o.out[q] - Math.max(o.out[q + 1], o.out[q + 2]) <= 60) continue; const [x, y] = [(i % o.w) / by, ((i / o.w) | 0) / by]; if (!clear.some((b: any) => { const m = 3 + 0.2 * b.height; return x >= b.x - m && x <= b.x + b.width + m && y >= b.y - m && y <= b.y + b.height + m; })) g.outside++; } }
     return { verdict: a.n === 0 ? "NOTHING DRAWN" : b.n ? `OPEN ${b.n} of ${a.n} at ${b.at}` : "masked", areas: areas.map((x: any) => `${x.reason}:${[x.x, x.y, x.width, x.height].map(Math.round)}`) };
   };
-  return { ...s, hidden, read, look };
+  return { ...s, hidden, read, watching, look };
 };
 export const run = async (cases: Record<string, Case>, flags: string[] = [], prefs?: object) => {
   if (process.env.FLAGS) flags = process.env.FLAGS.split(" "); const only = process.argv[2] ?? "";
