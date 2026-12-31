@@ -1,0 +1,40 @@
+name: both versions for row 106
+'on':
+  push:
+    branches:
+    - probe/ownmcp-row-106
+concurrency:
+  group: probe/ownmcp-row-106
+  cancel-in-progress: true
+permissions:
+  actions: read
+  contents: read
+env:
+  BUN_PIN: 1.4.5
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: '0'
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+defaults:
+  run:
+    shell: bash
+jobs:
+  try:
+    concurrency:
+      group: slot-linux-5
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: built-windows
+        path: built
+        run-id: 52917199756
+        github-token: ${{ github.token }}
+    - name: Try each step of the round without a machine that stops
+      shell: pwsh
+      run: "New-Item -ItemType Directory -Force C:\\round\\temp | Out-Null\nGet-ChildItem built -Recurse -Filter OwnMCP_*-setup.exe | Where-Object FullName -notmatch 'stops|never' | Copy-Item -Destination C:\\round\nCopy-Item row106\\case.ps1 C:\\round\nGet-ChildItem C:\\round | ForEach-Object { \"$($_.Name) $($_.Length)\" }\n$folder = \"$env:LOCALAPPDATA\\OwnMCP\"\nforeach ($step in 'install', 'whole', 'install', 'hold', 'whole', 'install', 'hold') {\n  $process = Start-Process powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\\round\\case.ps1', $step -PassThru\n  if ($step -eq 'hold') {\n    $end = (Get-Date).AddSeconds(120)\n    while (-not (Test-Path C:\\round\\temp\\held) -and -not $process.HasExited -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 50 }\n    Start-Sleep -Milliseconds 300\n    Get-Process OwnMCP_* -ErrorAction SilentlyContinue | Stop-Process -Force\n    Stop-Process $process -Force\n    \"=== files right after the end of the setup\"; Get-ChildItem $folder | ForEach-Object Name\n    $command = (Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run).PSObject.Properties | Where-Object Name -like 'OwnMCP ownmcp-put-back*'\n    \"start entry: $($command.Name) = $($command.Value)\"\n    Get-Process ownmcp-desktop, ownmcp-engine -ErrorAction SilentlyContinue | Stop-Process -Force\n    if ($command) { cmd.exe /d /c ($command.Value -replace '^cmd /d /c ', '') ; Start-Sleep 15 }\n  } else { $process.WaitForExit(300000) | Out-Null }\n  \"=== $step\"; Get-Content \"C:\\round\\temp\\$step.log\"\n  \"app: $((Get-Item $folder\\ownmcp-desktop.exe -ErrorAction SilentlyContinue).VersionInfo.FileVersion) processes: $((Get-Process ownmcp* -ErrorAction SilentlyContinue | ForEach-Object Name) -join ', ')\"\n}\n"
