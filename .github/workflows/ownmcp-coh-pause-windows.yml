@@ -1,0 +1,46 @@
+name: ownmcp coh pause-windows
+on:
+  push:
+    branches: [probe/ownmcp-coh-pause-windows]
+permissions:
+  contents: read
+concurrency:
+  group: ownmcp-coh-pause-windows
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+jobs:
+  windows0:
+    name: windows 0
+    concurrency:
+      group: slot-linux-10
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: e49681d19cc166e457636c0822f744f79cb807eb
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: test "$(git rev-parse HEAD)" = e49681d19cc166e457636c0822f744f79cb807eb
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: ${{ !cancelled() }}
+        run: |
+          bun run test ./apps/engine/src/account ./apps/engine/src/connect ./apps/engine/src/recipe-changes.test.ts
