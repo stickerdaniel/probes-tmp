@@ -1,0 +1,45 @@
+name: a2-draft
+on:
+  push:
+    branches: [probe/ownmcp-a2-draft]
+concurrency:
+  group: probe/ownmcp-a2-draft
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  file:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: clients windows, os: windows-latest, run: "bun run test ./apps/engine/src/clients ./apps/engine/src/client-connect.test.ts ./apps/engine/src/client-setup.test.ts" }
+          - { name: connect windows, os: windows-latest, run: "bun run e2e:connect-client" }
+          - { name: engine linux, os: ubuntu-latest, run: "bun run test ./apps/engine" }
+          - { name: rest linux, os: ubuntu-latest, run: "bun run test ./apps/desktop ./packages ./scripts" }
+          - { name: page linux, os: ubuntu-latest, run: "cd apps/desktop && bunx playwright install --with-deps webkit chromium && bunx playwright test --workers=2 --project=webkit --project=chromium e2e/assistants.e2e.ts e2e/assistant-connect.e2e.ts e2e/assistant-disconnect.e2e.ts e2e/headings.e2e.ts e2e/width.e2e.ts" }
+    name: ${{ matrix.name }}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[11,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 1ba2bfbef4a5cb003950ba8c25c14d7e0f4e18de, fetch-depth: 0, persist-credentials: false }
+      - if: runner.os == 'Windows'
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          export CC=clang
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - run: ${{ matrix.run }}
