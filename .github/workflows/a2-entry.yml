@@ -1,0 +1,147 @@
+name: a2-entry
+on:
+  push:
+    branches: [probe/ownmcp-a2-entry]
+concurrency:
+  group: probe/ownmcp-a2-entry
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  AFTER: 75f0de2006a6a672677fe545b1ecfb0f64e9e3cf
+  WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+jobs:
+  repository:
+    concurrency:
+      group: slot-linux-8
+      queue: max
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: "${{ env.AFTER }}", path: app, persist-credentials: false, fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - working-directory: app
+        run: |
+          mkdir -p "$HOME/.cache/sessions-debs" "$HOME/.cache/platform-debs"
+          bun scripts/apt-sources.ts
+          bash .github/apt-packages.sh install platform > /dev/null
+          bash .github/apt-packages.sh install sessions > /dev/null
+          bun install --frozen-lockfile --ignore-scripts
+          bun scripts/rust-toolchain.ts
+          bun run --cwd apps/desktop build
+          bun run build:engine
+      - name: Two rounds on Wayland
+        working-directory: app/apps/desktop
+        run: |
+          args=(--locked -p ownmcp --features custom-protocol,webview-probe --test sessions)
+          cargo test "${args[@]}" --no-run
+          for round in 1 2; do dbus-run-session -- bash ../../.github/with-gnome.sh cargo test "${args[@]}" notification -- --nocapture; echo "WAYLAND 24.04 $round green"; done
+      - name: The hint in the tests of the tray, with faults
+        if: "!cancelled()"
+        working-directory: app/apps/desktop
+        run: |
+          tray() { dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test tray -- notif; }
+          tray
+          fault() {
+            sed -i "$3" "$2"
+            git diff --quiet && { echo "FAULT $1 changes nothing"; exit 1; }
+            cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test tray --no-run
+            if tray; then echo "FAULT $1 stays green"; exit 1; else echo "FAULT $1 is red"; fi
+            git checkout -q .
+          }
+          fault "other name" src-tauri/src/notice.rs 's/Value::from("ownmcp")/Value::from("OwnMCP")/'
+          fault "no hint" src-tauri/src/notice.rs 's/HashMap::from(\[("desktop-entry", Value::from("ownmcp"))\])/HashMap::<\&str, Value>::new()/'
+          sed -i 's/"productName": "ownmcp"/"productName": "own-mcp"/' src-tauri/tauri.linux.conf.json
+          git diff --quiet && exit 1
+          if bun test ../../scripts/release/deb.test.ts; then echo "FAULT package stays green"; exit 1; else echo "FAULT package is red"; fi
+          git checkout -q .
+      - name: Format and clippy
+        if: "!cancelled()"
+        working-directory: app/apps/desktop
+        run: |
+          cargo fmt --all --check
+          cargo clippy --locked --workspace --all-targets
+          cargo clippy --locked -p ownmcp --bin ownmcp --test tray --test sessions --features custom-protocol,webview-probe -- -D warnings
+      - name: Lint and types
+        if: "!cancelled()"
+        working-directory: app
+        run: |
+          bun test ./scripts/release/deb.test.ts
+          bun run typecheck
+          bun run check:boundaries
+          bun run lint
+  desktops:
+    concurrency:
+      group: slot-linux-9
+      queue: max
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: probe, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: "${{ env.AFTER }}", path: app, persist-credentials: false, fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - name: Images with the desktop file and the icons of the package
+        run: |
+          share=probe/entry/share icons=app/apps/desktop/src-tauri/icons
+          mkdir -p "$share/applications" "$share/icons/hicolor/"{32x32,128x128,256x256@2}/apps
+          sed -e '/^{{[#/]/d' -e 's/{{categories}}/Utility;/' -e 's/{{comment}}/Gives AI agents access to your own accounts on your own device/' -e 's/{{exec}}/ownmcp-desktop/' -e 's/{{icon}}/ownmcp-desktop/' -e 's|{{mime_type}}|x-scheme-handler/ownmcp|' app/apps/desktop/src-tauri/linux/main.desktop | tee "$share/applications/ownmcp.desktop"
+          grep -q '{{' "$share/applications/ownmcp.desktop" && exit 1
+          cp "$icons/32x32.png" "$share/icons/hicolor/32x32/apps/ownmcp-desktop.png"
+          cp "$icons/128x128.png" "$share/icons/hicolor/128x128/apps/ownmcp-desktop.png"
+          cp "$icons/128x128@2x.png" "$share/icons/hicolor/256x256@2/apps/ownmcp-desktop.png"
+          docker build -q --build-arg BASE=debian:13 -t entry:debian probe/entry & debian=$!
+          docker build -q --build-arg BASE=ubuntu:26.04 -t entry:ubuntu probe/entry & ubuntu=$!
+          wait $debian && wait $ubuntu
+          mkdir -m 777 out
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -q -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+      - working-directory: app
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun scripts/rust-toolchain.ts
+          bun run --cwd apps/desktop build
+          bun run build:engine
+      - name: The app with the line and without it, the test for Wayland and for X11
+        working-directory: app/apps/desktop
+        run: |
+          builds="$GITHUB_WORKSPACE/builds"; mkdir -p "$builds/with" "$builds/without"
+          build() { cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test sessions --no-run --message-format=json | jq -r 'select(.reason == "compiler-artifact" and .target.name == "sessions") | .executable'; }
+          cp "$(build)" "$builds/wayland"
+          cp target/debug/ownmcp "$builds/with/"
+          sed -i 's/    window.maximize();/    window.set_default_size(1280, 700);/' src-tauri/tests/sessions.rs
+          git diff --quiet src-tauri/tests && exit 1
+          cp "$(build)" "$builds/x11"
+          sed -i 's/HashMap::from(\[("desktop-entry", Value::from("ownmcp"))\])/HashMap::<\&str, Value>::new()/' src-tauri/src/notice.rs
+          git diff --quiet src-tauri/src && exit 1
+          build
+          cp target/debug/ownmcp "$builds/without/"
+          cmp "$builds/with/ownmcp" "$builds/without/ownmcp" && exit 1 || true
+      - name: Debian 13 on X11
+        if: "!cancelled()"
+        run: |
+          result=0
+          x11() { probe/entry/inside.sh entry:debian "$1" xvfb-run -a -s "-screen 0 1280x800x24 -noreset" /entry/x11.sh "$2" /builds/x11 notification --nocapture; }
+          for round in 1 2 3; do if x11 with "x11-with-$round"; then echo "X11 with $round green"; else echo "X11 with $round red"; result=1; fi; done
+          for round in 1 2 3; do if x11 without "x11-without-$round" | tee said.txt; then echo "X11 without $round green"; result=1; else echo "X11 without $round red: $(grep -o 'no window in front from [a-z]*' said.txt)"; fi; done
+          exit $result
+      - name: Wayland on Debian 13 and Ubuntu 26.04
+        if: "!cancelled()"
+        run: |
+          result=0
+          for system in debian ubuntu; do
+            for round in 1 2; do if probe/entry/inside.sh entry:$system with ./session.sh /entry/pictures.sh "wayland-$system-with-$round" /builds/wayland notification --nocapture; then echo "WAYLAND $system $round green"; else echo "WAYLAND $system $round red"; result=1; fi; done
+            probe/entry/inside.sh entry:$system without ./session.sh /entry/pictures.sh "wayland-$system-without" /builds/wayland notification --nocapture && echo "WAYLAND $system without green" || echo "WAYLAND $system without red"
+          done
+          exit $result
+      - if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: out, path: out, retention-days: 7 }
