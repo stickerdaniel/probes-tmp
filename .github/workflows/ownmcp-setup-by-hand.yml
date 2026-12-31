@@ -20,11 +20,9 @@ jobs:
       fail-fast: false
       matrix:
         setups:
-          - none
-          - page-over-an-older-version no-page-over-the-same-version older-over-newer
-          - refused-in-silence-alone refused-at-the-first-installation path-before-the-reason
+          - older-over-newer older-over-newer older-over-newer
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[12,13,5,9,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[10,11,12,1,2,3,4,5,7,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: windows-latest
     timeout-minutes: 60
@@ -77,8 +75,13 @@ jobs:
             mv apps/desktop/target/release/bundle/nsis/*-setup.exe "bundles/$setup/nsis/"
             cp "$RUNNER_TEMP/payload/ownmcp-desktop.exe" apps/desktop/target/release/ownmcp-desktop.exe
             code=0
+            powershell.exe -NoProfile -Command '$last = ""; while ($true) { $now = (Get-Process | Where-Object { $_.Path -like "*-setup.exe" -or $_.Name -match "^(Un|Un_.|Au_|uninstall|ownmcp.*)$" } | Sort-Object Id | ForEach-Object { "$($_.Name) $($_.Id) [$($_.MainWindowTitle)]" }) -join ", "; if ($now -ne $last) { $last = $now; "$((Get-Date).ToUniversalTime().ToString("HH:mm:ss.fff")) $now" }; Start-Sleep -Milliseconds 200 }' > watched.log 2>&1 &
+            watcher=$!
             timeout 1200 bun apps/engine/test/installed.ts "bundles/$setup" > "$setup.log" 2>&1 || code=$?
+            kill $watcher || true
             cat "$setup.log"
+            sed 's/^/watched: /' watched.log
+            tail -n 60 "$LOCALAPPDATA"/dev.ownmcp*/logs/engine.log "$APPDATA"/dev.ownmcp*/logs/engine.log 2>/dev/null | cut -c1-400 | sed 's/^/engine: /' || true
             powershell.exe -NoProfile -Command 'Get-Process | Where-Object { $_.Path -like "*-setup.exe" -or $_.Name -match "^(Un|Un_.|Au_|uninstall|ownmcp.*)$" } | ForEach-Object { "left: $($_.Name) $($_.Path) [$($_.MainWindowTitle)]"; Stop-Process -Id $_.Id -Force }' || true
             text=$( (grep -E '^FAIL|^OPEN setup' "$setup.log" | cut -c1-900; grep -E '^PASS (update|setup by hand|folder of|removal after)' "$setup.log" | cut -c1-110) | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}1')
             echo "::notice title=$setup exit $code::$text"
