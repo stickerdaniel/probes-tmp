@@ -67,7 +67,7 @@ jobs:
           for setup in ${{ matrix.setups }}; do
             (
               cd apps/desktop
-              if [ "$setup" != none ] && [ "$setup" != quick ]; then python "$RUNNER_TEMP/probe/faults.py" "$setup"; fi
+              if [ "$setup" != none ] && [ "$setup" != quick ]; then python "$RUNNER_TEMP/probe/faults-one-setup.py" "$setup"; fi
               bun run tauri bundle --ci --no-sign --config src-tauri/tauri.release.json --config "$RUNNER_TEMP/native.json" --config "$RUNNER_TEMP/quick.json" --bundles nsis --features fixture-root
             ) || { echo "::error title=$setup::no package"; status=1; continue; }
             git checkout -q apps/desktop/src-tauri/windows/installer.nsi apps/desktop/src-tauri/windows/hooks.nsh apps/desktop/src-tauri/tauri.release.json
