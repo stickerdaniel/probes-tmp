@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 import time
+import tomllib
 
 APP, DIST, OUT = (pathlib.Path(value).resolve() for value in sys.argv[1:4])
 KIND = sys.argv[4]
@@ -45,6 +46,9 @@ class Sshfs:
 
 
 drive = {"nfs": Nfs, "sshfs": Sshfs}[KIND]()
+subprocess.run(["sudo", "install", "-d", "-o", str(os.getuid()), str(SERVED), str(DRIVE), str(HOMES)], check=True)
+if not DRIVE.is_mount():
+    drive.attach()
 
 
 class Case:
@@ -275,13 +279,119 @@ def program_path(case):
     case.pictures(5, 30, 60)
 
 
-subprocess.run(["sudo", "install", "-d", "-o", str(os.getuid()), str(SERVED), str(DRIVE), str(HOMES)], check=True)
-drive.attach()
-for work in (control, idle, undo_current, undo_former, connect_other, program_path):
-    case = Case(work.__name__)
+def asked(case, name):
+    entry = tomllib.loads((SERVED / case.name / "codex" / "config.toml").read_text())["mcp_servers"].get("ownmcp") or case.entry
+    case.entry = entry
+    messages = [
+        {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "codex-mcp-client", "version": "0.180.0"}}},
+        {"method": "notifications/initialized"},
+        {"id": 2, "method": "tools/list", "params": {}},
+        {"id": 3, "method": "tools/call", "params": {"name": "account_list", "arguments": {}}},
+        {"id": 4, "method": "tools/call", "params": {"name": "client_list", "arguments": {}}},
+    ]
+    child = subprocess.Popen([entry["command"], *entry["args"]], env=case.env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    timer = threading.Timer(12, child.kill)
+    timer.start()
     try:
-        work(case)
-    except Exception as error:
-        case.tell("PROBE ERROR", repr(error))
-    finally:
-        case.finish()
+        for message in messages:
+            child.stdin.write(json.dumps({"jsonrpc": "2.0", **message}) + "\n")
+            child.stdin.flush()
+            if "id" not in message:
+                continue
+            line = child.stdout.readline()
+            if not line:
+                break
+            answer = json.loads(line)
+            if message["id"] == 2 and "result" in answer:
+                case.tell(f"assistant {name}: tools", " ".join(tool["name"] for tool in answer["result"]["tools"])[:300])
+            else:
+                case.tell(f"assistant {name}: {message['method']} {message['params'].get('name', '')}", json.dumps(answer)[:420])
+    except (BrokenPipeError, ValueError) as error:
+        case.tell(f"assistant {name}:", repr(error))
+    timer.cancel()
+    child.kill()
+    case.tell(f"assistant {name}: stderr", " ".join(child.stderr.read().split())[:400])
+
+
+def restart_by_hand(case):
+    words = subprocess.run(["sh", "-c", f"import -window root png:- | tesseract stdin stdout --psm 11 tsv"], capture_output=True, text=True).stdout
+    boxes = [line.split("\t") for line in words.split("\n")[1:] if line.count("\t") == 11]
+    found = [box for box in boxes if box[11].strip() == "Restart"]
+    case.tell("words", " ".join(box[11].strip() for box in boxes if box[11].strip())[:600])
+    for box in found[-1:]:
+        left, top, width, height = (int(value) for value in box[6:10])
+        subprocess.run(["xdotool", "mousemove", str(left + width // 2), str(top + height // 2), "click", "1"], check=False)
+        case.tell("pressed Restart at", left, top)
+
+
+def access(case):
+    connected(case, CODEX_HOME=seeded(case, case.folder / "codex"))
+    case.entry = None
+    asked(case, "before")
+    case.call("client", "undo", "--client", "codex-cli")
+    asked(case, "after a healthy undo")
+
+
+def access_silent(case):
+    connected(case, CODEX_HOME=seeded(case, case.folder / "codex"))
+    case.entry = None
+    asked(case, "before")
+    case.watch()
+    case.silence()
+    case.call("client", "undo", "--client", "codex-cli", limit=60)
+    time.sleep(6)
+    asked(case, "after the undo, drive silent")
+    case.call("client", "list", limit=30)
+    case.answer()
+    time.sleep(8)
+    asked(case, "after the undo, drive back")
+    assistants(case, "after")
+
+
+def back_again(case):
+    connected(case, CODEX_HOME=seeded(case, case.folder / "codex"))
+    case.quit()
+    seeded(case, case.home / ".codex")
+    case.start()
+    case.ready()
+    case.watch()
+    case.silence()
+    case.later("client", "undo", "--client", "codex-cli")
+    time.sleep(125)
+    subprocess.run(["xdotool", "mousemove", "83", "763", "click", "1"], check=False)
+    time.sleep(3)
+    case.picture("settings-silent")
+    case.answer()
+    time.sleep(5)
+    restart_by_hand(case)
+    time.sleep(8)
+    case.picture("settings-back")
+    case.call("client", "list", limit=30)
+    case.call("client", "undo", "--client", "codex-cli", limit=40)
+
+
+def unmounted(case):
+    connected(case, CODEX_HOME=seeded(case, case.folder / "codex"))
+    case.watch()
+    root("umount", "-l", str(DRIVE))
+    case.tell("DRIVE UNMOUNTED")
+    case.call("client", "undo", "--client", "codex-cli", limit=40)
+    drive.attach()
+
+
+ALL = (access, access_silent, back_again, unmounted)
+
+
+def main():
+    for work in ALL:
+        case = Case(work.__name__)
+        try:
+            work(case)
+        except Exception as error:
+            case.tell("PROBE ERROR", repr(error))
+        finally:
+            case.finish()
+
+
+if __name__ == "__main__":
+    main()

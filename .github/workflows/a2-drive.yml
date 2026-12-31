@@ -34,7 +34,7 @@ jobs:
         env: { KIND: "${{ matrix.kind }}" }
         run: |
           sudo apt-get update -q
-          sudo apt-get install -q -y --no-install-recommends openbox iptables nfs-kernel-server nfs-common sshfs openssh-server
+          sudo apt-get install -q -y --no-install-recommends openbox iptables nfs-kernel-server nfs-common sshfs openssh-server tesseract-ocr imagemagick
           sudo npm install -g --prefix /usr/local @openai/codex@0.180.0 && codex --version
           sudo install -d -o "$(id -u)" /srv/drive /mnt/drive
           if [ "$KIND" = nfs ]; then
@@ -45,6 +45,8 @@ jobs:
             sudo systemctl restart ssh
             ssh -o StrictHostKeyChecking=no 127.0.0.1 true && echo "ssh answers"
           fi
+      - name: Reads without the app
+        run: python3 probe/drive/reads.py app app out ${{ matrix.kind }} 2>&1
       - working-directory: app
         run: |
           bash .github/apt-packages.sh install platform
