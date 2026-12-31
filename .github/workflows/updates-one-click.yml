@@ -1,8 +1,8 @@
-name: updates-called-again
+name: updates-one-click
 "on":
   push:
     branches:
-      - probe/updates-called-again
+      - probe/updates-one-click
 permissions:
   contents: read
   actions: read
@@ -16,9 +16,9 @@ defaults:
   run:
     shell: bash
 jobs:
-  called-held:
+  one-click-held:
     concurrency:
-      group: slot-linux-13
+      group: slot-linux-12
       queue: max
     runs-on: windows-latest
     timeout-minutes: 50
@@ -68,10 +68,9 @@ jobs:
         if: always()
         shell: pwsh
         run: ./probe/audit-read.ps1
-  called-plain:
-    needs: called-held
+  one-click-plain:
     concurrency:
-      group: slot-linux-2
+      group: slot-linux-13
       queue: max
     runs-on: windows-latest
     timeout-minutes: 50
@@ -121,4 +120,3 @@ jobs:
         if: always()
         shell: pwsh
         run: ./probe/audit-read.ps1
-    if: always()
