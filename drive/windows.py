@@ -3,6 +3,7 @@ import os
 import pathlib
 import shutil
 import subprocess
+import sys
 import time
 
 HERE = pathlib.Path.cwd()
@@ -45,25 +46,33 @@ def set_aside(number):
     return f"yes | new program: {ended}, {child.stdout.read().strip().splitlines()[1:2]} | {left}"
 
 
-def in_job(*words):
+def in_job(flags, words):
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateJobObjectW.restype = ctypes.c_void_p
     job = ctypes.c_void_p(kernel.CreateJobObjectW(None, None))
     limits = (ctypes.c_byte * 144)()
-    ctypes.c_uint32.from_buffer(limits, 16).value = 0x2000
+    ctypes.c_uint32.from_buffer(limits, 16).value = flags
     kept = kernel.SetInformationJobObject(job, 9, limits, 144)
-    child = subprocess.Popen([str(PROGRAM), *words], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env={**os.environ, "ENDS": "stay"})
+    child = subprocess.Popen(words, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env={**os.environ, "ENDS": "stay"}, creationflags=0x4)
     joined = kernel.AssignProcessToJobObject(job, ctypes.c_void_p(int(child._handle)))
+    ctypes.WinDLL("ntdll").NtResumeProcess(ctypes.c_void_p(int(child._handle)))
     time.sleep(6)
+
+    def active():
+        counts = (ctypes.c_byte * 48)()
+        kernel.QueryInformationJobObject(job, 1, counts, 48, None)
+        return ctypes.c_uint32.from_buffer(counts, 40).value
+
+    before = active()
     begun = time.time()
-    closed = kernel.CloseHandle(job)
-    took = time.time() - begun
-    try:
-        child.wait(20)
-        ended = f"engine ended {time.time() - begun:.1f} s after the job closed"
-    except subprocess.TimeoutExpired:
-        ended = "engine still there 20 s after the job closed"
-    return f"{kept} {joined} {closed} | close took {took:.1f} s | {ended} | {running() or 'nothing runs'}"
+    kernel.TerminateJobObject(job, 1)
+    seen = []
+    for second in (0.5, 2, 10):
+        time.sleep(max(0, begun + second - time.time()))
+        seen.append(f"{second} s: {active()} active, engine {'there' if child.poll() is None else 'gone'}")
+    left = running() or "nothing runs"
+    kernel.CloseHandle(job)
+    return f"job {kept} {joined} | before the end: {before} active | {' | '.join(seen)} | {left}"
 
 
 def program(*words, limit=30, **env):
@@ -112,8 +121,12 @@ for ends in ("exit", "kill"):
     say("  after taskkill:", running() or "nothing runs", "| exe replaced:", replaced())
     say("  set aside as the setup does:", set_aside(1 if ends == "exit" else 2))
     answer()
-say("engine in a job:", in_job("engine", *silence("job")))
+say("engine and helper in a job:", in_job(0x2000, [str(PROGRAM), "engine", *silence("job")]))
+answer()
+say("helper that leaves the job:", in_job(0x2800, [sys.executable, "drive/leaves.py", "0x01000000", str(PROGRAM), "helper", *silence("away")]))
 say("  set aside as the setup does:", set_aside(3))
+answer()
+say("helper in a job of its own inside:", in_job(0x2000, [sys.executable, "drive/leaves.py", "0x0", str(PROGRAM), "helper", *silence("within")]))
 answer()
 child, ended = program("reads", *silence("reads"))
 say("engine that reads by itself:", ended, running() or "nothing runs", "| exe replaced:", replaced())
