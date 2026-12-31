@@ -1,7 +1,5 @@
-sudo apt-get install -y -q --no-install-recommends xvfb openbox x11-utils xauth xdotool >/dev/null
 bash .github/chrome-stable.sh
 export TREE="$PWD"
-X="xvfb-run -a"
 mkdir -p $RUNNER_TEMP/p
 cat > $RUNNER_TEMP/p/each-sign.ts <<"PROBE"
 // usage: each-sign <frame|page|tab|fresh> <never|late|usual> <part/of>   each event and each answer that the recorder uses, dropped or LATE ms late, while a document leaves with the token
@@ -396,91 +394,231 @@ await run(Effect.gen(function* () { const b = yield* started(yield* data);
       yield* Effect.ignore(page.evaluate(`navigator.serviceWorker.getRegistrations().then((all) => Promise.all(all.map((r) => r.unregister()))).then(() => 1)`)); yield* Effect.ignore(b.call("Target.closeTarget", { targetId: page.targetId }, undefined, Duration.seconds(1))); } }
 })); process.exit(0);
 PROBE
-e=0
-for v in address body; do timeout 600 $X bun $RUNNER_TEMP/p/worker-store.ts $v 9 || e=1; done
-timeout 300 $X bun $RUNNER_TEMP/p/worker-store.ts address 2 drop | grep SUM || e=1
-cat > "$RUNNER_TEMP/faults.py" <<"PROBE"
-import subprocess, pathlib, re, sys, os
-T=os.getcwd()
-B='packages/browser/authoring/'
-P,R,S,L,X='proofs.ts','recorder.ts','scope.ts','reported.ts','tabs.ts'
-C,O,G,M='compared.ts','posted.ts','letters.ts','marks.ts'
-F={
- 'a click that leaves the page keeps its bodies':(S,'    if (!successor) return close();\n','    if (!successor) return undefined;\n'),
- 'a worker of the page before is held':(S,'    workers.clear();\n',''),
- 'a session without a proof of its start counts as heard':(P,'!proof.hasStarted || !proof.hasEnded','!proof.hasEnded'),
- 'a session that is silent at the end counts as heard':(P,'!proof.hasStarted || !proof.hasEnded','!proof.hasStarted'),
- 'a session that left counts as heard':(P,' || proof.hasLeft || !isStill',' || !isStill'),
- 'the last document is not compared':(P,' || !isStillThere(proof)',''),
- 'a first answer after the start counts':(P,' || (hasBegun && !proof.wasPaused)',''),
- 'a second document of a new frame is not counted':(P,'      proof.goesOn = false;\n',''),
- 'a navigation that nobody ordered is not counted':(P,'if (!proof.goesOn) proof.hasLeft = true;','if (!proof.goesOn) proof.known = next.loaderId;'),
- 'a frame of the page before counts':(P,'      else proof.isOfPageBefore = true;\n',''),
- 'a navigation forgives a session that was never heard':(P,'if (proof.hasLeft && proof.hasStarted) proofs','if (proof.hasLeft) proofs'),
- 'a navigation forgives an earlier tab':(P,'session === page || proof.isApart','session === page'),
- 'a navigation forgives what is below an earlier tab':(P,'isApart: isApart || proofs.get(parent ?? "")?.isApart === true','isApart'),
- 'a refusal at the start counts as a start':(P,'{ hasStarted: false, hasLeft: true }','{ hasStarted: true }'),
- 'a worker that ran at its report may end':(P,' && proof.wasPaused && proof.hasStarted) proof.hasEnded',' && proof.hasStarted) proof.hasEnded'),
- 'a worker that was never heard may end':(P,' && proof.wasPaused && proof.hasStarted) proof.hasEnded = true',' && proof.wasPaused) Object.assign(proof, { hasStarted: true, hasEnded: true })'),
- 'a worker that crashed may end':(P,'isEnd && proof.frame','proof.frame'),
- 'a frame may end':(P,'isEnd && proof.frame === undefined && ','isEnd && '),
- 'what Chrome lists is not compared':(R,'missing = proofs.missing() + (Option.isSome(listed) ? ','missing = proofs.missing() + (Option.isSome(listed) ? 0 * '),
- 'a list that never comes is no loss':(R,'counts: tabs.knows }) : 1)','counts: tabs.knows }) : 0)'),
- 'a list that nobody can read is no loss':(L,'if (listed === undefined) return 1;','if (listed === undefined) return 0;'),
- 'a tab that is counted already counts twice':(L,' || counts(targetId)',''),
- 'a frame of another page in the list counts':(L,'      if (!isOwn(type, url, above)) continue;\n',''),
- 'a shared worker in the list is not counted':(L,'type === "shared_worker" || Object','Object'),
- 'a frame that ran before and is reported late is not counted':(R,'(other.wasPaused ? !answered.has(event.sessionId ?? "") : !proofs.isOfPageBefore(other.target))','other.wasPaused && !answered.has(event.sessionId ?? "")'),
- 'a page rendered before anybody opens it is not counted':(P,' + prerendered.size',''),
- 'a prerendered page counts for each of its states':(P,'({ pipelineId }) => prerendered.add(pipelineId)','({ pipelineId, status }) => prerendered.add(pipelineId + status)'),
- 'a prerendered page of another tab counts':(P,'"Preload.prerenderStatusUpdated" && proofs.has(event.sessionId ?? "")','"Preload.prerenderStatusUpdated"'),
- 'the running prerendered pages are not asked for':(R,'    yield* prerenders(session);\n',''),
- 'a navigation forgives a service worker':(S,'isApart: targetInfo.type === "service_worker"','isApart: false'),
- 'a service worker in the list is not counted':(L,'return origin !== undefined && origins.has(origin);','return false;'),
- 'the service worker of an extension counts':(L,'web.test(url) ? URL.parse(url)?.origin : undefined','URL.parse(url)?.origin'),
- 'the start does not wait for the sessions':(R,'proofs.awaits()','false'),
- 'the page before a navigation keeps its bodies':(R,'observe === undefined || isBefore(hop)','observe === undefined'),
- 'a silent session is waited for twice':(R,'silent.has(of) ? Duration.zero : lastAnswer','lastAnswer'),
- 'a closed recording that keeps its content':(R,'missed > 0 ? undefined : yield* established','yield* established'),
- 'a tab that the page opens is not counted':(X,'if (hasBegun && isOpened(info.targetId)) created += 1;',''),
- 'a tab that the page asks for is not counted':(X,'asked += 1;','asked += 0;'),
- 'a tab without an opener is not counted':(X,' || (event.method === "Page.frameRequestedNavigation" && Option.isSome(Requested(event.params)))',''),
- 'a tab of another page counts':(X,'opener !== undefined && (opener === page || isOpened(opener))','opener !== undefined'),
- 'a new shared worker is not counted':(X,'if (hasBegun) started += 1;',''),
- 'a running shared worker is not heard':(X,'...[...shared].map((targetId) => ({ targetId, isTab: false }))',''),
- 'a body that Chrome does not hand over is no loss':(R,'missing + posted.missing() + tabs','missing + tabs'),
- 'a body is not asked for':(R,'const read = scope.hears(event) ? posted.see(event) : undefined;','const read = undefined;'),
- 'a body in Base64 is not decoded':(O,'base64Encoded ? Buffer.from(postData, "base64").toString() : postData','postData'),
- 'an answer that nobody can read is no loss':(O,'        Effect.flatMap(Answer),\n','        Effect.flatMap((answer) => Effect.orElseSucceed(Answer(answer), () => ({ postData: "" }))),\n'),
- 'the body of a form is asked for once':(O,'isDocument && _tag === "Refused"','false'),
- 'the address of a download is not learnt':(C,'      case "Page.downloadWillBegin":\n',''),
- 'a socket message in bytes is not read':(C,'Schema.Literals([1, 2])','Schema.Literals([1])'),
- 'the bytes of a socket message stay encoded':(C,'opcode === 2 ? Buffer.from(payloadData, "base64").toString() : payloadData','payloadData'),
- 'a basic scheme is not opened':(C,'if (!/^basic\\s/iu.test(value)) continue;','continue;'),
- 'the user of a basic scheme is not learnt':(C,'[pair.slice(0, Math.max(at, 0)), pair.slice(at + 1)]','[pair.slice(at + 1)]'),
- 'the worker of the page before counts again':(P,'if (proof.target !== undefined) targetsBefore.add(proof.target);',''),
- 'each running worker counts as one of the page before':(P,'isOfPageBefore: (target) => targetsBefore.has(target)','isOfPageBefore: () => targetsBefore.size > 0'),
- 'random letters stay':(M,'isScattered(run.replace(/\\d+/gu, "")) || ',''),
- 'random letters without a digit stay':(M,' || isScattered(run))) return [];',')) return [];'),
- 'letters that turn between large and small stay':(G,'run.length < lettersPerTurn * turnsIn(run) || ',''),
- 'pairs of letters are not looked at':(G,' || usualIn(run) < usual',''),
- 'a change to a capital letter counts as an unusual pair':(G,'if (/[a-z]/u.test(first) && /[A-Z]/u.test(second)) continue;',''),
-}
-bad=0
-part,of=map(int,(sys.argv[1] if len(sys.argv)>1 else '1/1').split('/'))
-for k,(n,(f,a,b)) in enumerate(F.items()):
-    if k%of!=part-1: continue
-    p=pathlib.Path(T,B,f); s=p.read_text()
-    if s.count(a)!=1: print('ODD',n,s.count(a),flush=True); bad+=1; continue
-    if '--check' in sys.argv: continue
-    try:
-        p.write_text(s.replace(a,b))
-        o=subprocess.run(['bun','test','--timeout','4000','./packages/browser/authoring/recorder.test.ts','./packages/browser/authoring/letters.test.ts','./packages/browser/authoring/marks.test.ts'],cwd=T,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,stdin=subprocess.DEVNULL).stdout
-    finally: p.write_text(s)
-    x=re.findall(r'^\(fail\) (.*?) \[',o,re.M)
-    bad+=not x
-    print('RED  ' if x else 'GREEN',n,'|',len(x),'|',(x or [''])[0][-120:],flush=True)
-sys.exit(bad>0)
+cat > $RUNNER_TEMP/p/uses-form.ts <<"PROBE"
+// usage: uses <list|all|n,n> [rounds]   the page stays and reads {"note": token}, then uses the token in one way. Is the use heard, or the recording lost?
+// LEAK = the site got the token during the recording, it stands in clear, the recording does not read lost
+const T = process.env["TREE"]!;
+const { Effect, Duration, PubSub }: any = await import(Bun.resolveSync("effect", `${T}/packages/browser`));
+const { run, opened, started, data }: any = await import(`${T}/packages/browser/test/chrome.ts`);
+const { record, makeMarks }: any = await import(`${T}/packages/browser/authoring/recorder.ts`);
+const { memoryCustodian }: any = await import(Bun.resolveSync("@ownmcp.dev/core/redact", `${T}/packages/browser`));
+const got = new Set<string>(); const at = new Map<string, number>(); let current = ""; let plain = "";
+const saw = (text: string) => { if (current !== "" && (text.includes(current) || text.includes(plain))) { if (!got.has(current)) at.set(current, Date.now()); got.add(current); } };
+const kind = (type: string, text: string, more = {}) => new Response(text, { headers: { "content-type": type, "cache-control": "no-store", ...more } });
+const other = `const use = (t) => fetch("/used", { headers: { authorization: "Bearer " + t } }); new BroadcastChannel("t").onmessage = ({ data }) => use(data); addEventListener("storage", (e) => e.key === "session" && use(e.newValue));`;
+const server = Bun.serve({ port: 0, hostname: "0.0.0.0", idleTimeout: 60, websocket: { message: (_ws, m) => saw(typeof m === "string" ? m : new TextDecoder("latin1").decode(m)) }, fetch: async (r, self) => {
+  const url = new URL(r.url);
+  if (url.pathname === "/t") return Response.json({ note: url.searchParams.get("t") });
+  if (url.pathname === "/ws") { saw(JSON.stringify([...r.headers])); return self.upgrade(r, { headers: r.headers.get("sec-websocket-protocol") ? { "sec-websocket-protocol": r.headers.get("sec-websocket-protocol")!.split(",")[0]! } : {} }) ? undefined : new Response("no", { status: 400 }); }
+  if (url.pathname === "/reads") return kind("text/html", `<!doctype html><title>Reads</title><script>fetch("/used", { headers: { authorization: "Bearer " + localStorage.getItem("session") } })</script>`);
+  const body = r.method === "GET" ? "" : await r.arrayBuffer().then((x) => { const u = new Uint8Array(x); const text = new TextDecoder("latin1").decode(u[0] === 0x1f && u[1] === 0x8b ? Bun.gunzipSync(u) : u); return text.startsWith("data=") ? atob(new URLSearchParams(text).get("data")!) : text; });
+  saw(decodeURIComponent(url.search) + JSON.stringify([...r.headers].filter(([n]) => n !== "referer").map(([n, v]) => n === "authorization" && v.startsWith("Basic ") ? atob(v.slice(6)) : v)) + body);
+  if (url.pathname === "/file") return kind("text/csv", "a,b", { "content-disposition": "attachment; filename=a.csv" });
+  if (url.pathname.endsWith(".js")) return kind("text/javascript", "globalThis.x = 1;");
+  if (url.pathname === "/other") return kind("text/html", `<!doctype html><title>Other</title><script>${other}</script>`);
+  if (url.pathname === "/popup") return kind("text/html", `<!doctype html><title>Popup</title><h1>x</h1>`);
+  if (url.pathname === "/icon") return kind("image/svg+xml", `<svg xmlns="http://www.w3.org/2000/svg"/>`);
+  if (url.pathname === "/used") return new Response("ok");
+  return kind("text/html", `<!doctype html><title>Own</title><h1>Own</h1><script>${url.pathname === "/opens" ? other : ""}</script>`);
+} });
+const origin = `http://127.0.0.1:${server.port}`, away = `http://localhost:${server.port}`;
+const json = `JSON.stringify({ token: t })`;
+const ways: Record<string, any> = {
+  "control: nobody uses it": ``,
+  "control: fetch, JSON text": `fetch("/used", { method: "POST", body: ${json} })`,
+  "control: beacon, JSON text": `navigator.sendBeacon("/used", ${json})`,
+  "beacon, JSON in a Blob": `navigator.sendBeacon("/used", new Blob([${json}], { type: "application/json" }))`,
+  "fetch, JSON in a Blob": `fetch("/used", { method: "POST", body: new Blob([${json}], { type: "application/json" }) })`,
+  "fetch, JSON as bytes": `fetch("/used", { method: "POST", body: new TextEncoder().encode(${json}) })`,
+  "fetch, form data": `const f = new FormData(); f.set("token", t); fetch("/used", { method: "POST", body: f })`,
+  "fetch, form data with a file": `const f = new FormData(); f.set("token", t); f.set("file", new File(["a"], "a.txt")); fetch("/used", { method: "POST", body: f })`,
+  "XHR, form data with a file": `const f = new FormData(); f.set("token", t); f.set("file", new File(["a"], "a.txt")); const x = new XMLHttpRequest(); x.open("POST", "/used"); x.send(f)`,
+  "fetch, text of 3 MiB": `fetch("/used", { method: "POST", body: JSON.stringify({ token: t, more: "a ".repeat(1536 * 1024) }) })`,
+  "fetch, basic authorization": `fetch("/used", { headers: { authorization: "Basic " + btoa("me:" + t) } })`,
+  "socket, text": `const s = new WebSocket("${origin.replace("http", "ws")}/ws"); s.onopen = () => s.send(${json})`,
+  "socket, bytes": `const s = new WebSocket("${origin.replace("http", "ws")}/ws"); s.onopen = () => s.send(new TextEncoder().encode(${json}))`,
+  "socket, protocol": `new WebSocket("${origin.replace("http", "ws")}/ws", ["bearer", t])`,
+  "download link": `const a = document.createElement("a"); a.href = "/file?token=" + t; a.download = "a.csv"; document.body.append(a); a.click()`,
+  "address of a download": `location.href = "/file?token=" + t`,
+  "frame that downloads": `const a = document.createElement("iframe"); a.src = "/file?token=" + t; document.body.append(a)`,
+  "form that downloads": `const o = document.createElement("form"); o.method = "post"; o.action = "/file"; o.innerHTML = '<input name="token">'; o.elements[0].value = t; document.body.append(o); o.submit()`,
+  "form into a new near frame": `const n = document.createElement("iframe"); n.name = "in"; document.body.append(n); const o = document.createElement("form"); o.method = "post"; o.target = "in"; o.action = "/popup"; o.innerHTML = '<input name="token">'; o.elements[0].value = t; document.body.append(o); o.submit()`,
+  "form into a new far frame": `const n = document.createElement("iframe"); n.name = "in"; document.body.append(n); const o = document.createElement("form"); o.method = "post"; o.target = "in"; o.action = "${away}/popup"; o.innerHTML = '<input name="token">'; o.elements[0].value = t; document.body.append(o); o.submit()`,
+  "new far frame, address": `const n = document.createElement("iframe"); n.src = "${away}/popup?token=" + t; document.body.append(n)`,
+  "fetchLater": `fetchLater("/used", { method: "POST", headers: { authorization: "Bearer " + t }, activateAfter: 0 })`,
+  "fetchLater, address": `fetchLater("/used?token=" + t, { activateAfter: 0 })`,
+  "prefetch rules": `document.head.append(Object.assign(document.createElement("script"), { type: "speculationrules", textContent: JSON.stringify({ prefetch: [{ urls: ["/popup?token=" + t], eagerness: "immediate" }] }) }))`,
+  "prefetch link": `document.head.append(Object.assign(document.createElement("link"), { rel: "prefetch", href: "/popup?token=" + t }))`,
+  "icon": `document.head.append(Object.assign(document.createElement("link"), { rel: "icon", href: "/icon?token=" + t }))`,
+  "ping of a link": `const a = document.createElement("a"); a.href = "#x"; a.ping = "/used?token=" + t; document.body.append(a); a.click()`,
+  "worker, address": `new Worker("/w.js?token=" + t)`,
+  "service worker, address": `navigator.serviceWorker.register("/s.js?token=" + t, { scope: "/s" + Math.random() })`,
+  "worklet, address": `new OfflineAudioContext(1, 1, 44100).audioWorklet.addModule("/a.js?token=" + t)`,
+  "video": `const v = document.createElement("video"); v.src = "/file?token=" + t; document.body.append(v)`,
+  "event source": `new EventSource("/used?token=" + t)`,
+  "beacon, JSON packed with gzip": `new Response(new Blob([${json}]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer().then((x) => navigator.sendBeacon("/used", x))`,
+  "form data, JSON in base64": `fetch("/used", { method: "POST", body: new URLSearchParams({ data: btoa(${json}) }) })`,
+  "form with a file field into a frame": `const n = document.createElement("iframe"); n.name = "in"; document.body.append(n); const o = document.createElement("form"); o.method = "post"; o.enctype = "multipart/form-data"; o.target = "in"; o.action = "/popup"; o.innerHTML = '<input name="token"><input type="file" name="file">'; o.elements[0].value = t; const d = new DataTransfer(); d.items.add(new File(["a"], "a.txt")); o.elements[1].files = d.files; document.body.append(o); o.submit()`,
+  "manifest": `document.head.append(Object.assign(document.createElement("link"), { rel: "manifest", href: "/m.js?token=" + t }))`,
+  "script of a worker, imported": `new Worker(URL.createObjectURL(new Blob(["importScripts('${origin}/w.js?token=" + t + "')"])))`,
+  "a tab of the person that opens during it": { late: "/reads", act: `localStorage.setItem("session", t)` },
+  "WebTransport, address": `try { const w = new WebTransport("https://127.0.0.1:${server.port}/used?token=" + t); w.ready.catch(() => 0); w.closed.catch(() => 0); } catch (e) { console.log(e); }`,
+  "background fetch": `(async () => { await navigator.serviceWorker.register("/s.js"); const r = await navigator.serviceWorker.ready; await r.backgroundFetch.fetch("x" + Math.random(), [new Request("/used", { headers: { authorization: "Bearer " + t } })], { title: "x" }); })().catch((e) => { document.title = String(e); })`,
+  "a tab that a closed tab of the page opened": { tab: "grandchild", act: `new BroadcastChannel("t").postMessage(t)` },
+  "another tab, a channel": { tab: "other", act: `new BroadcastChannel("t").postMessage(t)` },
+  "another tab, the storage": { tab: "other", act: `localStorage.setItem("session", t)` },
+  "the tab that opened this one": { tab: "opener", act: `new BroadcastChannel("t").postMessage(t)` },
+};
+const names = Object.keys(ways); const asked = process.argv[2] ?? "all"; if (asked === "list") { names.forEach((n, i) => console.log(i, n)); process.exit(0); }
+// FORM (env): words (default) or letters, 32 letters of both cases
+const letters = () => Array.from({ length: 32 }, () => "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ"[Math.floor(Math.random() * 50)]).join("");
+const words = ["amber","birch","cobalt","dune","ember","fjord","grove","harbor","island","juniper","kelp","lagoon","meadow","north","orchid","pebble"]; const word = () => words[Math.floor(Math.random() * words.length)];
+await run(Effect.gen(function* () {
+  const b = yield* started(yield* data); const first = new Set(((yield* b.call("Target.getTargets", {})) as any).targetInfos.map((x: any) => x.targetId));
+  for (const name of asked === "all" ? names : asked.split(",").map((n) => names[Number(n)]!)) for (let i = 0; i < Number(process.argv[3] ?? 1); i += 1) yield* Effect.gen(function* () {
+    const way = typeof ways[name] === "string" ? { act: ways[name] } : ways[name]; const token = process.env["FORM"] === "hex" ? [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("") : process.env["FORM"] === "uuid" ? crypto.randomUUID() : process.env["FORM"] === "mixed" ? Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"[b % 62]).join("") : process.env["FORM"] === "digits" ? Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => String(b % 10)).join("") : process.env["FORM"] === "letters" ? letters() : `${word()}-${word()}-${word()}-${word()}`; plain = token; current = token; 
+    let page: any; const tabAt = (path: string) => Effect.gen(function* () { const { targetId }: any = yield* b.call("Target.createTarget", { url: origin + path }); const { sessionId }: any = yield* b.call("Target.attachToTarget", { targetId, flatten: true }); yield* Effect.sleep(Duration.millis(500)); return { targetId, sessionId }; });
+    if (way.tab === "opener") {
+      const parent = yield* tabAt("/opens"); yield* b.call("Runtime.evaluate", { expression: `window.open("/popup", "p", "width=300,height=300"); 1`, userGesture: true }, parent.sessionId); yield* Effect.sleep(Duration.millis(700));
+      const { targetInfos }: any = yield* b.call("Target.getTargets", {}); const { targetId } = targetInfos.find((x: any) => x.url.endsWith("/popup")); const { sessionId }: any = yield* b.call("Target.attachToTarget", { targetId, flatten: true }); page = { targetId, sessionId };
+    } else if (way.tab === "grandchild") {
+      page = yield* opened(b, origin); const opens = (of: string, path: string) => Effect.gen(function* () { yield* b.call("Runtime.evaluate", { expression: `window.open("${path}"); 1`, userGesture: true }, of); yield* Effect.sleep(Duration.millis(600)); const { targetInfos }: any = yield* b.call("Target.getTargets", {}); const { targetId } = targetInfos.find((x: any) => x.url.endsWith(path)); return { targetId, sessionId: ((yield* b.call("Target.attachToTarget", { targetId, flatten: true })) as any).sessionId }; });
+      const child: any = yield* opens(page.sessionId, "/popup"); yield* opens(child.sessionId, "/other"); yield* b.call("Target.closeTarget", { targetId: child.targetId }); yield* Effect.sleep(Duration.millis(300));
+    } else { if (way.tab === "other") yield* tabAt("/other"); page = yield* opened(b, origin); }
+    const all = yield* b.events;
+    const { requests, receipt, ended } = yield* Effect.scoped(Effect.gen(function* () {
+      const requests: Array<any> = [];
+      const recorder = yield* record({ generation: b, target: page.targetId, navigates: false, typed: [], required: ["accounts"], custodians: Effect.succeed([memoryCustodian("accounts", [])]), marks: makeMarks("s"), sink: { request: (o: any) => Effect.sync(() => void requests.push(o)), observed: () => Effect.void, stopped: Effect.never } });
+      const startedAt = Date.now();
+      const { exceptionDetails }: any = yield* b.call("Runtime.evaluate", { expression: `fetch("/t?t=${token}").then((r) => r.json()).then(({ note: t }) => { ${way.act}; return 1; })`, awaitPromise: true, userGesture: true }, page.sessionId); if (exceptionDetails) console.log("  threw", JSON.stringify(exceptionDetails.exception?.description ?? exceptionDetails).slice(0, 200));
+      if (way.late) yield* tabAt(way.late);
+      yield* Effect.sleep(Duration.millis(1500)); const ended = Date.now();
+      return { requests, receipt: yield* recorder.end({ startedAt, listeners: [] }), ended };
+    }));
+    const events = [...(yield* PubSub.takeUpTo(all, Number.POSITIVE_INFINITY)) as any]; if (process.env["SHOW"]) console.log("  token", token, "plain", ((yield* Effect.promise(() => import(`${T}/packages/browser/authoring/plain.ts`))) as any).isPlain(token), "handshake", JSON.stringify(events.filter((e: any) => /webSocketWill/.test(e.method)).map((e: any) => e.params.request.headers["Sec-WebSocket-Protocol"]))); const named = new Set(events.filter((e: any) => JSON.stringify(e.params ?? {}).includes(token) && !JSON.stringify(e.params).includes("/t?t=")).map((e: any) => e.method));
+    const clear = JSON.stringify(requests.filter((q: any) => q.received?.state === "complete" && q.received.text.startsWith(`{"note"`))).includes(token); const during = got.has(token) && at.get(token)! < ended; const has = events.some((e: any) => e.params?.request?.hasPostData && e.params.request.postData === undefined);
+    console.log(`${during && clear && receipt.closed !== "lost" ? "LEAK" : "ok  "} ${name} | site ${got.has(token) ? (during ? "during" : "after") : "never"} | ${receipt.closed} ${receipt.unheard} | clear ${clear} | states ${requests.map((q: any) => q.sent.state).join(",")} | events: ${[...named].join(",") || "none"}${has ? " | hasPostData without postData" : ""}`);
+    current = "";
+    const { targetInfos }: any = yield* b.call("Target.getTargets", {}); yield* Effect.forEach(targetInfos.filter((x: any) => x.type === "page" && !first.has(x.targetId)), (x: any) => Effect.ignore(b.call("Target.closeTarget", { targetId: x.targetId })), { discard: true });
+  }).pipe(Effect.catchCause((c: any) => Effect.sync(() => console.log(`${name} | probe failed ${String(JSON.stringify(c)).slice(0, 400)}`))));
+})); process.exit(0);
 PROBE
-python3 -I "$RUNNER_TEMP/faults.py" || e=1
+cat > $RUNNER_TEMP/p/ordinary.ts <<"PROBE"
+// usage: ordinary <rounds> [scene part]   pages that nothing leaves, and a navigate action from pages with parts: does it read lost, how long does the end take?
+const T = process.env["TREE"]!; const { Effect, Duration, PubSub }: any = await import(Bun.resolveSync("effect", `${T}/packages/browser`));
+const { run, opened, started, data }: any = await import(`${T}/packages/browser/test/chrome.ts`); const { record, makeMarks }: any = await import(`${T}/packages/browser/authoring/recorder.ts`);
+const { memoryCustodian }: any = await import(Bun.resolveSync("@ownmcp.dev/core/redact", `${T}/packages/browser`));
+const server = Bun.serve({ port: 0, hostname: "0.0.0.0", idleTimeout: 60, fetch: (r) => { const u = new URL(r.url); const js = { headers: { "content-type": "text/javascript" } };
+  if (u.pathname === "/w.js") return new Response(`onmessage = ({ data }) => postMessage(data);`, js); if (u.pathname === "/outer.js") return new Response(`const w = new Worker("/w.js"); onmessage = ({ data }) => w.postMessage(data); w.onmessage = ({ data }) => postMessage(data);`, js); if (u.pathname === "/sw.js") return new Response(`onfetch = () => {}; oninstall = () => skipWaiting(); onactivate = (e) => e.waitUntil(clients.claim());`, js);
+  if (u.pathname === "/t") return Response.json({ a: 1 }); return new Response(`<!doctype html><title>x</title><h1>x</h1>`, { headers: { "content-type": "text/html" } }); } });
+const origin = `http://127.0.0.1:${server.port}`, away = `http://localhost:${server.port}`; const far = `new Promise((r) => { const f = document.createElement("iframe"); f.src = "${away}/x"; f.onload = () => r(1); document.body.append(f); })`;
+const starts = (path: string) => `new Promise((r) => { globalThis.w = new Worker("${path}"); w.onmessage = () => r(1); w.postMessage(1); })`; const sw = `navigator.serviceWorker.register("/sw.js").then(() => navigator.serviceWorker.ready).then(() => 1)`;
+const scenes: Record<string, { before?: string; act?: string; to?: string; other?: boolean }> = {
+  "nothing": {}, "a worker": { before: starts("/w.js") }, "a worker with a worker": { before: starts("/outer.js") }, "a new worker that the page ends": { act: `${starts("/w.js")}.then(() => w.terminate())` }, "a new worker with a worker that the page ends": { act: `${starts("/outer.js")}.then(() => w.terminate())` },
+  "a worker from before that the page ends": { before: starts("/w.js"), act: `w.terminate()` }, "three far frames": { before: `Promise.all([${far}, ${far}, ${far}]).then(() => 1)` }, "a new far frame": { act: far }, "a service worker": { before: sw }, "another tab with a service worker": { before: sw, other: true },
+  "navigate, nothing": { to: "/next" }, "navigate, a worker": { before: starts("/w.js"), to: "/next" }, "navigate, a worker with a worker": { before: starts("/outer.js"), to: "/next" }, "navigate, a far frame": { before: far, to: "/next" }, "navigate, a service worker": { before: sw, to: "/next" }, "navigate, to a part of the page": { to: "/#part" }, "navigate back into the cache": { before: `history.length`, to: "/next" },
+};
+await run(Effect.gen(function* () { const b = yield* started(yield* data);
+  for (const [name, { before, act, to, other }] of Object.entries(scenes)) { if (!name.includes(process.argv[3] ?? "")) continue; const out: Array<string> = [];
+    for (let i = 0; i < Number(process.argv[2] ?? 3); i += 1) { const p: any = yield* opened(b, origin); if (before) yield* p.evaluate(before); const more: any = other ? yield* opened(b, origin) : undefined; yield* Effect.sleep(Duration.millis(100));
+      const { receipt, took, begun } = yield* Effect.scoped(Effect.gen(function* () { const since = performance.now(); const recorder = yield* record({ generation: b, target: p.targetId, navigates: to !== undefined, typed: [], required: ["accounts"], custodians: Effect.succeed([memoryCustodian("accounts", [])]), marks: makeMarks("s"), sink: { request: () => Effect.void, observed: () => Effect.void, stopped: Effect.never } }); const begun = Math.round(performance.now() - since);
+        const startedAt = Date.now(); if (to) yield* b.call("Page.navigate", { url: origin + to }, p.sessionId); else yield* b.call("Runtime.evaluate", { expression: `fetch("/t").then((r) => r.json()).then(() => ${act ?? "1"}).then(() => 1)`, awaitPromise: true, userGesture: true }, p.sessionId); yield* Effect.sleep(Duration.millis(400)); const from = performance.now(); const receipt = yield* recorder.end({ startedAt, listeners: [] }); return { receipt, begun, took: Math.round(performance.now() - from) }; }));
+      out.push(`${receipt.closed} ${receipt.unheard} (${begun}+${took} ms)`); yield* Effect.ignore(p.evaluate(`navigator.serviceWorker.getRegistrations().then((all) => Promise.all(all.map((r) => r.unregister()))).then(() => 1)`)); for (const { targetId } of [p, ...(more ? [more] : [])]) yield* Effect.ignore(b.call("Target.closeTarget", { targetId }, undefined, Duration.seconds(1))); }
+    console.log(`${out.some((o) => o.startsWith("lost")) ? "LOST" : "ok  "} ${name} | ${out.join(" | ")}`); }
+})).catch((e: any) => console.log("probe failed", String(e).slice(0, 600))); process.exit(0);
+PROBE
+cat > $RUNNER_TEMP/p/desknav.ts <<"PROBE"
+// usage: desknav <rounds>   navigate actions through the real runner into the real store
+const T = process.env["TREE"] ?? "/home/t3/Code/ownmcp.worktrees/review-on-frame"; const { Effect, Option, Duration }: any = await import(Bun.resolveSync("effect", `${T}/packages/browser`));
+const { data, opened, run, started }: any = await import(`${T}/packages/browser/test/chrome.ts`); const { seated, told }: any = await import(`${T}/packages/browser/test/author.ts`); let token = ""; let used = 0;
+const html = (t: string) => new Response(`<!doctype html><title>x</title><h1>x</h1><script>${t}</script>`, { headers: { "content-type": "text/html" } });
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => { const u = new URL(r.url); if (u.pathname === "/used") { if (r.headers.get("authorization") === `Bearer ${token}`) used += 1; return new Response("ok"); } if (u.pathname === "/t") return Response.json({ note: token }); if (u.pathname === "/w.js") return new Response(`onmessage = ({ data }) => postMessage(data);`, { headers: { "content-type": "text/javascript" } });
+  if (u.pathname === "/uses") return html(`fetch("/t").then((r) => r.json()).then(({ note }) => addEventListener("pagehide", () => fetch("/used", { method: "POST", keepalive: true, headers: { authorization: "Bearer " + note } })));`); if (u.pathname === "/works") return html(`const w = new Worker("/w.js"); w.postMessage(1);`); if (u.pathname === "/after") return html(`fetch("/t");`); return html(""); } });
+const origin = `http://127.0.0.1:${server.port}`; const words = ["amber","birch","cobalt","dune","ember","fjord","grove","harbor","island","juniper","kelp"]; const word = () => words[Math.floor(Math.random() * words.length)];
+await run(Effect.gen(function* () { const b = yield* started(yield* data);
+  for (const from of ["/nothing", "/uses", "/works"]) for (let n = 0; n < Number(process.argv[2] ?? 2); n += 1) { token = `${word()}-${word()}-${word()}-${word()}`; used = 0; const page = yield* opened(b, origin); yield* page.evaluate(`location.href = "${from}"; 1`); yield* page.until(`location.pathname === "${from}" && document.readyState === "complete"`); yield* Effect.sleep(Duration.millis(300));
+    yield* seated({ generation: b, current: Effect.succeed(Option.some(b)), target: page.targetId, origin }, { root: yield* data }, (post: any) => Effect.gen(function* () { const r: any = yield* told((yield* post.runner())({ action: "navigate", after: post.session, address: `${origin}/after` })); const entries: any = r.capture ? yield* post.entries(r.capture.id) : []; const clear = JSON.stringify(entries).includes(token);
+      console.log(`${used > 0 && clear && r.capture?.disposition === "complete" ? "LEAK" : "ok  "} from ${from} | ${r.outcome ?? JSON.stringify(r)} | receipt ${r.capture?.disposition} unheard ${r.capture?.holds?.unheard} | store closed=${entries.find((e: any) => e.kind === "observed")?.detail?.closed} | site ${used} x | in clear in the store ${clear}`); })); yield* Effect.ignore(b.call("Target.closeTarget", { targetId: page.targetId }, undefined, Duration.seconds(1))); }
+})).catch((e: any) => console.log("probe failed", String(e).slice(0, 600))); process.exit(0);
+PROBE
+cat > $RUNNER_TEMP/p/store.ts <<"PROBE"
+// KILL (env) ms: Chrome gets SIGKILL so long after the click began
+// usage: store [rounds]   a click through the real runner into the real store; the page stays and its handler uses the token in one way
+const T = process.env["TREE"] ?? "/home/t3/Code/ownmcp.worktrees/review-on-frame";
+const { Effect, Option, Duration }: any = await import(Bun.resolveSync("effect", `${T}/packages/browser`));
+const { data, opened, run, started }: any = await import(`${T}/packages/browser/test/chrome.ts`); const { seated, told }: any = await import(`${T}/packages/browser/test/author.ts`);
+let token = ""; let used = 0;
+const ways: Record<string, string> = {
+  "control: JSON text": `navigator.sendBeacon("/used", JSON.stringify({ token: t }))`,
+  "beacon, JSON in a Blob": `navigator.sendBeacon("/used", new Blob([JSON.stringify({ token: t })], { type: "application/json" }))`,
+  "form data with a file": `const f = new FormData(); f.set("token", t); f.set("file", new File(["a"], "a.txt")); fetch("/used", { method: "POST", body: f })`,
+  "download link": `const a = document.createElement("a"); a.href = "/file?token=" + t; a.download = "a.csv"; document.body.append(a); a.click()`,
+  "another tab, the storage": `localStorage.setItem("session", t)`,
+  "socket, bytes": `const s = new WebSocket("ws://" + location.host + "/ws"); s.onopen = () => s.send(new TextEncoder().encode(JSON.stringify({ token: t })))`,
+  "a message of 17 MiB, then a use": `const s = new WebSocket("ws://" + location.host + "/ws"); s.onopen = () => { s.send("a".repeat(17 * 1024 * 1024)); navigator.sendBeacon("/used", JSON.stringify({ token: t })); }`,
+  "an address of 17 MiB, then a use": `fetch("data:text/plain," + "a".repeat(17 * 1024 * 1024)).catch(() => 0); navigator.sendBeacon("/used", JSON.stringify({ token: t }))`,
+  "basic authorization": `fetch("/used", { headers: { authorization: "Basic " + btoa("me:" + t) } })`,
+  "a worker named with 17 MiB, then a use": `new Worker("/w.js", { name: "a".repeat(17 * 1024 * 1024) }); fetch("/used", { headers: { authorization: "Bearer " + t } })`,
+  "a shared worker named with 17 MiB, then a use": `new SharedWorker("/w.js", { name: "a".repeat(17 * 1024 * 1024) }); fetch("/used", { headers: { authorization: "Bearer " + t } })`,
+};
+const names = Object.keys(ways); const only = process.argv[3];
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", websocket: { maxPayloadLength: 64 * 1024 * 1024, message: (_w, m) => { if (new TextDecoder().decode(m as any).includes(token)) used += 1; } }, fetch: async (r, self) => {
+  const u = new URL(r.url); if (u.pathname === "/ws") return self.upgrade(r) ? undefined : new Response("no"); if (u.pathname === "/t") return Response.json({ note: token });
+  const a = r.headers.get("authorization") ?? ""; if ((u.search + (a.startsWith("Basic ") ? atob(a.slice(6)) : a) + (r.method === "POST" ? await r.text() : "")).includes(token)) used += 1;
+  if (u.pathname === "/file") return new Response("a,b", { headers: { "content-disposition": "attachment; filename=a.csv" } }); if (u.pathname === "/used") return new Response("ok");
+  if (u.pathname === "/other") return new Response(`<!doctype html><title>Other</title><script>addEventListener("storage", (e) => fetch("/used", { headers: { authorization: "Bearer " + e.newValue } }))</script>`, { headers: { "content-type": "text/html" } });
+  return new Response(`<!doctype html><title>Own</title><button id="save">Save</button><script>document.querySelector("#save").addEventListener("click", async () => { const { note: t } = await (await fetch("/t")).json(); switch (location.hash.slice(1)) { ${names.map((n, i) => `case "${i}": { ${ways[n]}; break; }`).join("\n")} } });</script>`, { headers: { "content-type": "text/html" } });
+} });
+const origin = `http://127.0.0.1:${server.port}`; const words = ["amber","birch","cobalt","dune","ember","fjord","grove","harbor","island","juniper","kelp"]; const word = () => words[Math.floor(Math.random() * words.length)];
+await run(Effect.gen(function* () { const b = yield* started(yield* data); yield* b.call("Target.createTarget", { url: `${origin}/other` });
+  for (const [i, name] of names.entries()) if (only === undefined || only === String(i)) for (let n = 0; n < Number(process.argv[2] ?? 1); n += 1) { token = `${word()}-${word()}-${word()}-${word()}`; used = 0; const page = yield* opened(b, origin); yield* page.evaluate(`location.hash = "${i}"; 1`);
+    const tab = { generation: b, current: Effect.succeed(Option.some(b)), target: page.targetId, origin };
+    yield* seated(tab, { root: yield* data }, (post: any) => Effect.gen(function* () {
+      if (process.env["KILL"]) { const { processInfo }: any = yield* b.call("SystemInfo.getProcessInfo"); const { id } = processInfo.find((x: any) => x.type === "browser"); setTimeout(() => process.kill(id, "SIGKILL"), Number(process.env["KILL"])); }
+      const r: any = yield* told((yield* post.runner())({ action: "click", after: post.session, target: { selector: "#save" } })); const entries: any = r.capture ? yield* post.entries(r.capture.id) : [];
+      const text = JSON.stringify(entries); console.log(`${used > 0 && text.includes(token) && r.capture?.disposition === "complete" ? "LEAK" : "ok  "} ${name} | click ${r.outcome ?? JSON.stringify(r)} | receipt ${r.capture?.disposition} unheard ${r.capture?.holds?.unheard} | store closed=${entries.find((e: any) => e.kind === "observed")?.detail?.closed} | site ${used} x | in clear in the store ${text.includes(token)}`); }));
+    yield* Effect.ignore(b.call("Target.closeTarget", { targetId: page.targetId }, undefined, Duration.seconds(1))); }
+})).catch((e: any) => console.log("probe failed", String(e).slice(0, 600))); process.exit(0);
+PROBE
+cat > $RUNNER_TEMP/p/nav.ts <<"PROBE"
+// usage: nav <rounds> [scene part]   a navigate action. Scenes: the page before uses the token as it leaves and the new page reads the same token; a busy new page with a far frame that then moves on
+const T = process.env["TREE"]!; const { Effect, Duration, PubSub }: any = await import(Bun.resolveSync("effect", `${T}/packages/browser`));
+const { run, opened, started, data }: any = await import(`${T}/packages/browser/test/chrome.ts`); const { record, makeMarks }: any = await import(`${T}/packages/browser/authoring/recorder.ts`);
+const { memoryCustodian }: any = await import(Bun.resolveSync("@ownmcp.dev/core/redact", `${T}/packages/browser`));
+let token = ""; let used = 0; const html = (t: string) => new Response(`<!doctype html><title>x</title>${t}`, { headers: { "content-type": "text/html", "cache-control": "no-store" } });
+const leaves = `const go = (t) => fetch("/used", { method: "POST", keepalive: true, headers: { authorization: "Bearer " + t } });`;
+const spin = (ms: number) => `{ const b = performance.now(); while (performance.now() - b < ${ms}); }`;
+const server = Bun.serve({ port: 0, hostname: "0.0.0.0", idleTimeout: 60, fetch: (r) => { const u = new URL(r.url); const away = `http://localhost:${server.port}`;
+  if (u.pathname === "/used") { if (r.headers.get("authorization") === `Bearer ${token}`) used += 1; return new Response("ok"); }
+  if (u.pathname === "/t") return Response.json({ note: token });
+  if (u.pathname === "/before") return html(`<h1>before</h1><script>${leaves} fetch("/t").then((r) => r.json()).then(({ note }) => { globalThis.ready = 1; addEventListener("pagehide", () => go(note)); });</script>`);
+  if (u.pathname === "/before-worker") return html(`<h1>before</h1><script>const w = new Worker("/w.js"); fetch("/t").then((r) => r.json()).then(({ note }) => { globalThis.ready = 1; addEventListener("pagehide", () => w.postMessage(note)); });</script>`);
+  if (u.pathname === "/w.js") return new Response(`onmessage = ({ data }) => fetch("/used", { method: "POST", keepalive: true, headers: { authorization: "Bearer " + data } });`, { headers: { "content-type": "text/javascript" } });
+  if (u.pathname === "/plain") return html(`<h1>plain</h1><script>globalThis.ready = 1;</script>`);
+  if (u.pathname === "/after") return html(`<h1>after</h1><script>fetch("/t").then((r) => r.json()).then(() => { globalThis.shown = 1; });</script>`);
+  if (u.pathname.startsWith("/embeds")) { const ms = Number(u.searchParams.get("ms")); return html(`<h1>embeds</h1><script>const f = document.createElement("iframe"); f.src = "${away}/inner"; document.documentElement.append(f); ${spin(ms)} onmessage = ({ data }) => { if (data === "loaded") fetch("/t").then((r) => r.json()).then(({ note }) => { f.contentWindow.postMessage(note, "*"); }); if (data === "armed") { f.src = "${away}/second"; setTimeout(() => { globalThis.shown = 1; }, 400); } };</script>`); }
+  if (u.pathname === "/inner") return html(`<script>${leaves} onmessage = ({ data }) => { addEventListener("pagehide", () => go(data)); parent.postMessage("armed", "*"); }; parent.postMessage("loaded", "*");</script>`);
+  return html(`<h1>${u.pathname}</h1>`); } });
+const origin = `http://127.0.0.1:${server.port}`; const words = ["amber","birch","cobalt","dune","ember","fjord","grove","harbor","island","juniper","kelp"]; const word = () => words[Math.floor(Math.random() * words.length)];
+const scenes: Record<string, [string, string]> = { "control: nobody uses it": ["/plain", "/after"], "the page before uses it as it leaves": ["/before", "/after"], "a worker of the page before uses it as the page leaves": ["/before-worker", "/after"], "busy 0 ms, its far frame moves on": ["/plain", "/embeds?ms=0"], "busy 300 ms, its far frame moves on": ["/plain", "/embeds?ms=300"], "busy 2000 ms, its far frame moves on": ["/plain", "/embeds?ms=2000"] };
+await run(Effect.gen(function* () { const b = yield* started(yield* data);
+  for (const [name, [from, to]] of Object.entries(scenes)) { if (!name.includes(process.argv[3] ?? "")) continue; for (let i = 0; i < Number(process.argv[2] ?? 2); i += 1) { token = `${word()}-${word()}-${word()}-${word()}`; used = 0;
+    const page: any = yield* opened(b, origin); yield* page.evaluate(`location.href = "${from}"; 1`); yield* page.until(`globalThis.ready === 1`); yield* Effect.sleep(Duration.millis(200)); const all = yield* b.events; const kept: Array<any> = [];
+    const { receipt, during } = yield* Effect.scoped(Effect.gen(function* () { const recorder = yield* record({ generation: b, target: page.targetId, navigates: true, typed: [], required: ["accounts"], custodians: Effect.succeed([memoryCustodian("accounts", [])]), marks: makeMarks("s"), sink: { request: (o: any) => Effect.sync(() => void kept.push(o)), observed: () => Effect.void, stopped: Effect.never } });
+      const startedAt = Date.now(); yield* b.call("Page.navigate", { url: origin + to }, page.sessionId); yield* page.until(`globalThis.shown === 1`); yield* Effect.sleep(Duration.millis(500)); const during = used; return { receipt: yield* recorder.end({ startedAt, listeners: [] }), during }; }));
+    const events = [...(yield* PubSub.takeUpTo(all, Number.POSITIVE_INFINITY)) as any]; const order = events.filter((e: any) => (e.method === "Page.frameNavigated" && e.params.frame.parentId === undefined) || (e.method === "Target.attachedToTarget" && e.params.targetInfo.type === "iframe")).map((e: any) => e.method.split(".")[1]);
+    const named = events.some((e: any) => /^Network\./.test(e.method) && JSON.stringify(e.params).includes(`Bearer ${token}`)); const clear = JSON.stringify(kept).includes(token);
+    console.log(`${during > 0 && clear && receipt.closed !== "lost" ? "LEAK" : "ok  "} ${name} | site ${during} x | an event named it ${named} | ${receipt.closed} ${receipt.unheard} | clear ${clear} | ${order.join(" ")}`);
+    yield* Effect.ignore(b.call("Target.closeTarget", { targetId: page.targetId }, undefined, Duration.seconds(1))); } }
+})).catch((e: any) => console.log("probe failed", String(e).slice(0, 600))); process.exit(0);
+PROBE
+e=0
+bun test --timeout 120000 ./packages/browser/authoring ./packages/browser/framing.test.ts ./scripts/letter-pairs.test.ts || e=1
+bun run e2e:executor || e=1
+T() { perl -e "alarm shift; exec @ARGV" "$@"; }
+for f in words letters hex uuid mixed; do echo "== form $f"; FORM=$f T 500 bun $RUNNER_TEMP/p/uses-form.ts all 2 || true; done
+T 300 bun $RUNNER_TEMP/p/ordinary.ts 4 || true
+T 300 bun $RUNNER_TEMP/p/desknav.ts 3 || true
+T 300 bun $RUNNER_TEMP/p/store.ts 2 || true
+T 300 bun $RUNNER_TEMP/p/nav.ts 2 || true
 exit $e
