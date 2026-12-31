@@ -12,7 +12,7 @@ module.exports = async ({ label, command, minutes, here }) => {
   const watchFile = path.join(out, "watch.txt");
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(ACTIONS_|INPUT_)/u.test(name)));
   const watch = spawn("pwsh", ["-NoProfile", "-File", path.join(here, "watch.ps1"), watchFile], { env, stdio: "ignore", windowsHide: true });
-  const file = fs.openSync(drillFile, "a");
+  const file = fs.openSync(drillFile, "w");
   const started = Date.now();
   const drill = spawn("C:\\Program Files\\Git\\bin\\bash.exe", ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", command], { env, stdio: ["ignore", file, file], windowsHide: true });
   let code;
