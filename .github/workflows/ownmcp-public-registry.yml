@@ -21,7 +21,7 @@ defaults:
 jobs:
   build_linux:
     concurrency:
-      group: slot-linux-7
+      group: slot-linux-5
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -102,7 +102,13 @@ jobs:
         PRODUCTION: 'true'
       run: "read -ra bundles <<< \"$BUNDLES\"\nfeatures=()\nif [ \"$PRODUCTION\" != true ]; then features=(--features fixture-root); fi\nsign=(--no-sign)\nkey=()\nif [ \"$RUNNER_OS\" = macOS ]; then\n  sign=()\n  file=$(mktemp -d \"$RUNNER_TEMP/updater.XXXXXX\")/throwaway.key\n  bun run tauri signer generate --ci -p '' -w \"$file\"\n  key=(env \"TAURI_SIGNING_PRIVATE_KEY=$file\")\nfi\n\"${key[@]}\" ${IN_IMAGE:+\"$IN_IMAGE\"} bun run tauri build --ci \"${sign[@]}\" --config src-tauri/tauri.release.json --config \"$RUNNER_TEMP/native.json\" --bundles \"${bundles[@]}\" \"${features[@]}\" -- --locked\n"
     - name: Name what was built
-      run: cd apps/desktop/target/release/bundle && git rev-parse HEAD && ls -l dmg/*.dmg nsis/*.exe deb/*.deb 2>/dev/null; (sha256sum dmg/*.dmg nsis/*.exe deb/*.deb 2>/dev/null || shasum -a 256 dmg/*.dmg) || true
+      run: 'cd apps/desktop/target/release/bundle
+
+        git rev-parse HEAD
+
+        find . -type f \( -name ''*.dmg'' -o -name ''*-setup.exe'' -o -name ''*.deb'' \) -exec openssl dgst -sha256 {} \;
+
+        '
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: package-linux
@@ -115,7 +121,7 @@ jobs:
           '
   build_windows:
     concurrency:
-      group: slot-linux-9
+      group: slot-linux-6
       queue: max
     runs-on: windows-latest
     timeout-minutes: 60
@@ -196,7 +202,13 @@ jobs:
         PRODUCTION: 'true'
       run: "read -ra bundles <<< \"$BUNDLES\"\nfeatures=()\nif [ \"$PRODUCTION\" != true ]; then features=(--features fixture-root); fi\nsign=(--no-sign)\nkey=()\nif [ \"$RUNNER_OS\" = macOS ]; then\n  sign=()\n  file=$(mktemp -d \"$RUNNER_TEMP/updater.XXXXXX\")/throwaway.key\n  bun run tauri signer generate --ci -p '' -w \"$file\"\n  key=(env \"TAURI_SIGNING_PRIVATE_KEY=$file\")\nfi\n\"${key[@]}\" ${IN_IMAGE:+\"$IN_IMAGE\"} bun run tauri build --ci \"${sign[@]}\" --config src-tauri/tauri.release.json --config \"$RUNNER_TEMP/native.json\" --bundles \"${bundles[@]}\" \"${features[@]}\" -- --locked\n"
     - name: Name what was built
-      run: cd apps/desktop/target/release/bundle && git rev-parse HEAD && ls -l dmg/*.dmg nsis/*.exe deb/*.deb 2>/dev/null; (sha256sum dmg/*.dmg nsis/*.exe deb/*.deb 2>/dev/null || shasum -a 256 dmg/*.dmg) || true
+      run: 'cd apps/desktop/target/release/bundle
+
+        git rev-parse HEAD
+
+        find . -type f \( -name ''*.dmg'' -o -name ''*-setup.exe'' -o -name ''*.deb'' \) -exec openssl dgst -sha256 {} \;
+
+        '
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: package-windows
@@ -290,7 +302,13 @@ jobs:
         PRODUCTION: 'true'
       run: "read -ra bundles <<< \"$BUNDLES\"\nfeatures=()\nif [ \"$PRODUCTION\" != true ]; then features=(--features fixture-root); fi\nsign=(--no-sign)\nkey=()\nif [ \"$RUNNER_OS\" = macOS ]; then\n  sign=()\n  file=$(mktemp -d \"$RUNNER_TEMP/updater.XXXXXX\")/throwaway.key\n  bun run tauri signer generate --ci -p '' -w \"$file\"\n  key=(env \"TAURI_SIGNING_PRIVATE_KEY=$file\")\nfi\n\"${key[@]}\" ${IN_IMAGE:+\"$IN_IMAGE\"} bun run tauri build --ci \"${sign[@]}\" --config src-tauri/tauri.release.json --config \"$RUNNER_TEMP/native.json\" --bundles \"${bundles[@]}\" \"${features[@]}\" -- --locked\n"
     - name: Name what was built
-      run: cd apps/desktop/target/release/bundle && git rev-parse HEAD && ls -l dmg/*.dmg nsis/*.exe deb/*.deb 2>/dev/null; (sha256sum dmg/*.dmg nsis/*.exe deb/*.deb 2>/dev/null || shasum -a 256 dmg/*.dmg) || true
+      run: 'cd apps/desktop/target/release/bundle
+
+        git rev-parse HEAD
+
+        find . -type f \( -name ''*.dmg'' -o -name ''*-setup.exe'' -o -name ''*.deb'' \) -exec openssl dgst -sha256 {} \;
+
+        '
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: package-macos

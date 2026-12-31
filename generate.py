@@ -21,7 +21,7 @@ for system in build:
             break
     else:
         raise SystemExit("the bundle step is gone")
-    steps.append({"name": "Name what was built", "run": "cd apps/desktop/target/release/bundle && git rev-parse HEAD && ls -l dmg/*.dmg nsis/*.exe deb/*.deb 2>/dev/null; (sha256sum dmg/*.dmg nsis/*.exe deb/*.deb 2>/dev/null || shasum -a 256 dmg/*.dmg) || true"})
+    steps.append({"name": "Name what was built", "run": "cd apps/desktop/target/release/bundle\ngit rev-parse HEAD\nfind . -type f \\( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.deb' \\) -exec openssl dgst -sha256 {} \\;\n"})
     steps.append({"uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", "with": {"name": "package-" + system, "if-no-files-found": "error", "retention-days": 3, "path": "apps/desktop/target/release/bundle/d*/*.d*\napps/desktop/target/release/bundle/nsis/*-setup.exe\n"}})
     new["build_" + system] = {"runs-on": jobs[system][1], "timeout-minutes": 60, "env": job["env"], "steps": steps}
 FOLDER = {"linux": "deb", "windows": "nsis", "macos": "dmg"}
