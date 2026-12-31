@@ -20,7 +20,7 @@ defaults:
 jobs:
   check:
     concurrency:
-      group: slot-linux-10
+      group: slot-linux-11
       queue: max
     runs-on: windows-latest
     timeout-minutes: 6
@@ -36,7 +36,7 @@ jobs:
 
         ''echo began; sleep 25; echo "went on in $PWD with $RUNNER_TEMP"; echo "exit $?" > "$RUNNER_TEMP/out/exit.txt"'' | Set-Content "$env:RUNNER_TEMP\drill.sh"
 
-        Start-Process ''C:\Program Files\Git\bin\bash.exe'' -WindowStyle Hidden -WorkingDirectory $PWD -ArgumentList "$env:RUNNER_TEMP\drill.sh".Replace(''\\'', ''/'') -RedirectStandardOutput "$out\drill.txt" -RedirectStandardError "$out\drill-errors.txt"'
+        Start-Process ''C:\Program Files\Git\bin\bash.exe'' -WindowStyle Hidden -WorkingDirectory $PWD -ArgumentList ($env:RUNNER_TEMP.Replace([char]92, [char]47) + ''/drill.sh'') -RedirectStandardOutput "$out\drill.txt" -RedirectStandardError "$out\drill-errors.txt"'
     - name: Read what both wrote after the step before
       shell: pwsh
       run: 'Start-Sleep 35; $out = "$env:RUNNER_TEMP\out"; Get-ChildItem $out; Get-Content "$out\*.txt"
@@ -53,7 +53,7 @@ jobs:
         - 2
         - 3
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[11,2,4,5,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[2,4,5,8,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: windows-latest
     timeout-minutes: 90
@@ -151,7 +151,7 @@ jobs:
 
         Get-Content "$t\drill.sh"
 
-        Start-Process ''C:\Program Files\Git\bin\bash.exe'' -WindowStyle Hidden -WorkingDirectory $PWD -ArgumentList "$t\drill.sh".Replace(''\'', ''/'') -RedirectStandardOutput "$out\drill.txt" -RedirectStandardError "$out\drill-errors.txt"
+        Start-Process ''C:\Program Files\Git\bin\bash.exe'' -WindowStyle Hidden -WorkingDirectory $PWD -ArgumentList ($t.Replace([char]92, [char]47) + ''/drill.sh'') -RedirectStandardOutput "$out\drill.txt" -RedirectStandardError "$out\drill-errors.txt"
 
         Start-Sleep 5; Get-Content "$out\*.txt"'
     - id: m1
