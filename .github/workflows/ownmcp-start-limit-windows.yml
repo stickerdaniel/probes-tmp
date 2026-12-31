@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 70
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: fix/start-limit, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 80675acdc3c57055a6913e3cc361c7f84159e03f, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: .probe, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -51,26 +51,17 @@ jobs:
         working-directory: apps/desktop
         run: |
           cargo test --locked -p ownmcp --features custom-protocol --test explorer -- --nocapture
-      - name: Two tests in a row
+      - name: Ends of the browser at twenty moments
         if: always()
         run: |
-          for cleanup in old new; do
-            git checkout -q apps/desktop/src-tauri
-            if [ "$cleanup" = old ]; then python "$RUNNER_TEMP/probe/faults-limit.py" old-cleanup; fi
-            red=0
-            for n in 1 2 3 4 5 6 7 8; do
-              code=0
-              (cd apps/desktop && timeout 400 cargo test --locked -p ownmcp --features custom-protocol --test explorer -- --nocapture --test-threads=1 a_new_start_opens a_start_that_the_running) > row.log 2>&1 || code=$?
-              if [ "$code" != 0 ]; then red=$((red + 1)); tail -n 60 row.log; fi
-            done
-            echo "::notice title=two tests in a row, $cleanup cleanup::red $red of 8"
-          done
           git checkout -q apps/desktop/src-tauri
+          export APP="$(cygpath -w "$PWD/apps/desktop/target/debug/ownmcp.exe")"
+          bun "$RUNNER_TEMP/probe/start.ts" drill 8 limit
       - name: Planted faults
         if: always()
         run: |
           missed=0
-          for fault in lock-kept lock-kept lock-kept own-browser-kept every-browser-ended no-limit no-end-after-the-second limit-after-the-window; do
+          for fault in error-refused error-refused lock-kept own-browser-kept every-browser-ended no-limit no-end-after-the-second limit-after-the-window; do
             git checkout -q apps/desktop/src-tauri/src
             test=$(python "$RUNNER_TEMP/probe/faults-limit.py" "$fault" | tr -d '\r')
             code=0

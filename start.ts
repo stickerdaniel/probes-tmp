@@ -291,7 +291,7 @@ if (mode === "refused") {
 if (mode === "drill") {
   const limited = process.argv[4] === "limit";
   const env = { OWNMCP_TEST_WINDOW_WITHIN_MS: limited ? "8000" : "600000" };
-  const count = { hang: 0, refused: 0, stands: 0, second: 0, never: 0 };
+  const count = { hang: 0, failed: 0, refused: 0, stands: 0, second: 0, never: 0 };
   const rows: string[] = [];
   for (const args of [[], ["--background"]])
     for (const wait of [100, 125, 150, 175, 200, 225, 250, 275, 300, 325]) {
@@ -305,13 +305,15 @@ if (mode === "drill") {
       for (const end = performance.now() + (limited ? 28_000 : 8_000); performance.now() < end && !has(": started") && !has("OwnMCP cannot start"); ) await Bun.sleep(20);
       const refused = has("OwnMCP cannot start");
       const late = has("WindowLate");
+      const failed = has("WindowFailed");
       const stands = has(": started");
       if (refused) count.refused++;
+      else if (failed) count.failed++;
       else if (late || !stands) count.hang++;
       else count.stands++;
-      if (late && stands) count.second++;
+      if ((late || failed) && stands) count.second++;
       if (late && !stands) count.never++;
-      rows.push(`${args[0] ?? "foreground"} ${wait}: ${refused ? "refused" : late ? (stands ? "hang, second start stands" : "hang, second start does not stand") : stands ? (before ? "stood before" : "recovers") : "hang"}`);
+      rows.push(`${args[0] ?? "foreground"} ${wait}: ${refused ? "refused" : failed ? (stands ? "error, second start stands" : "error, second start does not stand") : late ? (stands ? "hang, second start stands" : "hang, second start does not stand") : stands ? (before ? "stood before" : "recovers") : "hang"}`);
     }
   console.log(rows.join("\n"));
   say(`drill ${limited ? "with" : "without"} the limit`, `${JSON.stringify(count)} of ${rows.length}: ${rows.join(", ")}`);

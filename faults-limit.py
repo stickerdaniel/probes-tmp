@@ -1,8 +1,9 @@
 import pathlib, sys
 MAIN = "apps/desktop/src-tauri/src/main.rs"
 F = {
-    "no-limit": ("        std::thread::sleep(window_within());\n", "        std::thread::sleep(Duration::from_secs(86_400));\n", "starts_again_with_its_arguments"),
+    "no-limit": ("        std::thread::sleep(window_within());\n", "        std::thread::sleep(Duration::from_secs(86_400));\n", "a_start_whose_browser_ends"),
     "no-end-after-the-second": ("    if started_again {\n        unanswered(quiet)\n    }\n    let arguments", "    let arguments", "a_browser_that_never_answers"),
+    "error-refused": ("                && !started_again\n            {\n", "                && !started_again\n                && std::env::args().len() > 99\n            {\n", "whose_web_view_fails"),
     "lock-kept": ("    *app.state::<Owner>().lease() = Lease::Released;\n    tauri_plugin_single_instance::destroy(app);\n    let next", "    let next", "a_new_start_opens_while"),
     "limit-after-the-window": ("            in_time();\n", "            drop(in_time);\n", "a_slow_start_whose_window"),
     "own-browser-kept": ("    browsers::end_own();\n", "", "a_second_click"),
