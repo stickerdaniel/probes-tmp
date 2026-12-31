@@ -51,4 +51,17 @@ jobs:
           Get-SmbConnection | Format-List ServerName, ShareName, Dialect
           Get-NetTCPConnection -RemotePort 4445 -ErrorAction SilentlyContinue | Format-Table
           $engine = (Get-ChildItem app -Recurse -Filter "ownmcp-engine*.exe" | Where-Object FullName -notlike "*node_modules*" | Select-Object -First 1).FullName
-          bun app/apps/engine/zz-check.ts $engine
+          New-Item -ItemType Directory served/f1 | Out-Null
+          Set-Content served/f1/a.txt x
+          bun drive/codes.ts "drive answers"
+          Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object CommandLine -like "*proxy.py*" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+          bun drive/codes.ts "server gone"
+          net use
+          Start-Process python -ArgumentList drive/proxy.py -WindowStyle Hidden
+          Start-Sleep 5
+          bun drive/codes.ts "server back"
+          Remove-SmbShare -Name probe -Force
+          bun drive/codes.ts "share gone"
+          net use Z: /delete /y
+          bun drive/codes.ts "letter gone"
+          exit 0
