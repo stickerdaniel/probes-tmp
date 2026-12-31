@@ -3,6 +3,7 @@ from screen import Screen
 
 folder = pathlib.Path("round-pictures"); folder.mkdir(exist_ok=True)
 frames = pathlib.Path("frames"); frames.mkdir(exist_ok=True)
+times = open('round-frame-times.txt', 'w')
 SSH = ["sshpass", "-p", "round", "ssh", "-q", "-p", "2222", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "ConnectTimeout=5", "round@127.0.0.1"]
 desktop = sys.argv[1]
 log = open(f"round-{desktop}.txt", "w")
@@ -33,7 +34,7 @@ class Film(Screen):
     def film(self):
         while self.on:
             try:
-                self.ask("screendump", filename=str((frames / f"{desktop}-{self.count:05d}.ppm").resolve())); self.count += 1
+                self.ask("screendump", filename=str((frames / f"{desktop}-{self.count:05d}.ppm").resolve())); print(self.count, time.strftime('%H:%M:%S'), f'{time.time():.2f}', file=times, flush=True); self.count += 1
             except Exception as error:
                 note("film ends", repr(error)); return
             if self.count % 20 == 0:
@@ -60,6 +61,13 @@ def until(what, holds, limit=60):
         time.sleep(1)
     note("NOT", what, f"within {limit} s"); return False
 
+X = 'export $(systemctl --user show-environment | grep -E "^(DISPLAY|XAUTHORITY)="); '
+def mapped():
+    return "IsViewable" in inside(SESSION + X + """id=$(xwininfo -root -tree | grep -E '"OwnMCP".* [0-9]{3,}x[0-9]{3,}' | head -1 | grep -o '0x[0-9a-f]*' | head -1); xwininfo -id "$id" | grep 'Map State'""", 10, True)[1]
+def in_front():
+    return '"OwnMCP"' in inside(f"{SESSION}{X}xprop -id $(xprop -root _NET_ACTIVE_WINDOW | grep -o '0x[0-9a-f]*' | head -1) WM_NAME", 10, True)[1]
+missed = []
+
 def cli(words, body=None, limit=90):
     fed = f"echo {shlex.quote(json.dumps(body))} | " if body is not None else ""
     code, out = inside(f"{SESSION}{fed}/usr/bin/ownmcp {words} --json{' --input -' if body is not None else ''}", limit)
@@ -76,7 +84,7 @@ def restart():
 
 greeter = "gdm"
 if desktop == "xfce":
-    inside("sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xserver-xorg x11-utils 2>&1 | tail -3; which X Xorg", 300)
+    inside("sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xserver-xorg x11-utils dbus-bin 2>&1 | tail -3; which X Xorg", 300)
     inside("printf '[Seat:*]\\nuser-session=xfce\\n' | sudo tee /etc/lightdm/lightdm.conf; echo /usr/sbin/lightdm | sudo tee /etc/X11/default-display-manager; sudo ln -sf /usr/lib/systemd/system/lightdm.service /etc/systemd/system/display-manager.service; which Xorg lightdm-gtk-greeter; dpkg-query -W 'xserver-xorg*' | head -5")
     restart()
     if not until("lightdm runs", lambda: inside("systemctl is-active lightdm", 10, True)[1] == "active", 30):
@@ -124,6 +132,8 @@ for _ in range(8):
 picture("app-after-tab")
 inside("grep -a -E 'SPEECH OUTPUT|SPEECH: Speaking|Speak' /tmp/orca.log | tail -40")
 inside("grep -a -c '' /tmp/orca.log; grep -a -i ownmcp /tmp/orca.log | tail -5")
+if desktop == "xfce":
+    inside(f"{SESSION}systemd-run --user -q --unit=signals dbus-monitor --session \"interface='org.freedesktop.Notifications'\"; sleep 1; systemctl --user is-active signals")
 cli("integration refresh")
 code, started = cli("account connect", {"form": "start", "integration": "fixture-site"})
 time.sleep(12)
@@ -150,9 +160,12 @@ except Exception as error:
 cli("tool call --tool whoami" + (f" --account {account}" if account else ""), {})
 for case in ("behind", "hidden"):
     if case == "hidden":
-        inside(f"{SESSION}systemctl --user stop other-behind; pkill -x nautilus; pkill -x thunar; sleep 3; systemd-run --user -q --unit=again /usr/bin/ownmcp-desktop; sleep 5")
+        inside(f"{SESSION}systemctl --user stop other-behind; pkill -x nautilus; thunar -q; pkill -x -i thunar; sleep 3; systemd-run --user -q --unit=again /usr/bin/ownmcp-desktop; sleep 5")
         picture("hidden-shown-again")
-        screen.press("alt", "f4"); time.sleep(4)
+        screen.click(1269, 38) if desktop == "xfce" else screen.press("alt", "f4")
+        time.sleep(4)
+        if desktop == "xfce" and not until("the window of the app is closed", lambda: not mapped(), 10):
+            missed.append("the window of the app did not close")
         inside("pgrep -a -x ownmcp-desktop")
     else:
         inside(f"{SESSION}systemd-run --user -q --unit=other-{case} {'nautilus --new-window' if desktop == 'gnome' else 'thunar'} /home/round")
@@ -166,7 +179,9 @@ for case in ("behind", "hidden"):
     cli("tool call --tool whoami --fresh true" + (f" --account {account}" if account else ""), {})
     time.sleep(2)
     picture(f"{case}-notification")
-    screen.click(640, 85) if desktop == "gnome" else screen.click(1110, 70)
+    screen.click(640, 85) if desktop == "gnome" else screen.click(1202, 135)
+    if desktop == "xfce" and not until(f"OwnMCP is in front after the press, {case}", lambda: mapped() and in_front(), 10):
+        missed.append(f"OwnMCP is not in front after the press, {case}")
     time.sleep(4)
     picture(f"{case}-after-the-press")
     inside("journalctl --user -b --no-pager -o cat | grep -E 'accounts in need|^shown|window (hidden|visible)|NoticeFailed' | tail -8")
@@ -184,9 +199,34 @@ for case in ("behind", "hidden"):
                 break
         time.sleep(2)
 inside("grep -a -E 'SPEECH OUTPUT|SPEECH: Speaking|Speak' /tmp/orca.log | tail -60")
+inside("grep -a 'SPEECH OUTPUT' /tmp/orca.log | grep -a -i 'signed out' | tail -5")
+if desktop == "xfce":
+    inside("journalctl --user -b --no-pager -o short-precise -u signals | grep -v -E 'Notify$|ServerInformation' | tail -60")
+    inside("cat ~/.xsession-errors | tail -40")
+    screen.click(80, 147); time.sleep(1)
+    cli("account list")
+    code, again = cli("account connect", {"form": "start", "account": account})
+    time.sleep(10); screen.press("ret"); time.sleep(4)
+    attempt = json.loads(again.splitlines()[-1]).get("attempt")
+    for state in ("opening", "waiting", "checking"):
+        _, out = cli("account connect", {"form": "follow", "attempt": attempt, "state": state}, 40)
+        if '"connected"' in out:
+            break
+    time.sleep(3)
+    picture("visible-before")
+    inside(f"{SESSION}systemctl --user restart site; sleep 3")
+    cli("tool call --tool whoami --fresh true" + (f" --account {account}" if account else ""), {})
+    time.sleep(63)
+    cli("tool call --tool whoami --fresh true" + (f" --account {account}" if account else ""), {})
+    note("signed out with the window in front")
+    time.sleep(75)
+    picture("visible-after")
 inside("ls -R ~/.local/share/dev.ownmcp* ~/.local/state 2>/dev/null | head -30; journalctl --user -b --no-pager | grep -i -E 'ownmcp|orca' | tail -40")
 screen.on = False
 time.sleep(2)
 subprocess.run("mogrify -resize 1280x -format jpg frames/*.ppm; rm -f frames/*.ppm", shell=True)
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", "4", "-pattern_type", "glob", "-i", f"frames/{desktop}-*.jpg", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "28", f"round-{desktop}.mp4"])
 inside("sudo poweroff", 10)
+for what in missed:
+    note("NOT", what)
+sys.exit(1 if missed else 0)
