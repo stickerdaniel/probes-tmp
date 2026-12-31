@@ -39,11 +39,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "fc1e2444de51bbd7951c61ea85daba958ae6cb3b"
+            "ref": "6441b845e8db2456f98680f28d4ab35cf76ddcfc"
           }
         },
         {
-          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = fc1e2444de51bbd7951c61ea85daba958ae6cb3b"
+          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = 6441b845e8db2456f98680f28d4ab35cf76ddcfc"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -93,7 +93,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-10",
+        "group": "slot-linux-2",
         "queue": "max"
       }
     },
@@ -111,11 +111,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "fc1e2444de51bbd7951c61ea85daba958ae6cb3b"
+            "ref": "6441b845e8db2456f98680f28d4ab35cf76ddcfc"
           }
         },
         {
-          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = fc1e2444de51bbd7951c61ea85daba958ae6cb3b"
+          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = 6441b845e8db2456f98680f28d4ab35cf76ddcfc"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -202,11 +202,11 @@
         },
         {
           "name": "tests",
-          "run": "bun test --parallel=4 --timeout 60000 ./api/actions.test.ts ./apps/desktop/src/effect/registration-state.test.ts ./apps/engine/src/account-data.test.ts ./apps/engine/src/account-delete-repair.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-pause.test.ts ./apps/engine/src/account-registry.test.ts ./apps/engine/src/account-turns.test.ts ./apps/engine/src/account-without-recipe.test.ts ./apps/engine/src/admission.test.ts ./apps/engine/src/answers.test.ts ./apps/engine/src/assistant-sign-in.test.ts ./apps/engine/src/bridge/calls.test.ts ./apps/engine/src/bridge/chat.test.ts ./apps/engine/src/bridge/connections.test.ts ./apps/engine/src/bridge/pool.test.ts ./apps/engine/src/bridge/provider.test.ts ./apps/engine/src/bridge/resolution.test.ts ./apps/engine/src/bridge/session-deletion.test.ts ./apps/engine/src/bridge/session-store.test.ts ./apps/engine/src/bridge/wire.test.ts ./apps/engine/src/bridge/worker-compiled.test.ts ./apps/engine/src/bridge/worker-end.test.ts ./apps/engine/src/bridge/worker.test.ts ./apps/engine/src/candidates.test.ts ./apps/engine/src/capture-deletion.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/cli-projection.test.ts ./apps/engine/src/client-connect.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/client-setup.test.ts ./apps/engine/src/clients/detect.test.ts ./apps/engine/src/clients/layer.test.ts ./apps/engine/src/connect.test.ts ./apps/engine/src/daemon.test.ts ./apps/engine/src/device-actions.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/src/dispatch.test.ts ./apps/engine/src/doctor-reset.test.ts ./apps/engine/src/doctor-route.test.ts ./apps/engine/src/doctor-storage.test.ts ./apps/engine/src/engine.test.ts ./apps/engine/src/faces.test.ts ./apps/engine/src/fence.test.ts ./apps/engine/src/full-deletion.test.ts ./apps/engine/src/full-disk.test.ts ./apps/engine/src/grace.test.ts ./apps/engine/src/grant-actions.test.ts ./apps/engine/src/grant-generation.test.ts ./apps/engine/src/guides.test.ts ./apps/engine/src/installation-check.test.ts ./apps/engine/src/journal-migration.test.ts ./apps/engine/src/log.test.ts ./apps/engine/src/mirror-face.test.ts ./apps/engine/src/mirror-start.test.ts ./apps/engine/src/missing-store.test.ts ./apps/engine/src/need.test.ts ./apps/engine/src/new-tools.test.ts ./apps/engine/src/offered.test.ts ./apps/engine/src/peer.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/portable-settings.test.ts ./apps/engine/src/probe-issuer.test.ts ./apps/engine/src/probe-time.test.ts ./apps/engine/src/profiles.test.ts ./apps/engine/src/provider-context.test.ts ./apps/engine/src/recipe-changes.test.ts ./apps/engine/src/recipe.test.ts ./apps/engine/src/recipes.test.ts ./apps/engine/src/recorded-capture.test.ts ./apps/engine/src/registration.test.ts ./apps/engine/src/registry-decision.test.ts ./apps/engine/src/registry.test.ts ./apps/engine/src/rpc.test.ts ./apps/engine/src/saved-accounts.test.ts ./apps/engine/src/session.test.ts ./apps/engine/src/settings-actions.test.ts ./apps/engine/src/settings.test.ts ./apps/engine/src/shell-control.test.ts ./apps/engine/src/shim.test.ts ./apps/engine/src/shutdown.test.ts ./apps/engine/src/signed-out.test.ts ./apps/engine/src/site-pause.test.ts ./apps/engine/src/start.test.ts ./apps/engine/src/stop-answer.test.ts ./apps/engine/src/storage-actions.test.ts ./apps/engine/src/stored-answer.test.ts ./apps/engine/src/supervised.test.ts ./apps/engine/src/terminal.test.ts ./apps/engine/src/three-faces.test.ts ./apps/engine/src/uncaught.test.ts ./apps/engine/src/unsaved-accounts.test.ts ./apps/engine/src/windows/ffi.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/test/catalog.test.ts ./apps/engine/test/coherence/compare.test.ts ./apps/engine/test/fixture-site.test.ts ./apps/engine/test/lease.test.ts ./apps/engine/test/live-reads.test.ts ./apps/engine/test/own-endpoint.test.ts ./apps/engine/test/platform-engine.test.ts ./apps/engine/test/portable-settings.test.ts ./apps/engine/test/recipe-cases.test.ts ./apps/engine/test/schedule-show.test.ts ./apps/engine/test/settings.test.ts ./apps/engine/test/stores.test.ts ./apps/engine/test/tailscale-route/issuer.test.ts ./apps/engine/test/tailscale-route/probe-serve.test.ts ./apps/engine/test/tailscale-route/registration-actions.test.ts ./apps/engine/test/tailscale-route/registrations.test.ts ./apps/engine/test/tailscale-route/registries.test.ts ./apps/engine/test/tailscale-route/served-edges.test.ts ./apps/engine/test/tailscale-route/served-stop.test.ts ./apps/engine/test/tailscale-route/served.test.ts ./apps/engine/test/tailscale-route/storage-renew.test.ts ./apps/engine/test/tailscale-route/store.test.ts ./apps/engine/test/tailscale-route/switch-ends.test.ts ./apps/engine/test/tailscale-route/switch-left.test.ts ./apps/engine/test/tailscale-route/switch-owner.test.ts ./apps/engine/test/tailscale-route/switch-renew.test.ts ./apps/engine/test/tailscale-route/switch-saved.test.ts ./apps/engine/test/tailscale-route/switch-sign-ins.test.ts ./apps/engine/test/tailscale-route/switch.test.ts ./apps/engine/test/tailscale-route/tokens.test.ts ./apps/engine/test/views.test.ts ./packages/actions/client.test.ts ./packages/actions/registry.test.ts ./packages/mirror/capture.test.ts ./packages/mirror/fence.test.ts ./packages/mirror/generation.test.ts ./packages/mirror/lifetime.test.ts ./packages/mirror/migrate.test.ts ./packages/mirror/mirror.test.ts ./packages/mirror/search.test.ts ./packages/mirror/serve.test.ts ./packages/mirror/storage-authority.test.ts ./packages/mirror/storage-limit.test.ts ./packages/mirror/storage-reclaim.test.ts ./packages/mirror/storage.test.ts"
+          "run": "bun test --parallel=4 --timeout 60000 ./api/actions.test.ts ./apps/desktop/src/effect/registration-state.test.ts ./apps/engine/src/account-data.test.ts ./apps/engine/src/account-delete-repair.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/account-pause.test.ts ./apps/engine/src/account-registry.test.ts ./apps/engine/src/account-turns.test.ts ./apps/engine/src/account-without-recipe.test.ts ./apps/engine/src/admission.test.ts ./apps/engine/src/answers.test.ts ./apps/engine/src/assistant-sign-in.test.ts ./apps/engine/src/bridge/calls.test.ts ./apps/engine/src/bridge/chat.test.ts ./apps/engine/src/bridge/connections.test.ts ./apps/engine/src/bridge/pool.test.ts ./apps/engine/src/bridge/provider.test.ts ./apps/engine/src/bridge/resolution.test.ts ./apps/engine/src/bridge/session-deletion.test.ts ./apps/engine/src/bridge/session-store.test.ts ./apps/engine/src/bridge/wire.test.ts ./apps/engine/src/bridge/worker-compiled.test.ts ./apps/engine/src/bridge/worker-end.test.ts ./apps/engine/src/bridge/worker.test.ts ./apps/engine/src/candidates.test.ts ./apps/engine/src/capture-deletion.test.ts ./apps/engine/src/catalog-actions.test.ts ./apps/engine/src/cli-projection.test.ts ./apps/engine/src/client-connect.test.ts ./apps/engine/src/client-profiles.test.ts ./apps/engine/src/client-setup.test.ts ./apps/engine/src/clients/detect.test.ts ./apps/engine/src/clients/layer.test.ts ./apps/engine/src/connect.test.ts ./apps/engine/src/daemon.test.ts ./apps/engine/src/device-actions.test.ts ./apps/engine/src/device-activity.test.ts ./apps/engine/src/dispatch.test.ts ./apps/engine/src/doctor-reset.test.ts ./apps/engine/src/doctor-route.test.ts ./apps/engine/src/doctor-storage.test.ts ./apps/engine/src/engine.test.ts ./apps/engine/src/faces.test.ts ./apps/engine/src/fence.test.ts ./apps/engine/src/full-deletion.test.ts ./apps/engine/src/full-disk.test.ts ./apps/engine/src/grace.test.ts ./apps/engine/src/grant-actions.test.ts ./apps/engine/src/grant-generation.test.ts ./apps/engine/src/guides.test.ts ./apps/engine/src/installation-check.test.ts ./apps/engine/src/journal-migration.test.ts ./apps/engine/src/log.test.ts ./apps/engine/src/mirror-face.test.ts ./apps/engine/src/mirror-start.test.ts ./apps/engine/src/missing-store.test.ts ./apps/engine/src/need.test.ts ./apps/engine/src/new-tools.test.ts ./apps/engine/src/offered.test.ts ./apps/engine/src/peer.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/portable-settings.test.ts ./apps/engine/src/probe-issuer.test.ts ./apps/engine/src/probe-time.test.ts ./apps/engine/src/profiles.test.ts ./apps/engine/src/provider-context.test.ts ./apps/engine/src/recipe-changes.test.ts ./apps/engine/src/recipe.test.ts ./apps/engine/src/recipes.test.ts ./apps/engine/src/recorded-capture.test.ts ./apps/engine/src/registration.test.ts ./apps/engine/src/registry-decision.test.ts ./apps/engine/src/registry.test.ts ./apps/engine/src/rpc.test.ts ./apps/engine/src/saved-accounts.test.ts ./apps/engine/src/session.test.ts ./apps/engine/src/settings-actions.test.ts ./apps/engine/src/settings.test.ts ./apps/engine/src/shell-control.test.ts ./apps/engine/src/shim.test.ts ./apps/engine/src/shutdown.test.ts ./apps/engine/src/signed-out.test.ts ./apps/engine/src/site-pause.test.ts ./apps/engine/src/start.test.ts ./apps/engine/src/stop-answer.test.ts ./apps/engine/src/storage-actions.test.ts ./apps/engine/src/stored-answer.test.ts ./apps/engine/src/supervised.test.ts ./apps/engine/src/terminal.test.ts ./apps/engine/src/three-faces.test.ts ./apps/engine/src/uncaught.test.ts ./apps/engine/src/unsaved-accounts.test.ts ./apps/engine/src/windows/ffi.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/test/catalog.test.ts ./apps/engine/test/coherence/compare.test.ts ./apps/engine/test/fixture-site.test.ts ./apps/engine/test/lease.test.ts ./apps/engine/test/live-reads.test.ts ./apps/engine/test/own-endpoint.test.ts ./apps/engine/test/platform-engine.test.ts ./apps/engine/test/portable-settings.test.ts ./apps/engine/test/recipe-cases.test.ts ./apps/engine/test/schedule-show.test.ts ./apps/engine/test/settings.test.ts ./apps/engine/test/stores.test.ts ./apps/engine/test/tailscale-route/issuer.test.ts ./apps/engine/test/tailscale-route/probe-serve.test.ts ./apps/engine/test/tailscale-route/registration-actions.test.ts ./apps/engine/test/tailscale-route/registrations.test.ts ./apps/engine/test/tailscale-route/registries.test.ts ./apps/engine/test/tailscale-route/served-edges.test.ts ./apps/engine/test/tailscale-route/served-stop.test.ts ./apps/engine/test/tailscale-route/served.test.ts ./apps/engine/test/tailscale-route/storage-renew.test.ts ./apps/engine/test/tailscale-route/store.test.ts ./apps/engine/test/tailscale-route/switch-ends.test.ts ./apps/engine/test/tailscale-route/switch-left.test.ts ./apps/engine/test/tailscale-route/switch-owner.test.ts ./apps/engine/test/tailscale-route/switch-renew.test.ts ./apps/engine/test/tailscale-route/switch-saved.test.ts ./apps/engine/test/tailscale-route/switch-sign-ins.test.ts ./apps/engine/test/tailscale-route/switch.test.ts ./apps/engine/test/tailscale-route/tokens.test.ts ./apps/engine/test/views.test.ts ./packages/actions/client.test.ts ./packages/actions/registry.test.ts ./packages/mirror/capture.test.ts ./packages/mirror/fence.test.ts ./packages/mirror/generation.test.ts ./packages/mirror/lifetime.test.ts ./packages/mirror/migrate.test.ts ./packages/mirror/mirror.test.ts ./packages/mirror/search.test.ts ./packages/mirror/serve.test.ts ./packages/mirror/storage-authority.test.ts ./packages/mirror/storage-limit.test.ts ./packages/mirror/storage-reclaim.test.ts ./packages/mirror/storage.test.ts ./apps/engine/test/bridge/folder.test.ts"
         }
       ],
       "concurrency": {
-        "group": "slot-linux-11",
+        "group": "slot-linux-3",
         "queue": "max"
       }
     },
@@ -220,11 +220,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "fc1e2444de51bbd7951c61ea85daba958ae6cb3b"
+            "ref": "6441b845e8db2456f98680f28d4ab35cf76ddcfc"
           }
         },
         {
-          "run": "test \"$(git rev-parse HEAD)\" = fc1e2444de51bbd7951c61ea85daba958ae6cb3b"
+          "run": "test \"$(git rev-parse HEAD)\" = 6441b845e8db2456f98680f28d4ab35cf76ddcfc"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -315,7 +315,7 @@
         },
         {
           "name": "bridge tests",
-          "run": "bun test --timeout 60000 ./apps/engine/src/bridge/ ./apps/engine/src/fence.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/saved-accounts.test.ts"
+          "run": "bun test --timeout 60000 ./apps/engine/src/bridge/ ./apps/engine/src/fence.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/saved-accounts.test.ts ./apps/engine/test/bridge/folder.test.ts"
         }
       ],
       "name": "macos",
@@ -334,11 +334,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "fc1e2444de51bbd7951c61ea85daba958ae6cb3b"
+            "ref": "6441b845e8db2456f98680f28d4ab35cf76ddcfc"
           }
         },
         {
-          "run": "test \"$(git rev-parse HEAD)\" = fc1e2444de51bbd7951c61ea85daba958ae6cb3b"
+          "run": "test \"$(git rev-parse HEAD)\" = 6441b845e8db2456f98680f28d4ab35cf76ddcfc"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -429,7 +429,7 @@
         },
         {
           "name": "bridge tests",
-          "run": "bun test --timeout 60000 ./apps/engine/src/bridge/ ./apps/engine/src/fence.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/saved-accounts.test.ts"
+          "run": "bun test --timeout 60000 ./apps/engine/src/bridge/ ./apps/engine/src/fence.test.ts ./apps/engine/src/account-delete.test.ts ./apps/engine/src/account-disconnect.test.ts ./apps/engine/src/saved-accounts.test.ts ./apps/engine/test/bridge/folder.test.ts"
         }
       ],
       "name": "windows",
