@@ -16,19 +16,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "rule-static", "os": "ubuntu-latest", "sha": "3cf7c0f2eede5df69d790ea7b9cd85c52fa85d96", "native": false}
-          - {"name": "rule-linux", "os": "ubuntu-latest", "sha": "3cf7c0f2eede5df69d790ea7b9cd85c52fa85d96", "native": true}
-          - {"name": "rule-windows", "os": "windows-latest", "sha": "3cf7c0f2eede5df69d790ea7b9cd85c52fa85d96", "native": true}
-          - {"name": "signs-frame", "os": "ubuntu-latest", "sha": "3cf7c0f2eede5df69d790ea7b9cd85c52fa85d96", "native": true}
-          - {"name": "signs-page", "os": "ubuntu-latest", "sha": "3cf7c0f2eede5df69d790ea7b9cd85c52fa85d96", "native": true}
-          - {"name": "signs-tab", "os": "ubuntu-latest", "sha": "3cf7c0f2eede5df69d790ea7b9cd85c52fa85d96", "native": true}
-          - {"name": "signs-fresh", "os": "ubuntu-latest", "sha": "3cf7c0f2eede5df69d790ea7b9cd85c52fa85d96", "native": true}
-          - {"name": "price", "os": "ubuntu-latest", "sha": "3cf7c0f2eede5df69d790ea7b9cd85c52fa85d96", "native": true}
-          - {"name": "workers-faults-linux", "os": "ubuntu-latest", "sha": "3cf7c0f2eede5df69d790ea7b9cd85c52fa85d96", "native": true}
-          - {"name": "workers-windows", "os": "windows-latest", "sha": "3cf7c0f2eede5df69d790ea7b9cd85c52fa85d96", "native": true}
+          - {"name": "rule-static", "os": "ubuntu-latest", "sha": "6c589ec6e05060da2b5c249bfd9ef1c8115171d1", "native": false}
+          - {"name": "rule-linux", "os": "ubuntu-latest", "sha": "6c589ec6e05060da2b5c249bfd9ef1c8115171d1", "native": true}
+          - {"name": "rule-windows", "os": "windows-latest", "sha": "6c589ec6e05060da2b5c249bfd9ef1c8115171d1", "native": true}
+          - {"name": "signs-frame", "os": "ubuntu-latest", "sha": "6c589ec6e05060da2b5c249bfd9ef1c8115171d1", "native": true}
+          - {"name": "signs-page", "os": "ubuntu-latest", "sha": "6c589ec6e05060da2b5c249bfd9ef1c8115171d1", "native": true}
+          - {"name": "signs-tab", "os": "ubuntu-latest", "sha": "6c589ec6e05060da2b5c249bfd9ef1c8115171d1", "native": true}
+          - {"name": "signs-fresh", "os": "ubuntu-latest", "sha": "6c589ec6e05060da2b5c249bfd9ef1c8115171d1", "native": true}
+          - {"name": "price", "os": "ubuntu-latest", "sha": "6c589ec6e05060da2b5c249bfd9ef1c8115171d1", "native": true}
+          - {"name": "workers-faults-linux", "os": "ubuntu-latest", "sha": "6c589ec6e05060da2b5c249bfd9ef1c8115171d1", "native": true}
+          - {"name": "workers-windows", "os": "windows-latest", "sha": "6c589ec6e05060da2b5c249bfd9ef1c8115171d1", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,1,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[6,8,9,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,1,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[13,3,5,7,11,13,2,3,4,5,6,7,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60

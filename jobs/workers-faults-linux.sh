@@ -350,6 +350,52 @@ await run(Effect.gen(function* () { const b = yield* started(yield* data); const
   const seen: any = yield* Effect.result(Effect.scoped(Effect.gen(function* () { const r = yield* record({ generation: b, target: p.targetId, navigates: false, typed: [], required: ["accounts"], custodians: Effect.succeed([memoryCustodian("accounts", [])]), marks: makeMarks("s"), sink: { request: () => Effect.void, observed: () => Effect.void, stopped: Effect.never } }); if (when === "during") yield* p.evaluate(rules); yield* Effect.sleep(Duration.millis(800)); return yield* r.end({ startedAt: Date.now(), listeners: [] }); })));
   const alive: any = yield* Effect.result(b.call("Browser.getVersion", {}, undefined, Duration.seconds(3))); console.log(when, "| recording", seen._tag, seen.failure?._tag ?? `${seen.success.closed} ${seen.success.unheard}`, "| connection", alive._tag, alive.failure?._tag ?? ""); })); process.exit(0);
 PROBE
+cat > $RUNNER_TEMP/p/service.ts <<"PROBE"
+// HOLD (env) never|late: the reports of service workers never come, or 700 ms late
+// usage: service <rounds> [scene part]   service workers: one that ran before and is replaced while a navigate action runs, and one of the same site with another scope
+const T = process.env["TREE"]!; const { Effect, Duration, PubSub }: any = await import(Bun.resolveSync("effect", `${T}/packages/browser`));
+const { run, opened, started, data }: any = await import(`${T}/packages/browser/test/chrome.ts`);
+const { record, makeMarks }: any = await import(`${T}/packages/browser/authoring/recorder.ts`);
+const { memoryCustodian }: any = await import(Bun.resolveSync("@ownmcp.dev/core/redact", `${T}/packages/browser`));
+const used = new Map<string, string>(); let version = 1; const js = { headers: { "content-type": "text/javascript", "cache-control": "no-store" } };
+const worker = (name: string) => `const me = "${name}"; onfetch = () => {}; onmessage = ({ data }) => { if (data === "claim") return; fetch("/used?by=" + me, { keepalive: true, headers: { authorization: "Bearer " + data } }); }; onactivate = (e) => e.waitUntil(clients.claim());`;
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => { const u = new URL(r.url); if (u.pathname === "/used") { used.set((r.headers.get("authorization") ?? "").slice(7), u.searchParams.get("by")!); return new Response("ok"); }
+  if (u.pathname === "/t") return Response.json({ note: u.searchParams.get("t") });
+  if (u.pathname === "/sw.js") return new Response(`${worker(`v${version}`)} oninstall = () => skipWaiting();`, js);
+  if (u.pathname === "/push/sw.js") return new Response(`${worker("push")} oninstall = () => skipWaiting();`, js);
+  return new Response("<!doctype html><title>x</title><h1>x</h1>", { headers: { "content-type": "text/html" } }); } });
+const origin = `http://127.0.0.1:${server.port}`; const words = ["birch", "cobalt", "dune", "ember", "grove", "harbor", "island", "kelp", "lagoon", "meadow"]; let round = 0;
+const active = (scope: string) => `navigator.serviceWorker.getRegistration("${scope}").then((r) => r.active)`;
+const registers = (path: string) => `navigator.serviceWorker.register("${path}").then((r) => new Promise((ok) => { const w = r.active ?? r.installing ?? r.waiting; const at = () => w.state === "activated" && ok(1); at(); w.onstatechange = at; }))`;
+const issue = (token: string, then: string) => `fetch("/t?t=${token}").then((r) => r.json()).then(async ({ note }) => { ${then} return 1; })`;
+const gone = `const r = await navigator.serviceWorker.getRegistration("/"); const old = r.active;`;
+const scenes: Record<string, { before: string; navigates?: boolean; next?: boolean; act: string }> = {
+  "replaced after its request, with a navigation": { before: registers("/sw.js"), navigates: true, next: true, act: `${gone} old.postMessage(note); await r.update(); await new Promise((ok) => setTimeout(ok, 300));` },
+  "replaced as it asks, with a navigation": { before: registers("/sw.js"), navigates: true, next: true, act: `${gone} const u = r.update(); await new Promise((ok) => { r.onupdatefound = () => { r.installing.onstatechange = () => { old.postMessage(note); ok(1); }; }; setTimeout(ok, 500); }); await u;` },
+  "removed as it asks, with a navigation": { before: registers("/sw.js"), navigates: true, next: false, act: `${gone} old.postMessage(note); await r.unregister();` },
+  "replaced after its request, without a navigation": { before: registers("/sw.js"), next: true, act: `${gone} old.postMessage(note); await r.update(); await new Promise((ok) => setTimeout(ok, 300));` },
+  "another scope, running before": { before: registers("/push/sw.js"), act: `(await ${active("/push/")}).postMessage(note);` },
+  "another scope, started by the action": { before: `1`, act: `await ${registers("/push/sw.js")}; (await ${active("/push/")}).postMessage(note);` },
+};
+await run(Effect.gen(function* () { const b = yield* started(yield* data);
+  for (const [name, { before, navigates = false, next = false, act }] of Object.entries(scenes)) { if (!name.includes(process.argv[3] ?? "")) continue;
+    for (let i = 0; i < Number(process.argv[2] ?? 3); i += 1) { const token = `amber-${words[Math.floor(round / 10) % 10]}-${words[round % 10]}-orchid`; round += 1; version += 1;
+      const page: any = yield* opened(b, origin); yield* page.evaluate(before); yield* Effect.sleep(Duration.millis(200)); const seen: Array<string> = []; let named = false;
+      const real = yield* b.events; yield* Effect.forkScoped(Effect.forever(Effect.flatMap(PubSub.take(real), (e: any) => Effect.sync(() => { if (/^Network\./.test(e.method) && JSON.stringify(e.params).includes(`Bearer ${token}`)) named = true; if (/service_worker/.test(JSON.stringify(e.params?.targetInfo ?? "")) && e.method === "Target.attachedToTarget") seen.push(`${e.params.waitingForDebugger ? "paused" : "running"} ${e.params.sessionId.slice(0, 4)}`); if (e.method === "Target.detachedFromTarget" && seen.some((s) => s.endsWith(e.params.sessionId.slice(0, 4)))) seen.push(`end ${e.params.sessionId.slice(0, 4)}`); }))));
+      const kept: Array<any> = []; let list = 0; let ends = 0;
+      const receipt: any = yield* Effect.scoped(Effect.gen(function* () {
+        const own: any = yield* PubSub.unbounded(); const source = yield* b.events; const hold = process.env["HOLD"];
+        yield* Effect.forkScoped(Effect.forever(Effect.flatMap(PubSub.take(source), (e: any) => { if (hold === undefined || e.method !== "Target.attachedToTarget" || e.params.targetInfo.type !== "service_worker") return PubSub.publish(own, e); return hold === "never" ? Effect.void : Effect.asVoid(Effect.forkScoped(Effect.andThen(Effect.sleep(Duration.millis(700)), PubSub.publish(own, e)))); })));
+        const recorder = yield* record({ generation: { ended: b.ended, call: b.call, events: PubSub.subscribe(own) }, target: page.targetId, navigates, typed: [], required: ["accounts"], custodians: Effect.succeed([memoryCustodian("accounts", [])]), marks: makeMarks("s"), sink: { request: (o: any) => Effect.sync(() => void kept.push(o)), observed: () => Effect.void, stopped: Effect.never } });
+        const startedAt = Date.now(); if (navigates) { yield* page.evaluate(`location.href = "/second"; 1`); yield* page.until(`location.pathname === "/second" && document.readyState === "complete"`); }
+        if (next) version += 1; yield* page.evaluate(issue(token, act)); yield* Effect.sleep(Duration.millis(400));
+        const { targetInfos }: any = yield* b.call("Target.getTargets", { filter: [{ type: "service_worker" }] }); list = targetInfos.filter((t: any) => t.url.startsWith(origin)).length; ends = seen.length;
+        return yield* recorder.end({ startedAt, listeners: [] }); }));
+      const clear = JSON.stringify(kept).includes(token); const isUsed = used.has(token);
+      console.log(`${clear && isUsed && receipt.closed !== "lost" ? "LEAK " : "OK   "} ${name} | site ${used.get(token) ?? "never"} | an event named the request ${named} | ${receipt.closed} ${receipt.unheard} | clear ${clear} | listed ${list} | ${seen.slice(0, ends).join(", ")}`);
+      yield* Effect.ignore(page.evaluate(`navigator.serviceWorker.getRegistrations().then((all) => Promise.all(all.map((r) => r.unregister()))).then(() => 1)`)); yield* Effect.ignore(b.call("Target.closeTarget", { targetId: page.targetId }, undefined, Duration.seconds(1))); } }
+})); process.exit(0);
+PROBE
 e=0
 for v in address body; do timeout 600 $X bun $RUNNER_TEMP/p/worker-store.ts $v 9 || e=1; done
 timeout 300 $X bun $RUNNER_TEMP/p/worker-store.ts address 2 drop | grep SUM || e=1
@@ -381,13 +427,16 @@ F={
  'a list that never comes is no loss':(R,'counts: tabs.knows }) : 1)','counts: tabs.knows }) : 0)'),
  'a list that nobody can read is no loss':(L,'if (listed === undefined) return 1;','if (listed === undefined) return 0;'),
  'a tab that is counted already counts twice':(L,' || counts(targetId)',''),
- 'a frame of another page in the list counts':(L,"if (type !== \"shared_worker\" && !Object.values(above).some((id) => own.has(id))) continue;",''),
- 'a shared worker in the list is not counted':(L,'type !== "shared_worker" && ',''),
+ 'a frame of another page in the list counts':(L,'      if (!isOwn(type, url, above)) continue;\n',''),
+ 'a shared worker in the list is not counted':(L,'type === "shared_worker" || Object','Object'),
  'a frame that ran before and is reported late is not counted':(R,'(!other.wasPaused || !answered.has(event.sessionId ?? ""))','!answered.has(event.sessionId ?? "")'),
  'a page rendered before anybody opens it is not counted':(P,' + prerendered.size',''),
  'a prerendered page counts for each of its states':(P,'({ pipelineId }) => prerendered.add(pipelineId)','({ pipelineId, status }) => prerendered.add(pipelineId + status)'),
  'a prerendered page of another tab counts':(P,'"Preload.prerenderStatusUpdated" && proofs.has(event.sessionId ?? "")','"Preload.prerenderStatusUpdated"'),
  'the running prerendered pages are not asked for':(R,'    yield* prerenders(session);\n',''),
+ 'a navigation forgives a service worker':(S,'isApart: targetInfo.type === "service_worker"','isApart: false'),
+ 'a service worker in the list is not counted':(L,'return origin !== undefined && origins.has(origin);','return false;'),
+ 'the service worker of an extension counts':(L,'web.test(url) ? URL.parse(url)?.origin : undefined','URL.parse(url)?.origin'),
  'the start does not wait for the sessions':(R,'proofs.awaits()','false'),
  'the page before a navigation keeps its bodies':(R,'observe === undefined || isBefore(hop)','observe === undefined'),
  'a silent session is waited for twice':(R,'silent.has(of) ? Duration.zero : lastAnswer','lastAnswer'),
