@@ -1,0 +1,40 @@
+name: Ubuntu desktop in a VM
+"on":
+  push:
+    branches:
+      - probe/ownmcp-desktop-vm
+concurrency:
+  group: probe/ownmcp-desktop-vm
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  room:
+    concurrency:
+      group: slot-linux-7
+      queue: max
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: What the runner offers
+        run: |
+          nproc; free -g; df -h / /mnt
+          ls -l /dev/kvm; grep -c -E 'vmx|svm' /proc/cpuinfo || true
+          sudo chmod 666 /dev/kvm
+          python3 -c "import fcntl; f = open('/dev/kvm', 'rb+', buffering=0); print('KVM version', fcntl.ioctl(f, 0xAE00, 0))"
+      - name: Start a machine with KVM
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf cloud-image-utils > /dev/null
+          qemu-system-x86_64 --version | head -1
+          curl -fsS -o image.img https://cloud-images.ubuntu.com/resolute/current/resolute-server-cloudimg-amd64.img
+          curl -fsS https://cloud-images.ubuntu.com/resolute/current/SHA256SUMS | grep ' \*\?resolute-server-cloudimg-amd64.img$' | sed 's/resolute-server-cloudimg-amd64.img/image.img/' | sha256sum -c
+          qemu-img info image.img | head -5
+          printf '#cloud-config\nruncmd:\n  - [sh, -c, "echo READY $(uname -r) > /dev/ttyS0; systemd-detect-virt > /dev/ttyS0; poweroff"]\n' > user
+          printf 'instance-id: a\n' > meta
+          cloud-localds seed.img user meta
+          began=$SECONDS
+          timeout 240 qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 6144 -display none -serial file:serial.log -drive file=image.img,if=virtio,snapshot=on -drive file=seed.img,if=virtio,format=raw -nic user,model=virtio || true
+          echo "machine ran $((SECONDS - began)) s"
+          grep -a -A1 READY serial.log
+          df -h / /mnt
