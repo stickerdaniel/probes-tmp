@@ -21,7 +21,7 @@ defaults:
 jobs:
   build:
     concurrency:
-      group: slot-linux-12
+      group: slot-linux-7
       queue: max
     runs-on: windows-latest
     timeout-minutes: 45
@@ -48,7 +48,7 @@ jobs:
         persist-credentials: false
         path: probe
     - run: mv probe "$RUNNER_TEMP/probe"
-    - run: cp "$RUNNER_TEMP/probe/row106/hooks.nsh" apps/desktop/src-tauri/windows/hooks.nsh && git diff --stat
+    - run: cp "$RUNNER_TEMP"/probe/row106/{hooks.nsh,installer.nsi} apps/desktop/src-tauri/windows/ && git diff --stat
     - name: Install the pinned Rust toolchain
       run: bun scripts/rust-toolchain.ts
     - run: bun install --frozen-lockfile --ignore-scripts
@@ -103,7 +103,7 @@ jobs:
   try:
     needs: build
     concurrency:
-      group: slot-linux-12
+      group: slot-linux-11
       queue: max
     runs-on: windows-latest
     timeout-minutes: 25

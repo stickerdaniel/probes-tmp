@@ -7,7 +7,6 @@ Var AsideNumber
 Var PutBackCommand
 Var StillAside
 Var SetupLock
-Var CopiedText
 
 !macro TAKE_SETUP_LOCK
   StrCpy $R9 20
@@ -120,15 +119,6 @@ Var CopiedText
   ${EndIf}
 !macroend
 
-!macro FLUSH_COPIED text
-  StrCpy $CopiedText "$INSTDIR\${text}"
-  Push $R8
-  Push $R9
-  !insertmacro FLUSH "$CopiedText"
-  Pop $R9
-  Pop $R8
-!macroend
-
 !macro COPY_NEW_TEXTS
   FindFirst $R8 $R9 "$INSTDIR\ownmcp-new\*.*"
   ${DoUntil} $R9 == ""
@@ -140,23 +130,20 @@ Var CopiedText
       ${If} ${Errors}
         Abort "OwnMCP could not copy the new $R9 to $INSTDIR."
       ${EndIf}
-      ${If} ${FileExists} "$INSTDIR\ownmcp-new\$R9\*.*"
-        FindFirst $R5 $R6 "$INSTDIR\ownmcp-new\$R9\*.*"
-        ${DoUntil} $R6 == ""
-          ${If} $R6 != "."
-          ${AndIf} $R6 != ".."
-            !insertmacro FLUSH_COPIED "$R9\$R6"
-          ${EndIf}
-          FindNext $R5 $R6
-        ${Loop}
-        FindClose $R5
-      ${Else}
-        !insertmacro FLUSH_COPIED "$R9"
-      ${EndIf}
     ${EndIf}
     FindNext $R8 $R9
   ${Loop}
   FindClose $R8
+!macroend
+
+!macro NAME_PROGRAM file
+  !define "PROGRAM_${file}"
+!macroend
+
+!macro FLUSH_COPIED file
+  !ifndef "PROGRAM_${file}"
+    !insertmacro FLUSH "$INSTDIR\${file}"
+  !endif
 !macroend
 
 !macro FLUSH_NEW file
@@ -430,6 +417,8 @@ FunctionEnd
   !insertmacro EACH_PROGRAM_FILE_APP_LAST FLUSH_NEW
   !insertmacro EACH_PROGRAM_FILE_APP_LAST WHOLE_NEW
   !insertmacro COPY_NEW_TEXTS
+  !insertmacro EACH_PROGRAM_FILE_APP_LAST NAME_PROGRAM
+  !insertmacro EACH_RESOURCE FLUSH_COPIED
   ${If} ${FileExists} "$INSTDIR\ownmcp-desktop.exe"
     !insertmacro PUT_BACK_AT_LOGON
   ${EndIf}
