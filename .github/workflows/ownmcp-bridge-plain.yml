@@ -134,10 +134,8 @@
         }
       ],
       "name": "mac_sessions",
-      "needs": "mac_plain",
-      "if": "always()",
       "concurrency": {
-        "group": "slot-macos-2",
+        "group": "slot-macos-1",
         "queue": "max"
       }
     }
