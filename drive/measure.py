@@ -431,7 +431,28 @@ def new_path(case):
     case.call("client", "undo", "--client", "codex-cli", limit=60)
 
 
-ALL = (new_undo, new_restart, new_path)
+def new_back_alone(case):
+    folder = seeded(case, case.folder / "codex")
+    connected(case, CODEX_HOME=folder)
+    case.watch()
+    case.silence()
+    time.sleep(2)
+    case.call("client", "undo", "--client", "codex-cli", limit=60)
+    time.sleep(125)
+    entry(case, "codex")
+    case.answer()
+    begun = time.time()
+    gone = None
+    while time.time() - begun < 180:
+        if gone is None and "ownmcp" not in (SERVED / case.name / "codex" / "config.toml").read_text():
+            gone = time.time() - begun
+            case.tell(f"entry gone {gone:.1f} s after the drive answers, no second program")
+        time.sleep(0.5)
+    entry(case, "codex")
+    case.call("client", "setup", limit=40)
+
+
+ALL = (new_undo, new_restart, new_path, new_back_alone)
 
 
 def main():
