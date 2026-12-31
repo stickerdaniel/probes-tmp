@@ -25,6 +25,8 @@ FAULTS = {
     "old-uninstaller-skipped": [(SETUP, "  Call PageReinstall\nFunctionEnd\n", "  ${IfThen} $PassiveMode = 1 ${|} Abort ${|}\n  Call PageReinstall\nFunctionEnd\n")],
     "update-installs-nothing": [(HOOKS, '  ${AndIf} $ExistingVersion == "${VERSION}"\n', "")],
     "same-version-installed": [(SETUP, '  !insertmacro KEEP_THE_SAME_VERSION\n', "")],
+    "update-flag-not-asked": [(HOOKS, '  ${AndIf} $UpdateMode = 1\n  ${AndIf} $ExistingVersion', "  ${AndIf} $ExistingVersion")],
+    "silence-not-asked": [(HOOKS, '  ${If} ${Silent}\n  ${AndIf} $UpdateMode = 1\n  ${AndIf} $ExistingVersion', "  ${If} $UpdateMode = 1\n  ${AndIf} $ExistingVersion")],
     "missing-app-kept": [(HOOKS, '  ${AndIf} ${FileExists} "$INSTDIR\\ownmcp-desktop.exe"\n  ${AndIfNot}', "  ${AndIfNot}")],
     "open-way-back-kept": [(HOOKS, '  ${AndIfNot} ${FileExists} "$INSTDIR\\ownmcp-put-back-*.cmd"\n    Return\n', "    Return\n")],
     "way-back-beside-a-setup": [(HOOKS, WAIT, "  FileWrite $R9 `goto alone$\\r$\\n`\n")],

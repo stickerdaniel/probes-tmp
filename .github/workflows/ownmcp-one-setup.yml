@@ -21,16 +21,16 @@ jobs:
       matrix:
         setups:
           - none
-          - update-installs-nothing same-version-installed
-          - missing-app-kept open-way-back-kept
+          - update-flag-not-asked silence-not-asked
+          - held-from-the-start-in-passive
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[8,9,11,12,13,1,2,3,5,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[13,1,2,5,6,7,9,10,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 74e623659033411b2ac26b82ce2b24f289d06b55, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 7e6d228b0607305cb53cb654af99455a113763c9, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: .probe, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
