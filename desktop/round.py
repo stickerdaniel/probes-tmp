@@ -88,9 +88,14 @@ if desktop == "xfce":
 time.sleep(12)
 picture("login-screen")
 if greeter == "gdm":
-    screen.press("ret"); time.sleep(3)
+    screen.press("ret")
+else:
+    screen.type("round\n")
+time.sleep(4)
+picture("asked-for-the-password")
 screen.type("round\n")
-until("a session of the user on the seat", lambda: "seat0" in inside("loginctl list-sessions --no-legend | grep round", 10, True)[1], 60)
+if not until("a session of the user on the seat", lambda: "seat0" in inside("loginctl list-sessions --no-legend | grep round", 10, True)[1], 60):
+    picture("no-session"); inside("sudo tail -n 40 /var/log/lightdm/lightdm.log; sudo journalctl -b --no-pager | grep -i -E 'pam|lightdm|gdm' | tail -30"); sys.exit(1)
 time.sleep(20)
 inside("for s in $(loginctl list-sessions --no-legend | awk '{print $1}'); do loginctl show-session $s -p Name -p Type -p Desktop -p Service -p State | tr '\\n' ' '; echo; done")
 picture("desktop")
