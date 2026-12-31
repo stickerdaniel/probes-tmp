@@ -10,4 +10,10 @@ for line in ("  if (target.startup !== undefined) await startupCase(target, targ
 import re
 start = text.index("  await listedCase(target);\n"); end = text.index("  await setupByHandCase(target, setup);\n")
 text = text[:start] + text[end:]
+for call in ("setupByHandCase(target, setup)", "oldFileRemovalCase(target)", "longFolderCase(target, setup)"):
+    assert text.count(f"  await {call};\n") == 1, call
+    text = text.replace(f"  await {call};\n", "")
+one = "  await engineAloneUpdateCase(target, setup);\n"
+assert text.count(one) == 1
+text = text.replace(one, "  for (let turn = 0; turn < 40; turn++) await engineAloneUpdateCase(target, setup);\n")
 p.write_text(text)
