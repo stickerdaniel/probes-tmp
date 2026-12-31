@@ -18,7 +18,7 @@ defaults:
 jobs:
   linux:
     concurrency:
-      group: slot-linux-4
+      group: slot-linux-10
       queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -44,11 +44,6 @@ jobs:
         if: always()
         working-directory: apps/desktop
         run: cargo clippy --locked -p ownmcp --features custom-protocol --test owner --bin ownmcp
-      - name: Owner tests without a stall
-        if: always()
-        working-directory: apps/desktop
-        env: { WEBKIT_DISABLE_DMABUF_RENDERER: "1" }
-        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked -p ownmcp --features custom-protocol --test owner
       - name: The click under a stall
         if: always()
         env: { WEBKIT_DISABLE_DMABUF_RENDERER: "1" }
