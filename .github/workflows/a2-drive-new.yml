@@ -1,9 +1,9 @@
-name: a2-drive
+name: a2-drive-new
 on:
   push:
-    branches: [probe/ownmcp-a2-drive]
+    branches: [probe/ownmcp-a2-drive-new]
 concurrency:
-  group: probe/ownmcp-a2-drive
+  group: probe/ownmcp-a2-drive-new
   cancel-in-progress: true
 permissions:
   contents: read
@@ -11,7 +11,7 @@ defaults:
   run:
     shell: bash
 env:
-  APP: 267bf71345c9ef21430328be4aacb075ea4175a6
+  APP: 1ba2bfbef4a5cb003950ba8c25c14d7e0f4e18de
 jobs:
   drive:
     strategy:
@@ -19,7 +19,7 @@ jobs:
       matrix:
         kind: [nfs, sshfs]
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[5,6,7,8,10,11,12,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[13,1,2,3,4,5,6,7,8,9,10,11,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -45,9 +45,6 @@ jobs:
             sudo systemctl restart ssh
             ssh -o StrictHostKeyChecking=no 127.0.0.1 true && echo "ssh answers"
           fi
-      - name: Reads without the app
-        env: { UV_THREADPOOL_SIZE: "64" }
-        run: python3 probe/drive/reads.py app app out ${{ matrix.kind }} 2>&1
       - working-directory: app
         run: |
           bash .github/apt-packages.sh install platform

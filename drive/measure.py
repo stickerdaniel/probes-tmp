@@ -358,7 +358,80 @@ def unmounted(case):
     drive.attach()
 
 
-ALL = (back_again,)
+def entry(case, folder):
+    text = (SERVED / case.name / folder / "config.toml").read_text()
+    case.tell("entry in the file:", "ownmcp" in text)
+
+
+def new_undo(case):
+    connected(case, CODEX_HOME=seeded(case, case.folder / "codex"))
+    case.entry = None
+    asked(case, "before")
+    case.watch()
+    case.silence()
+    time.sleep(2)
+    for words in (("list",), ("setup",), ("detect",)):
+        case.call("client", *words, limit=40)
+    case.call("client", "undo", "--client", "codex-cli", limit=60)
+    asked(case, "after the undo, drive silent")
+    case.call("client", "setup", limit=40)
+    assistants(case, "silent")
+    case.call("client", "undo", "--client", "codex-cli", limit=60)
+    case.call("client", "connect", "--client", "codex-cli", limit=60)
+    case.call("client", "connect", "--client", "claude-code", limit=60)
+    entry(case, "codex")
+    case.answer()
+    for _ in range(12):
+        time.sleep(5)
+        case.call("client", "setup", limit=40)
+        if "ownmcp" not in (SERVED / case.name / "codex" / "config.toml").read_text():
+            break
+    entry(case, "codex")
+    case.call("client", "connect", "--client", "codex-cli", limit=60)
+    entry(case, "codex")
+
+
+def new_restart(case):
+    folder = seeded(case, case.folder / "codex")
+    connected(case, CODEX_HOME=folder)
+    case.watch()
+    case.silence()
+    time.sleep(2)
+    case.call("client", "undo", "--client", "codex-cli", limit=60)
+    begun = time.time()
+    case.quit()
+    case.tell(f"quit took {time.time() - begun:.1f} s")
+    begun = time.time()
+    case.start(CODEX_HOME=folder)
+    case.ready()
+    case.tell(f"start took {time.time() - begun:.1f} s")
+    case.call("client", "setup", limit=40)
+    time.sleep(30)
+    entry(case, "codex")
+    case.answer()
+    for _ in range(12):
+        time.sleep(5)
+        if "ownmcp" not in (SERVED / case.name / "codex" / "config.toml").read_text():
+            break
+    entry(case, "codex")
+    case.call("client", "setup", limit=40)
+
+
+def new_path(case):
+    places = case.folder / "bin"
+    places.mkdir()
+    seeded(case, case.home / ".codex")
+    case.start(PATH=f"{places}:{os.environ['PATH']}")
+    case.ready()
+    case.watch()
+    case.silence()
+    time.sleep(2)
+    case.call("client", "detect", limit=40)
+    case.call("client", "connect", "--client", "codex-cli", limit=60)
+    case.call("client", "undo", "--client", "codex-cli", limit=60)
+
+
+ALL = (new_undo, new_restart, new_path)
 
 
 def main():
