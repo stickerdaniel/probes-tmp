@@ -46,6 +46,7 @@ jobs:
             ssh -o StrictHostKeyChecking=no 127.0.0.1 true && echo "ssh answers"
           fi
       - name: Reads without the app
+        env: { UV_THREADPOOL_SIZE: "64" }
         run: python3 probe/drive/reads.py app app out ${{ matrix.kind }} 2>&1
       - working-directory: app
         run: |
@@ -54,7 +55,8 @@ jobs:
           bun scripts/rust-toolchain.ts
           bun run --cwd apps/desktop build
           bun run build:engine
-          ls -la apps/engine/dist
+          cp ../probe/drive/ask.ts apps/engine/test/zz-ask.ts
+          for _ in 1 2 3; do python3 -c "import subprocess,time;t=time.time();subprocess.run(['apps/engine/dist/ownmcp-engine','bridge-worker'],stdin=subprocess.DEVNULL,capture_output=True);print('start of the compiled engine', round(time.time()-t,3))"; done
       - working-directory: app/apps/desktop
         run: cargo build --locked -p ownmcp --features custom-protocol
       - name: Measure

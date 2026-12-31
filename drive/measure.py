@@ -46,8 +46,8 @@ class Sshfs:
 
 
 drive = {"nfs": Nfs, "sshfs": Sshfs}[KIND]()
-subprocess.run(["sudo", "install", "-d", "-o", str(os.getuid()), str(SERVED), str(DRIVE), str(HOMES)], check=True)
 if not DRIVE.is_mount():
+    subprocess.run(["sudo", "install", "-d", "-o", str(os.getuid()), str(SERVED), str(DRIVE), str(HOMES)], check=True)
     drive.attach()
 
 
@@ -282,46 +282,15 @@ def program_path(case):
 def asked(case, name):
     entry = tomllib.loads((SERVED / case.name / "codex" / "config.toml").read_text())["mcp_servers"].get("ownmcp") or case.entry
     case.entry = entry
-    messages = [
-        {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "codex-mcp-client", "version": "0.180.0"}}},
-        {"method": "notifications/initialized"},
-        {"id": 2, "method": "tools/list", "params": {}},
-        {"id": 3, "method": "tools/call", "params": {"name": "account_list", "arguments": {}}},
-        {"id": 4, "method": "tools/call", "params": {"name": "client_list", "arguments": {}}},
-    ]
-    child = subprocess.Popen([entry["command"], *entry["args"]], env=case.env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    timer = threading.Timer(12, child.kill)
-    timer.start()
-    try:
-        for message in messages:
-            child.stdin.write(json.dumps({"jsonrpc": "2.0", **message}) + "\n")
-            child.stdin.flush()
-            if "id" not in message:
-                continue
-            line = child.stdout.readline()
-            if not line:
-                break
-            answer = json.loads(line)
-            if message["id"] == 2 and "result" in answer:
-                case.tell(f"assistant {name}: tools", " ".join(tool["name"] for tool in answer["result"]["tools"])[:300])
-            else:
-                case.tell(f"assistant {name}: {message['method']} {message['params'].get('name', '')}", json.dumps(answer)[:420])
-    except (BrokenPipeError, ValueError) as error:
-        case.tell(f"assistant {name}:", repr(error))
-    timer.cancel()
-    child.kill()
-    case.tell(f"assistant {name}: stderr", " ".join(child.stderr.read().split())[:400])
+    asker = next(pathlib.Path.cwd().glob("app/apps/engine/test/zz-ask.ts"))
+    ran = subprocess.run(["bun", str(asker), name, entry["command"], *entry["args"]], env=case.env(), capture_output=True, text=True, timeout=40)
+    for line in (ran.stdout + ran.stderr).splitlines():
+        case.tell(line[:520])
 
 
 def restart_by_hand(case):
-    words = subprocess.run(["sh", "-c", f"import -window root png:- | tesseract stdin stdout --psm 11 tsv"], capture_output=True, text=True).stdout
-    boxes = [line.split("\t") for line in words.split("\n")[1:] if line.count("\t") == 11]
-    found = [box for box in boxes if box[11].strip() == "Restart"]
-    case.tell("words", " ".join(box[11].strip() for box in boxes if box[11].strip())[:600])
-    for box in found[-1:]:
-        left, top, width, height = (int(value) for value in box[6:10])
-        subprocess.run(["xdotool", "mousemove", str(left + width // 2), str(top + height // 2), "click", "1"], check=False)
-        case.tell("pressed Restart at", left, top)
+    subprocess.run(["xdotool", "mousemove", "1157", "378", "click", "1"], check=False)
+    case.tell("pressed Restart engine")
 
 
 def access(case):

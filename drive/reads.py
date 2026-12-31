@@ -51,6 +51,6 @@ def round_of(mode, count, how):
     time.sleep(3)
 
 
-for mode, count in (("async", 1), ("async", 8), ("async", 64), ("child", 1), ("child", 8)):
-    for how in ("exit", "kill"):
+for mode, count in (("async", 8), ("async", 40)):
+    for how in ("exit",):
         round_of(mode, count, how)
