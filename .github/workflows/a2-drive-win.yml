@@ -34,7 +34,14 @@ jobs:
           Get-SmbServerConfiguration | Format-List RequireSecuritySignature, EncryptData
           Start-Process python -ArgumentList drive/proxy.py -WindowStyle Hidden
           Start-Sleep 3
-          New-SmbMapping -LocalPath Z: -RemotePath \\localhost\probe -UserName "$env:COMPUTERNAME\probe" -Password $word -TcpPort 4445 | Format-List
+          Get-NetTCPConnection -LocalPort 4445, 445 -ErrorAction SilentlyContinue | Format-Table LocalAddress, LocalPort, State
+          Get-Service LanmanServer, LanmanWorkstation | Format-Table
+          Get-SmbClientConfiguration | Format-List *Port*, *Signature*, *Guest*, *Ntlm*
+          foreach ($remote in "\\127.0.0.1\probe", "\\localhost\probe", "\\$env:COMPUTERNAME\probe") {
+            net use Z: $remote $word "/user:$env:COMPUTERNAME\probe" /tcpport:4445 2>&1 | Out-String | Write-Output
+            if ($LASTEXITCODE -eq 0) { echo "mapped $remote"; break }
+          }
+          net use
           Get-SmbConnection | Format-List ServerName, ShareName, Dialect
           Get-NetTCPConnection -RemotePort 4445 -ErrorAction SilentlyContinue | Format-Table
           python drive/windows.py
