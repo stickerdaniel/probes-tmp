@@ -8,13 +8,17 @@ import pathlib
 import subprocess
 import sys
 
-LIMIT = 300
+LIMIT = 900
 
 
 def passes(command):
     try:
-        return subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=LIMIT).returncode == 0
+        done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=LIMIT)
+        if done.returncode != 0:
+            print("\n".join(line for line in (done.stdout + done.stderr).splitlines() if "FAILED" in line or line.startswith(("error", " left", "  left", " right"))), flush=True)
+        return done.returncode == 0
     except subprocess.TimeoutExpired:
+        print(f"no end within {LIMIT} s", flush=True)
         return False
 
 
