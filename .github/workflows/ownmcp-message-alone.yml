@@ -1,12 +1,12 @@
-name: swallowed start windows
+name: message of a failed start
 on:
   push:
-    branches: [probe/ownmcp-swallowed-start]
+    branches: [probe/ownmcp-message-alone]
 permissions:
   actions: read
   contents: read
 concurrency:
-  group: probe/ownmcp-swallowed-start
+  group: probe/ownmcp-message-alone
   cancel-in-progress: true
 env:
   CARGO_TERM_COLOR: never
@@ -18,13 +18,13 @@ defaults:
 jobs:
   fix:
     concurrency:
-      group: slot-linux-9
+      group: slot-linux-2
       queue: max
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 65488cad0ed751261f57c804ef5ef15d9103cb0a, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: b5818b34b56c6d17de3b541580bc3f6fe8b5c6af, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: .probe, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -50,16 +50,16 @@ jobs:
         if: always()
         working-directory: apps/desktop
         run: |
-          cargo test --locked -p ownmcp --features custom-protocol --test explorer -- --nocapture an_ending_app
+          cargo test --locked -p ownmcp --features custom-protocol --test explorer -- --nocapture
   faults:
     concurrency:
-      group: slot-linux-10
+      group: slot-linux-4
       queue: max
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: 65488cad0ed751261f57c804ef5ef15d9103cb0a, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: b5818b34b56c6d17de3b541580bc3f6fe8b5c6af, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: .probe, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -80,11 +80,55 @@ jobs:
       - name: Faults
         run: |
           cd "$GITHUB_WORKSPACE"
-          for fault in window-not-asked; do
+          for fault in message-in-the-app reason-lost app-stays; do
             git checkout -q -- apps/desktop/src-tauri/src
-            python "$RUNNER_TEMP/probe/faults-swallowed.py" "$fault"
+            python "$RUNNER_TEMP/probe/faults-message.py" "$fault"
             echo "=== FAULT $fault"
             code=0
-            (cd apps/desktop && timeout 900 cargo test --locked -p ownmcp --features custom-protocol --test explorer -- --nocapture an_ending_app) || code=$?
+            (cd apps/desktop && timeout 900 cargo test --locked -p ownmcp --features custom-protocol --test explorer -- --nocapture a_click_beside) || code=$?
+            echo "=== FAULT $fault exit $code"
+          done
+  linux:
+    concurrency:
+      group: slot-linux-5
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: b5818b34b56c6d17de3b541580bc3f6fe8b5c6af, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: .probe, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version-file: package.json }
+      - name: Engine, interface and Rust
+        run: |
+          mv .probe "$RUNNER_TEMP/probe"
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+          bun install --frozen-lockfile --ignore-scripts
+          bun run --cwd apps/desktop build
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch && bun packages/icu/build.ts build
+          bun run build:engine
+      - name: Lint the owner tests
+        if: always()
+        working-directory: apps/desktop
+        run: cargo clippy --locked -p ownmcp --features custom-protocol --test owner --bin ownmcp
+      - name: Owner and runtime tests without a fault
+        if: always()
+        working-directory: apps/desktop
+        env: { WEBKIT_DISABLE_DMABUF_RENDERER: "1" }
+        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked -p ownmcp --features custom-protocol --test runtime --test owner
+      - name: Faults
+        if: always()
+        env: { WEBKIT_DISABLE_DMABUF_RENDERER: "1" }
+        run: |
+          for fault in message-in-the-app app-stays; do
+            git checkout -q -- apps/desktop/src-tauri/src
+            python3 "$RUNNER_TEMP/probe/faults-message.py" "$fault"
+            echo "=== FAULT $fault"
+            code=0
+            (cd apps/desktop && timeout 900 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked -p ownmcp --features custom-protocol --test owner -- --nocapture message) || code=$?
             echo "=== FAULT $fault exit $code"
           done
