@@ -18,8 +18,8 @@ const send = via === "address" ? `navigator.sendBeacon("/used?t=" + t)` : `navig
 const html = (text: string) => new Response(`<!doctype html><title>x</title>${text}<script>globalThis.leaving = (t) => addEventListener("pagehide", () => ${send}); onmessage = ({ data }) => { leaving(data); (parent === self ? opener : parent)?.postMessage("ready", "*"); };</script>`, { headers: { "content-type": "text/html" } });
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (request) => { const url = new URL(request.url); if (url.pathname === "/used") { used.add(url.searchParams.get("t") ?? (await request.text())); return new Response("ok"); } return url.pathname === "/t" ? Response.json({ note: url.searchParams.get("t") }) : html(url.pathname); } });
 const origin = `http://127.0.0.1:${server.port}`, away = `http://localhost:${server.port}`;
-const events = ["Target.attachedToTarget", "Target.detachedFromTarget", "Target.targetCreated", "Target.targetDestroyed", "Page.frameNavigated", "Page.frameAttached", "Page.windowOpen", "Page.frameRequestedNavigation", "Inspector.detached", "Network.requestWillBeSent", "Network.requestWillBeSentExtraInfo", "Network.responseReceived", "Network.responseReceivedExtraInfo", "Network.loadingFinished", "Network.dataReceived"];
-const answers = ["Target.attachToTarget", "Target.attachToBrowserTarget", "Target.setDiscoverTargets", "Page.enable", "Page.getFrameTree", "Network.enable", "Target.setAutoAttach", "Runtime.runIfWaitingForDebugger", "Runtime.evaluate", "Network.getResponseBody", "Browser.getVersion", "Target.detachFromTarget", "Target.getTargets"];
+const events = ["Target.attachedToTarget", "Target.detachedFromTarget", "Target.targetCreated", "Target.targetDestroyed", "Page.frameNavigated", "Page.frameAttached", "Page.windowOpen", "Page.frameRequestedNavigation", "Inspector.detached", "Preload.prerenderStatusUpdated", "Network.requestWillBeSent", "Network.requestWillBeSentExtraInfo", "Network.responseReceived", "Network.responseReceivedExtraInfo", "Network.loadingFinished", "Network.dataReceived"];
+const answers = ["Target.attachToTarget", "Target.attachToBrowserTarget", "Target.setDiscoverTargets", "Page.enable", "Page.getFrameTree", "Network.enable", "Target.setAutoAttach", "Runtime.runIfWaitingForDebugger", "Runtime.evaluate", "Network.getResponseBody", "Browser.getVersion", "Target.detachFromTarget", "Target.getTargets", "Preload.enable"];
 const all = [...events.map((name) => ({ kind: "event", name, of: "any" })), ...answers.flatMap((name) => ["page", "other"].map((of) => ({ kind: "answer", name, of })))];
 const [index, of] = part.split("/").map(Number) as [number, number];
 const picked = how === "usual" ? [{ kind: "none", name: "nothing", of: "any" }] : all.filter((_, n) => n % of === index - 1);
@@ -62,7 +62,7 @@ await run(Effect.gen(function* () {
     const seen: any = yield* Effect.result(one);
     const label = `${scene} | ${via} | ${how} | ${kind} ${name} ${whose} | held ${touched}`;
     if (seen._tag === "Failure") console.log(`OK    ${label} | no recording: ${seen.failure._tag}`);
-    else { const { receipt, clear, start, end } = seen.success; console.log(`${clear && receipt.closed !== "lost" ? "LEAK " : clear ? "CLEAR" : how === "usual" || touched > 0 ? "OK   " : "UNUSED"} ${label} | site ${used.has(token)} | ${receipt.closed} ${receipt.unheard} | clear ${clear} | start ${start} ms, end ${end} ms`); }
+    else { const { receipt, clear, start, end } = seen.success; console.log(`${clear && receipt.closed !== "lost" ? (used.has(token) ? "LEAK " : "UNSENT") : clear ? "CLEAR" : how === "usual" || touched > 0 ? "OK   " : "UNUSED"} ${label} | site ${used.has(token)} | ${receipt.closed} ${receipt.unheard} | clear ${clear} | start ${start} ms, end ${end} ms`); }
     const { targetInfos }: any = yield* browser.call("Target.getTargets", {}); for (const t of targetInfos) if (t.type === "page" && t.url.startsWith(origin)) yield* Effect.ignore(browser.call("Target.closeTarget", { targetId: t.targetId }, undefined, Duration.millis(800)));
   }
 }));
@@ -297,5 +297,57 @@ await run(Effect.gen(function* () {
   console.log(`SUM via ${via}${drop && " dropped"} | ${sum.rounds} rounds, ${sum.site} reached the site, ${sum.ended} kept | LEAK ${sum.leaks}`);
 }));
 process.exit(0);
+PROBE
+cat > $RUNNER_TEMP/p/places.ts <<"PROBE"
+// HOLD (env) event|answer:<name>:never|late drops that sign or lets it come 700 ms late
+// usage: places [name part]   code of the page that runs somewhere else gets the token of an answer and uses it: is the recording lost, or the token masked?
+const T = process.env["TREE"]!; const { Effect, Duration, PubSub }: any = await import(Bun.resolveSync("effect", `${T}/packages/browser`));
+const { run, started, data }: any = await import(`${T}/packages/browser/test/chrome.ts`);
+const { record, makeMarks }: any = await import(`${T}/packages/browser/authoring/recorder.ts`);
+const { memoryCustodian }: any = await import(Bun.resolveSync("@ownmcp.dev/core/redact", `${T}/packages/browser`));
+const { NoAnswer }: any = await import(`${T}/packages/browser/errors.ts`); const [kind, sign, how] = (process.env["HOLD"] ?? "").split(":"); const used = new Set<string>(); const html = { headers: { "content-type": "text/html", "supports-loading-mode": "fenced-frame" } };
+const listens = `const go = (t) => fetch("/used", { headers: { authorization: "Bearer " + t } }); new BroadcastChannel("t").onmessage = ({ data }) => go(data);`;
+const rules = `<script type="speculationrules">{"prerender":[{"urls":["/there"],"eagerness":"immediate"}]}</script>`;
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => { const u = new URL(r.url); if (u.pathname === "/used") { used.add((r.headers.get("authorization") ?? "").slice(7)); return new Response("ok"); } if (u.pathname === "/t") return Response.json({ note: u.searchParams.get("t") });
+  return new Response(`<!doctype html><title>x</title><h1>x</h1>${u.pathname === "/rules" ? rules : u.pathname === "/there" ? `<script>${listens}</script>` : ""}`, html); } });
+const origin = `http://127.0.0.1:${server.port}`; const says = `new BroadcastChannel("t").postMessage(note)`;
+const adds = (tag: string, more: string) => `new Promise((r) => { const f = Object.assign(document.createElement("${tag}"), { ${more} }); f.onload = () => r(1); document.body.append(f); setTimeout(r, 700, 1); })`;
+const ways: Record<string, { path?: string; before?: string; act: string }> = {
+  "a prerendered page from before the recording": { path: "/rules", act: says },
+  "a prerendered page from the recording": { act: `document.head.append(Object.assign(document.createElement("script"), { type: "speculationrules", textContent: JSON.stringify({ prerender: [{ urls: ["/there"], eagerness: "immediate" }] }) })); setTimeout(() => ${says}, 700)` },
+  "a frame of the same site": { before: adds("iframe", `src: "/there"`), act: says },
+  "an object": { before: adds("object", `data: "/there", type: "text/html"`), act: says },
+  "a frame without an address": { before: adds("iframe", `srcdoc: "<p>x</p>"`), act: `document.querySelector("iframe").contentWindow.fetch("${origin}/used", { headers: { authorization: "Bearer " + note } })` },
+  "a sandboxed frame": { act: `document.body.append(Object.assign(document.createElement("iframe"), { sandbox: "allow-scripts", srcdoc: "<script>fetch('${origin}/used', { mode: 'cors', headers: { authorization: 'Bearer " + note + "' } })<\\/script>" }))` },
+  "a window in the picture": { act: `documentPictureInPicture.requestWindow().then((w) => w.fetch("${origin}/used", { headers: { authorization: "Bearer " + note } }))` },
+  "a fenced frame": { before: `(async () => { const f = document.createElement("fencedframe"); try { f.config = new FencedFrameConfig("/there"); } catch { return 0; } document.body.append(f); await new Promise((r) => setTimeout(r, 600)); return 1; })()`, act: says },
+};
+const cors = (r: Response) => r; void cors; let round = 0; const words = ["birch", "cobalt", "dune", "ember", "grove", "harbor", "island", "kelp"];
+await run(Effect.gen(function* () { const b = yield* started(yield* data);
+  for (const [name, { path = "/", before, act }] of Object.entries(ways)) { if (!name.includes(process.argv[2] ?? "")) continue; const token = `amber-${words[round]}-orchid`; round += 1;
+    const { targetId } = yield* b.call("Target.createTarget", { url: `${origin}${path}` }); yield* Effect.sleep(Duration.millis(path === "/" ? 500 : 1500));
+    const kept: Array<any> = []; const receipt: any = yield* Effect.result(Effect.scoped(Effect.gen(function* () {
+      const { sessionId: s } = yield* b.call("Target.attachToTarget", { targetId, flatten: true }); const evaluate = (expression: string) => b.call("Runtime.evaluate", { expression, awaitPromise: true, userGesture: true, returnByValue: true }, s);
+      if (before !== undefined) { const { result }: any = yield* evaluate(before); if (result.value === 0) console.log("  (not in this Chrome)"); }
+      const own: any = yield* PubSub.unbounded(); const real = yield* b.events; const late = Effect.sleep(Duration.millis(700)); let held = 0;
+      yield* Effect.forkScoped(Effect.forever(Effect.flatMap(PubSub.take(real), (e: any) => { if (kind !== "event" || e.method !== sign) return PubSub.publish(own, e); held += 1; return how === "never" ? Effect.void : Effect.asVoid(Effect.forkScoped(Effect.andThen(late, PubSub.publish(own, e)))); })));
+      const call = (method: string, params: any, session: any, within: any) => { const asked = b.call(method, params, session, within); if (kind !== "answer" || method !== sign) return asked; held += 1; return how === "never" ? Effect.andThen(Effect.ignore(asked), Effect.fail(new NoAnswer({ method }))) : Effect.tap(asked, () => late); };
+      const recorder = yield* record({ generation: { ended: b.ended, call, events: PubSub.subscribe(own) }, target: targetId, navigates: false, typed: [], required: ["accounts"], custodians: Effect.succeed([memoryCustodian("accounts", [])]), marks: makeMarks("s"), sink: { request: (o: any) => Effect.sync(() => void kept.push(o)), observed: () => Effect.void, stopped: Effect.never } });
+      const startedAt = Date.now(); const { exceptionDetails }: any = yield* evaluate(`fetch("/t?t=${token}").then((r) => r.json()).then(({ note }) => { ${act}; return 1; })`); if (exceptionDetails) console.log(JSON.stringify(exceptionDetails).slice(0, 300)); yield* Effect.sleep(Duration.millis(1500));
+      return yield* recorder.end({ startedAt, listeners: [] }); })));
+    if (receipt._tag === "Failure") { console.log(`OK    ${name} | ${process.env["HOLD"] ?? ""} | no recording: ${receipt.failure._tag}`); continue; } const { closed, unheard } = receipt.success;
+    const clear = JSON.stringify(kept).includes(token);
+    console.log(`${clear && used.has(token) && closed !== "lost" ? "LEAK " : "OK   "} ${name} | ${process.env["HOLD"] ?? ""} | site ${used.has(token)} | ${closed} ${unheard} | clear ${clear}`); yield* Effect.ignore(b.call("Target.closeTarget", { targetId }, undefined, Duration.seconds(1))); }
+})); process.exit(0);
+PROBE
+cat > $RUNNER_TEMP/p/large-rules.ts <<"PROBE"
+// usage: large-rules <before|during>   a page adds prerender rules of 17 MiB: does the connection of all tabs survive a recording?
+const T = process.env["TREE"]!; const { Effect, Duration }: any = await import(Bun.resolveSync("effect", `${T}/packages/browser`));
+const { run, opened, started, data }: any = await import(`${T}/packages/browser/test/chrome.ts`); const { record, makeMarks }: any = await import(`${T}/packages/browser/authoring/recorder.ts`); const { memoryCustodian }: any = await import(Bun.resolveSync("@ownmcp.dev/core/redact", `${T}/packages/browser`));
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("<!doctype html><title>x</title>", { headers: { "content-type": "text/html" } }) });
+const rules = `document.head.append(Object.assign(document.createElement("script"), { type: "speculationrules", textContent: JSON.stringify({ prerender: [], x: "y".repeat(17 * 1024 * 1024) }) })); 1`; const when = process.argv[2];
+await run(Effect.gen(function* () { const b = yield* started(yield* data); const p: any = yield* opened(b, `http://127.0.0.1:${server.port}`); if (when === "before") yield* p.evaluate(rules);
+  const seen: any = yield* Effect.result(Effect.scoped(Effect.gen(function* () { const r = yield* record({ generation: b, target: p.targetId, navigates: false, typed: [], required: ["accounts"], custodians: Effect.succeed([memoryCustodian("accounts", [])]), marks: makeMarks("s"), sink: { request: () => Effect.void, observed: () => Effect.void, stopped: Effect.never } }); if (when === "during") yield* p.evaluate(rules); yield* Effect.sleep(Duration.millis(800)); return yield* r.end({ startedAt: Date.now(), listeners: [] }); })));
+  const alive: any = yield* Effect.result(b.call("Browser.getVersion", {}, undefined, Duration.seconds(3))); console.log(when, "| recording", seen._tag, seen.failure?._tag ?? `${seen.success.closed} ${seen.success.unheard}`, "| connection", alive._tag, alive.failure?._tag ?? ""); })); process.exit(0);
 PROBE
 for via in address body; do for how in usual never late; do VIA=$via timeout 600 $X bun $RUNNER_TEMP/p/each-sign.ts tab $how 1/1 2>&1 | grep -E "\| tab |^[A-Z]+ +tab|rror" ; done; done
