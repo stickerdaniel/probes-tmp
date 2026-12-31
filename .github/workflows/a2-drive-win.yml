@@ -1,0 +1,40 @@
+name: a2-drive-win
+on:
+  push:
+    branches: [probe/ownmcp-a2-drive-win]
+concurrency:
+  group: probe/ownmcp-a2-drive-win
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: pwsh
+jobs:
+  drive:
+    concurrency:
+      group: slot-linux-8
+      queue: max
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - run: |
+          New-Item -ItemType Directory served, install | Out-Null
+          bun build --compile drive/engine.ts --outfile install/program.exe
+          Copy-Item install/program.exe next.exe
+          $word = "Pr0be-" + [guid]::NewGuid().ToString("N").Substring(0, 12)
+          echo "::add-mask::$word"
+          net user probe $word /add | Out-Null
+          icacls served /grant "probe:(OI)(CI)F" | Out-Null
+          New-SmbShare -Name probe -Path "$PWD\served" -FullAccess probe | Format-List Name, Path
+          Get-SmbServerConfiguration | Format-List RequireSecuritySignature, EncryptData
+          Start-Process python -ArgumentList drive/proxy.py -WindowStyle Hidden
+          Start-Sleep 3
+          New-SmbMapping -LocalPath Z: -RemotePath \\localhost\probe -UserName "$env:COMPUTERNAME\probe" -Password $word -TcpPort 4445 | Format-List
+          Get-SmbConnection | Format-List ServerName, ShareName, Dialect
+          Get-NetTCPConnection -RemotePort 4445 -ErrorAction SilentlyContinue | Format-Table
+          python drive/windows.py
