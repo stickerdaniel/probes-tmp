@@ -1,0 +1,45 @@
+name: a2-load
+on:
+  push:
+    branches: [probe/ownmcp-a2-load]
+concurrency:
+  group: probe/ownmcp-a2-load
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  load:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    name: load ${{ matrix.os }}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[5,12,1,2,3,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: probe, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: a033655bb8d40514ba24fea0e9609654462fff5a, path: main, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 1ba2bfbef4a5cb003950ba8c25c14d7e0f4e18de, path: before, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: cc659f059b1b589f04c67b42677e0416a350c044, path: new, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - name: Build the three engines
+        run: |
+          for each in main before new; do
+            (cd $each && bun install --frozen-lockfile --ignore-scripts && bun scripts/rust-toolchain.ts && bun run build:engine)
+            cp probe/load/load.ts $each/apps/engine/test/zz-load.ts
+          done
+      - run: cd main && bun apps/engine/test/zz-load.ts main
+      - run: cd before && bun apps/engine/test/zz-load.ts before
+      - if: ${{ !cancelled() }}
+        run: cd new && bun apps/engine/test/zz-load.ts new
