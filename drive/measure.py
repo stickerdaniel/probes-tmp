@@ -482,7 +482,53 @@ def new_back_alone(case):
     case.call("client", "setup", limit=40)
 
 
-ALL = (new_undo, new_restart, new_path, new_link, new_back_alone)
+def until_gone(case, since, limit):
+    begun = time.time()
+    while time.time() - begun < limit:
+        if "ownmcp" not in (SERVED / case.name / "codex" / "config.toml").read_text():
+            case.tell(f"entry gone {time.time() - begun:.1f} s after {since}")
+            return
+        time.sleep(0.5)
+    case.tell(f"entry still there {limit} s after {since}")
+
+
+def new_not_mounted(case):
+    folder = seeded(case, case.folder / "codex")
+    connected(case, CODEX_HOME=folder)
+    case.watch()
+    case.silence()
+    time.sleep(2)
+    case.call("client", "undo", "--client", "codex-cli", limit=60)
+    case.quit()
+    case.answer()
+    time.sleep(3)
+    case.tell("umount", root("umount", "-l", str(DRIVE), check=False).returncode)
+    case.start(CODEX_HOME=folder)
+    case.ready()
+    case.call("client", "setup", limit=40)
+    time.sleep(15)
+    entry(case, "codex")
+    drive.attach()
+    until_gone(case, "the mount", 150)
+    case.call("client", "setup", limit=40)
+
+
+def new_replaced(case):
+    if KIND != "sshfs":
+        return
+    connected(case, CODEX_HOME=seeded(case, case.folder / "codex"))
+    case.watch()
+    case.silence()
+    time.sleep(2)
+    case.call("client", "undo", "--client", "codex-cli", limit=60)
+    case.tell("umount", root("umount", "-l", str(DRIVE), check=False).returncode)
+    drive.attach()
+    until_gone(case, "the new mount, the old one stays silent", 180)
+    helpers(case)
+    case.call("client", "setup", limit=40)
+
+
+ALL = (new_undo, new_restart, new_path, new_link, new_not_mounted, new_replaced)
 
 
 def main():
