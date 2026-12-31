@@ -21,15 +21,17 @@ jobs:
       matrix:
         setups:
           - none
-          - version-read-once
+          - app-ended-before-the-lock held-from-the-start-in-passive
+          - app-ended-after-the-refusal size-not-compared
+          - missing-file-passed-over resource-misnamed
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[10,2,3,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[12,13,1,2,4,5,6,7,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { repository: ownmcp/ownmcp, ref: cb0037b9d9c9bb7fc42e93e54e3561170a7153e8, persist-credentials: false }
+        with: { repository: ownmcp/ownmcp, ref: 6ac6fb60aeef5ea576252e74e855637cc2a91011, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { path: .probe, persist-credentials: false }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -61,6 +63,16 @@ jobs:
           if [ "${{ matrix.setups }}" = none ]; then echo '{}'; else echo '{"bundle":{"windows":{"nsis":{"compression":"zlib"}}}}'; fi > "$RUNNER_TEMP/quick.json"
           cd "$at" && bun run tauri icon src-tauri/icons/macos/app-icon.png --output "$RUNNER_TEMP/macos-icons" && cp "$RUNNER_TEMP/macos-icons/icon.icns" src-tauri/icons/macos/icon.icns
           cp src-tauri/windows/hooks.nsh "$RUNNER_TEMP/hooks.nsh"
+      - name: Bundle the negative package without the addon
+        if: matrix.setups == 'none'
+        working-directory: apps/desktop
+        run: |
+          bun run tauri bundle --ci --no-sign --config src-tauri/tauri.release.json --bundles nsis --features fixture-root
+          mkdir -p "$RUNNER_TEMP/negative"
+          mv target/release/bundle/nsis "$RUNNER_TEMP/negative/nsis"
+          rm -rf target/release/bundle
+          cp "$RUNNER_TEMP/payload/ownmcp-desktop.exe" target/release/ownmcp-desktop.exe
+          7z l -slt "$RUNNER_TEMP"/negative/nsis/*-setup.exe | tr -d '\r' | sed -n 's/^Path = //p'
       - name: Package and run the installed tests
         run: |
           status=0
@@ -92,3 +104,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: ${{ !cancelled() && matrix.setups == 'none' }}
         with: { name: pictures, path: '${{ runner.temp }}/pictures', retention-days: 5 }
+      - name: Install the negative package
+        if: ${{ !cancelled() && matrix.setups == 'none' }}
+        run: |
+          bun apps/engine/test/installed-store.ts negative "$RUNNER_TEMP/negative" 2>&1 | tee store.log
+          bun apps/engine/test/installed-unicode.ts negative "$RUNNER_TEMP/negative" packages/icu/test 2>&1 | tee unicode.log
+          echo "::notice title=negative::$(grep -hE '^(PASS|FAIL)' store.log unicode.log | cut -c1-160 | awk 'BEGIN{ORS="%0A"}1')"
