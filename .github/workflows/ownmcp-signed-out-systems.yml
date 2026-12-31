@@ -1,0 +1,47 @@
+name: The shell on Mac and Windows
+"on":
+  push:
+    branches:
+      - probe/ownmcp-signed-out-systems
+concurrency:
+  group: probe/ownmcp-signed-out-systems
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+defaults:
+  run:
+    shell: bash
+jobs:
+  macos:
+    concurrency:
+      group: slot-macos-2
+      queue: max
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps: &steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 65c2b9944b67badf4d08b6fbb6c91951981fe28c, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5, no-cache: true }
+      - run: bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run --cwd apps/desktop build
+      - name: Compile every target of the shell as its checks do
+        working-directory: apps/desktop
+        run: cargo clippy --locked --workspace --all-targets
+      - name: Run the unit tests of the shell
+        working-directory: apps/desktop
+        run: |
+          git rev-parse HEAD
+          cargo test --locked -p ownmcp --bin ownmcp
+          cargo test --locked -p ownmcp --bin ownmcp need::
+  windows:
+    concurrency:
+      group: slot-linux-8
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps: *steps
