@@ -113,18 +113,23 @@ await script(async () => {
   };
   fs.mkdirSync(agents, { recursive: true });
   await stage("nothing ran");
-  await row("Chrome runs once as usual and sets up its updater, as on a Mac in use", async () => {
-    const usual = Bun.spawn(["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "--no-first-run", "--no-default-browser-check", "about:blank"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
-    const started = Date.now();
-    await until(async () => (await updater()).files.length > 0, 90_000, "The updater of Chrome").catch(() => undefined);
-    const took = Date.now() - started;
-    await Bun.sleep(8_000);
+  const browser = "/Applications/Google Chrome.app";
+  await row("Chrome belongs to root and the updater of the system runs, as on the Mac of the test", async () => {
+    const info = (key: string) => run(["/usr/libexec/PlistBuddy", "-c", `Print :${key}`, `${browser}/Contents/Info.plist`]).then(({ stdout }) => stdout.trim());
+    const version = await info("CFBundleShortVersionString");
+    const bundled = `${browser}/Contents/Frameworks/Google Chrome Framework.framework/Versions/${version}/Helpers/GoogleUpdater.app/Contents`;
+    const owned = await run(["sudo", "chown", "-R", "root:wheel", browser], { timeoutMs: 60_000 });
+    const installed = await run(["sudo", `${bundled}/MacOS/GoogleUpdater`, "--install", "--system", "--enable-logging"], { timeoutMs: 120_000 });
+    const told = await run(["sudo", `${bundled}/Helpers/ksadmin`, "--register", "--system-store", "--productid", "com.google.Chrome", "--version", version, "--xcpath", browser, "--url", await info("KSUpdateURL")], { timeoutMs: 60_000 });
+    const tickets = await run(["sudo", `${bundled}/Helpers/ksadmin`, "--print-tickets", "--system-store"], { timeoutMs: 60_000 });
+    const usual = Bun.spawn([`${browser}/Contents/MacOS/Google Chrome`, "--no-first-run", "--no-default-browser-check", "about:blank"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+    await Bun.sleep(35_000);
     usual.kill("SIGTERM");
     await usual.exited;
-    await Bun.sleep(3_000);
+    await Bun.sleep(5_000);
     await stage("after the usual Chrome");
     const state = await updater();
-    return verdict(state.files.length > 0, `after ${took} ms: ${JSON.stringify(state)}`);
+    return verdict(owned.exitCode === 0 && installed.exitCode === 0 && state.files.some((file) => file.startsWith("/Library/LaunchDaemons/")) && !state.files.some((file) => file.startsWith(agents)), `Chrome ${version}, install ${installed.exitCode}, register ${told.exitCode} ${told.stderr.trim().slice(-200)}, tickets ${tickets.stdout.replaceAll(/\s+/gu, " ").slice(0, 400)}, ${JSON.stringify(state)}`);
   });
   const usualUpdater = await updater();
   const before = await outside();
@@ -247,17 +252,29 @@ await script(async () => {
   });
   await stage("after the account is deleted");
   const during = await outside();
-  await row("planted: a changed login item ends remove.sh before it deletes the folder", async () => {
+  const wake = path.join(agents, "com.google.GoogleUpdater.wake.plist");
+  const job = (program: string) => `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Label</key><string>com.google.GoogleUpdater.wake</string><key>ProgramArguments</key><array><string>${program}</string></array><key>StartInterval</key><integer>3600</integer></dict></plist>`;
+  const loads = async () => (await run(["/bin/bash", "-c", "launchctl print gui/$(id -u)/com.google.GoogleUpdater.wake >/dev/null 2>&1 && echo loaded || echo absent"])).stdout.trim();
+  await row("planted: a new login item and an updater that points elsewhere end remove.sh, and both stay", async () => {
     const strange = path.join(agents, "dev.example.planted.plist");
     fs.writeFileSync(strange, "");
-    const ran = await shell("remove.sh");
+    const first = await shell("remove.sh");
     fs.unlinkSync(strange);
-    return verdict(ran.code === 1 && ran.said.includes("dev.example.planted.plist") && fs.existsSync(path.join(home, "agents")), ran.said);
+    fs.writeFileSync(wake, job("/usr/bin/true"));
+    const second = await shell("remove.sh");
+    const stays = fs.existsSync(wake) && fs.readFileSync(wake, "utf8") === job("/usr/bin/true");
+    fs.unlinkSync(wake);
+    return verdict(first.code === 1 && first.said.includes("dev.example.planted.plist") && second.code === 1 && second.said.includes("CALL ME") && stays && fs.existsSync(path.join(home, "agents")), `${first.said} | ${second.said}`);
+  });
+  await row("planted: an updater that points into the test folder is loaded", async () => {
+    fs.writeFileSync(wake, job(path.join(home, "updater")));
+    const loaded = await run(["/bin/bash", "-c", `launchctl bootstrap gui/$(id -u) '${wake}'`]);
+    return verdict(loaded.exitCode === 0 && (await loads()) === "loaded", `${loaded.stderr.trim()} ${await loads()}`);
   });
   await row("remove.sh ends everything and deletes the test folder", async () => {
     const ran = await shell("remove.sh");
     const left = (await run(["pgrep", "-fl", "ownmcp-test-run"])).stdout.trim();
-    return verdict(ran.code === 0 && !fs.existsSync(home) && left === "" && !fs.existsSync("/tmp/dev_ownmcp_desktop_si.sock"), `${ran.said.replaceAll("\n", " / ")} ${left}`);
+    return verdict(ran.code === 0 && ran.said.includes("had set up is removed") && !fs.existsSync(wake) && (await loads()) === "absent" && !fs.existsSync(home) && left === "" && !fs.existsSync("/tmp/dev_ownmcp_desktop_si.sock"), `${ran.said.replaceAll("\n", " / ")} ${left}`);
   });
   await row("the updater of the usual Chrome is as before", async () => {
     await stage("after remove.sh");

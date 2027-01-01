@@ -16,3 +16,5 @@ ended() { for _ in $(seq 1 60); do running || return 0; sleep 1; done; return 1;
 field() { /usr/bin/python3 -I -c "import json,sys; d=json.load(sys.stdin); $1"; }
 lists() { security list-keychains -d user; security default-keychain -d user; }
 redirected() { [[ "$(inside security list-keychains -d user; inside security default-keychain -d user 2>&1)" != *"/Users/$user/Library/"* ]]; }
+wake=com.google.GoogleUpdater.wake
+woken() { launchctl print "gui/$(id -u)/$wake" >/dev/null 2>&1 && echo loaded || echo absent; }

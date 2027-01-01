@@ -7,7 +7,7 @@ pkill -TERM -f "$bin/ownmcp-desktop"
 ended || stop "OwnMCP did not end within a minute."
 port=()
 [ "$1" = agent ] && port=(--remote-debugging-port=0 --remote-debugging-address=127.0.0.1) && rm -f "${profiles[0]}/DevToolsActivePort"
-inside nohup "$chrome" ${port[@]+"${port[@]}"} "--user-data-dir=${profiles[0]}" --no-first-run --no-default-browser-check "$(cat "$here/site.txt")" >/dev/null 2>&1 </dev/null &
+inside nohup "$chrome" ${port[@]+"${port[@]}"} "--user-data-dir=${profiles[0]}" --no-first-run --no-default-browser-check --disable-updater-scheduler "$(cat "$here/site.txt")" >/dev/null 2>&1 </dev/null &
 sleep 5
 running || stop "Chrome did not open."
 [ "$1" != agent ] || (sleep 600; pkill -TERM -f "user-data-dir=${profiles[0]}") >/dev/null 2>&1 </dev/null &
