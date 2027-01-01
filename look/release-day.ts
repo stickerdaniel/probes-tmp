@@ -68,7 +68,7 @@ const titles = async () => {
     win32: ["pwsh", "-NoProfile", "-Command", "Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle }"],
     darwin: ["osascript", "-e", 'tell application "System Events" to get name of every window of (every process whose background only is false)'],
   }[process.platform as "linux"];
-  return (await run(command, { timeoutMs: 60_000 })).stdout.trim();
+  return (await run(command, { timeoutMs: 60_000 })).stdout.replaceAll("\r", "").trim();
 };
 const screen = async (name: string) => {
   pictures += 1;
