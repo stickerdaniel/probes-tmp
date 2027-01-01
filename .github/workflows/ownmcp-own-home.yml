@@ -65,7 +65,7 @@
         {
           "name": "Run the whole test with its own home folder",
           "working-directory": "app",
-          "run": "sw_vers\ncp ../probe/hand/*.ts apps/engine/test/\nbun apps/engine/test/own-home.ts \"$(cd ../probe/hand && pwd)\" \"$RUNNER_TEMP/pictures\" \"$RUNNER_TEMP/bundle\""
+          "run": "sw_vers\ncp ../probe/hand/*.ts apps/engine/test/\nset +e\nbun apps/engine/test/own-home.ts \"$(cd ../probe/hand && pwd)\" \"$RUNNER_TEMP/pictures\" \"$RUNNER_TEMP/bundle\" > \"$RUNNER_TEMP/log\" 2>&1\ncode=$?\ncat \"$RUNNER_TEMP/log\"\n{ sw_vers -productVersion; grep -E '^(PASS|FAIL|rows:)' \"$RUNNER_TEMP/log\" | cut -c1-900; } > \"$RUNNER_TEMP/rows\"\nsplit -b 3500 \"$RUNNER_TEMP/rows\" \"$RUNNER_TEMP/part-\"\nfor part in \"$RUNNER_TEMP\"/part-*; do echo \"::notice title=$(basename \"$part\")::$(sed -e 's/%/%25/g' \"$part\" | awk '{ printf \"%s%%0A\", $0 }')\"; done\nexit $code"
         },
         {
           "if": "always()",
@@ -79,7 +79,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-macos-2",
+        "group": "slot-macos-1",
         "queue": "max"
       }
     },
@@ -125,7 +125,7 @@
         {
           "name": "Run the whole test with its own home folder",
           "working-directory": "app",
-          "run": "sw_vers\ncp ../probe/hand/*.ts apps/engine/test/\nbun apps/engine/test/own-home.ts \"$(cd ../probe/hand && pwd)\" \"$RUNNER_TEMP/pictures\" \"$RUNNER_TEMP/bundle\""
+          "run": "sw_vers\ncp ../probe/hand/*.ts apps/engine/test/\nset +e\nbun apps/engine/test/own-home.ts \"$(cd ../probe/hand && pwd)\" \"$RUNNER_TEMP/pictures\" \"$RUNNER_TEMP/bundle\" > \"$RUNNER_TEMP/log\" 2>&1\ncode=$?\ncat \"$RUNNER_TEMP/log\"\n{ sw_vers -productVersion; grep -E '^(PASS|FAIL|rows:)' \"$RUNNER_TEMP/log\" | cut -c1-900; } > \"$RUNNER_TEMP/rows\"\nsplit -b 3500 \"$RUNNER_TEMP/rows\" \"$RUNNER_TEMP/part-\"\nfor part in \"$RUNNER_TEMP\"/part-*; do echo \"::notice title=$(basename \"$part\")::$(sed -e 's/%/%25/g' \"$part\" | awk '{ printf \"%s%%0A\", $0 }')\"; done\nexit $code"
         },
         {
           "if": "always()",
@@ -139,7 +139,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-macos-2",
+        "group": "slot-macos-1",
         "queue": "max"
       }
     }
