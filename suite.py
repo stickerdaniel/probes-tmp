@@ -1,35 +1,47 @@
 """Run a desktop suite or checks of ownmcp/ownmcp on GitHub's runners.
 
 python3 suite.py NAME REF SUITE [FILE...] [--system linux windows macos] [--project webkit chromium] [--parts N] [--replace]
+python3 suite.py NAME REF test FILE... [--system linux windows macos]
 python3 suite.py NAME REF checks --run COMMAND [--run COMMAND...]
-python3 suite.py NAME REF faults --faults FILE --run COMMAND [--parts N]
+python3 suite.py NAME REF faults --faults FILE --run COMMAND [--parts N] [--only NAME]...
 python3 suite.py NAME --status
 python3 suite.py NAME --remove   stops the run and deletes the branch
 
 NAME    ends the branch name probe/ownmcp-suite-NAME
 REF     a branch or a whole commit SHA of ownmcp/ownmcp
 SUITE   e2e, interface, browser, executor or fixture
+test    runs the named files of `bun test` and nothing else. It installs no Chrome and no xvfb
 checks  runs each COMMAND in a job of its own on Linux
-faults  plants each fault of FILE alone and runs COMMAND, see suites/plant.py
-FILE    as the suite takes it: deletion.e2e.ts for e2e, cases/assistants.ts for interface, ./packages/browser/test/runner.ts for the others
+faults  plants each fault of FILE alone and runs COMMAND, see suites/plant.py. FILE is the list of `plant-faults`, see suites/planted.py.
+        An old text that does not fit REF stops the command before the push. --only takes the names of single faults
+FILE    as the suite takes it: deletion.e2e.ts for e2e, cases/assistants.ts for interface, ./packages/browser/test/runner.ts for browser, executor and fixture,
+        apps/engine/src/faces.test.ts for test
 
 The command writes the workflow with its slots, pushes the branch and prints the run. It needs a signed-in gh.
 """
 
 import argparse
+import concurrent.futures
 import json
 import pathlib
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
+import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE / "suites"))
+
+import planted
+
 HOME = "stickerdaniel/probes-tmp"
 CODE = "ownmcp/ownmcp"
 SYSTEMS = {"linux": "ubuntu-latest", "windows": "windows-latest", "macos": "macos-latest"}
-SUITES = ("e2e", "interface", "browser", "executor", "fixture")
+SUITES = ("e2e", "interface", "browser", "executor", "fixture", "test")
 SHA = re.compile(r"[0-9a-f]{40}")
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 FILE = re.compile(r"[\w./:-]+")
@@ -61,6 +73,8 @@ def workflow(template, name, sha, suite, files=(), systems=("linux",), projects=
     wrong = [file for file in files if not FILE.fullmatch(file)]
     if wrong:
         raise Refused(f"These names are no files: {', '.join(wrong)}")
+    if suite == "test" and not files:
+        raise Refused("Name the files of `bun test`.")
     if projects and suite != "e2e":
         raise Refused(f"The suite {suite} has no projects.")
     if parts > 1 and suite not in ("e2e", "interface"):
@@ -87,13 +101,43 @@ def checks(template, name, sha, runs):
     return re.sub(r"\b(?:" + "|".join(values) + r")\b", lambda found: values[found[0]], template)
 
 
-def planned(options):
+def fetched(sha, file):
+    try:
+        with urllib.request.urlopen(f"https://raw.githubusercontent.com/{CODE}/{sha}/{file}", timeout=30) as answer:
+            return answer.read()
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None
+        raise Refused(f"GitHub answers {error.code} for {file}.") from error
+    except OSError as error:
+        raise Refused(f"{file} cannot be read from GitHub: {error}") from error
+
+
+def fitting(faults, sha, fetch=fetched):
+    files = list(dict.fromkeys(file for fault in faults for file, _, _ in fault.changes))
+    with tempfile.TemporaryDirectory() as folder, concurrent.futures.ThreadPoolExecutor(8) as pool:
+        for file, content in zip(files, pool.map(lambda file: fetch(sha, file), files)):
+            if content is not None:
+                path = pathlib.Path(folder, file)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+        planted.fitting(folder, faults)
+
+
+def planned(options, sha, fetch=fetched):
     if options.suite == "checks":
         return options.run, {}
     if options.faults is None or len(options.run) != 1:
         raise Refused("The faults need --faults FILE and one --run COMMAND.")
-    plant = lambda part: f"python3 ../probe/suites/plant.py ../probe/faults.py {part}/{options.parts} {options.run[0]}"
-    return [plant(part) for part in range(1, options.parts + 1)], {"faults.py": pathlib.Path(options.faults).read_text(), **{file: (HERE / file).read_text() for file in ("suites/plant.py", "suites/verdict.py")}}
+    try:
+        faults = planted.read(options.faults, options.only)
+        fitting(faults, sha, fetch)
+    except planted.Unfit as error:
+        raise Refused(error) from error
+    parts = min(options.parts, len(faults))
+    only = "".join(f"--only {shlex.quote(name)} " for name in options.only)
+    plant = lambda part: f"python3 ../probe/suites/plant.py {only}../probe/faults.py {part}/{parts} {options.run[0]}"
+    return [plant(part) for part in range(1, parts + 1)], {"faults.py": pathlib.Path(options.faults).read_text(), **{file: (HERE / file).read_text() for file in ("suites/plant.py", "suites/planted.py", "suites/verdict.py")}}
 
 
 def launch(options):
@@ -101,7 +145,7 @@ def launch(options):
     sha = commit_of(options.ref)
     added = {}
     if options.suite in ("checks", "faults"):
-        runs, added = planned(options)
+        runs, added = planned(options, sha)
         added["checks.json"] = json.dumps(runs, indent=2) + "\n"
         text = checks((HERE / "suites/checks.yml").read_text(), options.name, sha, runs)
     else:
@@ -163,6 +207,7 @@ def main():
     parser.add_argument("--parts", type=int, default=1)
     parser.add_argument("--run", action="append", default=[])
     parser.add_argument("--faults")
+    parser.add_argument("--only", action="append", default=[])
     parser.add_argument("--replace", action="store_true")
     parser.add_argument("--status", action="store_true")
     parser.add_argument("--remove", action="store_true")

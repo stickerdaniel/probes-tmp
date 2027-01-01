@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 import suite
+from suite import planted
 
 SUITES = pathlib.Path("suites").resolve()
 
@@ -24,14 +25,14 @@ sys.exit(1 if failed else 0)
 '''
 
 
-def plant(faults, *command, files=(), limit=None):
+def plant(faults, *command, limit=None, only=()):
     with tempfile.TemporaryDirectory() as folder:
         home = pathlib.Path(folder)
         (home / "code.txt").write_bytes(b"one two\r\n")
         (home / "tests.py").write_text(TESTS)
         (home / "faults.py").write_text(f"F = {faults!r}")
         start = f"import sys; sys.path.insert(0, {str(SUITES)!r}); import plant; plant.LIMIT = {limit or 30}; plant.main(*sys.argv[1:])"
-        done = subprocess.run([sys.executable, "-c", start, "faults.py", "1/1", *command], cwd=folder, capture_output=True, text=True)
+        done = subprocess.run([sys.executable, "-c", start, *(word for name in only for word in ("--only", name)), "faults.py", "1/1", *command], cwd=folder, capture_output=True, text=True)
         assert (home / "code.txt").read_bytes() == b"one two\r\n"
         return done
 
@@ -61,8 +62,52 @@ class Faults(unittest.TestCase):
         self.assertEqual((done.returncode, done.stdout.removeprefix(AS_TESTS)), (1, "HANGS   hang\n0 of 1 found\n"))
 
     def test_a_command_without_tests_is_one_test(self):
-        done = plant({"seen": ("code.txt", "one", "x"), "unseen": ("code.txt", "two", "x"), "gone": ("code.txt", "three", "x")}, "grep", "-q", "one", "code.txt")
-        self.assertEqual((done.returncode, done.stdout), (1, "caught  seen\n        grep -q one code.txt\nMISSED  unseen\nABSENT  gone\n        code.txt has the text 0 times\n1 of 3 found\n"))
+        done = plant({"seen": ("code.txt", "one", "x"), "unseen": ("code.txt", "two", "x")}, "grep", "-q", "one", "code.txt")
+        self.assertEqual((done.returncode, done.stdout), (1, "caught  seen\n        grep -q one code.txt\nMISSED  unseen\n1 of 2 found\n"))
+
+    def test_names_every_old_text_that_does_not_fit_and_runs_nothing(self):
+        done = plant({"seen": ("code.txt", "one", "x"), "gone": ("code.txt", "three", "x"), "twice": ("code.txt", "o", "x"), "no file": ("none.txt", "one", "x"), "same": ("code.txt", "one", "one")}, "echo", "ran")
+        self.assertEqual((done.returncode, done.stdout), (2, ""))
+        self.assertEqual(done.stderr.splitlines(), ["4 of 5 faults do not fit, nothing ran:", "  gone: code.txt has the old text 0 times: 'three'", "  twice: code.txt has the old text 2 times: 'o'", "  no file: none.txt does not exist", "  same: the old and the new text for code.txt are the same: 'one'"])
+
+    def test_runs_the_named_fault_alone_although_another_does_not_fit(self):
+        faults = {"seen": ("code.txt", "one", "x"), "unseen": ("code.txt", "two", "x"), "gone": ("code.txt", "three", "x")}
+        done = plant(faults, "grep", "-q", "one", "code.txt", only=["seen"])
+        self.assertEqual((done.returncode, done.stdout.splitlines()[-1]), (0, "1 of 1 found"))
+        done = plant(faults, "true", only=["sene"])
+        self.assertEqual((done.returncode, done.stderr), (2, "faults.py has no fault 'sene'. It has:\n  seen\n  unseen\n  gone\n"))
+
+    def test_plants_several_changes_as_one_fault(self):
+        done = plant({"both": [("code.txt", "one", "three", 'three "two"'), ("code.txt", "two", "four"), ("code.txt", "three four", "gone")], "one": ("code.txt", "one", "three", "two")}, "sh", "-c", 'for each; do grep -q "$each" code.txt && exit 0; done; exit 1', "sh")
+        self.assertEqual((done.returncode, [line for line in done.stdout.splitlines() if not line.startswith(" ")]), (1, ["caught  both", "MISSED  one", "1 of 2 found"]))
+
+    def test_reads_a_list_and_never_runs_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder, "list.py")
+            path.write_text("""'a list'
+A, B = 'a.ts', 'b.ts'
+t = lambda name: f'x.test.ts -t "{name}"'
+def u(name): return 'u.test.ts -t "%s"' % name
+MORE = {'third': (B, 'o', 'n'.replace('n', 'm'), '-t', 'two words')}
+F = {'first': (A, 'o' + 'p', 'n', t('keeps one')), **MORE}
+F['second'] = [(A, 'o', 'n', u('keeps two')), (B, 'o', 'n')]
+F |= {'fourth': (A, 'o', 'n', *('-t', 'x')), 'fifth': ['a.ts', 'o', 'n', '-t', 'x']}
+""")
+            self.assertEqual([tuple(fault) for fault in planted.read(path)], [
+                ("first", [("a.ts", "op", "n")], ("x.test.ts", "-t", "keeps one")),
+                ("third", [("b.ts", "o", "m")], ("-t", "two words")),
+                ("second", [("a.ts", "o", "n"), ("b.ts", "o", "n")], ("u.test.ts", "-t", "keeps two")),
+                ("fourth", [("a.ts", "o", "n")], ("-t", "x")),
+                ("fifth", [["a.ts", "o", "n"]], ("-t", "x")),
+            ])
+            path.write_text("F = 'a.ts'\nFAULTS = [('first', F, 'o', 'n', 'a test.ts')]")
+            self.assertEqual([tuple(fault) for fault in planted.read(path)], [("first", [("a.ts", "o", "n")], ("a test.ts",))])
+            ran = pathlib.Path(folder, "ran")
+            for code in (f"import pathlib\npathlib.Path({str(ran)!r}).touch()", f"open({str(ran)!r}, 'w')", f"X = open({str(ran)!r}, 'w')", f"X = [open({str(ran)!r}, 'w') for _ in 'x']", f"def t(): open({str(ran)!r}, 'w')\nX = t()"):
+                path.write_text(f"{code}\nF = {{'first': ('a.ts', 'o', 'n')}}\n")
+                with self.assertRaisesRegex(planted.Unfit, "line [12] is code, and a list of faults is data"):
+                    planted.read(path)
+            self.assertFalse(ran.exists())
 
     def test_adds_the_words_of_a_fault_to_the_command(self):
         done = plant({"seen": ("code.txt", "two", "x", "two", "code.txt"), "unseen": ("code.txt", "two", "x", "one", "code.txt")}, "grep", "-q")
@@ -76,15 +121,24 @@ class Faults(unittest.TestCase):
     def test_the_files_that_go_to_github_run_there(self):
         with tempfile.TemporaryDirectory() as folder:
             home = pathlib.Path(folder)
-            (home / "given.py").write_text("F = {'seen': ('code.txt', 'one', 'x')}")
-            runs, files = suite.planned(argparse.Namespace(suite="faults", faults=home / "given.py", run=["grep -q one code.txt"], parts=1))
+            (home / "given.py").write_text("F = {'seen it': ('code.txt', 'one', 'x'), 'unseen': ('code.txt', 'two', 'x')}")
+            code = {"code.txt": b"one two\n"}
+            runs, files = suite.planned(argparse.Namespace(suite="faults", faults=home / "given.py", run=["grep -q one code.txt"], parts=4, only=["seen it"]), "a" * 40, lambda _, file: code.get(file))
             for file, content in files.items():
                 (home / "probe" / file).parent.mkdir(parents=True, exist_ok=True)
                 (home / "probe" / file).write_text(content)
             (home / "code").mkdir()
-            (home / "code/code.txt").write_text("one\n")
+            (home / "code/code.txt").write_bytes(code["code.txt"])
             done = subprocess.run(["sh", "-c", runs[0]], cwd=home / "code", capture_output=True, text=True)
             self.assertEqual((len(runs), done.returncode, done.stdout.splitlines()[-1:]), (1, 0, ["1 of 1 found"]), done.stderr)
+
+    def test_an_old_text_that_does_not_fit_the_commit_stops_before_the_push(self):
+        with tempfile.TemporaryDirectory() as folder:
+            given = pathlib.Path(folder, "given.py")
+            given.write_text("F = {'seen': ('code.txt', 'one', 'x'), 'gone': ('code.txt', 'three', 'x'), 'no file': ('none.txt', 'one', 'x')}")
+            with self.assertRaises(suite.Refused) as refused:
+                suite.planned(argparse.Namespace(suite="faults", faults=given, run=["true"], parts=1, only=[]), "a" * 40, lambda _, file: {"code.txt": b"one"}.get(file))
+            self.assertEqual(str(refused.exception).splitlines()[1:], ["  gone: code.txt has the old text 0 times: 'three'", "  no file: none.txt does not exist"])
 
     def test_copies_use_the_same_rule(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -100,6 +154,12 @@ class Faults(unittest.TestCase):
             (home / "faults.py").write_text("FAULTS = [('seen', 'code.txt', 'one', 'x', 'a.test.ts'), ('unseen', 'code.txt', '\\n', '\\n\\n', 'a.test.ts')]")
             done = subprocess.run([sys.executable, SUITES / "plant_copies.py", repository, home / "faults.py"], env={"PATH": f"{home / 'bin'}:/usr/bin:/bin", "HOME": folder}, capture_output=True, text=True)
             self.assertEqual((done.returncode, done.stdout), (1, "without a fault: 3 green in a.test.ts\ncaught  seen\n        keeps one\nMISSED  unseen\n1 of 2 found\n"))
+            (home / "faults.py").write_text("F = {'seen': ('code.txt', 'one', 'x'), 'gone': ('code.txt', 'three', 'x')}")
+            ask = lambda *given: subprocess.run([sys.executable, SUITES / "plant_copies.py", *given], env={"PATH": "/usr/bin:/bin", "HOME": folder}, capture_output=True, text=True)
+            done = ask(repository, home / "faults.py")
+            self.assertEqual((done.returncode, done.stdout, done.stderr), (2, "", "1 of 2 faults do not fit, nothing ran:\n  gone: code.txt has the old text 0 times: 'three'\n"))
+            done = ask("--only", "seen", repository, home / "faults.py", sys.executable, "tests.py")
+            self.assertEqual((done.returncode, done.stdout.splitlines()[-1]), (0, "1 of 1 found"), done.stderr)
             self.assertEqual(list((home / ".cache/plant-copies").iterdir()), [])
 
 

@@ -19,7 +19,7 @@ def flow(kind, **given):
 class Suite(unittest.TestCase):
     def test_every_suite_gets_a_slot(self):
         for kind in suite.SUITES:
-            text = flow(kind, systems=tuple(suite.SYSTEMS))
+            text = flow(kind, files=["a.test.ts"], systems=tuple(suite.SYSTEMS))
             stamped = slots.stamp(text, "suite.yml", "probe/ownmcp-suite-try", None)
             self.assertEqual(slots.problems("suite.yml", "probe/ownmcp-suite-try", lambda _: stamped), [])
 
@@ -32,7 +32,7 @@ class Suite(unittest.TestCase):
         self.assertIn(f"project: {json.dumps(['webkit', 'chromium'])}", flow("e2e"))
 
     def test_refuses_what_the_suite_cannot_take(self):
-        for kind, given in (("browser", {"parts": 2}), ("interface", {"projects": ["webkit"]}), ("e2e", {"files": ["a.ts'; id"]})):
+        for kind, given in (("browser", {"parts": 2}), ("interface", {"projects": ["webkit"]}), ("e2e", {"files": ["a.ts'; id"]}), ("test", {}), ("test", {"files": ["a.test.ts"], "parts": 2})):
             with self.assertRaises(suite.Refused):
                 flow(kind, **given)
 

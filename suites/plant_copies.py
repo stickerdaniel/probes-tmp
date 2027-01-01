@@ -1,26 +1,30 @@
-"""python3 plant_copies.py REPOSITORY FAULTS
+"""python3 plant_copies.py [--only NAME]... REPOSITORY FAULTS [COMMAND...]
 
-FAULTS is a Python file with FAULTS = [(name, file, old, new, test file)]. Each fault goes alone into a copy of the repository, 6 copies side by side.
-The test files run without a fault first, as many at once as later with the faults. A red one stops the script and shows its output.
+FAULTS is the list of planted.py, the same as for `plant-faults`. --only runs the fault with this name alone.
+Each old text is checked first. If one does not fit, the script names all that do not fit, and nothing runs (exit 2).
+Each fault goes alone into a copy of the repository, 6 copies side by side. COMMAND is `bun test --isolate --timeout 10000` by default.
+The tests run without a fault first, as many at once as later with the faults. A red run stops the script and shows its output.
 verdict.py has the rule that a test has to find a fault. Each failed test is named.
 Exit 1 when a fault is not found.
 """
 
+import argparse
 import concurrent.futures
 import pathlib
 import queue
-import runpy
+import shlex
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
 
+from planted import Plant, Unfit, fitting, read, report
 from verdict import judged, tested
 
 COPIES = 6
 LIMIT = 600
-TEST_LIMIT = "10000"
+COMMAND = ("bun", "test", "--isolate", "--timeout", "10000")
 
 
 def copy(root, at):
@@ -36,38 +40,41 @@ def copy(root, at):
     return at
 
 
-def tests(at, test):
-    return tested(["bun", "test", "--isolate", "--timeout", TEST_LIMIT, test], LIMIT, at)
-
-
-def main(repository, source):
-    root = pathlib.Path(repository).resolve()
-    faults = runpy.run_path(source)["FAULTS"]
-    files = list(dict.fromkeys(fault[4] for fault in faults))
+def main(*given):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--only", action="append", default=[])
+    parser.add_argument("repository")
+    parser.add_argument("faults")
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    options = parser.parse_args(given)
+    command = options.command or COMMAND
+    root = pathlib.Path(options.repository).resolve()
+    try:
+        faults = read(options.faults, options.only)
+        fitting(root, faults)
+    except Unfit as error:
+        print(error, file=sys.stderr)
+        return 2
+    ends = list(dict.fromkeys(fault.words for fault in faults))
     count = min(COPIES, len(faults))
     cache = pathlib.Path.home() / ".cache/plant-copies"
     cache.mkdir(parents=True, exist_ok=True)
     base = pathlib.Path(tempfile.mkdtemp(dir=cache))
     free = queue.Queue()
 
-    def first(test):
+    def first(words):
         at = free.get()
         try:
-            return test, tests(at, test)
+            return words, tested([*command, *words], LIMIT, at)
         finally:
             free.put(at)
 
     def plant(fault):
-        name, file, old, new, test = fault
         at = free.get()
-        text = (at / file).read_text()
         try:
-            if text.count(old) != 1:
-                return name, "ABSENT", [f"{file} has the text {text.count(old)} times"]
-            (at / file).write_text(text.replace(old, new))
-            return name, *judged(lambda: tests(at, test), green[test])
+            with Plant(at, fault):
+                return fault.name, *judged(lambda: tested([*command, *fault.words], LIMIT, at), green[fault.words])
         finally:
-            (at / file).write_text(text)
             free.put(at)
 
     try:
@@ -75,26 +82,20 @@ def main(repository, source):
             for at in pool.map(lambda index: copy(root, base / str(index)), range(count)):
                 free.put(at)
             green = {}
-            for test, run in pool.map(first, [files[index % len(files)] for index in range(max(count, len(files)))]):
+            for words, run in pool.map(first, [ends[index % len(ends)] for index in range(max(count, len(ends)))]):
+                named = shlex.join(words or command)
                 if run.code != 0:
                     print(run.output)
-                    print(f"Without a fault, {test} {'hangs' if run.code is None else 'is red'}: {', '.join(run.failed) or 'no failed test'}")
+                    print(f"Without a fault, {named} {'hangs' if run.code is None else 'is red'}: {', '.join(run.failed) or 'no failed test'}")
                     return 1
-                green[test] = green.get(test, run.passed) & run.passed
-            for test, names in green.items():
-                print(f"without a fault: {len(names)} green in {test}")
-            wrong = 0
-            for name, state, lines in pool.map(plant, faults):
-                wrong += state != "caught"
-                print(f"{state:7} {name}", *(f"        {line}" for line in lines), sep="\n", flush=True)
-        print(f"{len(faults) - wrong} of {len(faults)} found")
-        return 1 if wrong else 0
+                green[words] = green.get(words, run.passed) & run.passed
+            for words, names in green.items():
+                print(f"without a fault: {len(names)} green in {shlex.join(words or command)}")
+            return report(pool.map(plant, faults))
     finally:
         shutil.rmtree(base)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit(__doc__)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     sys.exit(main(*sys.argv[1:]))
