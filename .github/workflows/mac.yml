@@ -1,0 +1,35 @@
+name: antigravity-mac
+on:
+  push:
+    branches: [probe/ownmcp-antigravity-mac]
+permissions:
+  contents: read
+jobs:
+  app:
+    concurrency:
+      group: slot-macos-1
+      queue: max
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - run: |
+          uname -m; sw_vers
+          curl -fsSL -o "$RUNNER_TEMP/app.dmg" https://storage.googleapis.com/antigravity-public/antigravity-hub/2.43.1-4643048328658944/darwin-arm/Antigravity.dmg
+          mkdir -p "$RUNNER_TEMP/app" ~/.gemini/config && hdiutil attach -nobrowse -quiet -mountpoint "$RUNNER_TEMP/app" "$RUNNER_TEMP/app.dmg"
+          cp -R "$RUNNER_TEMP/app/Antigravity.app" /Applications/; ls /Applications/Antigravity.app/Contents/MacOS
+          T=$PWD/a/tap.ts
+          printf '{"mcpServers":{"tap":{"command":"%s","args":["%s","%s.log"]}}}' "$(which bun)" "$T" "$T" > ~/.gemini/config/mcp_config.json
+          spctl -a -vv /Applications/Antigravity.app 2>&1 || true
+          open -a Antigravity; echo "open exit $?"; sleep 12; ps ax -o pid,command | grep -i antigravity | grep -v grep | cut -c1-160 | head; cat "$T.log" || true
+          screencapture -x "$RUNNER_TEMP/one.png" || true
+          log show --last 1m --style compact --predicate 'process CONTAINS "ntigravity" OR eventMessage CONTAINS "ntigravity"' 2>/dev/null | cut -c1-260 | tail -25
+          pkill -f /Applications/Antigravity.app || true; sleep 2
+          X="/Applications/Antigravity.app/Contents/MacOS/$(ls /Applications/Antigravity.app/Contents/MacOS | head -1)"
+          ("$X" > "$RUNNER_TEMP/direct.log" 2>&1; echo "direct exit $?" >> "$RUNNER_TEMP/direct.log") & sleep 35; tail -c 3000 "$RUNNER_TEMP/direct.log"; echo; echo "== tap"; cat "$T.log" || true
+          ps ax -o pid,command | grep -i antigravity | grep -v grep | cut -c1-160 | head
+          find ~/Library/Logs ~/Library/Application\ Support -iname "*ntigravity*" -maxdepth 2
+        shell: bash {0}
