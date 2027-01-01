@@ -1,0 +1,57 @@
+name: kernel marked-ranges
+on:
+  push:
+    branches: [probe/kernel-marked-ranges]
+concurrency:
+  group: probe/kernel-marked-ranges
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  part:
+    name: ${{ matrix.part.title }}
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        part:
+          - {"title": "types", "os": "ubuntu-latest", "command": "bun run typecheck && bun run check:boundaries && bun run check:api && bun run lint"}
+          - {"title": "check-linux", "os": "ubuntu-latest", "command": "bun test --timeout 60000 ./scripts/bridge-conformance*.test.ts ./fixtures/chat"}
+          - {"title": "bridge-linux", "os": "ubuntu-latest", "command": "bun run test:bridge-conformance && bun apps/engine/test/bridge/packed.ts && cd apps/engine && bun test --timeout 60000 ./test/bridge ./src/bridge"}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.part.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[7,9,3,6,7,8,9,10,11,12,13,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.part.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: probe, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: f7ba62f792092ea544ad7bd0efd803a3de56d3cb, path: repo, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version-file: repo/package.json }
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: set up
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          [ ! -s ../probe/kernel/change.patch ] || git apply --index --binary ../probe/kernel/change.patch
+          git -c user.name=probe -c user.email=probe@example.invalid commit -q --allow-empty -m probe
+          bun install --frozen-lockfile --ignore-scripts
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+          [ "$RUNNER_OS" != Linux ] || { bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh install platform; }
+      - name: check
+        working-directory: repo
+        env: { COMMAND: "${{ matrix.part.command }}" }
+        run: |
+          code=0; bash -c "$COMMAND" || code=$?
+          git add -A
+          echo "@@patch"; git diff --cached --binary | base64 | tr -d '\n'; echo; echo "@@exit $code"
+          exit $code
