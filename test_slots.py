@@ -181,7 +181,7 @@ class Choice(unittest.TestCase):
             files = [pathlib.Path(folder) / name for name in ("a.yml", "b.yml")]
             files[0].write_text("on: workflow_dispatch\n" + job)
             files[1].write_text("on: push\n" + job)
-            with mock.patch("sys.argv", ["slots.py", "--branch", "probe/x", *map(str, files)]):
+            with mock.patch("sys.argv", ["slots.py", "--write", "--branch", "probe/x", *map(str, files)]):
                 self.assertEqual(slots.main(), 0)
             self.assertIn("group: slot-linux-2\n", files[1].read_text())
 
@@ -286,6 +286,44 @@ esac"""
         text = "jobs:\n  a:\n    strategy:\n      matrix:\n        part: [1, 2]\n    concurrency:\n      group: ${{ format('slot-linux-{0}', fromJSON('[4,7]')[strategy.job-index] || 1) }}\n      queue: max\n    runs-on: ubuntu-latest\n"
         self.assertEqual(self.lengths([("a (1)", "COMPLETED"), ("a (2)", "IN_PROGRESS")], text), {"linux-7": 1})
 
+    def call(self, script, *arguments):
+        """Run the command in a repository with a workflow file. Return the exit code, the output and whether the file stayed as it was."""
+        output = io.StringIO()
+        with tempfile.TemporaryDirectory() as folder, self.gh(script), contextlib.chdir(folder), mock.patch("sys.argv", ["slots.py", *arguments]), contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            file = pathlib.Path(".github/workflows/a.yml")
+            file.parent.mkdir(parents=True)
+            file.write_text(FILE)
+            try:
+                code = slots.main()
+            except SystemExit as stop:
+                code = stop.code
+            return code, output.getvalue(), file.read_text() == FILE
+
+    def test_the_bare_command_prints_the_empty_slots_and_writes_nothing(self):
+        last = slots.COUNT["linux"]
+        held = [f"slot-linux-{i}" for i in range(1, last - 1)] + [f"slot-macos-{i + 1}" for i in range(slots.COUNT["macos"])]
+        code, output, same = self.call(self.github(held))
+        self.assertEqual((code, same), (0, True))
+        self.assertIn(f"\nlinux: 2 of {last} slots are empty, {last - 1}, {last}\n", output)
+        self.assertIn(f"macos: 0 of {slots.COUNT['macos']} slots are empty\n", output)
+
+    def test_the_bare_command_reads_the_active_runs_while_the_list_is_refused(self):
+        text = "jobs:\n  a:\n    concurrency:\n      group: slot-macos-1\n      queue: max\n    runs-on: macos-latest\n"
+        code, output, _ = self.call(self.refused([("a", "QUEUED")], text))
+        self.assertEqual(code, 0)
+        self.assertIn(f"macos: {slots.COUNT['macos'] - 1} of ", output)
+
+    def test_the_bare_command_fails_without_an_answer(self):
+        code, output, _ = self.call("exit 1")
+        self.assertEqual(code, 1)
+        self.assertNotIn("are empty,", output)
+
+    def test_files_or_a_branch_need_a_word_on_what_to_do(self):
+        for arguments in (["--branch", "probe/x"], [".github/workflows/a.yml"]):
+            code, output, same = self.call(self.github([]), *arguments)
+            self.assertEqual((code, same), (2, True))
+            self.assertIn("--write", output)
+
     def test_command_works_without_an_answer(self):
         for script in ("exit 1", "echo '{\"message\":\"Bad credentials\",\"status\":\"401\"}'; exit 1", "sleep 30"):
             with self.gh(script), mock.patch.object(slots, "PATIENCE", 0.3):
@@ -346,7 +384,7 @@ class Slots(unittest.TestCase):
                 slots.stamp(text, "a.yml", "probe/x")
 
     def test_guard_file_keeps_its_own_group(self):
-        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()), contextlib.chdir(folder), mock.patch.object(slots, "live_queues", return_value=None), mock.patch("sys.argv", ["slots.py", "--branch", "probe/x"]):
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()), contextlib.chdir(folder), mock.patch.object(slots, "live_queues", return_value=None), mock.patch("sys.argv", ["slots.py", "--write", "--branch", "probe/x"]):
             workflows = pathlib.Path(".github/workflows")
             workflows.mkdir(parents=True)
             for name in ("guard.yml", "probe.yml"):

@@ -120,7 +120,7 @@ def launch(options):
         for file, content in added.items():
             pathlib.Path(folder, file).parent.mkdir(exist_ok=True)
             pathlib.Path(folder, file).write_text(content)
-        print(output(sys.executable, str(HERE / "slots.py"), "--branch", branch, str(path.relative_to(folder)), cwd=folder))
+        print(output(sys.executable, str(HERE / "slots.py"), "--write", "--branch", branch, str(path.relative_to(folder)), cwd=folder))
         output("git", "add", "-A", cwd=folder)
         output("git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", f"ci(probe): Run {options.suite} for {options.name}", cwd=folder)
         sha = output("git", "rev-parse", "HEAD", cwd=folder)

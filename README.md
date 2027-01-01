@@ -9,9 +9,10 @@ At most `JOBS` jobs run here at once, at most `MACOS` of them on macOS. Both num
 Every job needs a slot. This command writes the slots into all files in `.github/workflows` of your branch, on macOS and Linux:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/stickerdaniel/probes-tmp/main/slots.py | python3 -
+curl -fsSL https://raw.githubusercontent.com/stickerdaniel/probes-tmp/main/slots.py | python3 - --write
 ```
 
+- Without `--write` it prints the empty slots and changes no file.
 - It asks GitHub through `gh` which slots are empty and gives each job the shortest queue. Run it right before the push. Without an answer it spreads the jobs by branch and file name.
 - Run it after you add or rename a job, and again when `JOBS` or `MACOS` changed.
 - A slot is a job-level `concurrency` group with `queue: max`. Waiting jobs run in the order they came. GitHub cancels a job that finds 100 others waiting for its slot.
@@ -21,6 +22,18 @@ curl -fsSL https://raw.githubusercontent.com/stickerdaniel/probes-tmp/main/slots
 - A step with `if: always()` can hold its runner for up to 5 minutes after the guard cancelled the run.
 - The command leaves out `guard.yml`, the guard has a place of its own.
 - After a change to `slots.py`, run `python3 test_slots.py`.
+
+## Runs that fill gaps
+
+A run that nobody waits for starts when enough slots are empty. [`fill.py`](fill.py) waits for that and exits 0.
+
+```sh
+python3 fill.py 6 && git push origin HEAD:refs/heads/probe/my-run
+```
+
+- The number counts the Linux jobs that run at once. `--macos 1` adds a job on macOS.
+- The run moves up with its age: after 30 minutes half of the slots are enough, after 60 minutes it starts. `--within` sets another number of minutes.
+- After a change, run `python3 test_fill.py`.
 
 ## Turns for whole suites
 

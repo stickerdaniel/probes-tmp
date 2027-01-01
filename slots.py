@@ -1,6 +1,7 @@
 """Give every job of a workflow file a slot, so this repository runs at most JOBS jobs at once.
 
-python3 slots.py [--branch NAME] [FILE...]   write the slots, default: all files in .github/workflows but guard.yml
+python3 slots.py   print the empty slots, change nothing
+python3 slots.py --write [--branch NAME] [FILE...]   write the slots, default: all files in .github/workflows but guard.yml
 python3 slots.py --check [--branch NAME] [FILE...]   only report jobs without a slot
 python3 slots.py --guard [--only PREFIX]   cancel active runs without slots, runs on main
 """
@@ -51,6 +52,9 @@ RAW = "https://raw.githubusercontent.com/stickerdaniel/probes-tmp/main/slots.py"
 
 class Unreadable(Exception):
     pass
+
+
+NO_ANSWER = (OSError, subprocess.SubprocessError, ValueError, LookupError, AttributeError, TypeError, Unreadable)
 
 
 class Job:
@@ -430,7 +434,7 @@ def guard(only):
             elif not branch.startswith(only):
                 print(f"would cancel {name}: {'; '.join(found)}")
             elif cancel(run):
-                print(f"::error title=Cancelled a run without slots::{name}: {'; '.join(found)}. Fix: curl -fsSL {RAW} | python3 -, commit, push.")
+                print(f"::error title=Cancelled a run without slots::{name}: {'; '.join(found)}. Fix: curl -fsSL {RAW} | python3 - --write, commit, push.")
         except FAILURES as error:
             failed = True
             print(f"::error::{name}: not checked or not cancelled: {error!r}")
@@ -513,22 +517,47 @@ def queue_length(name):
     return 0 if answer.get("status") == "404" else answer["total_count"]
 
 
+def held_groups():
+    """Return the names of the groups that a running or a waiting job holds."""
+    held, page = set(), 1
+    while True:
+        answer = groups_at(f"?per_page=100&page={page}")
+        held.update(entry["group_name"] for entry in answer["concurrency_groups"])
+        if page * 100 >= answer["total_count"]:
+            return held
+        page += 1
+
+
+def empty_slots():
+    """Return the numbers of the empty slots of every kind. Raise one of NO_ANSWER when GitHub does not say."""
+    try:
+        held = held_groups()
+    except NO_ANSWER:
+        return {kind: [i + 1 for i, length in enumerate(lengths) if not length] for kind, lengths in queues_of_active_runs().items()}
+    return {kind: [i + 1 for i in range(count) if f"slot-{kind}-{i + 1}" not in held] for kind, count in COUNT.items()}
+
+
+def show():
+    try:
+        empty = empty_slots()
+    except NO_ANSWER:
+        print("slots.py: GitHub did not say which slots are empty", file=sys.stderr)
+        return 1
+    for kind, numbers in empty.items():
+        print(f"{kind}: {len(numbers)} of {COUNT[kind]} slots are empty" + (f", {', '.join(map(str, numbers))}" if numbers else ""))
+    print("No file changed. --write gives the jobs of your workflow files their slots.")
+    return 0
+
+
 def live_queues(check):
     """Ask GitHub which slots are held, or return None without an answer. Ask for the queues of a kind only once it has no empty slot left."""
-    failures = (OSError, subprocess.SubprocessError, ValueError, LookupError, AttributeError, TypeError, Unreadable)
     asked = [kind for kind in COUNT if kind.startswith("check-") == check]
-    held, page = set(), 1
     try:
-        while True:
-            answer = groups_at(f"?per_page=100&page={page}")
-            held.update(entry["group_name"] for entry in answer["concurrency_groups"])
-            if page * 100 >= answer["total_count"]:
-                break
-            page += 1
-    except failures:
+        held = held_groups()
+    except NO_ANSWER:
         try:
             return Queues(queues_of_active_runs(), random.randrange(1000))
-        except failures:
+        except NO_ANSWER:
             print("slots.py: GitHub did not say which slots are empty, chosen without it", file=sys.stderr)
             return None
     unmeasured = {kind: [i for i in range(COUNT[kind]) if f"slot-{kind}-{i + 1}" in held] for kind in asked}
@@ -540,7 +569,7 @@ def live_queues(check):
                 try:
                     with concurrent.futures.ThreadPoolExecutor(8) as pool:
                         measured = list(pool.map(lambda i: queue_length(f"slot-{kind}-{i + 1}"), slots))
-                except failures:
+                except NO_ANSWER:
                     print(f"slots.py: GitHub did not say how long the queues for {kind} are", file=sys.stderr)
                 else:
                     for i, length in zip(slots, measured):
@@ -565,12 +594,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("files", nargs="*")
     parser.add_argument("--branch")
-    parser.add_argument("--check", action="store_true")
-    parser.add_argument("--guard", action="store_true")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--write", action="store_true")
+    action.add_argument("--check", action="store_true")
+    action.add_argument("--guard", action="store_true")
     parser.add_argument("--only", default="")
     options = parser.parse_args()
     if options.guard:
         return guard(options.only)
+    if not options.write and not options.check:
+        if options.files or options.branch:
+            parser.error("say --write to give the jobs their slots, or --check to report the jobs without one")
+        return show()
     branch = options.branch or current_branch()
     files = options.files or sorted(str(p) for p in pathlib.Path(".github/workflows").glob("*.y*ml") if p.name != "guard.yml")
     if not files:
