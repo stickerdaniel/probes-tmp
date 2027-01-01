@@ -1,13 +1,12 @@
-name: a fresh app up to the sign-in page
+name: the programs a removal ends
 'on':
   push:
     branches:
-    - probe/ownmcp-release-day-look
+    - probe/ownmcp-end-programs
 concurrency:
-  group: probe/ownmcp-release-day-look
+  group: probe/ownmcp-end-programs
   cancel-in-progress: true
 permissions:
-  actions: read
   contents: read
 env:
   BUN_PIN: 1.4.5
@@ -19,65 +18,32 @@ defaults:
   run:
     shell: bash
 jobs:
-  look_linux:
+  removal:
     concurrency:
-      group: slot-linux-9
-      queue: max
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      SITE: Fixture site 1.0.0
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        persist-credentials: false
-    - run: cp -r look "$RUNNER_TEMP/look"
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      timeout-minutes: 3
-      with:
-        persist-credentials: false
-        repository: ownmcp/ownmcp
-        ref: 2e0f1c43c1ecb395eb9ba0dc92ff9db9f9e6f395
-    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-      with:
-        bun-version: 1.4.5
-        no-cache: true
-    - run: bun install --frozen-lockfile --ignore-scripts && cp "$RUNNER_TEMP/look/release-day.ts" apps/engine/test/
-    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-      with:
-        name: test-package-linux
-        path: bundle
-        run-id: '53060567395'
-        github-token: ${{ github.token }}
-    - run: find bundle -type f | head -50 && openssl dgst -sha256 bundle/deb/*
-    - name: Look through the app up to the sign-in page
-      timeout-minutes: 15
-      run: 'sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends xvfb dbus at-spi2-core python3-gi gir1.2-atspi-2.0 xdotool imagemagick gnome-keyring libsecret-1-0 libglib2.0-bin xdg-utils desktop-file-utils > /dev/null
-
-        export GTK_A11Y=atspi
-
-        dbus-run-session -- bash -c ''printf look | gnome-keyring-daemon --unlock --components=secrets > /dev/null; gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled "<true>"; gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set org.a11y.Status ScreenReaderEnabled "<true>"; exec xvfb-run -a -s "-screen 0 1280x900x24" bun apps/engine/test/release-day.ts bundle "$RUNNER_TEMP/look" "$RUNNER_TEMP/out" "$SITE" bundle/registry/first'''
-    - if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-      with:
-        name: look-linux
-        path: ${{ runner.temp }}/out
-        retention-days: 7
-  build_windows:
-    concurrency:
-      group: slot-linux-11
+      group: ${{ format('slot-linux-{0}', fromJSON('[12,13,1,2,3,4,5,6,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        list:
+        - ownmcp-desktop|ownmcp-engine|ownmcp-stdio|ownmcp
+        - ownmcp-desktop|ownmcp-engine|ownmcp-stdio
+        - ownmcp-desktop|ownmcp-engine|ownmcp
     env:
       BUNDLES: nsis
       TRIPLE: x86_64-pc-windows-msvc
       BUN_ZIP: bun-windows-x64
       BUN_SHA256: 815ab45ec7f549abf87e6869584b506eab088e24225683957b7e150b47d6de30
     steps:
-    - name: Check out where the release checks out
-      working-directory: D:/a
-      run: mkdir -p D:/a/ownmcp/ownmcp && cd D:/a/ownmcp/ownmcp && git init -q && git fetch -q --depth 1 https://github.com/ownmcp/ownmcp.git 2e0f1c43c1ecb395eb9ba0dc92ff9db9f9e6f395 && git checkout -q FETCH_HEAD && git rev-parse HEAD
+    - run: git config --global core.autocrlf false
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - run: cp setup.patch plant.sh "$RUNNER_TEMP/"
+    - working-directory: D:/a
+      run: mkdir -p D:/a/ownmcp/ownmcp && cd D:/a/ownmcp/ownmcp && git init -q && git fetch -q --depth 1 https://github.com/ownmcp/ownmcp.git 46145672c54316cd4045b73d0c0b8f44753ca575 && git checkout -q FETCH_HEAD && git apply "$RUNNER_TEMP/setup.patch" && bash "$RUNNER_TEMP/plant.sh" '${{ matrix.list }}'
     - name: Require the lockfile and an exact Bun pin
       run: "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
       working-directory: D:/a/ownmcp/ownmcp
@@ -161,51 +127,44 @@ jobs:
       env:
         PRODUCTION: 'false'
       run: "read -ra bundles <<< \"$BUNDLES\"\nfeatures=()\nif [ \"$PRODUCTION\" != true ]; then features=(--features fixture-root); fi\nsign=(--no-sign)\nkey=()\nif [ \"$RUNNER_OS\" = macOS ]; then\n  sign=()\n  file=$(mktemp -d \"$RUNNER_TEMP/updater.XXXXXX\")/throwaway.key\n  bun run tauri signer generate --ci -p '' -w \"$file\"\n  key=(env \"TAURI_SIGNING_PRIVATE_KEY=$file\")\nfi\n\"${key[@]}\" ${IN_IMAGE:+\"$IN_IMAGE\"} bun run tauri build --ci \"${sign[@]}\" --config src-tauri/tauri.release.json --config \"$RUNNER_TEMP/native.json\" --bundles \"${bundles[@]}\" \"${features[@]}\" -- --locked\n"
-    - name: Lay out what the look needs
-      run: mkdir -p "$RUNNER_TEMP/package/nsis" && cp apps/desktop/target/release/bundle/nsis/*-setup.exe "$RUNNER_TEMP/package/nsis/" && cp -r "$RUNNER_TEMP/registry" "$RUNNER_TEMP/package/registry"
+    - name: Record the makensis that built both setups and refuse a fallback toolchain
+      if: runner.os == 'Windows'
+      run: bun scripts/release/nsis.ts record "$LOCALAPPDATA/tauri" | tee -a "$GITHUB_STEP_SUMMARY"
       working-directory: D:/a/ownmcp/ownmcp
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-      with:
-        name: test-package-windows
-        if-no-files-found: error
-        retention-days: 7
-        path: ${{ runner.temp }}/package
-  look_windows:
-    concurrency:
-      group: slot-linux-13
-      queue: max
-    runs-on: windows-latest
-    timeout-minutes: 25
-    env:
-      SITE: Fixture site 1.0.0
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        persist-credentials: false
-    - run: cp -r look "$RUNNER_TEMP/look"
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      timeout-minutes: 3
-      with:
-        persist-credentials: false
-        repository: ownmcp/ownmcp
-        ref: 2e0f1c43c1ecb395eb9ba0dc92ff9db9f9e6f395
-    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-      with:
-        bun-version: 1.4.5
-        no-cache: true
-    - run: bun install --frozen-lockfile --ignore-scripts && cp "$RUNNER_TEMP/look/release-day.ts" apps/engine/test/
-    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-      with:
-        name: test-package-windows
-        path: bundle
-    - run: find bundle -type f | head -50 && openssl dgst -sha256 bundle/nsis/*
-    - name: Look through the app up to the sign-in page
-      timeout-minutes: 15
-      run: bun apps/engine/test/release-day.ts bundle "$RUNNER_TEMP/look" "$RUNNER_TEMP/out" "$SITE" bundle/registry/first
-    - if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-      with:
-        name: look-windows
-        path: ${{ runner.temp }}/out
-        retention-days: 7
-    needs: build_windows
+    - name: Check the DEB against its inventory and the glibc floor of Debian 13
+      if: runner.os == 'Linux'
+      run: $IN_IMAGE bun scripts/release/deb.ts inventory apps/desktop/target/release/bundle/deb/*.deb
+      working-directory: D:/a/ownmcp/ownmcp
+    - name: Check that each package holds the shell and the engine side by side
+      working-directory: D:/a/ownmcp/ownmcp/apps/desktop/target/release/bundle
+      run: "case \"$RUNNER_OS\" in\n  macOS)\n    mount=$(mktemp -d)\n    hdiutil attach -readonly -nobrowse -mountpoint \"$mount\" dmg/*.dmg > /dev/null\n    listing=$(cd \"$mount\" && find . -type f)\n    hdiutil detach \"$mount\" > /dev/null\n    expected=('./OwnMCP.app/Contents/MacOS/ownmcp-desktop' './OwnMCP.app/Contents/MacOS/ownmcp-engine' './OwnMCP.app/Contents/MacOS/ownmcp' './OwnMCP.app/Contents/MacOS/ownmcp-stdio') ;;\n  Windows)\n    listing=$(7z l -slt nsis/*-setup.exe | tr -d '\\r' | tr '\\134' '/' | sed -n 's/^Path = //p')\n    expected=('ownmcp-new/ownmcp-desktop.exe' 'ownmcp-new/ownmcp-engine.exe' 'ownmcp-new/ownmcp.exe' 'ownmcp-new/ownmcp-stdio.exe') ;;\n  Linux)\n    listing=$(dpkg-deb --fsys-tarfile deb/*.deb | tar -t | sed 's|^\\./||')\n    expected=('usr/bin/ownmcp-desktop' 'usr/bin/ownmcp-engine' 'usr/bin/ownmcp' 'usr/bin/ownmcp-stdio') ;;\nesac\ngrep -i 'ownmcp' <<< \"$listing\" || true\nfor entry in \"${expected[@]}\"; do\n  grep -qxF \"$entry\" <<< \"$listing\" || { echo \"::error::The package lacks $entry.\"; exit 1; }\ndone\n"
+    - name: Check that every program in the setup needs only libraries of a new Windows
+      if: runner.os == 'Windows'
+      run: "known='^((api-ms-win-[a-z0-9-]+|advapi32|bcrypt|bcryptprimitives|combase|comctl32|comdlg32|crypt32|dbghelp|dwmapi|gdi32|imm32|iphlpapi|kernel32|msimg32|ntdll|ole32|oleaut32|shell32|shlwapi|user32|userenv|ws2_32|wsock32)\\.dll|node\\.exe)$'\nsetup=$(ls apps/desktop/target/release/bundle/nsis/*-setup.exe)\n7z x -bso0 -o\"$RUNNER_TEMP/setup\" \"$setup\"\nfiles=$(find \"$RUNNER_TEMP/setup\" -type f \\( -iname '*.exe' -o -iname '*.dll' -o -iname '*.node' \\))\nforeign=0\nwhile IFS= read -r file; do\n  imports=$(llvm-readobj --coff-imports \"$file\" | sed -n 's/^  Name: //p' | tr -d '\\r')\n  echo \"${file##*/}: $(paste -sd ' ' - <<< \"$imports\")\"\n  while IFS= read -r library; do\n    echo \"::error::${file##*/} needs $library, and a new Windows does not have it.\"\n    foreign=1\n  done < <(grep -viE \"$known\" <<< \"$imports\" | grep . || true)\ndone <<< \"$setup\"$'\\n'\"$files\"\nexit \"$foreign\"\n"
+      working-directory: D:/a/ownmcp/ownmcp
+    - name: Check that the setup refuses a Windows older than 10 version 1809
+      if: runner.os == 'Windows'
+      run: bun scripts/release/nsis.ts refuses apps/desktop/target/release/bundle/nsis/*-setup.exe
+      working-directory: D:/a/ownmcp/ownmcp
+    - name: Check that the desktop entry passes the link to the shell
+      if: runner.os == 'Linux'
+      working-directory: D:/a/ownmcp/ownmcp/apps/desktop/target/release/bundle
+      run: 'entry=$(dpkg-deb --fsys-tarfile deb/*.deb | tar -xO --wildcards ''*usr/share/applications/*.desktop'')
+
+        echo "$entry"
+
+        grep -qE ''^Exec=.* %U$'' <<< "$entry" || { echo "::error::The Exec line of the desktop entry passes no URL."; exit 1; }
+
+        '
+    - name: Download the dependencies of the positive DEB
+      if: runner.os == 'Linux'
+      run: bun scripts/apt-get.ts download --no-install-recommends "$PWD"/apps/desktop/target/release/bundle/deb/*.deb
+      working-directory: D:/a/ownmcp/ownmcp
+    - name: Install the Secret Service for the installed lifecycle
+      if: runner.os == 'Linux'
+      run: bun scripts/apt-get.ts install --no-install-recommends gnome-keyring libsecret-1-0
+      working-directory: D:/a/ownmcp/ownmcp
+    - name: Install, remove and reinstall the package
+      timeout-minutes: 30
+      run: ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a' || '' }} bun run e2e:installed apps/desktop/target/release/bundle
+      working-directory: D:/a/ownmcp/ownmcp

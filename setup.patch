@@ -1,0 +1,124 @@
+diff --git a/apps/desktop/src-tauri/windows/hooks.nsh b/apps/desktop/src-tauri/windows/hooks.nsh
+index a5fde5696..c0fd0aa26 100644
+--- a/apps/desktop/src-tauri/windows/hooks.nsh
++++ b/apps/desktop/src-tauri/windows/hooks.nsh
+@@ -91,7 +91,7 @@ Var SetupLock
+   ${Loop}
+ !macroend
+ 
+-!macro FLUSH path
++!macro TRY_FLUSH path
+   StrCpy $R9 50
+   ${DoWhile} $R9 > 0
+     StrCpy $R7 0
+@@ -108,6 +108,16 @@ Var SetupLock
+       ${Break}
+     ${EndIf}
+   ${Loop}
++!macroend
++
++!macro TRY_FLUSH_SHORTCUT path
++  ${If} ${FileExists} "${path}"
++    !insertmacro TRY_FLUSH "${path}"
++  ${EndIf}
++!macroend
++
++!macro FLUSH path
++  !insertmacro TRY_FLUSH "${path}"
+   ${If} $R9 != "flushed"
+     Abort "OwnMCP could not write to the disk: ${path}"
+   ${EndIf}
+@@ -136,6 +146,16 @@ Var SetupLock
+   FindClose $R8
+ !macroend
+ 
++!macro NAME_PROGRAM file
++  !define "PROGRAM_${file}"
++!macroend
++
++!macro FLUSH_COPIED file
++  !ifndef "PROGRAM_${file}"
++    !insertmacro FLUSH "$INSTDIR\${file}"
++  !endif
++!macroend
++
+ !macro FLUSH_NEW file
+   ${If} ${FileExists} "$INSTDIR\ownmcp-new\${file}"
+     !insertmacro FLUSH "$INSTDIR\ownmcp-new\${file}"
+@@ -407,6 +427,8 @@ FunctionEnd
+   !insertmacro EACH_PROGRAM_FILE_APP_LAST FLUSH_NEW
+   !insertmacro EACH_PROGRAM_FILE_APP_LAST WHOLE_NEW
+   !insertmacro COPY_NEW_TEXTS
++  !insertmacro EACH_PROGRAM_FILE_APP_LAST NAME_PROGRAM
++  !insertmacro EACH_RESOURCE FLUSH_COPIED
+   ${If} ${FileExists} "$INSTDIR\ownmcp-desktop.exe"
+     !insertmacro PUT_BACK_AT_LOGON
+   ${EndIf}
+diff --git a/apps/desktop/src-tauri/windows/installer.nsi b/apps/desktop/src-tauri/windows/installer.nsi
+index 89fd7e76a..5553ff594 100644
+--- a/apps/desktop/src-tauri/windows/installer.nsi
++++ b/apps/desktop/src-tauri/windows/installer.nsi
+@@ -280,7 +280,7 @@ FunctionEnd
+ ; Use show readme button in the finish page as a button create a desktop shortcut
+ !define MUI_FINISHPAGE_SHOWREADME
+ !define MUI_FINISHPAGE_SHOWREADME_TEXT "$(createDesktop)"
+-!define MUI_FINISHPAGE_SHOWREADME_FUNCTION CreateOrUpdateDesktopShortcut
++!define MUI_FINISHPAGE_SHOWREADME_FUNCTION WriteDesktopShortcut
+ ; Show run app after installation.
+ !define MUI_FINISHPAGE_RUN
+ !define MUI_FINISHPAGE_RUN_FUNCTION RunMainBinary
+@@ -291,6 +291,11 @@ FunctionEnd
+ !endif
+ !insertmacro MUI_PAGE_FINISH
+ 
++Function WriteDesktopShortcut
++  Call CreateOrUpdateDesktopShortcut
++  !insertmacro TRY_FLUSH_SHORTCUT "$DESKTOP\${PRODUCTNAME}.lnk"
++FunctionEnd
++
+ Function RunMainBinary
+   nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" ""
+ FunctionEnd
+@@ -453,6 +458,12 @@ Section Install
+     File /a "/oname={{this}}" "{{no-escape @key}}"
+   {{/each}}
+ 
++  !macro EACH_RESOURCE action
++    {{#each resources}}
++      !insertmacro ${action} "{{this.[1]}}"
++    {{/each}}
++  !macroend
++
+   !ifmacrodef NSIS_HOOK_FILESWRITTEN
+     !insertmacro NSIS_HOOK_FILESWRITTEN
+   !endif
+@@ -474,6 +485,7 @@ Section Install
+ 
+   ; Create uninstaller
+   WriteUninstaller "$INSTDIR\uninstall.exe"
++  !insertmacro TRY_FLUSH "$INSTDIR\uninstall.exe"
+ 
+   ; Save $INSTDIR in registry for future installations
+   WriteRegStr SHCTX "${MANUPRODUCTKEY}" "" $INSTDIR
+@@ -519,14 +531,20 @@ Section Install
+   !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
+     Call CreateOrUpdateStartMenuShortcut
+   !insertmacro MUI_STARTMENU_WRITE_END
++  !insertmacro TRY_FLUSH_SHORTCUT "$SMPROGRAMS\${PRODUCTNAME}.lnk"
+ 
+   ; Create desktop shortcut for silent and passive installers
+   ; because finish page will be skipped
+   ${If} $PassiveMode = 1
+   ${OrIf} ${Silent}
+-    Call CreateOrUpdateDesktopShortcut
++    Call WriteDesktopShortcut
+   ${EndIf}
+ 
++  System::Call "advapi32::RegFlushKey(p 0x80000001)"
++  System::Call "advapi32::RegOpenKeyExW(p 0x80000001, w 'Software\Classes', i 0, i 0x20019, *p .R8)"
++  System::Call "advapi32::RegFlushKey(p R8)"
++  System::Call "advapi32::RegCloseKey(p R8)"
++
+   !ifmacrodef NSIS_HOOK_POSTINSTALL
+     !insertmacro NSIS_HOOK_POSTINSTALL
+   !endif
