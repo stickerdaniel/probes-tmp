@@ -1,14 +1,14 @@
 {
-  "name": "ownmcp hand sign-out",
+  "name": "ownmcp own home",
   "on": {
     "push": {
       "branches": [
-        "probe/ownmcp-hand-sign-out"
+        "probe/ownmcp-own-home"
       ]
     }
   },
   "concurrency": {
-    "group": "probe/ownmcp-hand-sign-out",
+    "group": "probe/ownmcp-own-home",
     "cancel-in-progress": true
   },
   "permissions": {
@@ -23,10 +23,10 @@
     }
   },
   "jobs": {
-    "quick": {
-      "name": "installed app on macOS, quick",
-      "runs-on": "macos-latest",
-      "timeout-minutes": 25,
+    "macos-26": {
+      "name": "own home on macos-26",
+      "runs-on": "macos-26",
+      "timeout-minutes": 14,
       "steps": [
         {
           "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
@@ -63,33 +63,30 @@
           "run": "mkdir -p \"$RUNNER_TEMP/bundle\"\ngh api repos/ownmcp/ownmcp/actions/artifacts/18370459248/zip > \"$RUNNER_TEMP/package.zip\"\nunzip -q \"$RUNNER_TEMP/package.zip\" -d \"$RUNNER_TEMP/bundle\"\nls -R \"$RUNNER_TEMP/bundle\"\nshasum -a 256 \"$RUNNER_TEMP\"/bundle/dmg/*.dmg"
         },
         {
-          "name": "Sign in by hand, set the limit and delete the account",
+          "name": "Run the whole test with its own home folder",
           "working-directory": "app",
-          "run": "cp ../probe/hand/*.ts apps/engine/test/\nbun apps/engine/test/hand-sign-in.ts \"$RUNNER_TEMP/bundle\" ../probe/hand \"$RUNNER_TEMP/pictures\""
+          "run": "sw_vers\ncp ../probe/hand/*.ts apps/engine/test/\nbun apps/engine/test/own-home.ts \"$(cd ../probe/hand && pwd)\" \"$RUNNER_TEMP/pictures\" \"$RUNNER_TEMP/bundle\""
         },
         {
           "if": "always()",
           "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
           "with": {
-            "name": "pictures-quick",
+            "name": "pictures-macos-26",
             "path": "${{ runner.temp }}/pictures",
             "if-no-files-found": "ignore",
             "retention-days": 3
           }
         }
       ],
-      "env": {
-        "QUICK": "true"
-      },
       "concurrency": {
         "group": "slot-macos-2",
         "queue": "max"
       }
     },
-    "whole": {
-      "name": "installed app on macOS, whole",
-      "runs-on": "macos-latest",
-      "timeout-minutes": 25,
+    "macos-15": {
+      "name": "own home on macos-15",
+      "runs-on": "macos-15",
+      "timeout-minutes": 14,
       "steps": [
         {
           "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
@@ -126,24 +123,21 @@
           "run": "mkdir -p \"$RUNNER_TEMP/bundle\"\ngh api repos/ownmcp/ownmcp/actions/artifacts/18370459248/zip > \"$RUNNER_TEMP/package.zip\"\nunzip -q \"$RUNNER_TEMP/package.zip\" -d \"$RUNNER_TEMP/bundle\"\nls -R \"$RUNNER_TEMP/bundle\"\nshasum -a 256 \"$RUNNER_TEMP\"/bundle/dmg/*.dmg"
         },
         {
-          "name": "Sign in by hand, set the limit and delete the account",
+          "name": "Run the whole test with its own home folder",
           "working-directory": "app",
-          "run": "cp ../probe/hand/*.ts apps/engine/test/\nbun apps/engine/test/hand-sign-in.ts \"$RUNNER_TEMP/bundle\" ../probe/hand \"$RUNNER_TEMP/pictures\""
+          "run": "sw_vers\ncp ../probe/hand/*.ts apps/engine/test/\nbun apps/engine/test/own-home.ts \"$(cd ../probe/hand && pwd)\" \"$RUNNER_TEMP/pictures\" \"$RUNNER_TEMP/bundle\""
         },
         {
           "if": "always()",
           "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
           "with": {
-            "name": "pictures-whole",
+            "name": "pictures-macos-15",
             "path": "${{ runner.temp }}/pictures",
             "if-no-files-found": "ignore",
             "retention-days": 3
           }
         }
       ],
-      "env": {
-        "QUICK": "false"
-      },
       "concurrency": {
         "group": "slot-macos-2",
         "queue": "max"

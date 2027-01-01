@@ -1,0 +1,218 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { Effect, Schema } from "effect";
+import { connectRpc } from "../src/rpc.ts";
+import { Transport } from "../src/transport.ts";
+import { socketIn } from "../src/endpoint.ts";
+import { inherited, onFinish, row, run, script, until, verdict } from "./harness.ts";
+
+const json = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Any));
+
+const person = "a";
+const counted: Record<string, number> = {};
+let signedInPages = 0;
+let signedOut = 0;
+let sessionOpen = false;
+const page = (signedIn: boolean) =>
+  `<!doctype html><title>Hand site</title><h1>${signedIn ? "Signed in" : "Sign in"}</h1>${signedIn ? "" : `<script>setTimeout(async () => { await fetch("/session", { method: "POST" }); location.href = "/home"; }, 4000)</script>`}`;
+
+const site = () =>
+  Bun.serve({
+    hostname: "127.0.0.1",
+    port: 8787,
+    fetch: (request) => {
+      const at = new URL(request.url).pathname;
+      const key = `${request.method} ${at}`;
+      counted[key] = (counted[key] ?? 0) + 1;
+      const signedIn = sessionOpen && (request.headers.get("cookie") ?? "").includes("sid=one");
+      if (at === "/sign-out-page") {
+        if (signedIn) signedInPages += 1;
+        return new Response(`<!doctype html><title>Hand site</title><h1>${signedIn ? "Signed in" : "Signed out"}</h1><script>fetch("/sign-out", { method: "POST" })</script>`, { headers: { "content-type": "text/html" } });
+      }
+      if (key === "POST /sign-out" && signedIn) {
+        sessionOpen = false;
+        signedOut += 1;
+        return Response.json({});
+      }
+      if (at === "/" || at === "/home") return new Response(page(signedIn), { headers: { "content-type": "text/html" } });
+      if (key === "POST /session") sessionOpen = true;
+      if (key === "POST /session") return Response.json({ account: { id: person } }, { headers: { "set-cookie": "sid=one; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400" } });
+      if (!signedIn) return Response.json({ error: "signed-out" }, { status: 401 });
+      const account = { id: person };
+      if (at === "/session") return Response.json({ account });
+      if (at === `/api/people/${person}`) return Response.json({ account, person: { id: person, name: "Ann Example" } });
+      if (at === "/api/conversations") return Response.json({ account, items: [{ id: "c1", title: "Lunch" }], end: true, epoch: "1" });
+      if (at === "/api/conversations/c1") return Response.json({ account, conversation: { id: "c1", title: "Lunch", messages: [{ id: "m1", text: "Hello", sentAt: "2027-01-01T00:00:00Z", author: { id: person, name: "Ann Example" }, direction: "out" }] } });
+      return Response.json({ error: "not-found" }, { status: 404 });
+    },
+  });
+
+const filesIn = (root: string): string[] => (fs.existsSync(root) ? fs.readdirSync(root, { recursive: true, withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? [] : [path.relative(root, path.join(entry.parentPath, entry.name))])) : []);
+
+const tops = (files: readonly string[]) => [...Map.groupBy(files, (file) => file.split(path.sep).slice(0, 2).join("/"))].map(([name, all]) => `${name}${all.length > 1 ? ` (${all.length})` : ""}`).sort();
+
+await script(async () => {
+  if (process.env.CI !== "true") throw new Error("This changes the account it runs in, so it runs only on a disposable CI runner (CI=true).");
+  const [files, pictures, bundle] = process.argv.slice(2);
+  if (files === undefined || pictures === undefined || bundle === undefined) throw new Error("usage: bun own-home.ts <files> <pictures> <bundle>");
+  const real = os.homedir();
+  const home = path.join(real, "ownmcp-test-run");
+  const data = path.join(home, "Library", "Application Support", "dev.ownmcp.desktop");
+  const own = { ...inherited(), HOME: home, CFFIXED_USER_HOME: home };
+  const engine = path.join(home, "Applications", "OwnMCP.app", "Contents", "MacOS", "ownmcp-engine");
+  const log = path.join(os.tmpdir(), "stand-in.log");
+  fs.mkdirSync(pictures, { recursive: true });
+  const server = site();
+  onFinish(async () => {
+    await server.stop(true);
+    await run(["pkill", "-KILL", "-f", home]);
+  });
+  const picture = async (name: string) => void (await run(["screencapture", "-x", path.join(pictures, `${name}.png`)], { timeoutMs: 20_000 }));
+  const shell = async (name: string, env: Record<string, string> = {}) => {
+    const out = path.join(os.tmpdir(), `${name}.out`);
+    const child = Bun.spawn(["/bin/bash", path.join(files, name)], { env: { ...inherited(), ...env }, stdin: "ignore", stdout: Bun.file(out), stderr: Bun.file(`${out}.err`) });
+    const timer = setTimeout(() => child.kill("SIGKILL"), 240_000);
+    const code = await child.exited.finally(() => clearTimeout(timer));
+    return { code, said: `${fs.readFileSync(out, "utf8").trim()} ${fs.readFileSync(`${out}.err`, "utf8").trim().slice(-400)}` };
+  };
+  const cli = async (...command: readonly string[]) => {
+    const ran = await run([engine, "cli", ...command, "--json"], { timeoutMs: 120_000, env: own });
+    return { code: ran.exitCode, text: ran.stdout.trim(), value: ran.stdout.trim() === "" ? undefined : json(ran.stdout.trim().split("\n").at(-1) ?? "null"), stderr: ran.stderr.trim().slice(-400) };
+  };
+  const registered = async () => (await run(["/bin/bash", "-c", "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -dump | grep -ci ownmcp"], { timeoutMs: 60_000 })).stdout.trim();
+  const outside = async () => ({
+    keychains: (await run(["/bin/bash", "-c", "security list-keychains; security default-keychain"])).stdout.replaceAll(/\s+/gu, " ").trim(),
+    ownKey: (await run(["security", "find-generic-password", "-s", "dev.ownmcp.desktop"])).exitCode,
+    chromeKey: (await run(["security", "find-generic-password", "-s", "Chrome Safe Storage"])).exitCode,
+    jobs: (await run(["/bin/bash", "-c", "launchctl list | grep -i ownmcp | grep -v application"])).stdout.trim(),
+    agents: fs.existsSync(path.join(real, "Library", "LaunchAgents")) ? fs.readdirSync(path.join(real, "Library", "LaunchAgents")) : [],
+    shared: fs.readdirSync("/tmp").filter((name) => /ownmcp.desktop/iu.test(name)),
+    registered: await registered(),
+  });
+  const before = await outside();
+  const marker = path.join(os.tmpdir(), "before");
+  fs.writeFileSync(marker, "");
+  await Bun.sleep(1_100);
+  const changedIn = async () => (await run(["/bin/bash", "-c", `find ${real} -newer ${marker} -not -path "${home}*" -not -path "${real}/work/*" -not -path "${real}/actions-runner/*" -not -path "${real}/runners/*" -type f 2>/dev/null | head -n 400`], { timeoutMs: 90_000 })).stdout.trim().split("\n").filter((line) => line !== "").map((line) => path.relative(real, line));
+
+  await row("the files: recipes.json for the invented site and the checksums", async () => {
+    const made = await run(["bun", path.join(import.meta.dir, "recipe-copy.ts"), path.join(files, "recipe.json"), path.join(files, "icon.svg"), "1.0.0", files]);
+    const dmg = fs.readdirSync(path.join(bundle, "dmg")).find((name) => name.endsWith(".dmg")) ?? "";
+    fs.copyFileSync(path.join(bundle, "dmg", dmg), path.join(files, "OwnMCP.dmg"));
+    fs.writeFileSync(path.join(files, "site.txt"), "http://127.0.0.1:8787/sign-out-page\n");
+    const sums = await run(["shasum", "-a", "256", "OwnMCP.dmg", "recipes.json"], { cwd: files });
+    fs.writeFileSync(path.join(files, "files.sha256"), sums.stdout);
+    return verdict(made.exitCode === 0 && sums.exitCode === 0, sums.stdout.trim());
+  });
+  await row("remove.sh stops without a test folder, and with a link in its place", async () => {
+    const none = await shell("remove.sh");
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), "other-"));
+    fs.writeFileSync(path.join(other, "started"), "");
+    fs.symlinkSync(other, home);
+    const linked = await shell("remove.sh");
+    const start = await shell("start.sh");
+    fs.unlinkSync(home);
+    return verdict(none.code === 1 && linked.code === 1 && start.code === 1 && fs.existsSync(path.join(other, "started")), `${none.said} | ${linked.said} | ${start.said}`);
+  });
+  const keychains = async () => (await run(["/bin/bash", "-c", "security list-keychains -d user; security default-keychain -d user"])).stdout;
+  const planted = async (name: string, change: (text: string) => string) => {
+    const common = path.join(files, "common.sh");
+    const kept = fs.readFileSync(common, "utf8");
+    const was = await keychains();
+    fs.writeFileSync(common, change(kept));
+    const started = await shell("start.sh");
+    const now = await keychains();
+    fs.writeFileSync(common, kept);
+    const removed = await shell("remove.sh");
+    return { name, started, removed, changed: change(kept) !== kept, same: was === now && now === (await keychains()), made: fs.existsSync(home) };
+  };
+  const withoutHome = (text: string) => text.replace('inside() { env HOME="$home" CFFIXED_USER_HOME="$home" "$@"; }', 'inside() { "$@"; }');
+  await row("planted: settings that do not follow HOME end start.sh before it changes a keychain", async () => {
+    const { started, removed, changed, same, made } = await planted("unproven", withoutHome);
+    return verdict(changed && started.code === 1 && started.said.includes("Nothing was changed") && removed.code === 0 && same && !made, `${started.said} | ${removed.said} | ${await keychains()}`);
+  });
+  await row("planted: a check that misses it, and start.sh restores the keychain list of this user", async () => {
+    const { started, removed, changed, same, made } = await planted("unseen", (text) => withoutHome(text).replace(/redirected\(\) \{.*\}/u, "redirected() { true; }"));
+    return verdict(changed && started.code === 1 && started.said.includes("is restored") && removed.code === 0 && same && !made, `${started.said} | ${removed.said} | ${await keychains()}`);
+  });
+  await row("start.sh opens the app with its own home folder", async () => {
+    const ran = await shell("start.sh");
+    return verdict(ran.code === 0, ran.said);
+  });
+  await row("start.sh stops when it runs again", async () => {
+    const again = await shell("start.sh");
+    return verdict(again.code === 1, again.said);
+  });
+  await row("the integration is listed", async () => {
+    const { text } = await cli("integration", "list");
+    return verdict(text.includes("Hand site"), text.slice(0, 120));
+  });
+  await Bun.sleep(3_000);
+  await picture("1-first-start");
+  let account = "";
+  await row("sign-in: the window opens, closes by itself, and the account is connected", async () => {
+    let answer = await cli("account", "connect", "--integration", "hand-site");
+    await picture("2-sign-in-window");
+    const states = [answer.value?.state];
+    for (let asked = 0; asked < 8 && ["opening", "waiting", "checking"].includes(answer.value?.state); asked += 1) {
+      answer = await cli("account", "connect", "--form", "follow", "--attempt", answer.value.attempt, "--state", answer.value.state);
+      states.push(answer.value?.state);
+    }
+    account = answer.value?.account ?? "";
+    return verdict(answer.value?.state === "connected" && account !== "", `${states.join(", ")} ${answer.code} ${answer.text.slice(0, 300)} ${answer.stderr}`);
+  });
+  await picture("3-connected");
+  await row("limit.sh sets 4, and a second run changes nothing", async () => {
+    const [first, second] = [await shell("limit.sh"), await shell("limit.sh")];
+    return verdict(first.code === 0 && second.code === 0 && first.said.includes("limit 4 a day, used 0"), `${first.said} | ${second.said}`);
+  });
+  const withStandIn = { STAND_IN_LOG: log };
+  const claude = path.join(real, ".local", "bin", "claude");
+  if (fs.existsSync(claude)) throw new Error(`${claude} is already there.`);
+  fs.mkdirSync(path.dirname(claude), { recursive: true });
+  fs.writeFileSync(claude, `#!/bin/bash\nexec ${process.execPath} ${path.join(import.meta.dir, "stand-in.ts")} "$@"\n`, { mode: 0o755 });
+  await row("ask.sh: four questions work, and its words hold no name, text or identifier", async () => {
+    const asked = await shell("ask.sh", withStandIn);
+    return verdict(asked.code === 0 && ["1", "2", "3", "4"].every((number) => asked.said.includes(`Question ${number}: worked`)) && !/Ann|Lunch|Hello|c1/u.test(asked.said), asked.said);
+  });
+  console.log(`what the assistant saw: ${fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "nothing"}`);
+  await row("a fifth question is refused and reaches no site", async () => {
+    await Bun.sleep(61_000);
+    const reached = JSON.stringify(counted);
+    const fifth = await shell("ask.sh", withStandIn);
+    return verdict(fifth.code === 1 && !fifth.said.includes("worked") && JSON.stringify(counted) === reached, `${fifth.said} ${fs.readFileSync(log, "utf8").trim().split("\n").at(-1)?.slice(0, 1500)}`);
+  });
+  await row("sign-out.sh ends the app and opens its browser still signed in, and the page signs out there", async () => {
+    const pages = signedInPages;
+    const opened = await shell("sign-out.sh");
+    await until(async () => signedOut > 0, 60_000, "The sign-out in the folder of the account").catch(() => undefined);
+    await picture("4-sign-out-window");
+    await run(["pkill", "-TERM", "-f", `user-data-dir=${data}`]);
+    return verdict(opened.code === 0 && signedInPages > pages && signedOut > 0, `${opened.said}, signed-in pages ${signedInPages - pages}, sign-outs ${signedOut}`);
+  });
+  await row("the app itself deletes the account with its files", async () => {
+    await until(async () => (await run(["pgrep", "-f", `user-data-dir=${data}`])).stdout.trim() === "", 30_000, "The end of that browser");
+    Bun.spawn([path.join(path.dirname(engine), "ownmcp-desktop")], { env: own, stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+    await until(async () => (await run([engine, "doctor"], { env: own, timeoutMs: 10_000 })).exitCode === 0, 60_000, "The answer of the engine");
+    const off = await cli("account", "disconnect", "--account", account);
+    const deleted = await Effect.runPromise(Effect.flatMap(connectRpc(socketIn(data)), (client) => Effect.result(client["account delete"]({ account, files: "delete" }))).pipe(Effect.scoped, Effect.provide(Transport.layer)) as Effect.Effect<any>);
+    const accounts = await cli("account", "list");
+    const held = filesIn(data).filter((file) => fs.statSync(path.join(data, file)).isFile() && ["Ann Example", "Lunch"].some((word) => fs.readFileSync(path.join(data, file)).includes(word)));
+    return verdict(off.code === 0 && deleted.success?.state === "erased" && !accounts.text.includes(account) && held.length === 0, `${JSON.stringify(deleted).slice(0, 500)} ${accounts.text.slice(0, 200)}, files with invented names ${JSON.stringify(held)}, left ${JSON.stringify(tops(filesIn(data)))}`);
+  });
+  const during = await outside();
+  await row("remove.sh ends everything and deletes the test folder", async () => {
+    const ran = await shell("remove.sh");
+    const left = (await run(["pgrep", "-fl", "ownmcp-test-run"])).stdout.trim();
+    return verdict(ran.code === 0 && !fs.existsSync(home) && left === "", `${ran.said} ${left}`);
+  });
+  await row("the real home folder, its keychains and login items are as before", async () => {
+    const after = await outside();
+    const { registered: _, ...rest } = after;
+    const { registered: __, ...was } = before;
+    const changed = await changedIn();
+    console.log(`changed in the real home folder: ${JSON.stringify(changed)}`);
+    return verdict(JSON.stringify(rest) === JSON.stringify(was) && !changed.some((file) => /ownmcp\.desktop|ownmcp-desktop|hand-site/iu.test(file)), JSON.stringify({ before, during, after }));
+  });
+});
