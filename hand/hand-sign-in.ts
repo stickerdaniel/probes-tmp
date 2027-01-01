@@ -16,7 +16,7 @@ let signedInPages = 0;
 let signedOut = 0;
 let sessionOpen = false;
 const page = (signedIn: boolean) =>
-  `<!doctype html><title>Hand site</title><h1>${signedIn ? "Signed in" : "Sign in"}</h1>${signedIn ? "" : `<script>setTimeout(async () => { await fetch("/session", { method: "POST" }); location.reload(); }, 4000)</script>`}`;
+  `<!doctype html><title>Hand site</title><h1>${signedIn ? "Signed in" : "Sign in"}</h1>${signedIn ? "" : `<script>setTimeout(async () => { await fetch("/session", { method: "POST" }); location.href = "/home"; }, 4000)</script>`}`;
 
 const site = () =>
   Bun.serve({
@@ -36,7 +36,7 @@ const site = () =>
         signedOut += 1;
         return Response.json({});
       }
-      if (at === "/") return new Response(page(signedIn), { headers: { "content-type": "text/html" } });
+      if (at === "/" || at === "/home") return new Response(page(signedIn), { headers: { "content-type": "text/html" } });
       if (key === "POST /session") sessionOpen = true;
       if (key === "POST /session") return Response.json({ account: { id: person } }, { headers: { "set-cookie": "sid=one; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400" } });
       if (!signedIn) return Response.json({ error: "signed-out" }, { status: 401 });
@@ -137,7 +137,7 @@ await script(async () => {
     await picture("2-sign-in-window");
     let answer = await running;
     const states = [answer.value?.state];
-    for (let asked = 0; asked < 30 && ["opening", "waiting", "checking"].includes(answer.value?.state); asked += 1) {
+    for (let asked = 0; asked < 8 && ["opening", "waiting", "checking"].includes(answer.value?.state); asked += 1) {
       answer = await cli("account", "connect", "--form", "follow", "--attempt", answer.value.attempt, "--state", answer.value.state);
       states.push(answer.value?.state);
     }
