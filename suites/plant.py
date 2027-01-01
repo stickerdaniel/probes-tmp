@@ -1,53 +1,53 @@
-"""python3 plant.py [--only NAME]... FAULTS PART COMMAND...
+"""python3 plant.py FAULTS PART COMMAND...
 
-FAULTS is the list of planted.py, the same as for `plant-faults`. PART is 1/4 for the first of four parts. --only runs the fault with this name alone.
-Each old text is checked first. If one does not fit, the script names all that do not fit, and nothing runs (exit 2).
-COMMAND runs without a fault, and its output is shown. It has to pass.
-Then each fault goes into the clean checkout alone, and COMMAND runs. verdict.py has the rule that a test has to find it. Each failed test is named.
-Exit 1 when a fault is not found.
+FAULTS is a Python file with F = {name: (file, old, new, *words)}, the words go to the end of COMMAND. PART is 1/4 for the first of four parts.
+Each fault goes into the clean checkout alone, then COMMAND runs. It has to fail. Exit 1 names the faults that it missed.
 """
 
-import argparse
 import pathlib
+import subprocess
 import sys
-
-from planted import Plant, Unfit, fitting, read, report
-from verdict import judged, tested
 
 LIMIT = 300
 
 
-def main(*given):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", action="append", default=[])
-    parser.add_argument("faults")
-    parser.add_argument("part")
-    parser.add_argument("command", nargs=argparse.REMAINDER)
-    options = parser.parse_args(given)
-    root = pathlib.Path.cwd()
+def passes(command):
     try:
-        faults = read(options.faults, options.only)
-        fitting(root, faults)
-    except Unfit as error:
-        print(error, file=sys.stderr)
-        sys.exit(2)
-    index, count = map(int, options.part.split("/"))
-    faults = faults[index - 1 :: count]
-    green = {}
-    for words in dict.fromkeys(fault.words for fault in faults):
-        run = tested([*options.command, *words], LIMIT)
-        print(run.output, end="", flush=True)
-        if run.code != 0:
-            sys.exit(f"Without a fault, this {'hangs' if run.code is None else 'fails'}: {' '.join([*options.command, *words])}")
-        green[words] = run.passed
+        return subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=LIMIT).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
 
-    def results():
-        for fault in faults:
-            with Plant(root, fault):
-                state, lines = judged(lambda: tested([*options.command, *fault.words], LIMIT), green[fault.words])
-            yield fault.name, state, lines
 
-    sys.exit(report(results()))
+def main(source, part, *command):
+    scope = {}
+    exec(pathlib.Path(source).read_text(), scope)
+    index, count = map(int, part.split("/"))
+    faults = list(scope["F"].items())[index - 1 :: count]
+    faults = [(name, fault if isinstance(fault[0], (list, tuple)) else [fault]) for name, fault in faults]
+    for words in dict.fromkeys(tuple(changes[0][3:]) for _, changes in faults):
+        if not passes([*command, *words]):
+            sys.exit(f"Without a fault, this fails: {' '.join([*command, *words])}")
+    wrong = []
+    for name, changes in faults:
+        words = changes[0][3:]
+        before = {}
+        absent = False
+        for file, old, new, *_ in changes:
+            path = pathlib.Path(file)
+            text = path.read_text(encoding="utf-8")
+            before.setdefault(path, text)
+            if text.count(old) != 1:
+                absent = True
+                print(f"ABSENT  {name}: {file} has the text {text.count(old)} times", flush=True)
+                break
+            path.write_text(text.replace(old, new), encoding="utf-8")
+        missed = not absent and passes([*command, *words])
+        for path, text in before.items():
+            path.write_text(text, encoding="utf-8")
+        if not absent:
+            print(f"{'MISSED ' if missed else 'caught '} {name}", flush=True)
+        wrong += [name] if missed or absent else []
+    sys.exit(1 if wrong else 0)
 
 
 if __name__ == "__main__":
