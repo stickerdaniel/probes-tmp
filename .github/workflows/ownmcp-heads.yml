@@ -16,10 +16,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "silentmac-macos", "os": "macos-latest", "sha": "91625f691cb8d2184e4db7023a6c359ee0dceec3", "native": true}
+          - {"name": "readingpages-windows", "os": "windows-latest", "sha": "ea1e13bb10425500dc0edba6924c90b32772a2f9", "native": true}
+          - {"name": "readingpages-macos", "os": "macos-latest", "sha": "ea1e13bb10425500dc0edba6924c90b32772a2f9", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[1,13,2,3,4,5,7,9,10,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[4,1,6,7,12,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -41,7 +42,7 @@ jobs:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
       - working-directory: repo
         run: bun install --frozen-lockfile --ignore-scripts
       - name: Build the SQLCipher addon and the ICU library
@@ -57,5 +58,5 @@ jobs:
         env:
           REPO: ${{ github.workspace }}/repo
           PROBE: ${{ github.workspace }}/probe
-          BASE: "ff112eaa85246b026f7802050eef10d3f4c5e552"
+          BASE: "e4f9f257e7a49494c517ef4ed18212fc0bc701ba"
         run: bash "$PROBE/jobs/${{ matrix.name }}.sh"
