@@ -1,0 +1,3 @@
+[
+  "python3 ../probe/suites/plant.py --only 'a blocked script of another site counts' --only 'a missing script of a second site goes unsaid' --only 'an error of a card goes unsaid' --only 'a second try does not count' --only 'a script that is missing goes unsaid' --only 'a card that breaks off goes unsaid' --only 'a card that the page gives up counts as failed' ../probe/faults.py 1/1 bash -c '{ test -e \"$RUNNER_TEMP/chrome-ready\" || { bash .github/chrome-stable.sh > \"$RUNNER_TEMP/chrome.log\" 2>&1 && touch \"$RUNNER_TEMP/chrome-ready\"; }; } && exec xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash .github/with-openbox.sh bun test --timeout 300000 ./packages/browser/test/page.ts \"$@\"' run"
+]
