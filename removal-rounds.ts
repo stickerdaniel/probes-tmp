@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { requestLines, script } from "./harness.ts";
+import { requestLines, run, script } from "./harness.ts";
 import { launch, shown, targets } from "./installed-targets.ts";
 import { dataIn, entryArguments } from "./stdio-arguments.ts";
 
@@ -23,6 +23,7 @@ await script(async () => {
       void one.stdin.flush();
       await one.stdout.getReader().read();
     }
+    const frozen = await run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", `Add-Type -Namespace W -Name N -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr h);'; $parents = @(${held.map((one) => one.pid).join(",")}); Get-CimInstance Win32_Process -Filter "Name = 'ownmcp-engine.exe'" | Where-Object { $parents -contains $_.ParentProcessId } | ForEach-Object { [W.N]::NtSuspendProcess([Diagnostics.Process]::GetProcessById($_.ProcessId).Handle) }`], { timeoutMs: 60_000 });
     const burners = loaded ? Array.from({ length: navigator.hardwareConcurrency * 2 }, () => Bun.spawn([process.execPath, "-e", "const end = Date.now() + 60_000; while (Date.now() < end);"], { stdio: ["ignore", "ignore", "ignore"] })) : [];
     const ran = held.map((one) => one.exitCode === null && one.signalCode === null);
     const from = performance.now();
@@ -33,9 +34,9 @@ await script(async () => {
     if (!gone) left += 1;
     for (const one of burners) one.kill();
     const ends = held.map((one) => one.exitCode);
-    console.log(`round ${round}, ${loaded ? "loaded" : "idle"}: held before ${JSON.stringify(ran)}, ${shown(removed)}, ${took} ms, folder gone ${gone}, left ${JSON.stringify(files)}, ends ${JSON.stringify(ends)}`);
+    console.log(`round ${round}, ${loaded ? "loaded" : "idle"}: held before ${JSON.stringify(ran)}, suspended ${JSON.stringify(frozen.stdout.trim().split(/\s+/))} ${frozen.stderr.slice(0, 200)}, ${shown(removed)}, ${took} ms, folder gone ${gone}, left ${JSON.stringify(files)}, ends ${JSON.stringify(ends)}`);
     for (const one of held) one.kill();
-    if (!gone) fs.rmSync(folder, { recursive: true, force: true });
+    if (!gone) break;
   }
-  console.log(`folder left in ${left} of ${rounds} rounds`);
+  console.log(`folder left ${left} times, at most ${rounds} rounds`);
 });
