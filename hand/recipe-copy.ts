@@ -1,0 +1,21 @@
+import fs from "node:fs";
+import path from "node:path";
+import { checkRecipe } from "@ownmcp.dev/core/recipe-check";
+import { Effect, Result } from "effect";
+import { toolsOf } from "../src/accounts.ts";
+import { readCopy, recipeFileIn, writeCopy } from "../src/recipe-file.ts";
+
+const [recipeFile, logoFile, version, folder] = process.argv.slice(2);
+if (recipeFile === undefined || logoFile === undefined || version === undefined || folder === undefined) throw new Error("usage: bun recipe-copy.ts <recipe.json> <icon.svg> <version> <data folder>");
+const [recipe, logo] = [fs.readFileSync(recipeFile), fs.readFileSync(logoFile)];
+const checked = Result.getOrThrowWith(checkRecipe({ recipe, logo }), (refusals) => new Error(JSON.stringify(refusals)));
+const { id, name } = checked.document;
+const tools = Object.fromEntries(toolsOf(id, checked).map((tool) => [tool.name, tool.effect]));
+const entry = { id, version, sameId: [], name, logo: logo.toString("utf8"), recipe: recipe.toString("utf8") };
+const target = path.resolve(folder);
+if (fs.existsSync(recipeFileIn(target))) throw new Error(`${recipeFileIn(target)} is already there.`);
+fs.mkdirSync(target, { recursive: true, mode: 0o700 });
+await Effect.runPromise(writeCopy(target, { format: 1, line: 1, sites: [{ id, name, tools, held: { line: 1, withdrawn: false, entry } }] } as never));
+const back = await Effect.runPromise(readCopy(target));
+if (back.sites.length !== 1) throw new Error("The file does not read back.");
+console.log(`${id} ${version} with ${Object.keys(tools).length} tools is in ${recipeFileIn(target)}`);

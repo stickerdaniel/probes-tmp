@@ -1,0 +1,425 @@
+{
+  "format": "ownmcp.recipe",
+  "version": 1,
+  "id": "hand-site",
+  "name": "Hand site",
+  "logo": "icon.svg",
+  "brandColor": "#aB12cD",
+  "operations": {
+    "session": {
+      "origin": "http://127.0.0.1:8787",
+      "method": "GET",
+      "path": "/session",
+      "input": {
+        "type": "object"
+      },
+      "projection": {
+        "id": "#/account/id"
+      },
+      "output": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      },
+      "effect": "read",
+      "class": "read",
+      "weight": 1,
+      "route": "api",
+      "subject": "#/account/id"
+    },
+    "getPerson": {
+      "origin": "http://127.0.0.1:8787",
+      "method": "GET",
+      "path": "/api/people/{id}",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "request": {
+        "slots": {
+          "id": {
+            "from": "input",
+            "field": "id"
+          }
+        }
+      },
+      "projection": "#/person",
+      "output": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ]
+        }
+      },
+      "effect": "read",
+      "class": "profile",
+      "weight": 1,
+      "route": "api",
+      "subject": "#/account/id"
+    },
+    "listConversations": {
+      "origin": "http://127.0.0.1:8787",
+      "method": "GET",
+      "path": "/api/conversations",
+      "input": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        }
+      },
+      "request": {
+        "query": [
+          {
+            "name": "limit",
+            "value": "{limit}"
+          },
+          {
+            "name": "cursor",
+            "value": "{cursor}"
+          }
+        ],
+        "slots": {
+          "limit": {
+            "from": "input",
+            "field": "limit"
+          }
+        }
+      },
+      "paging": {
+        "kind": "cursor",
+        "next": "#/next",
+        "slot": "cursor"
+      },
+      "projection": "#/items",
+      "output": {
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title"
+            ]
+          }
+        },
+        "entity": "conversation"
+      },
+      "effect": "read",
+      "class": "message",
+      "weight": 1,
+      "route": "api",
+      "subject": "#/account/id",
+      "evidence": {
+        "scope": "account",
+        "filter": [],
+        "order": "listed",
+        "epoch": "#/epoch",
+        "identity": "id",
+        "covered": [
+          "id",
+          "title"
+        ],
+        "end": "#/end"
+      }
+    },
+    "getConversation": {
+      "origin": "http://127.0.0.1:8787",
+      "method": "GET",
+      "path": "/api/conversations/{id}",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "request": {
+        "slots": {
+          "id": {
+            "from": "input",
+            "field": "id"
+          }
+        }
+      },
+      "projection": "#/conversation",
+      "output": {
+        "schema": {
+          "$defs": {
+            "Message": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "sentAt": {
+                  "type": "string"
+                },
+                "author": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ]
+                },
+                "direction": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "text",
+                "sentAt",
+                "direction"
+              ]
+            }
+          },
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "messages": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Message"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "messages"
+          ]
+        },
+        "entity": "conversation"
+      },
+      "effect": "read",
+      "class": "message",
+      "weight": 1,
+      "route": "api",
+      "cache": {
+        "maxAge": 60
+      },
+      "subject": "#/account/id",
+      "rows": [
+        {
+          "pointer": "#/messages",
+          "entity": "message"
+        }
+      ]
+    }
+  },
+  "tools": {
+    "hand_whoami": {
+      "description": "Returns the signed-in account of the invented site.",
+      "task": {
+        "kind": "single",
+        "operation": "session"
+      }
+    },
+    "hand_get_person": {
+      "description": "Reads one person of the invented site.",
+      "task": {
+        "kind": "single",
+        "operation": "getPerson"
+      }
+    },
+    "hand_list_conversations": {
+      "description": "Lists conversations of the invented site.",
+      "task": {
+        "kind": "listPaged",
+        "list": "listConversations"
+      }
+    },
+    "hand_get_conversation": {
+      "description": "Reads one conversation of the invented site.",
+      "task": {
+        "kind": "single",
+        "operation": "getConversation"
+      }
+    }
+  },
+  "entities": {
+    "conversation": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "key": "id",
+      "class": "cache",
+      "maxAge": 300,
+      "text": [
+        "#/title"
+      ]
+    },
+    "message": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "sentAt": {
+            "type": "string"
+          },
+          "author": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          },
+          "direction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conversationId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "key": "id",
+      "class": "log",
+      "maxAge": 0,
+      "direction": {
+        "at": "#/direction",
+        "outgoing": "out",
+        "incoming": "in"
+      },
+      "author": "#/author/id",
+      "authorName": "#/author/name",
+      "text": [
+        "#/text"
+      ]
+    }
+  },
+  "auth": {
+    "kind": "browserSession",
+    "probe": "session",
+    "errors": [
+      {
+        "status": 401,
+        "error": "SignedOut"
+      },
+      {
+        "status": 429,
+        "error": "Cooldown"
+      }
+    ]
+  },
+  "limits": {
+    "classes": {
+      "read": {
+        "window": "utcDay",
+        "recommended": 10,
+        "maximum": 40
+      },
+      "profile": {
+        "window": "utcDay",
+        "recommended": 20,
+        "maximum": 60
+      },
+      "message": {
+        "window": "utcDay",
+        "recommended": 70,
+        "maximum": 200
+      }
+    },
+    "routes": {
+      "api": {
+        "perMinute": 3
+      }
+    },
+    "accountPerDay": 300
+  }
+}

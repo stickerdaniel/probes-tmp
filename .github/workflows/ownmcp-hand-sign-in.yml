@@ -1,0 +1,87 @@
+{
+  "name": "ownmcp hand sign-in",
+  "on": {
+    "push": {
+      "branches": [
+        "probe/ownmcp-hand-sign-in"
+      ]
+    }
+  },
+  "concurrency": {
+    "group": "probe/ownmcp-hand-sign-in",
+    "cancel-in-progress": true
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "env": {
+    "BUN_PIN": "1.4.5"
+  },
+  "defaults": {
+    "run": {
+      "shell": "bash"
+    }
+  },
+  "jobs": {
+    "macos": {
+      "name": "installed app on macOS",
+      "runs-on": "macos-latest",
+      "timeout-minutes": 25,
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "path": "probe"
+          }
+        },
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "repository": "ownmcp/ownmcp",
+            "ref": "3abd4914839300cc7bf32b5141c3eb290f6e538e",
+            "path": "app"
+          }
+        },
+        {
+          "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "with": {
+            "bun-version": "${{ env.BUN_PIN }}"
+          }
+        },
+        {
+          "name": "Install the packages",
+          "working-directory": "app",
+          "run": "bun install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "name": "Download the package that the release run built",
+          "env": {
+            "GH_TOKEN": "${{ github.token }}"
+          },
+          "run": "mkdir -p \"$RUNNER_TEMP/bundle\"\ngh api repos/ownmcp/ownmcp/actions/artifacts/18370459248/zip > \"$RUNNER_TEMP/package.zip\"\nunzip -q \"$RUNNER_TEMP/package.zip\" -d \"$RUNNER_TEMP/bundle\"\nls -R \"$RUNNER_TEMP/bundle\"\nshasum -a 256 \"$RUNNER_TEMP\"/bundle/dmg/*.dmg"
+        },
+        {
+          "name": "Sign in by hand, set the limit and delete the account",
+          "working-directory": "app",
+          "run": "cp ../probe/hand/*.ts apps/engine/test/\nbun apps/engine/test/hand-sign-in.ts \"$RUNNER_TEMP/bundle\" ../probe/hand \"$RUNNER_TEMP/pictures\""
+        },
+        {
+          "if": "always()",
+          "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+          "with": {
+            "name": "pictures",
+            "path": "${{ runner.temp }}/pictures",
+            "if-no-files-found": "ignore",
+            "retention-days": 3
+          }
+        }
+      ],
+      "concurrency": {
+        "group": "slot-macos-1",
+        "queue": "max"
+      }
+    }
+  }
+}
