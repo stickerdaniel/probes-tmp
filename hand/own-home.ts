@@ -108,8 +108,20 @@ await script(async () => {
     versions: fs.existsSync(path.join(real, "Library", "Application Support", "Google", "GoogleUpdater")) ? fs.readdirSync(path.join(real, "Library", "Application Support", "Google", "GoogleUpdater")).sort() : [],
     ofTheTest: fs.existsSync(path.join(home, "Library", "Application Support", "Google")) ? fs.readdirSync(path.join(home, "Library", "Application Support", "Google")).sort() : [],
   });
+  const login = path.join(real, "Library", "Keychains", "login.keychain-db");
+  const traces = async () => {
+    const dumped = (await run(["security", "dump-keychain", login], { timeoutMs: 30_000 })).stdout.split(/^keychain: /mu).slice(1);
+    const part = (item: string, name: string) => (item.split("\n").find((line) => line.includes(name)) ?? "").split("=").slice(1).join("=").trim();
+    const items = dumped.map((item) => `${part(item, '"svce"')}|${part(item, "0x00000007 ")}|${part(item, '"cdat"')}|${part(item, '"mdat"')}`).sort();
+    const settings = async (domain: string) => Object.entries(json((await run(["/bin/bash", "-c", `defaults export ${domain} - | /usr/bin/python3 -I -c 'import plistlib,sys,json; print(json.dumps({k: repr(v)[:160] for k, v in plistlib.loads(sys.stdin.buffer.read()).items()}))'`])).stdout || "{}") as Record<string, string>).map(([name, value]) => `${name}=${value}`).sort();
+    const { mtimeMs, size } = fs.statSync(login);
+    return { file: `${mtimeMs} ${size}`, items, chrome: await settings("com.google.Chrome"), app: await settings("dev.ownmcp.desktop") };
+  };
+  const seen: { readonly stage: string; readonly state: Awaited<ReturnType<typeof traces>> }[] = [];
+  const differs = (was: readonly string[], now: readonly string[]) => [...now.filter((one) => !was.includes(one)).map((one) => `+ ${one}`), ...was.filter((one) => !now.includes(one)).map((one) => `- ${one}`)];
   const stages: { readonly stage: string; readonly state: Awaited<ReturnType<typeof updater>> }[] = [];
   const stage = async (name: string) => {
+    seen.push({ stage: name, state: await traces() });
     const state = await updater();
     if (JSON.stringify(state) !== JSON.stringify(stages.at(-1)?.state)) stages.push({ stage: name, state });
   };
@@ -138,7 +150,7 @@ await script(async () => {
   const marker = path.join(os.tmpdir(), "before");
   fs.writeFileSync(marker, "");
   await Bun.sleep(1_100);
-  const changedIn = async () => (await run(["/bin/bash", "-c", `find ${real} -newer ${marker} -not -path "${home}*" -not -path "${real}/work/*" -not -path "${real}/actions-runner/*" -not -path "${real}/runners/*" -type f 2>/dev/null | head -n 400`], { timeoutMs: 90_000 })).stdout.trim().split("\n").filter((line) => line !== "").map((line) => path.relative(real, line));
+  const changedIn = async () => (await run(["/bin/bash", "-c", `find ${real} -newer ${marker} -not -path "${home}*" -not -path "${real}/work/*" -not -path "${real}/actions-runner/*" -not -path "${real}/runners/*" -type f 2>/dev/null`], { timeoutMs: 90_000 })).stdout.trim().split("\n").filter((line) => line !== "").map((line) => path.relative(real, line));
 
   await row("the files: recipes.json for the invented site and the checksums", async () => {
     const made = await run(["bun", path.join(import.meta.dir, "recipe-copy.ts"), path.join(files, "recipe.json"), path.join(files, "icon.svg"), "1.0.0", files]);
@@ -180,6 +192,7 @@ await script(async () => {
     const { started, removed, changed, same, made } = await planted("unseen", (text) => withoutHome(text).replace(/redirected\(\) \{.*\}/u, "redirected() { true; }"));
     return verdict(changed && started.code === 1 && started.said.includes("is restored") && removed.code === 0 && same && !made, `${started.said} | ${removed.said} | ${await keychains()}`);
   });
+  await stage("after the planted keychain faults");
   await row("start.sh opens the app with its own home folder", async () => {
     const ran = await shell("start.sh");
     return verdict(ran.code === 0, ran.said);
@@ -242,6 +255,7 @@ await script(async () => {
     await run(["pkill", "-TERM", "-f", `user-data-dir=${data}`]);
     return verdict(opened.code === 0 && signedInPages > pages && signedOut > 0 && pagesThere.includes("sign-out-page") && listens.startsWith("127.0.0.1:") && !listens.includes("*"), `${opened.said}, pages ${pagesThere}, listens ${listens}, signed-in pages ${signedInPages - pages}, sign-outs ${signedOut}`);
   });
+  await stage("after the sign-out");
   await row("the app itself deletes the account with its files", async () => {
     await until(async () => (await run(["pgrep", "-f", `user-data-dir=${data}`])).stdout.trim() === "", 30_000, "The end of that browser");
     Bun.spawn([path.join(path.dirname(engine), "ownmcp-desktop")], { env: own, stdin: "ignore", stdout: "ignore", stderr: "ignore" });
@@ -283,12 +297,21 @@ await script(async () => {
     const now = await updater();
     return verdict(JSON.stringify(now) === JSON.stringify(usualUpdater) && stages.slice(2).every(({ state }) => JSON.stringify({ ...state, ofTheTest: [], chrome: "" }) === JSON.stringify({ ...usualUpdater, ofTheTest: [], chrome: "" })), `at the end ${JSON.stringify({ ...now, files: now.files.length })}, same files ${JSON.stringify(now.files) === JSON.stringify(usualUpdater.files)}, stages ${JSON.stringify(stages.map(({ stage: name, state }) => ({ name, jobs: state.jobs, chrome: state.chrome, sameFiles: JSON.stringify(state.files) === JSON.stringify(usualUpdater.files), versions: state.versions, ofTheTest: state.ofTheTest })))}`);
   });
+  await row("the login keychain holds the same items at every stage, and the settings of Chrome and the app are as before", async () => {
+    const steps = seen.slice(1).map(({ stage: name, state }, index) => {
+      const was = seen[index]?.state ?? state;
+      return { name, written: state.file !== was.file, items: state.items.length, changed: differs(was.items, state.items), chrome: differs(was.chrome, state.chrome), app: differs(was.app, state.app) };
+    });
+    const usual = seen.findIndex(({ stage: name }) => name === "after the usual Chrome");
+    return verdict(seen.slice(usual).every(({ state }) => state.items.length > 0 && JSON.stringify([state.items, state.chrome, state.app]) === JSON.stringify([seen[usual]?.state.items, seen[usual]?.state.chrome, seen[usual]?.state.app])), JSON.stringify(steps));
+  });
   await row("the real home folder, its keychains and login items are as before", async () => {
     const after = await outside();
     const { registered: _, ...rest } = after;
     const { registered: __, ...was } = before;
     const changed = await changedIn();
     console.log(`changed in the real home folder: ${JSON.stringify(changed)}`);
+    console.log(`PASS note, ${changed.length} files changed in the real home folder, of these: ${JSON.stringify(changed.filter((file) => /google|chrom|ownmcp|keychains|launchagents/iu.test(file)))}`);
     return verdict(JSON.stringify(rest) === JSON.stringify(was) && !changed.some((file) => /ownmcp\.desktop|ownmcp-desktop|hand-site/iu.test(file)), JSON.stringify({ before, during, after }));
   });
 });
