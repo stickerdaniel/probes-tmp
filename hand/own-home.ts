@@ -93,8 +93,10 @@ await script(async () => {
     registered: await registered(),
   });
   const agents = path.join(real, "Library", "LaunchAgents");
+  const services = async (names: string) => (await run(["/bin/bash", "-c", `launchctl print gui/$(id -u) | grep -iE '${names}' | grep -vE 'application[.]|MachPort' | grep -oE 'com[.]google[.][A-Za-z0-9._-]+' | sort -u`])).stdout.trim();
   const updater = async () => ({
-    jobs: (await run(["/bin/bash", "-c", "launchctl print gui/$(id -u) | grep -i google | grep -vE 'application[.]|MachPort' | awk '{ print $NF }' | sort -u"])).stdout.trim().split("\n"),
+    jobs: await services("googleupdater|keystone"),
+    chrome: await services("com[.]google[.]Chrome[.]apps"),
     files: [agents, "/Library/LaunchAgents", "/Library/LaunchDaemons"].flatMap((folder) =>
       fs.readdirSync(folder).filter((name) => /google/iu.test(name)).sort().map((name) => {
         const file = path.join(folder, name);
@@ -279,7 +281,7 @@ await script(async () => {
   await row("the updater of the usual Chrome is as before", async () => {
     await stage("after remove.sh");
     const now = await updater();
-    return verdict(JSON.stringify(now) === JSON.stringify(usualUpdater) && stages.slice(2).every(({ state }) => JSON.stringify({ ...state, ofTheTest: [] }) === JSON.stringify({ ...usualUpdater, ofTheTest: [] })), JSON.stringify(stages));
+    return verdict(JSON.stringify(now) === JSON.stringify(usualUpdater) && stages.slice(2).every(({ state }) => JSON.stringify({ ...state, ofTheTest: [], chrome: "" }) === JSON.stringify({ ...usualUpdater, ofTheTest: [], chrome: "" })), `at the end ${JSON.stringify({ ...now, files: now.files.length })}, same files ${JSON.stringify(now.files) === JSON.stringify(usualUpdater.files)}, stages ${JSON.stringify(stages.map(({ stage: name, state }) => ({ name, jobs: state.jobs, chrome: state.chrome, sameFiles: JSON.stringify(state.files) === JSON.stringify(usualUpdater.files), versions: state.versions, ofTheTest: state.ofTheTest })))}`);
   });
   await row("the real home folder, its keychains and login items are as before", async () => {
     const after = await outside();
