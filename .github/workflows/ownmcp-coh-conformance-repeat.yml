@@ -1,0 +1,46 @@
+name: ownmcp coh conformance-repeat
+on:
+  push:
+    branches: [probe/ownmcp-coh-conformance-repeat]
+permissions:
+  contents: read
+concurrency:
+  group: ownmcp-coh-conformance-repeat
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+jobs:
+  windows0:
+    name: windows 0
+    concurrency:
+      group: slot-linux-13
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: 64284c6d90220b6048533d3020fc0eea4fe1e0cc
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: test "$(git rev-parse HEAD)" = 64284c6d90220b6048533d3020fc0eea4fe1e0cc
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: ${{ !cancelled() }}
+        run: |
+          red=0; for i in $(seq 1 30); do bun scripts/bridge-conformance.ts --platform LINE > one.log 2>&1 || { red=$((red+1)); grep -A4 "^FAIL" one.log; }; done; echo "30 repeats, $red red"; test $red = 0
