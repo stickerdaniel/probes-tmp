@@ -16,11 +16,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "readingpages-windows", "os": "windows-latest", "sha": "ea1e13bb10425500dc0edba6924c90b32772a2f9", "native": true}
-          - {"name": "readingpages-macos", "os": "macos-latest", "sha": "ea1e13bb10425500dc0edba6924c90b32772a2f9", "native": true}
+          - {"name": "readingpages-windows", "os": "windows-latest", "sha": "a2fe90f82eda4af0df78271a90483341a3e03ba0", "native": true}
+          - {"name": "readingpages-macos", "os": "macos-latest", "sha": "a2fe90f82eda4af0df78271a90483341a3e03ba0", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[4,1,6,7,12,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[11,1,13,2,4,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -58,5 +58,5 @@ jobs:
         env:
           REPO: ${{ github.workspace }}/repo
           PROBE: ${{ github.workspace }}/probe
-          BASE: "e4f9f257e7a49494c517ef4ed18212fc0bc701ba"
+          BASE: "bf7a68462baaa93623579ed6d8ec84628a07ed68"
         run: bash "$PROBE/jobs/${{ matrix.name }}.sh"
