@@ -9,12 +9,12 @@ python3 suite.py NAME --remove   stops the run and deletes the branch
 
 NAME    ends the branch name probe/ownmcp-suite-NAME
 REF     a branch or a whole commit SHA of ownmcp/ownmcp
-SUITE   e2e, interface, browser, executor or fixture
+SUITE   e2e, interface, browser, executor, fixture or reader
 test    runs the named files of `bun test` and nothing else. It installs no Chrome and no xvfb
 checks  runs each COMMAND in a job of its own on Linux
 faults  plants each fault of FILE alone and runs COMMAND, see suites/plant.py. FILE is the list of `plant-faults`, see suites/planted.py.
         An old text that does not fit REF stops the command before the push. --only takes the names of single faults
-FILE    as the suite takes it: deletion.e2e.ts for e2e, cases/assistants.ts for interface, ./packages/browser/test/runner.ts for browser, executor and fixture,
+FILE    as the suite takes it: deletion.e2e.ts for e2e, cases/assistants.ts for interface, ./packages/browser/test/runner.ts for browser, executor, fixture and reader,
         apps/engine/src/faces.test.ts for test
 
 The command writes the workflow with its slots, pushes the branch and prints the run. It needs a signed-in gh.
@@ -42,7 +42,7 @@ import planted
 HOME = "stickerdaniel/probes-tmp"
 CODE = "ownmcp/ownmcp"
 SYSTEMS = {"linux": "ubuntu-latest", "windows": "windows-latest", "macos": "macos-latest"}
-SUITES = ("e2e", "interface", "browser", "executor", "fixture", "test")
+SUITES = ("e2e", "interface", "browser", "executor", "fixture", "reader", "test")
 SHA = re.compile(r"[0-9a-f]{40}")
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 FILE = re.compile(r"[\w./:-]+")

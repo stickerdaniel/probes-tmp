@@ -100,6 +100,7 @@ jobs:
             browser) run=(bun run e2e:browser) ;;
             executor) run=(bun run e2e:executor) ;;
             fixture) run=(bun run e2e:fixture) ;;
+            reader) run=(bun run e2e:reader) ;;
             test) run=(bun run test) ;;
           esac
           if [ "${#files[@]}" -gt 0 ]; then
@@ -111,6 +112,7 @@ jobs:
                 done
                 run+=("${files[@]}") ;;
               executor | fixture) run=(bun test --timeout 300000 "${files[@]}") ;;
+              reader) run=(bun test --timeout 300000 --parallel=2 "${files[@]}") ;;
               *) run+=("${files[@]}") ;;
             esac
           fi
