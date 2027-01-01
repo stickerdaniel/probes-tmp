@@ -25,6 +25,7 @@ import sys
 import tempfile
 import time
 
+HERE = pathlib.Path(__file__).resolve().parent
 HOME = "stickerdaniel/probes-tmp"
 CODE = "ownmcp/ownmcp"
 SYSTEMS = {"linux": "ubuntu-latest", "windows": "windows-latest", "macos": "macos-latest"}
@@ -92,21 +93,19 @@ def planned(options):
     if options.faults is None or len(options.run) != 1:
         raise Refused("The faults need --faults FILE and one --run COMMAND.")
     plant = lambda part: f"python3 ../probe/suites/plant.py ../probe/faults.py {part}/{options.parts} {options.run[0]}"
-    return [plant(part) for part in range(1, options.parts + 1)], {"faults.py": pathlib.Path(options.faults).read_text()}
+    return [plant(part) for part in range(1, options.parts + 1)], {"faults.py": pathlib.Path(options.faults).read_text(), **{file: (HERE / file).read_text() for file in ("suites/plant.py", "suites/verdict.py")}}
 
 
 def launch(options):
-    here = pathlib.Path(__file__).resolve().parent
     branch = f"probe/ownmcp-suite-{options.name}"
     sha = commit_of(options.ref)
     added = {}
     if options.suite in ("checks", "faults"):
         runs, added = planned(options)
         added["checks.json"] = json.dumps(runs, indent=2) + "\n"
-        added["suites/plant.py"] = (here / "suites/plant.py").read_text()
-        text = checks((here / "suites/checks.yml").read_text(), options.name, sha, runs)
+        text = checks((HERE / "suites/checks.yml").read_text(), options.name, sha, runs)
     else:
-        text = workflow((here / "suites/desktop.yml").read_text(), options.name, sha, options.suite, options.files, options.system, options.project, options.parts)
+        text = workflow((HERE / "suites/desktop.yml").read_text(), options.name, sha, options.suite, options.files, options.system, options.project, options.parts)
     with tempfile.TemporaryDirectory() as folder:
         output("gh", "repo", "clone", HOME, folder, "--", "-q", "--depth=1")
         if output("git", "ls-remote", "origin", f"refs/heads/{branch}", cwd=folder) and not options.replace:
@@ -121,7 +120,7 @@ def launch(options):
         for file, content in added.items():
             pathlib.Path(folder, file).parent.mkdir(exist_ok=True)
             pathlib.Path(folder, file).write_text(content)
-        print(output(sys.executable, str(here / "slots.py"), "--branch", branch, str(path.relative_to(folder)), cwd=folder))
+        print(output(sys.executable, str(HERE / "slots.py"), "--branch", branch, str(path.relative_to(folder)), cwd=folder))
         output("git", "add", "-A", cwd=folder)
         output("git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", f"ci(probe): Run {options.suite} for {options.name}", cwd=folder)
         sha = output("git", "rev-parse", "HEAD", cwd=folder)

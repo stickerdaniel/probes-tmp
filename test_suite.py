@@ -42,35 +42,6 @@ class Suite(unittest.TestCase):
         stamped = slots.stamp(text, "suite.yml", "probe/ownmcp-suite-try", None)
         self.assertEqual(slots.problems("suite.yml", "probe/ownmcp-suite-try", lambda _: stamped), [])
 
-    def test_plant_names_the_missed_fault(self):
-        with tempfile.TemporaryDirectory() as folder:
-            home = pathlib.Path(folder)
-            (home / "code.txt").write_text("one two\n")
-            (home / "faults.py").write_text("F = {'seen': ('code.txt', 'one', 'x'), 'unseen': ('code.txt', 'two', 'x'), 'gone': ('code.txt', 'three', 'x')}")
-            done = subprocess.run([sys.executable, pathlib.Path("suites/plant.py").resolve(), "faults.py", "1/1", "grep", "-q", "one", "code.txt"], cwd=folder, capture_output=True, text=True)
-            self.assertEqual((done.returncode, [line.split()[0] for line in done.stdout.splitlines()]), (1, ["caught", "MISSED", "ABSENT"]))
-            self.assertEqual((home / "code.txt").read_text(), "one two\n")
-
-    def test_plant_adds_the_words_of_a_fault_to_the_command(self):
-        with tempfile.TemporaryDirectory() as folder:
-            home = pathlib.Path(folder)
-            (home / "code.txt").write_text("one two\n")
-            (home / "faults.py").write_text("F = {'seen': ('code.txt', 'two', 'x', 'two', 'code.txt'), 'unseen': ('code.txt', 'two', 'x', 'one', 'code.txt')}")
-            done = subprocess.run([sys.executable, pathlib.Path("suites/plant.py").resolve(), "faults.py", "1/1", "grep", "-q"], cwd=folder, capture_output=True, text=True)
-            self.assertEqual([line.split()[0] for line in done.stdout.splitlines()], ["caught", "MISSED"])
-
-    def test_plant_shows_the_output_of_the_run_without_a_fault(self):
-        with tempfile.TemporaryDirectory() as folder:
-            home = pathlib.Path(folder)
-            (home / "code.txt").write_text("one two\n")
-            (home / "faults.py").write_text("F = {'any': ('code.txt', 'one', 'x')}")
-            command = [sys.executable, pathlib.Path("suites/plant.py").resolve(), "faults.py", "1/1"]
-            red = subprocess.run([*command, "sh", "-c", "echo out; echo err >&2; exit 3"], cwd=folder, capture_output=True, text=True)
-            self.assertEqual((red.returncode, red.stdout), (1, "out\n"))
-            self.assertIn("err\nWithout a fault, this fails: sh", red.stderr)
-            green = subprocess.run([*command, "grep", "one", "code.txt"], cwd=folder, capture_output=True, text=True)
-            self.assertEqual((green.returncode, green.stdout), (0, "one two\ncaught  any\n"))
-
     def test_refuses_a_branch_that_the_code_lacks(self):
         with self.assertRaises(suite.Refused):
             suite.commit_of("missing", "")

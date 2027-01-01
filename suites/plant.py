@@ -2,44 +2,45 @@
 
 FAULTS is a Python file with F = {name: (file, old, new, *words)}, the words go to the end of COMMAND. PART is 1/4 for the first of four parts.
 COMMAND runs without a fault first, and its output is shown. It has to pass.
-Then each fault goes into the clean checkout alone, and COMMAND runs. It has to fail. Exit 1 names the faults that it missed.
+Then each fault goes into the clean checkout alone, and COMMAND runs. verdict.py has the rule that a test has to find it. Each failed test is named.
+Exit 1 when a fault is not found.
 """
 
 import pathlib
-import subprocess
 import sys
+
+from verdict import judged, tested
 
 LIMIT = 300
 
 
-def passes(command, output=subprocess.DEVNULL):
-    try:
-        return subprocess.run(command, stdout=output, stderr=output, timeout=LIMIT).returncode == 0
-    except subprocess.TimeoutExpired:
-        return False
-
-
 def main(source, part, *command):
     scope = {}
-    exec(pathlib.Path(source).read_text(), scope)
+    exec(pathlib.Path(source).read_text(encoding="utf-8"), scope)
     index, count = map(int, part.split("/"))
     faults = list(scope["F"].items())[index - 1 :: count]
+    green = {}
     for words in dict.fromkeys(tuple(fault[3:]) for _, fault in faults):
-        if not passes([*command, *words], output=None):
-            sys.exit(f"Without a fault, this fails: {' '.join([*command, *words])}")
-    wrong = []
+        run = tested([*command, *words], LIMIT)
+        print(run.output, end="", flush=True)
+        if run.code != 0:
+            sys.exit(f"Without a fault, this {'hangs' if run.code is None else 'fails'}: {' '.join([*command, *words])}")
+        green[words] = run.passed
+    wrong = 0
     for name, (file, old, new, *words) in faults:
         path = pathlib.Path(file)
-        text = path.read_text(encoding="utf-8")
-        if text.count(old) != 1:
-            wrong.append(name)
-            print(f"ABSENT  {name}: {file} has the text {text.count(old)} times", flush=True)
-            continue
-        path.write_text(text.replace(old, new), encoding="utf-8")
-        missed = passes([*command, *words])
-        path.write_text(text, encoding="utf-8")
-        print(f"{'MISSED ' if missed else 'caught '} {name}", flush=True)
-        wrong += [name] if missed else []
+        text = path.read_bytes()
+        if text.count(old.encode()) != 1:
+            state, lines = "ABSENT", [f"{file} has the text {text.count(old.encode())} times"]
+        else:
+            try:
+                path.write_bytes(text.replace(old.encode(), new.encode()))
+                state, lines = judged(lambda: tested([*command, *words], LIMIT), green[tuple(words)])
+            finally:
+                path.write_bytes(text)
+        wrong += state != "caught"
+        print(f"{state:7} {name}", *(f"        {line}" for line in lines), sep="\n", flush=True)
+    print(f"{len(faults) - wrong} of {len(faults)} found")
     sys.exit(1 if wrong else 0)
 
 

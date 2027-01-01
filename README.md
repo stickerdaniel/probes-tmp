@@ -54,7 +54,9 @@ python3 suite.py my-change --remove
 
 - The suites are `e2e`, `interface`, `browser`, `executor` and `fixture`. Without files the whole suite runs. `python3 suite.py --help` lists the options.
 - The workflow [`suites/desktop.yml`](suites/desktop.yml) has the system packages, the browsers and the native packages.
-- After a change, run `python3 test_suite.py`.
+- A planted fault is found by a test that was green without it and is red in two runs with it. The report names each failed test. A run that hangs, or ends with an error before any test, finds nothing. The rule stands in [`suites/verdict.py`](suites/verdict.py).
+- `python3 suites/plant_copies.py <repository> <faults.py>` plants faults under the same rule on your own machine, 6 copies side by side. Its first lines name the form of the list.
+- After a change, run `python3 test_suite.py` and `python3 test_faults.py`.
 
 ### What the guard saw
 
