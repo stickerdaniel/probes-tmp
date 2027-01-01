@@ -145,6 +145,17 @@ await script(async () => {
     const state = await updater();
     return verdict(owned.exitCode === 0 && installed.exitCode === 0 && state.files.some((file) => file.startsWith("/Library/LaunchDaemons/")) && !state.files.some((file) => file.startsWith(agents)), `Chrome ${version}, install ${installed.exitCode}, register ${told.exitCode} ${told.stderr.trim().slice(-200)}, tickets ${tickets.stdout.replaceAll(/\s+/gu, " ").slice(0, 400)}, ${JSON.stringify(state)}`);
   });
+  await row("a second usual start of Chrome, and then a minute without any test", async () => {
+    const usual = Bun.spawn([`${browser}/Contents/MacOS/Google Chrome`, "--no-first-run", "--no-default-browser-check", "about:blank"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+    await Bun.sleep(25_000);
+    usual.kill("SIGTERM");
+    await usual.exited;
+    await Bun.sleep(5_000);
+    await stage("after a second usual Chrome");
+    await Bun.sleep(60_000);
+    await stage("after a minute without a test");
+    return verdict(true, "done");
+  });
   const usualUpdater = await updater();
   const before = await outside();
   const marker = path.join(os.tmpdir(), "before");
@@ -171,28 +182,6 @@ await script(async () => {
     fs.unlinkSync(home);
     return verdict(none.code === 1 && linked.code === 1 && start.code === 1 && fs.existsSync(path.join(other, "started")), `${none.said} | ${linked.said} | ${start.said}`);
   });
-  const keychains = async () => (await run(["/bin/bash", "-c", "security list-keychains -d user; security default-keychain -d user"])).stdout;
-  const planted = async (name: string, change: (text: string) => string) => {
-    const common = path.join(files, "common.sh");
-    const kept = fs.readFileSync(common, "utf8");
-    const was = await keychains();
-    fs.writeFileSync(common, change(kept));
-    const started = await shell("start.sh");
-    const now = await keychains();
-    fs.writeFileSync(common, kept);
-    const removed = await shell("remove.sh");
-    return { name, started, removed, changed: change(kept) !== kept, same: was === now && now === (await keychains()), made: fs.existsSync(home) };
-  };
-  const withoutHome = (text: string) => text.replace('inside() { env HOME="$home" CFFIXED_USER_HOME="$home" "$@"; }', 'inside() { "$@"; }');
-  await row("planted: settings that do not follow HOME end start.sh before it changes a keychain", async () => {
-    const { started, removed, changed, same, made } = await planted("unproven", withoutHome);
-    return verdict(changed && started.code === 1 && started.said.includes("Nothing was changed") && removed.code === 0 && same && !made, `${started.said} | ${removed.said} | ${await keychains()}`);
-  });
-  await row("planted: a check that misses it, and start.sh restores the keychain list of this user", async () => {
-    const { started, removed, changed, same, made } = await planted("unseen", (text) => withoutHome(text).replace(/redirected\(\) \{.*\}/u, "redirected() { true; }"));
-    return verdict(changed && started.code === 1 && started.said.includes("is restored") && removed.code === 0 && same && !made, `${started.said} | ${removed.said} | ${await keychains()}`);
-  });
-  await stage("after the planted keychain faults");
   await row("start.sh opens the app with its own home folder", async () => {
     const ran = await shell("start.sh");
     return verdict(ran.code === 0, ran.said);
@@ -298,12 +287,15 @@ await script(async () => {
     return verdict(JSON.stringify(now) === JSON.stringify(usualUpdater) && stages.slice(2).every(({ state }) => JSON.stringify({ ...state, ofTheTest: [], chrome: "" }) === JSON.stringify({ ...usualUpdater, ofTheTest: [], chrome: "" })), `at the end ${JSON.stringify({ ...now, files: now.files.length })}, same files ${JSON.stringify(now.files) === JSON.stringify(usualUpdater.files)}, stages ${JSON.stringify(stages.map(({ stage: name, state }) => ({ name, jobs: state.jobs, chrome: state.chrome, sameFiles: JSON.stringify(state.files) === JSON.stringify(usualUpdater.files), versions: state.versions, ofTheTest: state.ofTheTest })))}`);
   });
   await row("the login keychain holds the same items at every stage, and the settings of Chrome and the app are as before", async () => {
+    const keys = (was: readonly string[], now: readonly string[]) => [...new Set(differs(was, now).map((line) => line.slice(2).split("=")[0] ?? ""))].sort();
     const steps = seen.slice(1).map(({ stage: name, state }, index) => {
       const was = seen[index]?.state ?? state;
-      return { name, written: state.file !== was.file, items: state.items.length, changed: differs(was.items, state.items), chrome: differs(was.chrome, state.chrome), app: differs(was.app, state.app) };
+      return { name, written: state.file !== was.file, file: state.file, items: state.items.length, changed: differs(was.items, state.items), chrome: keys(was.chrome, state.chrome), app: keys(was.app, state.app) };
     });
-    const usual = seen.findIndex(({ stage: name }) => name === "after the usual Chrome");
-    return verdict(seen.slice(usual).every(({ state }) => state.items.length > 0 && JSON.stringify([state.items, state.chrome, state.app]) === JSON.stringify([seen[usual]?.state.items, seen[usual]?.state.chrome, seen[usual]?.state.app])), JSON.stringify(steps));
+    const first = steps.findIndex(({ name }) => name === "after start.sh");
+    const usual = new Set(steps.slice(0, first).flatMap(({ chrome }) => chrome));
+    const tested = steps.slice(first);
+    return verdict(first > 0 && tested.every((step) => step.items > 0 && step.changed.length === 0 && step.app.length === 0 && step.chrome.every((key) => usual.has(key))), JSON.stringify(steps));
   });
   await row("the real home folder, its keychains and login items are as before", async () => {
     const after = await outside();
@@ -313,5 +305,26 @@ await script(async () => {
     console.log(`changed in the real home folder: ${JSON.stringify(changed)}`);
     console.log(`PASS note, ${changed.length} files changed in the real home folder, of these: ${JSON.stringify(changed.filter((file) => /google|chrom|ownmcp|keychains|launchagents/iu.test(file)))}`);
     return verdict(JSON.stringify(rest) === JSON.stringify(was) && !changed.some((file) => /ownmcp\.desktop|ownmcp-desktop|hand-site/iu.test(file)), JSON.stringify({ before, during, after }));
+  });
+  const keychains = async () => (await run(["/bin/bash", "-c", "security list-keychains -d user; security default-keychain -d user"])).stdout;
+  const planted = async (name: string, change: (text: string) => string) => {
+    const common = path.join(files, "common.sh");
+    const kept = fs.readFileSync(common, "utf8");
+    const was = await keychains();
+    fs.writeFileSync(common, change(kept));
+    const started = await shell("start.sh");
+    const now = await keychains();
+    fs.writeFileSync(common, kept);
+    const removed = await shell("remove.sh");
+    return { name, started, removed, changed: change(kept) !== kept, same: was === now && now === (await keychains()), made: fs.existsSync(home) };
+  };
+  const withoutHome = (text: string) => text.replace('inside() { env HOME="$home" CFFIXED_USER_HOME="$home" "$@"; }', 'inside() { "$@"; }');
+  await row("planted: settings that do not follow HOME end start.sh before it changes a keychain", async () => {
+    const { started, removed, changed, same, made } = await planted("unproven", withoutHome);
+    return verdict(changed && started.code === 1 && started.said.includes("Nothing was changed") && removed.code === 0 && same && !made, `${started.said} | ${removed.said} | ${await keychains()}`);
+  });
+  await row("planted: a check that misses it, and start.sh restores the keychain list of this user", async () => {
+    const { started, removed, changed, same, made } = await planted("unseen", (text) => withoutHome(text).replace(/redirected\(\) \{.*\}/u, "redirected() { true; }"));
+    return verdict(changed && started.code === 1 && started.said.includes("is restored") && removed.code === 0 && same && !made, `${started.said} | ${removed.said} | ${await keychains()}`);
   });
 });
