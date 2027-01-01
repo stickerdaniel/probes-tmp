@@ -33,11 +33,12 @@ const read = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, "utf
 const ids = ["antigravity-cli"] as const;
 type Id = (typeof ids)[number];
 const plain = { "antigravity-cli": `${JSON.stringify({ more: { deep: [1, "a b"] }, mcpServers: { other: { command: "x", args: ["a b"], env: { KEY: "v" } }, third: { serverUrl: "https://example.com/mcp" } } }, null, 2)}\n` };
+const sorted = (value: unknown): unknown => Array.isArray(value) ? value.map(sorted) : typeof value === "object" && value !== null ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([key, held]) => [key, sorted(held)])) : value;
 const settingsOf = (_: Id, text: string) => JSON.parse(text.trim() === "" ? "{}" : text);
 const othersOf = (id: Id, text: string | undefined) => {
   const { mcpServers = {}, ...settings } = settingsOf(id, text ?? "{}");
   const { ownmcp: _, ...entries } = mcpServers;
-  return JSON.stringify({ ...settings, mcpServers: entries });
+  return JSON.stringify(sorted({ ...settings, mcpServers: entries }));
 };
 const ownOf = (id: Id, text: string | undefined) => (text === undefined ? undefined : settingsOf(id, text).mcpServers?.ownmcp);
 
@@ -132,7 +133,7 @@ if (system !== "win32")
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.symlinkSync(kept, file);
     const linked = await timed(connectIn(where, id, onlyVendor));
-    check(`${id} linked file`, linked.state === "applied" && fs.lstatSync(file).isSymbolicLink() && right(id, where, read(kept)), linked.ms, () => [linked, fs.lstatSync(file).isSymbolicLink()]);
+    check(`${id} linked file`, linked.state === "client_managed" && fs.lstatSync(file).isSymbolicLink() && read(kept) === plain[id], linked.ms, () => [linked, fs.lstatSync(file).isSymbolicLink()]);
   }
 
 const chain = async () => {

@@ -20,7 +20,7 @@ const conversationOfB = "c-1";
 
 const setupIn = Schema.decodeUnknownSync(Schema.fromJsonString(Setup));
 
-const profilesIn = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ profiles: Schema.Array(Schema.Struct({ id: Schema.String, readAt: Schema.optionalKey(Schema.String) })) })));
+const profilesIn = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ profiles: Schema.Array(Schema.Struct({ id: Schema.String, answeredAt: Schema.optionalKey(Schema.String) })) })));
 
 const named = / and (?:Ada|Ben|Cy)/u;
 
@@ -92,7 +92,7 @@ await script(async () => {
             };
             const stateNow = async () => ({
               entry: setupIn((await cli("client", "setup")).stdout).clients.find(({ client }) => client === id)?.registration.state,
-              readAt: profilesIn((await cli("client", "list")).stdout).profiles.find((profile) => profile.id === id)?.readAt,
+              answeredAt: profilesIn((await cli("client", "list")).stdout).profiles.find((profile) => profile.id === id)?.answeredAt,
             });
             const refused = ({ site: requests, last, ended }: Awaited<ReturnType<typeof reading>>, code: string) => {
               const passed = requests === 0 && last.includes(code) && !named.test(last);
@@ -109,7 +109,7 @@ await script(async () => {
               const before = await stateNow();
               const read = reads(await reading("a", first), first, 1);
               const after = await stateNow();
-              return verdict(read.result === "pass" && before.entry === "valid" && before.readAt === undefined && after.entry === "valid" && after.readAt !== undefined, JSON.stringify({ read: read.observed, before, after }));
+              return verdict(read.result === "pass" && before.entry === "valid" && before.answeredAt === undefined && after.entry === "valid" && after.answeredAt !== undefined, JSON.stringify({ read: read.observed, before, after }));
             });
             await row(`a configured ${id} keeps its entry and gets the same conversation from the store of this device`, async () => {
               const again = await cli("client", "connect", "--client", id);
