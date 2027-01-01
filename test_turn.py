@@ -2,6 +2,7 @@ import datetime
 import json
 import os
 import pathlib
+import signal
 import subprocess
 import sys
 import tempfile
@@ -147,9 +148,9 @@ class Turn(unittest.TestCase):
     def test_a_killed_take_is_passed_over(self):
         self.enter("runs", "killed", "next")
         turn.take("runs")
-        taker = subprocess.Popen([sys.executable, turn.__file__, "take", "killed"], env={**os.environ, "SUITE_TURN": str(turn.FOLDER)})
+        taker = subprocess.Popen([sys.executable, turn.__file__, "take", "killed"], start_new_session=True, env={**os.environ, "SUITE_TURN": str(turn.FOLDER)})
         self.until(lambda: self.stands("killed"))
-        taker.kill()
+        os.killpg(taker.pid, signal.SIGKILL)
         taker.wait()
         turn.back("runs")
         self.assertIsNone(turn.take("next", now=True))
