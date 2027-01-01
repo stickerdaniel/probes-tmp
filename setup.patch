@@ -1,5 +1,5 @@
 diff --git a/apps/desktop/src-tauri/windows/hooks.nsh b/apps/desktop/src-tauri/windows/hooks.nsh
-index a5fde5696..6f59cb9ff 100644
+index a5fde5696..d464c8e07 100644
 --- a/apps/desktop/src-tauri/windows/hooks.nsh
 +++ b/apps/desktop/src-tauri/windows/hooks.nsh
 @@ -91,7 +91,7 @@ Var SetupLock
@@ -57,7 +57,7 @@ index a5fde5696..6f59cb9ff 100644
 +  FileWrite $R9 `param($$folder)$\r$\n`
    FileWrite $R9 `$$user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value$\r$\n`
 -  FileWrite $R9 `$$ours = '^' + [regex]::Escape($$folder + '\') + '(' + $$programs + ')\.exe(\.\d+\.old)?$$'$\r$\n`
-+  FileWrite $R9 `$$ours = '^' + [regex]::Escape($$folder + '\') + 'ownmcp-(desktop|engine)\.exe(\.\d+\.old)?$$'$\r$\n`
++  FileWrite $R9 `$$ours = '^' + [regex]::Escape($$folder + '\') + 'ownmcp(-\w+)?\.exe(\.\d+\.old)?$$'$\r$\n`
    FileWrite $R9 `$$installed = Get-CimInstance Win32_Process -Filter "Name LIKE 'ownmcp%'" | Where-Object { $$_.ExecutablePath -match $$ours -and (Invoke-CimMethod -InputObject $$_ -MethodName GetOwnerSid).Sid -eq $$user }$\r$\n`
    FileWrite $R9 `foreach ($$found in @($$installed)) {$\r$\n`
    FileWrite $R9 `  try {$\r$\n`
@@ -165,6 +165,58 @@ index 89fd7e76a..5553ff594 100644
    !ifmacrodef NSIS_HOOK_POSTINSTALL
      !insertmacro NSIS_HOOK_POSTINSTALL
    !endif
+diff --git a/apps/engine/test/installed.ts b/apps/engine/test/installed.ts
+index 6f6c5d231..35ad9d46a 100644
+--- a/apps/engine/test/installed.ts
++++ b/apps/engine/test/installed.ts
+@@ -945,18 +945,35 @@ const engineAloneUpdateCase = async (target: Target, setup: string) => {
+   for (const pid of shells) await stopPid(pid);
+ };
+ 
+-const oldFileRemovalCase = async (target: Target) => {
++const folderRemovalCase = async (target: Target, label: string, prepare: (shim: Bun.Subprocess) => Promise<string>) => {
+   const folder = path.dirname(target.shell);
+-  fs.copyFileSync(target.command, `${target.command}.1.old`);
+   const { shim, answered } = await hold(target.stdio, entryArguments(dataIn(process.env)));
+   const reply = await answered();
++  const prepared = await prepare(shim);
++  const heldBefore = alive(shim);
+   const removed = await target.remove();
+-  await row("removal after an update: the folder of the app goes with a connected assistant and an old file in it", async () => verdict(reply.result === "pass" && removed.exitCode === 0 && !fs.existsSync(folder), `${reply.observed}, ${shown(removed)}, left ${JSON.stringify(fs.existsSync(folder) ? fs.readdirSync(folder) : [])}`));
+-  await ended([shim]);
++  await row(label, async () =>
++    verdict(reply.result === "pass" && heldBefore && removed.exitCode === 0 && (await ended([shim])) && !fs.existsSync(folder), `${reply.observed}, ${prepared}, held before ${heldBefore}, ${shown(removed)}, shim end ${endOf(shim)}, left ${JSON.stringify(fs.existsSync(folder) ? fs.readdirSync(folder) : [])}`),
++  );
+   const installed = await target.install();
+   if (installed.exitCode !== 0) throw new Error(`The install after the removal failed: ${shown(installed)}`);
+ };
+ 
++const oldFileRemovalCase = (target: Target) =>
++  folderRemovalCase(target, "removal after an update: the folder of the app goes with a connected assistant and an old file in it", async () => {
++    fs.copyFileSync(target.command, `${target.command}.1.old`);
++    return "old file ownmcp.exe.1.old";
++  });
++
++const suspendedCommandRemovalCase = (target: Target) =>
++  folderRemovalCase(target, "removal with a suspended stdio command and no engine: the command ends and the folder of the app goes", async (shim) => {
++    const ran = await powershell(
++      `$native = Add-Type -Name Native -Namespace Suspend -PassThru -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr handle);'; $status = $native::NtSuspendProcess([Diagnostics.Process]::GetProcessById(${shim.pid}).Handle); $engines = { @(Get-Process ownmcp-engine -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${target.engine}' }) }; & $engines | Stop-Process -Force; Start-Sleep -Seconds 1; "$status $((& $engines).Count)"`,
++    );
++    if (ran.stdout.trim() !== "0 0") throw new Error(`The stdio command is not suspended without an engine: ${shown(ran)}, ${ran.stdout.trim()}`);
++    return "suspended, no engine";
++  });
++
+ const longFolderCase = async (target: Target, setup: string) => {
+   const usual = path.dirname(target.shell);
+   const longest = 140;
+@@ -1025,6 +1042,7 @@ const updateCase = async (target: Target, setup: string) => {
+   await wayBackBesideSetupCase(target, setup);
+   await engineAloneUpdateCase(target, setup);
+   await oldFileRemovalCase(target);
++  await suspendedCommandRemovalCase(target);
+   await longFolderCase(target, setup);
+ };
+ 
 diff --git a/release/verify.test.ts b/release/verify.test.ts
 index ef8721013..6a136c2f1 100644
 --- a/release/verify.test.ts

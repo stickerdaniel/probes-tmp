@@ -1,4 +1,4 @@
 f=apps/desktop/src-tauri/windows/hooks.nsh
-test "$(grep -c "'ownmcp-(desktop|engine)" $f)" = 1 || exit 1
-sed -i "s/'ownmcp-(desktop|engine)/'ownmcp-($1)/" $f
-grep -n "'ownmcp-(" $f
+test "$(grep -cF "'ownmcp(-\w+)?\.exe(" $f)" = 1 || exit 1
+if [ "$1" = short ]; then sed -i "s/'ownmcp(-.w+)?/'ownmcp-(desktop|engine)/" $f; fi
+grep -nF "'ownmcp" $f

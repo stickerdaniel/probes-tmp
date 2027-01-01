@@ -20,7 +20,7 @@ defaults:
 jobs:
   removal:
     concurrency:
-      group: ${{ format('slot-linux-{0}', fromJSON('[9,10,2,3,4,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1]')[strategy.job-index] || 1) }}
+      group: ${{ format('slot-linux-{0}', fromJSON('[4,5,6,7,8,9,10,11,13,1,2,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: windows-latest
     timeout-minutes: 75
@@ -28,9 +28,11 @@ jobs:
       fail-fast: false
       matrix:
         list:
-        - desktop|engine
-        - desktop
-        - engine
+        - pattern
+        - short
+        what:
+        - installed
+        - update-rounds
     env:
       BUNDLES: nsis
       TRIPLE: x86_64-pc-windows-msvc
@@ -41,9 +43,9 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         persist-credentials: false
-    - run: cp setup.patch plant.sh removal-rounds.ts "$RUNNER_TEMP/"
+    - run: cp setup.patch plant.sh update-rounds.ts "$RUNNER_TEMP/"
     - working-directory: D:/a
-      run: mkdir -p D:/a/ownmcp/ownmcp && cd D:/a/ownmcp/ownmcp && git init -q && git fetch -q --depth 1 https://github.com/ownmcp/ownmcp.git 46145672c54316cd4045b73d0c0b8f44753ca575 && git checkout -q FETCH_HEAD && git apply "$RUNNER_TEMP/setup.patch" && bash "$RUNNER_TEMP/plant.sh" '${{ matrix.list }}' && cp "$RUNNER_TEMP/removal-rounds.ts" apps/engine/test/
+      run: mkdir -p D:/a/ownmcp/ownmcp && cd D:/a/ownmcp/ownmcp && git init -q && git fetch -q --depth 1 https://github.com/ownmcp/ownmcp.git 46145672c54316cd4045b73d0c0b8f44753ca575 && git checkout -q FETCH_HEAD && git apply "$RUNNER_TEMP/setup.patch" && bash "$RUNNER_TEMP/plant.sh" '${{ matrix.list }}' && cp "$RUNNER_TEMP/update-rounds.ts" apps/engine/test/
     - name: Require the lockfile and an exact Bun pin
       run: "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
       working-directory: D:/a/ownmcp/ownmcp
@@ -166,5 +168,5 @@ jobs:
       working-directory: D:/a/ownmcp/ownmcp
     - name: Install, remove and reinstall the package
       timeout-minutes: 45
-      run: ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a' || '' }} bun run e2e:installed apps/desktop/target/release/bundle
+      run: bun apps/engine/test/${{ matrix.what }}.ts apps/desktop/target/release/bundle
       working-directory: D:/a/ownmcp/ownmcp
