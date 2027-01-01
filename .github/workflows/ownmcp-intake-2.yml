@@ -40,11 +40,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "5d5dd26e24085c337e602c3b517af7960ebf9d67"
+            "ref": "f282372b44153e2aba50806c0a8f0d8e50f19bdf"
           }
         },
         {
-          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = 5d5dd26e24085c337e602c3b517af7960ebf9d67"
+          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = f282372b44153e2aba50806c0a8f0d8e50f19bdf"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -195,7 +195,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-10",
+        "group": "slot-linux-1",
         "queue": "max"
       }
     },
@@ -214,11 +214,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "5d5dd26e24085c337e602c3b517af7960ebf9d67"
+            "ref": "f282372b44153e2aba50806c0a8f0d8e50f19bdf"
           }
         },
         {
-          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = 5d5dd26e24085c337e602c3b517af7960ebf9d67"
+          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = f282372b44153e2aba50806c0a8f0d8e50f19bdf"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -349,7 +349,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-11",
+        "group": "slot-linux-2",
         "queue": "max"
       }
     },
@@ -368,11 +368,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "5d5dd26e24085c337e602c3b517af7960ebf9d67"
+            "ref": "f282372b44153e2aba50806c0a8f0d8e50f19bdf"
           }
         },
         {
-          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = 5d5dd26e24085c337e602c3b517af7960ebf9d67"
+          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = f282372b44153e2aba50806c0a8f0d8e50f19bdf"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -494,7 +494,7 @@
         {
           "name": "tests",
           "if": "!cancelled()",
-          "run": "bun run test ./packages/mirror/ ./apps/engine/src/bridge/ ./apps/engine/test/bridge/"
+          "run": "bun run test ./packages/mirror/ ./apps/engine/src/bridge/ ./apps/engine/test/bridge/ ./apps/engine/src/events/ ./apps/engine/test/stream/"
         },
         {
           "name": "Look for changed files",
@@ -503,7 +503,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-linux-2",
+        "group": "slot-linux-3",
         "queue": "max"
       }
     },
@@ -522,11 +522,11 @@
           "with": {
             "persist-credentials": false,
             "repository": "ownmcp/ownmcp",
-            "ref": "5d5dd26e24085c337e602c3b517af7960ebf9d67"
+            "ref": "f282372b44153e2aba50806c0a8f0d8e50f19bdf"
           }
         },
         {
-          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = 5d5dd26e24085c337e602c3b517af7960ebf9d67"
+          "run": "git log -1 --format='%H %T'\ntest \"$(git rev-parse HEAD)\" = f282372b44153e2aba50806c0a8f0d8e50f19bdf"
         },
         {
           "name": "Require the lockfile and an exact Bun pin",
@@ -648,7 +648,7 @@
         {
           "name": "tests",
           "if": "!cancelled()",
-          "run": "bun run test ./packages/mirror/ ./apps/engine/src/bridge/ ./apps/engine/test/bridge/"
+          "run": "bun run test ./packages/mirror/ ./apps/engine/src/bridge/ ./apps/engine/test/bridge/ ./apps/engine/src/events/ ./apps/engine/test/stream/"
         },
         {
           "name": "Look for changed files",
@@ -657,7 +657,7 @@
         }
       ],
       "concurrency": {
-        "group": "slot-macos-2",
+        "group": "slot-macos-1",
         "queue": "max"
       }
     }
