@@ -3,6 +3,10 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
 const given = (name: string) => process.argv[process.argv.indexOf(name) + 1] ?? "";
+if (!process.argv.includes("--mcp-config")) {
+  console.log("OK");
+  process.exit(0);
+}
 const { ownmcp } = JSON.parse(fs.readFileSync(given("--mcp-config"), "utf8")).mcpServers;
 const tool = given("--allowedTools").replace("mcp__ownmcp__", "");
 const text = await Bun.stdin.text();
@@ -11,7 +15,7 @@ const client = new Client({ name: "stand-in", version: "1.0.0" }, { versionNegot
 await client.connect(transport);
 const { tools } = await client.listTools();
 const shown = tools.find(({ name }) => name === tool);
-const needs = Object.hasOwn(shown?.inputSchema.properties ?? {}, "id") || JSON.stringify(shown?.inputSchema).includes('"id"');
+const needs = Object.hasOwn(shown?.inputSchema.properties ?? {}, "id") || (JSON.stringify(shown?.inputSchema) ?? "").includes('"id"');
 const named = /"([^"]+)"/u.exec(text.split("\n").slice(1).join("\n"))?.[1];
 const answer = await client.callTool({ name: tool, arguments: needs && named !== undefined ? { id: named } : {} });
 fs.appendFileSync(process.env.STAND_IN_LOG ?? "/dev/null", `${JSON.stringify({ tool, tools: tools.map(({ name }) => name), schema: shown?.inputSchema, error: answer.isError ?? false, answer: JSON.stringify(answer).slice(0, 900) })}\n`);

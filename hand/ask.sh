@@ -3,12 +3,14 @@ umask 077
 . "$(dirname "$0")/common.sh"
 . "$here/questions.sh"
 [ -x "$claude" ] || stop "$claude is missing."
-"$here/limit.sh" || exit 1
 cd "$home" || stop "the test folder is gone."
+strict=(--strict-mcp-config --no-session-persistence --setting-sources project --permission-mode dontAsk --tools "")
+[ "$(echo 'Answer with the two letters OK and nothing else.' | "$claude" -p "${strict[@]}" 2>/dev/null)" = OK ] || stop "Claude Code does not answer. No question was asked."
+"$here/limit.sh" || exit 1
 rule='Use exactly one OwnMCP tool, exactly one time. Then answer with one line and nothing else. On success: OK|<number>|<identifier>. On an error of the tool: ERROR|<name of the error>. Do not write any name or any text of a message.'
 ask() {
   from=$SECONDS
-  line=$(printf '%s\n%s\n' "$rule" "$3" | "$claude" -p --mcp-config "$home/mcp.json" --strict-mcp-config --no-session-persistence --tools "" --allowedTools "mcp__ownmcp__$2" 2>/dev/null | tail -n 1)
+  line=$(printf '%s\n%s\n' "$rule" "$3" | "$claude" -p "${strict[@]}" --mcp-config "$home/mcp.json" --allowedTools "mcp__ownmcp__$2" 2>/dev/null | tail -n 1)
   took=$((SECONDS - from))
   if [[ "$line" =~ ^OK\|([0-9]{1,4})\|([A-Za-z0-9:_=,%().+-]{0,200})$ ]]; then
     number=${BASH_REMATCH[1]}

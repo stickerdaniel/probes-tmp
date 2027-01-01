@@ -7,6 +7,8 @@ ended || stop "a program of the test still runs."
 [[ "$(lists)" != *"$home"* ]] || stop "the keychain list of this user names the test folder."
 redirected && inside security lock-keychain "$keys"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$app" >/dev/null 2>&1
+socket=/tmp/dev_ownmcp_desktop_si.sock
+[ -S "$socket" ] && [ -O "$socket" ] && ! pgrep -x ownmcp-desktop >/dev/null && rm -f /tmp/dev_ownmcp_desktop_si.sock
 echo "Outside the test folder, named after the app and changed since the start:"
 find "$HOME/Library" -iname '*ownmcp*' -newer "$home/started" 2>/dev/null
 ls -d /tmp/dev_ownmcp_desktop* 2>/dev/null

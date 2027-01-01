@@ -74,7 +74,7 @@ await script(async () => {
     const child = Bun.spawn(["/bin/bash", path.join(files, name), ...given], { env: { ...inherited(), ...env }, stdin: "ignore", stdout: Bun.file(out), stderr: Bun.file(`${out}.err`) });
     const timer = setTimeout(() => child.kill("SIGKILL"), 240_000);
     const code = await child.exited.finally(() => clearTimeout(timer));
-    return { code, said: `${fs.readFileSync(out, "utf8").trim()} ${fs.readFileSync(`${out}.err`, "utf8").trim().slice(-400)}` };
+    return { code, said: `${fs.readFileSync(out, "utf8").trim()} ${fs.readFileSync(`${out}.err`, "utf8").trim().slice(-400)}`.replaceAll("\n", " / ") };
   };
   const cli = async (...command: readonly string[]) => {
     const ran = await run([engine, "cli", ...command, "--json"], { timeoutMs: 120_000, env: own });
@@ -175,14 +175,14 @@ await script(async () => {
   fs.writeFileSync(claude, `#!/bin/bash\nexec ${process.execPath} ${path.join(import.meta.dir, "stand-in.ts")} "$@"\n`, { mode: 0o755 });
   await row("ask.sh: four questions work, and its words hold no name, text or identifier", async () => {
     const asked = await shell("ask.sh", withStandIn);
-    return verdict(asked.code === 0 && ["1", "2", "3", "4"].every((number) => asked.said.includes(`Question ${number}: worked`)) && !/Ann|Lunch|Hello|c1/u.test(asked.said), asked.said);
+    return verdict(asked.code === 0 && ["1", "2", "3", "4"].every((number) => asked.said.includes(`Question ${number}: worked`)) && !/Ann|Lunch|Hello|c1/u.test(asked.said), asked.said.replaceAll("\n", " / "));
   });
   console.log(`what the assistant saw: ${fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "nothing"}`);
   await row("a fifth question is refused and reaches no site", async () => {
     await Bun.sleep(61_000);
     const reached = JSON.stringify(counted);
     const fifth = await shell("ask.sh", withStandIn);
-    return verdict(fifth.code === 1 && !fifth.said.includes("worked") && JSON.stringify(counted) === reached, `${fifth.said} ${fs.readFileSync(log, "utf8").trim().split("\n").at(-1)?.slice(0, 1500)}`);
+    return verdict(fifth.code === 1 && !fifth.said.includes("worked") && JSON.stringify(counted) === reached, `${fifth.said.replaceAll("\n", " / ")} ${(fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "").trim().split("\n").at(-1)?.slice(0, 1500)}`);
   });
   await row("sign-out.sh ends the app and opens its browser still signed in, and the page signs out there", async () => {
     const pages = signedInPages;
@@ -209,7 +209,7 @@ await script(async () => {
   await row("remove.sh ends everything and deletes the test folder", async () => {
     const ran = await shell("remove.sh");
     const left = (await run(["pgrep", "-fl", "ownmcp-test-run"])).stdout.trim();
-    return verdict(ran.code === 0 && !fs.existsSync(home) && left === "", `${ran.said} ${left}`);
+    return verdict(ran.code === 0 && !fs.existsSync(home) && left === "" && !fs.existsSync("/tmp/dev_ownmcp_desktop_si.sock"), `${ran.said.replaceAll("\n", " / ")} ${left}`);
   });
   await row("the real home folder, its keychains and login items are as before", async () => {
     const after = await outside();

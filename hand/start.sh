@@ -28,8 +28,12 @@ if [ "$before" != "$(lists)" ]; then
   [ "$before" = "$(lists)" ] && stop "the keychain list of this user had changed and is restored." || stop "CALL ME: the keychain list of this user changed and is not restored. It was: $before"
 fi
 [ "$made" = 0 ] && redirected || stop "the keychain of the test was not made."
-printf '{"mcpServers":{"ownmcp":{"type":"stdio","command":"%s","args":[],"env":{"HOME":"%s","CFFIXED_USER_HOME":"%s"}}}}\n' "$bin/ownmcp-stdio" "$home" "$home" > "$home/mcp.json"
 cd "$home" || stop "the test folder is gone."
 inside nohup "$bin/ownmcp-desktop" >/dev/null 2>&1 </dev/null &
-for _ in $(seq 1 60); do inside "$bin/ownmcp-engine" doctor >/dev/null 2>&1 && { echo "READY: OwnMCP is open."; exit 0; }; sleep 1; done
-stop "OwnMCP did not answer within a minute."
+ready=
+for _ in $(seq 1 60); do inside "$bin/ownmcp-engine" doctor >/dev/null 2>&1 && ready=yes && break; sleep 1; done
+[ -n "$ready" ] || stop "OwnMCP did not answer within a minute."
+installation=$(cat "$data/installation")
+[[ "$installation" =~ ^[A-Za-z0-9_-]{8,64}$ ]] || stop "the installation has no identifier."
+printf '{"mcpServers":{"ownmcp":{"type":"stdio","command":"%s","args":["--installation","%s"],"env":{"HOME":"%s","CFFIXED_USER_HOME":"%s"}}}}\n' "$bin/ownmcp-stdio" "$installation" "$home" "$home" > "$home/mcp.json" || stop "the settings for Claude Code were not written."
+echo "READY: OwnMCP is open."
