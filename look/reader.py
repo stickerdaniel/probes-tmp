@@ -30,6 +30,8 @@ def rows():
         if app is None:
             continue
         names.append(app.get_name())
+        if "chrome" in (app.get_name() or "").lower():
+            continue
         for node in walk(app):
             text = words(node)
             if not text or not node.get_state_set().contains(Atspi.StateType.SHOWING):
@@ -45,6 +47,7 @@ elif sys.argv[1] == "press":
     for node, row in rows():
         if ("button" in row["role"] or row["role"] == "link") and row["text"] == sys.argv[2]:
             x, y, width, height = row["box"]
+            subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "^OwnMCP$", "windowraise", "sleep", "0.3"], check=False)
             subprocess.run(["xdotool", "mousemove", str(x + width // 2), str(y + height // 2), "sleep", "0.2", "click", "1"], check=True)
             print("pressed", json.dumps(row, ensure_ascii=False))
             break

@@ -95,6 +95,7 @@ await script(async () => {
       return fs.existsSync(file) ? new Response(fs.readFileSync(file)) : new Response(null, { status: 404 });
     },
   });
+  const signInPage = standIn === "" ? undefined : Bun.serve({ hostname: "127.0.0.1", port: 8787, fetch: () => new Response("<!doctype html><title>Stand-in sign-in</title><h1>Stand-in sign-in</h1><p>Nobody signs in here.</p>", { headers: { "content-type": "text/html" } }) });
   const killed = async () => {
     await endAll(target.shell);
     await endAll(target.engine);
@@ -102,6 +103,7 @@ await script(async () => {
   onFinish(async () => {
     fs.writeFileSync(path.join(out, `${process.platform}.txt`), `${told.join("\n")}\n`);
     await server?.stop(true);
+    await signInPage?.stop(true);
     await killed();
   });
   const installed = await target.install();
@@ -147,9 +149,16 @@ await script(async () => {
   await page("waiting");
 
   say("\n# 4 nobody signs in, the sign-in ends");
+  const open = (await titles()).split("\n");
   await pressed("Cancel");
-  await Bun.sleep(5000);
-  say(`windows after the end: ${await titles()}`);
+  await until(async () => {
+    const ran = await run([target.command, "account", "list", "--json"], { timeoutMs: 60_000 });
+    return ran.exitCode === 0 && !/"state":"(?:opening|waiting|checking)"/u.test(ran.stdout);
+  }, 60_000, "The end of the sign-in after Cancel");
+  await Bun.sleep(3000);
+  const left = (await titles()).split("\n");
+  say(`windows gone after Cancel: ${JSON.stringify(open.filter((title) => !left.includes(title)))}`);
+  await screen("cancelled");
   await page("cancelled");
   await asked("account", "list");
 });
