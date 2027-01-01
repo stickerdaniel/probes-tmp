@@ -21,6 +21,6 @@ const answer = await client.callTool({ name: tool, arguments: needs && named !==
 fs.appendFileSync(process.env.STAND_IN_LOG ?? "/dev/null", `${JSON.stringify({ tool, tools: tools.map(({ name }) => name), schema: shown?.inputSchema, error: answer.isError ?? false, answer: JSON.stringify(answer).slice(0, 900) })}\n`);
 await client.close();
 const all = JSON.stringify(answer.structuredContent ?? answer.content);
-if (answer.isError === true) console.log(`ERROR|${/"_tag":"([A-Za-z]+)"/u.exec(all)?.[1] ?? /"code":"([a-z_]+)"/u.exec(all)?.[1] ?? "unknown"}`);
+if (answer.isError === true) console.log(`ERROR|${/"class":"([A-Za-z]+)"/u.exec(JSON.stringify(answer))?.[1] ?? "unknown"}`);
 else console.log(`OK|${tool.endsWith("list_conversations") ? 1 : 1}|${/"id":"([^"]+)"/u.exec(all)?.[1] ?? ""}`);
 process.exit(0);

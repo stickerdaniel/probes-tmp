@@ -7,11 +7,12 @@ umask 077
 [ -x "$chrome" ] || stop "Google Chrome is missing in /Applications."
 (cd "$here" && shasum -a 256 -c files.sha256) || stop "a file differs from the one that was checked."
 before=$(lists)
+[ -d "$HOME/Library/LaunchAgents" ] || stop "this user has no folder for login items."
 mine=()
 while IFS= read -r line; do [[ "$line" =~ \"(.*)\" ]] && mine+=("${BASH_REMATCH[1]}"); done < <(security list-keychains -d user)
 [[ "$(security default-keychain -d user)" =~ \"(.*)\" ]] && standard=${BASH_REMATCH[1]} || stop "this user has no default keychain."
 [ "${#mine[@]}" -gt 0 ] || stop "this user has no keychain list."
-mkdir "$home" && mkdir -p "$home/Applications" "$home/Library/Keychains" "$home/Library/Preferences" "$home/Library/Application Support" && mkdir "$data" && touch "$home/started" || stop "the test folder was not made."
+mkdir "$home" && mkdir -p "$home/Applications" "$home/Library/Keychains" "$home/Library/Preferences" "$home/Library/Application Support" && mkdir "$data" && cp -Rp "$HOME/Library/LaunchAgents" "$home/agents" && touch "$home/started" || stop "the test folder was not made."
 mount=$(mktemp -d) && hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mount" "$here/OwnMCP.dmg" || stop "the disk image does not open."
 ditto "$mount/OwnMCP.app" "$app"
 copied=$?

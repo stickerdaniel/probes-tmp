@@ -71,6 +71,8 @@ await script(async () => {
   const picture = async (name: string) => void (await run(["screencapture", "-x", path.join(pictures, `${name}.png`)], { timeoutMs: 20_000 }));
   const shell = async (name: string, env: Record<string, string> = {}, ...given: readonly string[]) => {
     const out = path.join(os.tmpdir(), `${name}.out`);
+    fs.rmSync(out, { force: true });
+    fs.rmSync(`${out}.err`, { force: true });
     const child = Bun.spawn(["/bin/bash", path.join(files, name), ...given], { env: { ...inherited(), ...env }, stdin: "ignore", stdout: Bun.file(out), stderr: Bun.file(`${out}.err`) });
     const timer = setTimeout(() => child.kill("SIGKILL"), 240_000);
     const code = await child.exited.finally(() => clearTimeout(timer));
@@ -90,6 +92,41 @@ await script(async () => {
     shared: fs.readdirSync("/tmp").filter((name) => /ownmcp.desktop/iu.test(name)),
     registered: await registered(),
   });
+  const agents = path.join(real, "Library", "LaunchAgents");
+  const updater = async () => ({
+    jobs: (await run(["/bin/bash", "-c", "launchctl print gui/$(id -u) | grep -i google | grep -vE 'application[.]|MachPort' | awk '{ print $NF }' | sort -u"])).stdout.trim().split("\n"),
+    files: [agents, "/Library/LaunchAgents", "/Library/LaunchDaemons"].flatMap((folder) =>
+      fs.readdirSync(folder).filter((name) => /google/iu.test(name)).sort().map((name) => {
+        const file = path.join(folder, name);
+        const { mode, uid, gid, ino, mtimeMs } = fs.statSync(file);
+        const text = fs.readFileSync(file, "utf8").replace(/^.*?<dict>/su, "").replaceAll(/<[^>]*>|\s+/gu, " ").replaceAll(/ +/gu, " ");
+        return `${file} ${(mode & 0o777).toString(8)} ${uid}:${gid} ${ino} ${mtimeMs}: ${text}`;
+      }),
+    ),
+    versions: fs.existsSync(path.join(real, "Library", "Application Support", "Google", "GoogleUpdater")) ? fs.readdirSync(path.join(real, "Library", "Application Support", "Google", "GoogleUpdater")).sort() : [],
+    ofTheTest: fs.existsSync(path.join(home, "Library", "Application Support", "Google")) ? fs.readdirSync(path.join(home, "Library", "Application Support", "Google")).sort() : [],
+  });
+  const stages: { readonly stage: string; readonly state: Awaited<ReturnType<typeof updater>> }[] = [];
+  const stage = async (name: string) => {
+    const state = await updater();
+    if (JSON.stringify(state) !== JSON.stringify(stages.at(-1)?.state)) stages.push({ stage: name, state });
+  };
+  fs.mkdirSync(agents, { recursive: true });
+  await stage("nothing ran");
+  await row("Chrome runs once as usual and sets up its updater, as on a Mac in use", async () => {
+    const usual = Bun.spawn(["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "--no-first-run", "--no-default-browser-check", "about:blank"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+    const started = Date.now();
+    await until(async () => (await updater()).files.length > 0, 90_000, "The updater of Chrome").catch(() => undefined);
+    const took = Date.now() - started;
+    await Bun.sleep(8_000);
+    usual.kill("SIGTERM");
+    await usual.exited;
+    await Bun.sleep(3_000);
+    await stage("after the usual Chrome");
+    const state = await updater();
+    return verdict(state.files.length > 0, `after ${took} ms: ${JSON.stringify(state)}`);
+  });
+  const usualUpdater = await updater();
   const before = await outside();
   const marker = path.join(os.tmpdir(), "before");
   fs.writeFileSync(marker, "");
@@ -144,6 +181,7 @@ await script(async () => {
     const again = await shell("start.sh");
     return verdict(again.code === 1, again.said);
   });
+  await stage("after start.sh");
   await row("the integration is listed", async () => {
     const { text } = await cli("integration", "list");
     return verdict(text.includes("Hand site"), text.slice(0, 120));
@@ -164,6 +202,7 @@ await script(async () => {
     return verdict(ran.code === 0 && account !== "" && again.code === 1 && named !== undefined && chromes.split("\n").some((line) => line.trim().startsWith(`${named} `) && !line.includes("--type=")), `${ran.said} | ${again.said} | ${chromes}`);
   });
   await picture("3-connected");
+  await stage("after the sign-in");
   await row("limit.sh sets 4, and a second run changes nothing", async () => {
     const [first, second] = [await shell("limit.sh"), await shell("limit.sh")];
     return verdict(first.code === 0 && second.code === 0 && first.said.includes("limit 4 a day, used 0"), `${first.said} | ${second.said}`);
@@ -181,8 +220,9 @@ await script(async () => {
   await row("a fifth question is refused and reaches no site", async () => {
     await Bun.sleep(61_000);
     const reached = JSON.stringify(counted);
+    await stage("after four questions");
     const fifth = await shell("ask.sh", withStandIn);
-    return verdict(fifth.code === 1 && !fifth.said.includes("worked") && JSON.stringify(counted) === reached, `${fifth.said.replaceAll("\n", " / ")} ${(fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "").trim().split("\n").at(-1)?.slice(0, 1500)}`);
+    return verdict(fifth.code === 1 && fifth.said.includes("Question 1: RateLimited") && JSON.stringify(counted) === reached, `the site before ${reached}, after ${JSON.stringify(counted)}; ${fifth.said.replaceAll("\n", " / ")} ${(fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "").trim().split("\n").at(-1)?.replace(/"tools":\[[^\]]*\],/u, "").replace(/"schema":.*?,"error"/u, '"error"').slice(0, 700)}`);
   });
   await row("sign-out.sh ends the app and opens its browser still signed in, and the page signs out there", async () => {
     const pages = signedInPages;
@@ -205,11 +245,24 @@ await script(async () => {
     const held = filesIn(data).filter((file) => fs.statSync(path.join(data, file)).isFile() && ["Ann Example", "Lunch"].some((word) => fs.readFileSync(path.join(data, file)).includes(word)));
     return verdict(off.code === 0 && deleted.success?.state === "erased" && !accounts.text.includes(account) && held.length === 0, `${JSON.stringify(deleted).slice(0, 500)} ${accounts.text.slice(0, 200)}, files with invented names ${JSON.stringify(held)}, left ${JSON.stringify(tops(filesIn(data)))}`);
   });
+  await stage("after the account is deleted");
   const during = await outside();
+  await row("planted: a changed login item ends remove.sh before it deletes the folder", async () => {
+    const strange = path.join(agents, "dev.example.planted.plist");
+    fs.writeFileSync(strange, "");
+    const ran = await shell("remove.sh");
+    fs.unlinkSync(strange);
+    return verdict(ran.code === 1 && ran.said.includes("dev.example.planted.plist") && fs.existsSync(path.join(home, "agents")), ran.said);
+  });
   await row("remove.sh ends everything and deletes the test folder", async () => {
     const ran = await shell("remove.sh");
     const left = (await run(["pgrep", "-fl", "ownmcp-test-run"])).stdout.trim();
     return verdict(ran.code === 0 && !fs.existsSync(home) && left === "" && !fs.existsSync("/tmp/dev_ownmcp_desktop_si.sock"), `${ran.said.replaceAll("\n", " / ")} ${left}`);
+  });
+  await row("the updater of the usual Chrome is as before", async () => {
+    await stage("after remove.sh");
+    const now = await updater();
+    return verdict(JSON.stringify(now) === JSON.stringify(usualUpdater) && stages.slice(2).every(({ state }) => JSON.stringify({ ...state, ofTheTest: [] }) === JSON.stringify({ ...usualUpdater, ofTheTest: [] })), JSON.stringify(stages));
   });
   await row("the real home folder, its keychains and login items are as before", async () => {
     const after = await outside();

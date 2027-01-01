@@ -4,6 +4,7 @@
 pkill -TERM -f "$bin/ownmcp-desktop"
 pkill -TERM -f "user-data-dir=$data"
 ended || stop "a program of the test still runs."
+diff -rq "$HOME/Library/LaunchAgents" "$home/agents" || stop "CALL ME: the login items of this user changed. Nothing was deleted, the old ones are in $home/agents."
 [[ "$(lists)" != *"$home"* ]] || stop "the keychain list of this user names the test folder."
 redirected && inside security lock-keychain "$keys"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$app" >/dev/null 2>&1
