@@ -1,0 +1,3 @@
+[
+  "bash .github/chrome-stable.sh && code=0; for n in 1 2 3; do pids=(); for p in 1 2 3 4; do ( xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash .github/with-openbox.sh bun test --timeout 300000 ./packages/browser/test/page.ts -t \"a page that is read\" > out-$n-$p.txt 2>&1 ) & pids+=($!); done; for pid in ${pids[@]}; do wait $pid || code=1; done; cat /proc/loadavg; grep -a \"(fail)\\|not opened\\|page tab\\| pass$\\| fail$\" out-$n-*.txt || true; done; [ $code = 0 ] || for f in out-*.txt; do grep -a -B25 \"(fail)\" $f || true; done; exit $code"
+]
