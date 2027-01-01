@@ -1,4 +1,4 @@
-From da2f8c7ae0715727d7107c339a044678bb0816d4 Mon Sep 17 00:00:00 2001
+From c6ed0354bf32523e4fa3a0a1fc79d3ea97dab23e Mon Sep 17 00:00:00 2001
 From: Daniel Sticker <63877413+stickerdaniel@users.noreply.github.com>
 Date: Fri, 1 Jan 2027 00:36:19 +0000
 Subject: [PATCH] test(engine): Stop only the process a test started
@@ -9,7 +9,7 @@ Subject: [PATCH] test(engine): Stop only the process a test started
  2 files changed, 32 insertions(+), 5 deletions(-)
 
 diff --git a/apps/engine/test/harness.test.ts b/apps/engine/test/harness.test.ts
-index ab5c14b4a..ed76427ed 100644
+index ab5c14b4a..88d02c7fe 100644
 --- a/apps/engine/test/harness.test.ts
 +++ b/apps/engine/test/harness.test.ts
 @@ -3,7 +3,7 @@ import fs from "node:fs";
@@ -17,7 +17,7 @@ index ab5c14b4a..ed76427ed 100644
  import path from "node:path";
  import { removeOnceReleased } from "../../../packages/browser/test/removal.ts";
 -import { isolatedEnvironment, scratch, startDaemon, stopPid } from "./harness.ts";
-+import { isolatedEnvironment, scratch, startDaemon, startOf, stopPid } from "./harness.ts";
++import { isolatedEnvironment, scratch, startDaemon, startOf, stopPid, within } from "./harness.ts";
  
  test("removes a directory right after the harness stops a process whose executable lies there, 3 times", async () => {
    const outcomes: string[] = [];
@@ -34,9 +34,9 @@ index ab5c14b4a..ed76427ed 100644
 +  const later = start();
 +  try {
 +    await stopPid(later.pid, noted);
-+    expect(later.exitCode ?? later.signalCode).toBeNull();
 +    await stopPid(earlier.pid, noted);
-+    expect(earlier.exitCode ?? earlier.signalCode).not.toBeNull();
++    await within(earlier.exited, 5_000, "The end of the noted process");
++    expect(later.exitCode ?? later.signalCode).toBeNull();
 +  } finally {
 +    earlier.kill();
 +    later.kill();

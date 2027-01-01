@@ -1,7 +1,4 @@
 name: stop only the started process
-on:
-  push:
-    branches: [probe/ownmcp-stop-by-start]
 concurrency:
   group: probe/ownmcp-stop-by-start
   cancel-in-progress: true
@@ -13,30 +10,30 @@ defaults:
 jobs:
   windows:
     concurrency:
-      group: slot-linux-12
+      group: slot-linux-9
       queue: max
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { persist-credentials: false }
-      - run: cp change.patch "$RUNNER_TEMP/"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { persist-credentials: false, repository: ownmcp/ownmcp, ref: 2e0f1c43c1ecb395eb9ba0dc92ff9db9f9e6f395 }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with: { bun-version: 1.4.5, no-cache: true }
-      - run: git apply "$RUNNER_TEMP/change.patch" && git diff --stat && bun install --frozen-lockfile --ignore-scripts
-      - run: cd apps/engine && bun test --timeout 60000 ./test/harness.test.ts
-      - name: The cost of one look
-        run: |
-          cat > apps/engine/test/cost.ts <<'T'
-          import { startOf } from "./harness.ts";
-          for (let round = 0; round < 5; round += 1) {
-            const from = performance.now();
-            const at = await startOf(process.pid);
-            console.log(at, Math.round(performance.now() - from), "ms");
-          }
-          process.exit(0);
-          T
-          bun apps/engine/test/cost.ts
+    - run: git config --global core.autocrlf false
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - run: cp change.patch "$RUNNER_TEMP/"
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        repository: ownmcp/ownmcp
+        ref: 2e0f1c43c1ecb395eb9ba0dc92ff9db9f9e6f395
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: 1.4.5
+        no-cache: true
+    - run: git apply "$RUNNER_TEMP/change.patch" && git diff --stat && bun install --frozen-lockfile --ignore-scripts
+    - run: cd apps/engine && for round in 1 2 3; do bun test --timeout 60000 ./test/harness.test.ts || exit 1; done
+    - name: The cost of one look
+      run: "cat > apps/engine/test/cost.ts <<'T'\nimport { startOf } from \"./harness.ts\";\nfor (let round = 0; round < 5; round += 1) {\n  const from = performance.now();\n  const at = await startOf(process.pid);\n  console.log(at, Math.round(performance.now() - from), \"ms\");\n}\nprocess.exit(0);\nT\nbun apps/engine/test/cost.ts\n"
+'on':
+  push:
+    branches:
+    - probe/ownmcp-stop-by-start
