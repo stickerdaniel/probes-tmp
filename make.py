@@ -23,7 +23,7 @@ for step in job["steps"][1:]:
 else: raise SystemExit("the step is gone")
 branch = "probe/ownmcp-end-programs"
 whole = {"name": "the programs a removal ends", "on": {"push": {"branches": [branch]}}, "concurrency": {"group": branch, "cancel-in-progress": True}, "permissions": {"contents": "read"}, "env": flow["env"], "defaults": flow["defaults"],
-  "jobs": {"removal": {"runs-on": "windows-latest", "timeout-minutes": 75, "strategy": {"fail-fast": False, "matrix": {"list": ["ownmcp-desktop|ownmcp-engine|ownmcp-stdio|ownmcp", "ownmcp-desktop|ownmcp-engine"]}}, "env": job["env"], "steps": steps}}}
+  "jobs": {"removal": {"runs-on": "windows-latest", "timeout-minutes": 75, "strategy": {"fail-fast": False, "matrix": {"list": ["ownmcp-desktop|ownmcp-engine|ownmcp-stdio|ownmcp", "ownmcp-desktop|ownmcp-engine", "ownmcp-desktop"]}}, "env": job["env"], "steps": steps}}}
 class D(yaml.SafeDumper):
     def ignore_aliases(self, _): return True
 pathlib.Path(".github/workflows/ownmcp-end-programs.yml").write_text(yaml.dump(whole, Dumper=D, sort_keys=False, width=100000))
