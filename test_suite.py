@@ -3,6 +3,7 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 
 import slots
@@ -30,6 +31,18 @@ class Suite(unittest.TestCase):
 
     def test_e2e_runs_in_both_browsers_by_default(self):
         self.assertIn(f"project: {json.dumps(['webkit', 'chromium'])}", flow("e2e"))
+
+    def test_named_browser_files_run_with_the_options_of_the_commit(self):
+        script = textwrap.dedent(flow("browser").split("- name: Run the suite\n")[1].split("run: |\n")[1].split("      - name:")[0])
+        for options in ("--timeout 300000 --max-concurrency 4", "--timeout 300000"):
+            with tempfile.TemporaryDirectory() as folder:
+                home = pathlib.Path(folder)
+                (home / "package.json").write_text(json.dumps({"scripts": {"e2e:browser": f"bun test {options} ./installed.ts ./sign-in.ts"}}))
+                for name, body in (("bun", 'echo "bun $*"'), ("git", "echo commit")):
+                    (home / name).write_text(f"#!/bin/sh\n{body}\n")
+                    (home / name).chmod(0o755)
+                done = subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=folder, env={"PATH": f"{folder}:/usr/bin:/bin", "RUNNER_OS": "macOS", "SUITE": "browser", "FILES": '["./sign-in.ts"]'}, capture_output=True, text=True)
+                self.assertEqual((done.returncode, done.stdout.splitlines()[-1]), (0, f"bun test {options} ./sign-in.ts"), done.stderr)
 
     def test_refuses_what_the_suite_cannot_take(self):
         for kind, given in (("browser", {"parts": 2}), ("interface", {"projects": ["webkit"]}), ("e2e", {"files": ["a.ts'; id"]}), ("test", {}), ("test", {"files": ["a.test.ts"], "parts": 2})):

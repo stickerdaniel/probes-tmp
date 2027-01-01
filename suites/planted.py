@@ -11,7 +11,7 @@ A list plants several changes as one fault:
 
 The list is data. It is read and never run. Beside texts it can hold short names and a helper that returns a text: `t = lambda name: f'src/a.test.ts -t "{name}"'`.
 An import, a loop or any other code is refused with its line.
-Two older forms still work: more than four texts, each a word of the command, and FAULTS = [(name, file, old, new, test file)].
+Two older forms still work: more than four texts, each a word of the command, and FAULTS = [(name, file, old, new, words)], with the words quoted as in a shell.
 """
 
 import ast
@@ -114,7 +114,7 @@ def read(path, only=()):
     if isinstance(scope.get("F"), dict):
         given = [(name, [fault] if isinstance(fault[0], str) else fault) for name, fault in scope["F"].items()]
     elif "FAULTS" in scope:
-        given = [(name, [(file, old, new, shlex.quote(test))]) for name, file, old, new, test in scope["FAULTS"]]
+        given = [(name, [(file, old, new, words)]) for name, file, old, new, words in scope["FAULTS"]]
     else:
         raise Unfit(f"{path} has no F = {{...}}")
     short = [name for name, changes in given if any(len(change) < 3 for change in changes)]

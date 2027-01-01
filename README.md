@@ -69,7 +69,8 @@ python3 suite.py my-change --remove
 
 - The suites are `e2e`, `interface`, `browser`, `executor` and `fixture`. Without files the whole suite runs. `test` runs the named files of `bun test` and installs no Chrome and no xvfb. `python3 suite.py --help` lists the options.
 - The workflow [`suites/desktop.yml`](suites/desktop.yml) has the system packages, the browsers and the native packages.
-- A planted fault is found by a test that was green without it and is red in two runs with it. The report names each failed test. A run that hangs, or ends with an error before any test, finds nothing. The rule stands in [`suites/verdict.py`](suites/verdict.py).
+- `browser` with named files takes the options of `bun test` from `e2e:browser` in the `package.json` of the commit.
+- A planted fault is found by a test that was green without it and is red in two runs with it. The report names each failed test. `--bail` is left out of the command, because both runs could stop at another test. A run that hangs, or ends with an error before any test, finds nothing. The rule stands in [`suites/verdict.py`](suites/verdict.py).
 - The list of faults has the form of `plant-faults`, see [`suites/planted.py`](suites/planted.py). It is data: the scripts read it and never run it, and a list with other code is refused with its line.
 - `faults` compares every old text with the commit before it pushes. It names all that do not fit, and nothing runs.
 - `python3 suites/plant_copies.py [--only <name>] <repository> <faults.py>` plants faults under the same rule on your own machine, 6 copies side by side.

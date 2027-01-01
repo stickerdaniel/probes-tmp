@@ -1,6 +1,7 @@
 """The rule for planted faults, for plant.py and plant_copies.py.
 
 A fault is found by a test that was green without it and is red in two runs with it.
+--bail is left out of each command: both runs could stop at another test, and a found fault would count as missed.
 A run over its limit finds nothing. A command that names no test counts as one test.
 """
 
@@ -17,7 +18,13 @@ COLOUR = re.compile(r"\x1b\[[0-9;]*m")
 NAMED = re.compile(r"^\((pass|fail)\) (.*?)(?: \[[\d.]+ ?m?s\])?$", re.MULTILINE)
 
 
+def whole(command):
+    words = list(map(str, command))
+    return [word for index, word in enumerate(words) if word.split("=")[0] != "--bail" and not (index and words[index - 1] == "--bail" and word.isdigit())]
+
+
 def tested(command, limit, cwd=None):
+    command = whole(command)
     child = subprocess.Popen(command, cwd=cwd, env={**os.environ, "CLAUDECODE": ""}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
     code = None
     try:
@@ -33,7 +40,7 @@ def tested(command, limit, cwd=None):
     for state, name in NAMED.findall(text):
         names[state].append(name)
     if not names:
-        names["fail" if code else "pass"].append(shlex.join(map(str, command)))
+        names["fail" if code else "pass"].append(shlex.join(command))
     return Run(code, set(names["pass"]) - set(names["fail"]), list(dict.fromkeys(names["fail"])), text)
 
 

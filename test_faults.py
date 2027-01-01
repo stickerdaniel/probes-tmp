@@ -37,6 +37,16 @@ def plant(faults, *command, limit=None, only=()):
         return done
 
 
+STOPPED = '''import pathlib, sys
+runs = pathlib.Path("runs.txt")
+runs.write_text((runs.read_text() if runs.exists() else "") + "x")
+names = ["keeps one", "keeps two"][:: 1 if len(runs.read_text()) % 2 else -1]
+if "one" in pathlib.Path("code.txt").read_text():
+    sys.exit(print(*(f"(pass) {name}" for name in names), sep="\\n"))
+print(*(f"(fail) {name}" for name in (names[:1] if any("--bail" in word for word in sys.argv) else names)), sep="\\n")
+sys.exit(1)
+'''
+
 TESTED = (sys.executable, "tests.py")
 AS_TESTS = "(pass) keeps one [0.31ms]\n(pass) keeps two [0.31ms]\n(pass) flaky [0.31ms]\n"
 
@@ -49,6 +59,11 @@ class Faults(unittest.TestCase):
     def test_a_flaky_test_finds_nothing(self):
         done = plant({"unseen": ("code.txt", "\r\n", "\r\n\r\n")}, *TESTED)
         self.assertEqual((done.returncode, done.stdout.removeprefix(AS_TESTS).splitlines()[:2]), (1, ["MISSED  unseen", "        flaky (does not count, red in one of two runs)"]))
+
+    def test_a_command_that_stops_at_the_first_red_test_still_finds_the_fault(self):
+        for stop in (["--bail"], ["--bail=1"], ["--bail", "1"]):
+            done = plant({"both": ("code.txt", "one", "x")}, sys.executable, "-c", STOPPED, *stop)
+            self.assertEqual((done.returncode, done.stdout.splitlines()[2:]), (0, ["caught  both", "        keeps two", "        keeps one", "1 of 1 found"]), stop)
 
     def test_a_run_that_names_no_failed_test_finds_nothing(self):
         done = plant({"crash": ("code.txt", "one", "crash")}, *TESTED)
@@ -100,8 +115,8 @@ F |= {'fourth': (A, 'o', 'n', *('-t', 'x')), 'fifth': ['a.ts', 'o', 'n', '-t', '
                 ("fourth", [("a.ts", "o", "n")], ("-t", "x")),
                 ("fifth", [["a.ts", "o", "n"]], ("-t", "x")),
             ])
-            path.write_text("F = 'a.ts'\nFAULTS = [('first', F, 'o', 'n', 'a test.ts')]")
-            self.assertEqual([tuple(fault) for fault in planted.read(path)], [("first", [("a.ts", "o", "n")], ("a test.ts",))])
+            path.write_text("F = 'a.ts'\nFAULTS = [('first', F, 'o', 'n', '-t \"keeps one\" a.test.ts')]")
+            self.assertEqual([tuple(fault) for fault in planted.read(path)], [("first", [("a.ts", "o", "n")], ("-t", "keeps one", "a.test.ts"))])
             path.write_text("F = {'up': ('a/../../b.ts', 'o', 'n'), 'root': ('/b.ts', 'o', 'n'), 'in': ('./a.ts', 'o', 'n')}")
             with self.assertRaisesRegex(planted.Unfit, "no files of the checkout: a/../../b.ts, /b.ts$"):
                 planted.read(path)

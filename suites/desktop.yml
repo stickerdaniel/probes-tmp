@@ -104,7 +104,13 @@ jobs:
           esac
           if [ "${#files[@]}" -gt 0 ]; then
             case "$SUITE" in
-              browser | executor | fixture) run=(bun test --timeout 300000 "${files[@]}") ;;
+              browser)
+                run=()
+                for word in $(jq -r '.scripts["e2e:browser"]' package.json | tr -d '\r'); do
+                  case "$word" in ./*) break ;; *) run+=("$word") ;; esac
+                done
+                run+=("${files[@]}") ;;
+              executor | fixture) run=(bun test --timeout 300000 "${files[@]}") ;;
               *) run+=("${files[@]}") ;;
             esac
           fi
