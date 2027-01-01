@@ -69,9 +69,9 @@ await script(async () => {
     await run(["pkill", "-KILL", "-f", home]);
   });
   const picture = async (name: string) => void (await run(["screencapture", "-x", path.join(pictures, `${name}.png`)], { timeoutMs: 20_000 }));
-  const shell = async (name: string, env: Record<string, string> = {}) => {
+  const shell = async (name: string, env: Record<string, string> = {}, ...given: readonly string[]) => {
     const out = path.join(os.tmpdir(), `${name}.out`);
-    const child = Bun.spawn(["/bin/bash", path.join(files, name)], { env: { ...inherited(), ...env }, stdin: "ignore", stdout: Bun.file(out), stderr: Bun.file(`${out}.err`) });
+    const child = Bun.spawn(["/bin/bash", path.join(files, name), ...given], { env: { ...inherited(), ...env }, stdin: "ignore", stdout: Bun.file(out), stderr: Bun.file(`${out}.err`) });
     const timer = setTimeout(() => child.kill("SIGKILL"), 240_000);
     const code = await child.exited.finally(() => clearTimeout(timer));
     return { code, said: `${fs.readFileSync(out, "utf8").trim()} ${fs.readFileSync(`${out}.err`, "utf8").trim().slice(-400)}` };
@@ -152,15 +152,16 @@ await script(async () => {
   await picture("1-first-start");
   let account = "";
   await row("sign-in: the window opens, closes by itself, and the account is connected", async () => {
-    let answer = await cli("account", "connect", "--integration", "hand-site");
+    const running = shell("connect.sh");
+    await until(async () => (counted["GET /"] ?? 0) > 0, 90_000, "The page in the sign-in window");
+    await Bun.sleep(2_000);
     await picture("2-sign-in-window");
-    const states = [answer.value?.state];
-    for (let asked = 0; asked < 8 && ["opening", "waiting", "checking"].includes(answer.value?.state); asked += 1) {
-      answer = await cli("account", "connect", "--form", "follow", "--attempt", answer.value.attempt, "--state", answer.value.state);
-      states.push(answer.value?.state);
-    }
-    account = answer.value?.account ?? "";
-    return verdict(answer.value?.state === "connected" && account !== "", `${states.join(", ")} ${answer.code} ${answer.text.slice(0, 300)} ${answer.stderr}`);
+    const chromes = (await run(["/bin/bash", "-c", `ps -axo pid=,command= | grep -F 'user-data-dir=${data}/' | grep -v grep | cut -c1-260`])).stdout.trim();
+    const ran = await running;
+    account = (await cli("account", "list")).value?.accounts[0]?.selector ?? "";
+    const again = await shell("connect.sh");
+    const named = /WINDOW: (\d+)/u.exec(ran.said)?.[1];
+    return verdict(ran.code === 0 && account !== "" && again.code === 1 && named !== undefined && chromes.split("\n").some((line) => line.trim().startsWith(`${named} `) && !line.includes("--type=")), `${ran.said} | ${again.said} | ${chromes}`);
   });
   await picture("3-connected");
   await row("limit.sh sets 4, and a second run changes nothing", async () => {
@@ -185,11 +186,14 @@ await script(async () => {
   });
   await row("sign-out.sh ends the app and opens its browser still signed in, and the page signs out there", async () => {
     const pages = signedInPages;
-    const opened = await shell("sign-out.sh");
+    const opened = await shell("sign-out.sh", {}, "agent");
+    const port = /PORT: (\d+)/u.exec(opened.said)?.[1];
+    const pagesThere = port === undefined ? "no port" : JSON.stringify(((await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as readonly { url: string }[]).map(({ url }) => url));
+    const listens = (await run(["/bin/bash", "-c", `lsof -nP -iTCP:${port} -sTCP:LISTEN | awk 'NR > 1 { print $9 }'`])).stdout.trim();
     await until(async () => signedOut > 0, 60_000, "The sign-out in the folder of the account").catch(() => undefined);
     await picture("4-sign-out-window");
     await run(["pkill", "-TERM", "-f", `user-data-dir=${data}`]);
-    return verdict(opened.code === 0 && signedInPages > pages && signedOut > 0, `${opened.said}, signed-in pages ${signedInPages - pages}, sign-outs ${signedOut}`);
+    return verdict(opened.code === 0 && signedInPages > pages && signedOut > 0 && pagesThere.includes("sign-out-page") && listens.startsWith("127.0.0.1:") && !listens.includes("*"), `${opened.said}, pages ${pagesThere}, listens ${listens}, signed-in pages ${signedInPages - pages}, sign-outs ${signedOut}`);
   });
   await row("the app itself deletes the account with its files", async () => {
     await until(async () => (await run(["pgrep", "-f", `user-data-dir=${data}`])).stdout.trim() === "", 30_000, "The end of that browser");
