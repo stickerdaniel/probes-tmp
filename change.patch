@@ -1,0 +1,93 @@
+From da2f8c7ae0715727d7107c339a044678bb0816d4 Mon Sep 17 00:00:00 2001
+From: Daniel Sticker <63877413+stickerdaniel@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 00:36:19 +0000
+Subject: [PATCH] test(engine): Stop only the process a test started
+
+---
+ apps/engine/test/harness.test.ts | 21 ++++++++++++++++++++-
+ apps/engine/test/harness.ts      | 16 ++++++++++++----
+ 2 files changed, 32 insertions(+), 5 deletions(-)
+
+diff --git a/apps/engine/test/harness.test.ts b/apps/engine/test/harness.test.ts
+index ab5c14b4a..ed76427ed 100644
+--- a/apps/engine/test/harness.test.ts
++++ b/apps/engine/test/harness.test.ts
+@@ -3,7 +3,7 @@ import fs from "node:fs";
+ import { tmpdir } from "node:os";
+ import path from "node:path";
+ import { removeOnceReleased } from "../../../packages/browser/test/removal.ts";
+-import { isolatedEnvironment, scratch, startDaemon, stopPid } from "./harness.ts";
++import { isolatedEnvironment, scratch, startDaemon, startOf, stopPid } from "./harness.ts";
+ 
+ test("removes a directory right after the harness stops a process whose executable lies there, 3 times", async () => {
+   const outcomes: string[] = [];
+@@ -32,6 +32,25 @@ test("removes a directory right after the harness stops a process whose executab
+   expect(outcomes).toEqual(["removed", "removed", "removed"]);
+ });
+ 
++test("stops the process it noted, and leaves a later one with the same number alone", async () => {
++  const start = () => Bun.spawn([process.execPath, "-e", "setInterval(() => {}, 1000)"], { stdio: ["ignore", "ignore", "ignore"] });
++  const earlier = start();
++  const noted = startOf(earlier.pid);
++  await noted;
++  await Bun.sleep(1_100);
++  const later = start();
++  try {
++    await stopPid(later.pid, noted);
++    expect(later.exitCode ?? later.signalCode).toBeNull();
++    await stopPid(earlier.pid, noted);
++    expect(earlier.exitCode ?? earlier.signalCode).not.toBeNull();
++  } finally {
++    earlier.kill();
++    later.kill();
++    await Promise.all([earlier.exited, later.exited]);
++  }
++});
++
+ test("a passed and a failed test leave no scratch directory to the next test, and one for the whole file is gone after its last test", async () => {
+   const child = Bun.spawn([process.execPath, "test", "./scratch.fixture.ts"], { cwd: import.meta.dir, stdout: "pipe", stderr: "pipe" });
+   const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+diff --git a/apps/engine/test/harness.ts b/apps/engine/test/harness.ts
+index df0ce1e15..c365bc932 100644
+--- a/apps/engine/test/harness.ts
++++ b/apps/engine/test/harness.ts
+@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
+ import path from "node:path";
+ import { Client } from "@modelcontextprotocol/client";
+ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
++import { Effect } from "effect";
++import { identitiesOf, windowsListing } from "../../../packages/browser/processes.ts";
+ import { removeOnceReleased } from "../../../packages/browser/test/removal.ts";
+ import { build, buildLaunchers, engineEntry, executable } from "../build.ts";
+ import { type System, system } from "../src/system.ts";
+@@ -157,17 +159,23 @@ const alive = (pid: number) => {
+   }
+ };
+ 
+-export const stopPid = async (pid: number) => {
+-  if (!alive(pid)) return;
++export const startOf = async (pid: number) => (system === "win32" ? windowsListing().find((entry) => entry.pid === pid)?.created : (await Effect.runPromise(identitiesOf(system, [pid]))).get(pid));
++
++const starts = new Map<number, ReturnType<typeof startOf>>();
++
++export const stopPid = async (pid: number, started = starts.get(pid)) => {
++  const runs = async () => alive(pid) && (started === undefined || (await startOf(pid)) === (await started));
++  if (!(await runs())) return;
+   process.kill(pid, "SIGTERM");
+-  await until(async () => !alive(pid), 5_000, `The exit of process ${pid}`).catch(async () => {
++  await until(async () => !(await runs()), 5_000, `The exit of process ${pid}`).catch(async () => {
+     process.kill(pid, "SIGKILL");
+-    await until(async () => !alive(pid), 5_000, `The exit of process ${pid} after SIGKILL`);
++    await until(async () => !(await runs()), 5_000, `The exit of process ${pid} after SIGKILL`);
+   });
+ };
+ 
+ export const tracked = (pid: number) => {
+   startedPids.push(pid);
++  starts.set(pid, startOf(pid));
+   onFinish(() => stopPid(pid));
+   return pid;
+ };
+-- 
+2.53.0
+
