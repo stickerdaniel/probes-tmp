@@ -31,6 +31,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -103,7 +104,7 @@ def checks(template, name, sha, runs):
 
 def fetched(sha, file):
     try:
-        with urllib.request.urlopen(f"https://raw.githubusercontent.com/{CODE}/{sha}/{file}", timeout=30) as answer:
+        with urllib.request.urlopen(f"https://raw.githubusercontent.com/{CODE}/{sha}/{urllib.parse.quote(file)}", timeout=30) as answer:
             return answer.read()
     except urllib.error.HTTPError as error:
         if error.code == 404:

@@ -102,6 +102,9 @@ F |= {'fourth': (A, 'o', 'n', *('-t', 'x')), 'fifth': ['a.ts', 'o', 'n', '-t', '
             ])
             path.write_text("F = 'a.ts'\nFAULTS = [('first', F, 'o', 'n', 'a test.ts')]")
             self.assertEqual([tuple(fault) for fault in planted.read(path)], [("first", [("a.ts", "o", "n")], ("a test.ts",))])
+            path.write_text("F = {'up': ('a/../../b.ts', 'o', 'n'), 'root': ('/b.ts', 'o', 'n'), 'in': ('./a.ts', 'o', 'n')}")
+            with self.assertRaisesRegex(planted.Unfit, "no files of the checkout: a/../../b.ts, /b.ts$"):
+                planted.read(path)
             ran = pathlib.Path(folder, "ran")
             for code in (f"import pathlib\npathlib.Path({str(ran)!r}).touch()", f"open({str(ran)!r}, 'w')", f"X = open({str(ran)!r}, 'w')", f"X = [open({str(ran)!r}, 'w') for _ in 'x']", f"def t(): open({str(ran)!r}, 'w')\nX = t()"):
                 path.write_text(f"{code}\nF = {{'first': ('a.ts', 'o', 'n')}}\n")

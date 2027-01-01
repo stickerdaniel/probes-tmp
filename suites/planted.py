@@ -120,6 +120,9 @@ def read(path, only=()):
     short = [name for name, changes in given if any(len(change) < 3 for change in changes)]
     if short:
         raise Unfit(f"A change is (file, old text, new text): {', '.join(short)}")
+    outside = [str(file) for _, changes in given for file, *_ in changes if not isinstance(file, str) or "\\" in file or any(part in ("", ".", "..") for part in file.removeprefix("./").split("/"))]
+    if outside:
+        raise Unfit(f"These are no files of the checkout: {', '.join(dict.fromkeys(outside))}")
     names = [name for name, _ in given]
     unknown = [name for name in only if name not in names]
     if unknown:
