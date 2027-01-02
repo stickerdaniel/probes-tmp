@@ -9,7 +9,7 @@ python3 slots.py --guard [--only PREFIX]   cancel active runs without slots, run
 JOBS = 24
 MACOS = 3
 
-CHECK_JOBS = 8
+CHECK_JOBS = 5
 CHECK_MACOS = 1
 GUARD_JOBS = 1
 

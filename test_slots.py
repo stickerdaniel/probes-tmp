@@ -353,6 +353,10 @@ esac"""
 
 
 class Slots(unittest.TestCase):
+    def test_the_limits(self):
+        self.assertEqual(slots.COUNT, {"linux": 16, "macos": 2, "check-linux": 4, "check-macos": 1})
+        self.assertEqual((sum(slots.COUNT.values()) + slots.GUARD_JOBS, slots.JOBS), (24, 24))
+
     def test_a_slot_that_can_change_is_known(self):
         for job in slots.parse(FILE):
             for check in (False, True):
