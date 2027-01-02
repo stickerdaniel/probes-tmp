@@ -1,5 +1,6 @@
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,6 +32,12 @@ class Suite(unittest.TestCase):
 
     def test_e2e_runs_in_both_browsers_by_default(self):
         self.assertIn(f"project: {json.dumps(['webkit', 'chromium'])}", flow("e2e"))
+
+    def test_each_project_installs_the_browser_that_it_needs(self):
+        script = textwrap.dedent(flow("e2e").split("- name: Install the browser of Playwright\n")[1].split("run: |\n")[1].split("      - name:")[0])
+        for project, browser in (("webkit", "webkit"), ("webkit-macos", "webkit"), ("chromium-macos", "chromium"), ("webkit-release", "webkit"), ("none", "chromium")):
+            done = subprocess.run([shutil.which("bash"), "-euc", f'bunx() {{ echo "$*"; }}\n{script}'], env={"PATH": "/usr/bin:/bin", "RUNNER_OS": "macOS", "PROJECT": project}, capture_output=True, text=True)
+            self.assertEqual(done.stdout, f"playwright install {browser}\n", done.stderr)
 
     def test_named_browser_files_run_with_the_options_of_the_commit(self):
         script = textwrap.dedent(flow("browser").split("- name: Run the suite\n")[1].split("run: |\n")[1].split("      - name:")[0])

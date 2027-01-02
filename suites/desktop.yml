@@ -55,7 +55,7 @@ jobs:
         timeout-minutes: 10
         working-directory: apps/desktop
         run: |
-          browser="${PROJECT%-macos}"
+          browser="${PROJECT%%-*}"
           bunx playwright install $([ "$RUNNER_OS" = Linux ] && echo --with-deps) "${browser/none/chromium}"
       - name: Name the inputs of the native packages
         id: native
