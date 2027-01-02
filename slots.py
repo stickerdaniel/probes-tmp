@@ -45,7 +45,8 @@ TABLE = 64
 GUESS = 4
 PATIENCE = 10
 KEY = re.compile(r"""^( *)(["']?)([\w.-]+)\2 *:(?: +(.*))?$""")
-SLOT = re.compile(r"slot-((?:check-)?(?:linux|macos))-(?:(\d+)|\{0\}', fromJSON\('\[([\d,]+)\]'\))")
+MOVED = "fromJSON(vars[format('MOVED_{{0}}', github.run_id)] || '{{}}')['{job}']['{kind}'] || "
+SLOT = re.compile(r"slot-((?:check-)?(?:linux|macos))-(?:(\d+)|\{0\}', fromJSON\((?:fromJSON\(vars[^|]*\|\| '\{\}'\)\['[\w.-]+'\]\['[\w-]+'\] \|\| )?'\[([\d,]+)\]'\))")
 REPOSITORY = "stickerdaniel/probes-tmp"
 RAW = "https://raw.githubusercontent.com/stickerdaniel/probes-tmp/main/slots.py"
 
@@ -245,24 +246,26 @@ class Queues:
         return table + [self.pick(kind, later) for _ in range(TABLE - len(table))]
 
 
-def slot(wanted, job, check, numbers):
+def slot(wanted, job, check, numbers, movable):
     kind = "check-" + wanted if check and COUNT["check-" + wanted] else wanted
     chosen = numbers(kind, job, wanted)
-    if not job.matrix:
+    if not job.matrix and not movable:
         return f"slot-{kind}-{chosen[0]}", False
-    return f"format('slot-{kind}-{{0}}', fromJSON('[{','.join(map(str, chosen))}]')[strategy.job-index] || 1)", True
+    moved = MOVED.format(job=job.name, kind=kind) if movable else ""
+    table = f"fromJSON({moved}'[{','.join(map(str, chosen))}]')"
+    return f"format('slot-{kind}-{{0}}', {table}[{'strategy.job-index' if job.matrix else 0}] || 1)", True
 
 
-def group(job, check, numbers):
+def group(job, check, numbers, movable=False):
     expressions = re.findall(r"\$\{\{(.*?)\}\}", job.runs_on, re.S)
     outside = re.sub(r"\$\{\{.*?\}\}", "", job.runs_on, flags=re.S)
     if "macos" in outside.lower() or not expressions:
-        text, is_expression = slot("macos" if "macos" in outside.lower() else "linux", job, check, numbers)
+        text, is_expression = slot("macos" if "macos" in outside.lower() else "linux", job, check, numbers, movable)
         return f"${{{{ {text} }}}}" if is_expression else text
     is_macos = " || ".join(f"contains(toJSON({' '.join(e.split())}), 'macos')" for e in expressions)
     if len(expressions) > 1:
         is_macos = f"({is_macos})"
-    yes, no = (text if is_expression else f"'{text}'" for text, is_expression in (slot(wanted, job, check, numbers) for wanted in ("macos", "linux")))
+    yes, no = (text if is_expression else f"'{text}'" for text, is_expression in (slot(wanted, job, check, numbers, movable) for wanted in ("macos", "linux")))
     return f"${{{{ {is_macos} && {yes} || {no} }}}}"
 
 
@@ -274,6 +277,26 @@ def shape(text):
     return re.sub(r"\d+(,\d+)*", "#", text)
 
 
+class Unclear(str):
+    """A reason to report a run and leave it alone."""
+
+
+def form(text):
+    return shape(re.sub(r"\(?contains\(toJSON\(.*?\), 'macos'\)( \|\| contains\(toJSON\(.*?\), 'macos'\))*\)?", "macos", text))
+
+
+def knows(job):
+    """Return whether this script could have written the slot of a job, for any system and any branch."""
+    written = {
+        form(group(Job(job.name, runs_on, None, matrix, None), check, any_number, movable))
+        for runs_on in (job.runs_on, "linux", "macos")
+        for matrix in (True, False)
+        for check in (True, False)
+        for movable in (True, False)
+    }
+    return form(job.concurrency["group"]) in written
+
+
 def problem(job, check):
     if job.uses:
         if not job.uses.startswith("./"):
@@ -282,9 +305,11 @@ def problem(job, check):
     held = job.concurrency
     if not isinstance(held, dict) or not job.owns_slot():
         return "has no slot"
+    if not knows(job):
+        return Unclear("has a slot in a form that this script does not know")
     if set(held) != {"group", "queue"} or held["queue"] != "max":
         return "needs exactly `group` and `queue: max` under `concurrency`"
-    allowed = {shape(group(job, False, any_number))} | ({shape(group(job, True, any_number))} if check else set())
+    allowed = {shape(group(job, own, any_number, movable)) for own in {False, check} for movable in (True, False)}
     if shape(held["group"]) not in allowed:
         return "has a slot that does not fit its `runs-on` or its branch"
     for kind, one, many in SLOT.findall(held["group"]):
@@ -334,7 +359,7 @@ def problems(path, branch, read, seen=()):
     for job in jobs:
         reason = problem(job, branch.startswith("check/"))
         if reason:
-            found.append(f"{path}: job {job.name} {reason}")
+            found.append(type(reason)(f"{path}: job {job.name} {reason}"))
         elif job.uses:
             called = job.uses[2:]
             if called not in seen:
@@ -431,6 +456,8 @@ def guard(only):
             found = problems(run["path"].split("@")[0], branch, lambda path: file_at(sha, path))
             if not found:
                 print(f"ok {name}")
+            elif all(isinstance(reason, Unclear) for reason in found):
+                print(f"::warning title=Left a run alone::{name}: {'; '.join(found)}")
             elif not branch.startswith(only):
                 print(f"would cancel {name}: {'; '.join(found)}")
             elif cancel(run):

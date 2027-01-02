@@ -83,6 +83,25 @@ class Guard(unittest.TestCase):
         code, _, output = run_guard([run(7)], answer)
         self.assertEqual((code, "Cancelled" in output), (0, False))
 
+    def test_a_slot_in_an_unknown_form_is_reported_and_runs(self):
+        for group in ("slot-linux-${{ github.run_attempt }}", "slot-arm-1", "${{ format('slot-linux-{0}', vars.PLACE) }}"):
+            text = f"jobs:\n  a:\n    concurrency:\n      group: {group}\n      queue: max\n    runs-on: ubuntu-latest\n"
+            with self.subTest(group):
+                code, posted, output = run_guard([run(7)], lambda url: text if url.endswith(".yml") else None)
+                self.assertEqual((code, posted), (0, []))
+                self.assertIn("does not know", output)
+
+    def test_a_known_slot_that_is_wrong_ends_the_run(self):
+        above = slots.COUNT["linux"] + 1
+        for group, queue in (("slot-macos-1", "max"), ("slot-check-linux-1", "max"), (f"slot-linux-{above}", "max"), ("slot-linux-1", "single")):
+            text = f"jobs:\n  a:\n    concurrency:\n      group: {group}\n      queue: {queue}\n    runs-on: ubuntu-latest\n"
+            with self.subTest(group=group, queue=queue):
+                self.assertEqual(run_guard([run(7)], lambda url: text if url.endswith(".yml") else None)[1], ["7/cancel", "7/force-cancel"])
+
+    def test_one_job_without_a_slot_ends_a_run_with_an_unknown_form(self):
+        text = "jobs:\n  a:\n    concurrency:\n      group: slot-arm-1\n      queue: max\n    runs-on: ubuntu-latest\n  b:\n    runs-on: ubuntu-latest\n"
+        self.assertEqual(run_guard([run(7)], lambda url: text if url.endswith(".yml") else None)[1], ["7/cancel", "7/force-cancel"])
+
     def test_other_branches_are_only_reported(self):
         code, posted, output = run_guard([run(7)], self.files, only="probe/slots-")
         self.assertEqual((code, posted), (0, []))
@@ -334,6 +353,13 @@ esac"""
 
 
 class Slots(unittest.TestCase):
+    def test_a_slot_that_can_change_is_known(self):
+        for job in slots.parse(FILE):
+            for check in (False, True):
+                with self.subTest(job=job.name, check=check):
+                    job.concurrency = {"group": slots.group(job, check, slots.Queues({}, 0).numbers, True), "queue": "max"}
+                    self.assertIsNone(slots.problem(job, check))
+
     def test_stamp_gives_every_job_a_slot_once(self):
         self.assertEqual(len(found({"a.yml": FILE})), 2)
         stamped = slots.stamp(FILE, "a.yml", "probe/x")
