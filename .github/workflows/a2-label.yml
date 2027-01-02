@@ -1,0 +1,47 @@
+name: a2-label
+on:
+  push:
+    branches: [probe/ownmcp-a2-label]
+concurrency:
+  group: probe/ownmcp-a2-label
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  file:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: label types, os: ubuntu-latest, ref: a5f5d12e3243fe3725b03f14bdd29f5393b04c6c, run: "bun run lint && bun run typecheck && bun run check:boundaries" }
+          - { name: label engine linux, os: ubuntu-latest, ref: a5f5d12e3243fe3725b03f14bdd29f5393b04c6c, run: "bun run test ./packages/contracts ./packages/actions ./apps/engine" }
+          - { name: label engine windows, os: windows-latest, ref: a5f5d12e3243fe3725b03f14bdd29f5393b04c6c, run: "bun run test ./packages/contracts ./packages/actions ./apps/engine" }
+          - { name: label engine macos, os: macos-latest, ref: a5f5d12e3243fe3725b03f14bdd29f5393b04c6c, run: "bun run test ./packages/contracts ./packages/actions ./apps/engine" }
+          - { name: label rest linux, os: ubuntu-latest, ref: a5f5d12e3243fe3725b03f14bdd29f5393b04c6c, run: "bun run test ./apps/desktop ./packages ./scripts ./release" }
+    name: ${{ matrix.name }}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[3,3,1,1,2,3,6,7,11,1,2,3,4,5,6,7,10,11,12,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: "${{ matrix.ref }}", fetch-depth: 0, persist-credentials: false }
+      - if: runner.os == 'Windows'
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.5.0 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          export CC=clang
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - if: contains(matrix.name, 'rest linux')
+        run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh install platform
+      - run: ${{ matrix.run }}
