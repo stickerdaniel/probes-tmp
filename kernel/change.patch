@@ -1,0 +1,491 @@
+diff --git a/apps/engine/src/zz-app.test.ts b/apps/engine/src/zz-app.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5d70553909dfee62b2faf3fd3b3039162bd59525
+--- /dev/null
++++ b/apps/engine/src/zz-app.test.ts
+@@ -0,0 +1,161 @@
++import { afterAll, mock, test } from "bun:test";
++import path from "node:path";
++import { type Executor, ReplyLost, SessionUnavailable } from "@ownmcp.dev/core/executor";
++import { DateTime, Effect, Result } from "effect";
++import { actionOver, grantOver, integration } from "../test/platform-engine.ts";
++import { closeAll } from "../test/registered-accounts.ts";
++import { hello, rigged, say } from "./zz-rig.ts";
++
++const closing: Array<() => Promise<unknown>> = [];
++afterAll(async () => { await closeAll(); for (const close of closing.splice(0).reverse()) await close(); });
++
++const realNow = Date.now.bind(Date);
++let offset = 0;
++Date.now = () => realNow() + offset;
++const disk = new Map<string, string>();
++Object.assign(globalThis, { localStorage: { getItem: (key: string) => disk.get(key) ?? null, setItem: (key: string, value: string) => void disk.set(key, value), removeItem: (key: string) => void disk.delete(key) } });
++
++const desktop = path.resolve(import.meta.dir, "../../desktop/src");
++type Way = "fine" | "never arrives" | "answer lost" | "cut early";
++const knownAt = new Set<number>();
++const at = { press: 0 };
++const net: { way: Way; target: Parameters<typeof actionOver>[0] | undefined; running: Array<Promise<unknown>> } = { way: "fine", target: undefined, running: [] };
++const unknown = { _tag: "OutcomeUnknown" } as const;
++const asked = (name: string) => (request: unknown) =>
++  Effect.flatten(Effect.promise(async () => {
++    const way = net.way;
++    if (name === "catalog call") net.way = "fine";
++    if (way === "never arrives" && name === "catalog call") return Effect.fail(unknown);
++    const work = actionOver(net.target as never, name, request);
++    const pressed = at.press;
++    if (name === "catalog call") net.running.push(work.then((result) => void (Result.isSuccess(result) && "attemptId" in Object(result.success) && knownAt.add(pressed))));
++    if (way === "cut early" && name === "catalog call") { await Bun.sleep(60); return Effect.fail(unknown); }
++    const result = await work;
++    if (way === "answer lost" && name === "catalog call") return Effect.fail(unknown);
++    return Result.isSuccess(result) ? Effect.succeed(result.success) : Effect.fail(result.failure);
++  }));
++mock.module(`${desktop}/lib/shell.ts`, () => ({ engine: Effect.succeed({ "attempt show": asked("attempt show"), "catalog call": asked("catalog call") }), listenForStates: () => Effect.never }));
++const real = { ...(await import(`${desktop}/lib/drafts.ts`)) } as typeof import("../../desktop/src/lib/drafts.ts");
++let drafts = real.makeDrafts();
++const through = (name: string) => (...given: ReadonlyArray<unknown>) => (drafts as never as Record<string, (...given: ReadonlyArray<unknown>) => unknown>)[name]?.(...given);
++mock.module(`${desktop}/lib/drafts.ts`, () => ({ ...real, ...Object.fromEntries(Object.keys(drafts).map((name) => [name, through(name)])) }));
++const { lookAgain, repeat, resume, submit } = (await import(`${desktop}/effect/tool-run.ts`)) as typeof import("../../desktop/src/effect/tool-run.ts");
++type Change = Parameters<typeof submit>[0];
++type Ending = Effect.Success<ReturnType<typeof submit>>;
++
++const generator = (seed: number) => () => { seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648; return seed / 2_147_483_648; };
++const pick = <T,>(random: () => number, all: ReadonlyArray<T>): T => all[Math.floor(random() * all.length)] as T;
++
++type Shown = { readonly is: "nothing" | "result" | "failure" | "told"; readonly tag?: string; readonly knowledge?: string; readonly attempt?: string | null; readonly until?: number | null };
++const nothing: Shown = { is: "nothing" };
++const shownOf = (ending: Ending): Shown => {
++  if (ending._tag === "Answered") return { is: "result" };
++  if (ending._tag === "Known") return { is: "told", ...ending.told };
++  return ending.again === null ? { is: "failure", tag: ending.error._tag } : { is: "told", tag: ending.error._tag, ...ending.again, until: null };
++};
++const pressRun = (change: Change): Promise<Ending> =>
++  Effect.runPromise(Effect.gen(function* () {
++    const held = drafts.heldSubmission(change.key, change.account, change.fields, change.input);
++    const refused = held?.state === "refused";
++    const retry = held === null ? Effect.succeed(null) : resume(change, held);
++    const known = refused ? null : yield* retry;
++    if (known !== null) return known;
++    return (refused ? yield* retry : null) ?? (yield* submit(change, true));
++  }));
++
++const sequences = Number(process.env["SEQUENCES"] ?? 120);
++
++test("the app against the engine", async () => {
++  type Copy = { readonly text: string; readonly at: number; readonly site: string; readonly press: number };
++  const copies: Copy[] = [];
++  let press = 0;
++  let site = "ok";
++  const around = (inner: Executor): Executor => ({
++    ...inner,
++    write: (request) =>
++      Effect.gen(function* () {
++        const reply = site;
++        site = "ok";
++        if (reply === "no browser") return yield* new SessionUnavailable({ account: request.account });
++        copies.push({ text: String(JSON.parse(request.body ?? "{}").text), at: realNow(), site: reply, press });
++        const answer = yield* inner.write(request);
++        if (reply === "slow") yield* Effect.promise(() => Bun.sleep(250));
++        if (reply === "lost") return yield* new ReplyLost({ operation: request.operation });
++        return answer;
++      }),
++  });
++  const rig = await rigged("zz-app", { around });
++  closing.push(rig.stop);
++  net.target = rig.target;
++  await grantOver(rig.target, { principal: { entry: "desktop" }, selection: { kind: "namedAccounts" }, newTools: "level", known: [], entries: [{ kind: "account", account: rig.account, integration, level: "readWrite", exceptions: [] }] });
++  for (const [kind, tool, same] of [["message", "send_now", hello], ["tokenThenWrite", "send_message", { conversation: "c-1" }]] as const) {
++    const counts: Record<string, number> = {};
++    const wrong: unknown[] = [];
++    let presses = 0;
++    for (let seed = 1; seed <= sequences; seed += 1) {
++      const random = generator((seed + Number(process.env["SEED"] ?? 0)) * 104_729);
++      const text = `${kind}-${seed}`;
++      const input = { ...same, text };
++      const change: Change = { key: JSON.stringify([integration, tool]), tool, account: rig.account, fields: Object.entries(input), input } as never;
++      const mine = () => copies.filter((copy) => copy.text === text);
++      let shown: Shown = nothing;
++      let open = false;
++      const log: unknown[] = [];
++      const acted = async (by: "Run" | "again") => {
++        press += 1;
++        at.press = press;
++        presses += 1;
++        const before = mine().length;
++        const last = mine().at(-1);
++        const previous = shown;
++        const [way, answer] = [net.way, site];
++        const ending = by === "Run" ? await pressRun(change) : await Effect.runPromise(repeat(change, { attempt: shown.attempt ?? null, knowledge: shown.knowledge as never }));
++        shown = shownOf(ending);
++        const added = mine().length - before;
++        log.push([by, { way, site: answer }, shown, mine().length]);
++        const label = `${by}${by === "again" ? ` from ${previous.knowledge}` : ""} -> ${shown.is === "told" ? `${shown.knowledge}${shown.until === null ? "" : " later"}${shown.tag === undefined ? "" : ` (${shown.tag})`}` : shown.is}${added > 0 ? ` +${added}` : ""}`;
++        counts[label] = (counts[label] ?? 0) + 1;
++        const says = (why: string) => wrong.push({ why, seed, log: [...log] });
++        if (added > 1) says("one press, two copies");
++        if (by === "Run" && added > 0 && open) says("Run sent while the last copy was unclear");
++        if (by === "again" && added > 0 && previous.knowledge === "unknown" && open && last !== undefined && knownAt.has(last.press)) says("sent again without a word, though the engine knew that the copy arrived");
++        if (shown.is === "result" || (shown.is === "told" && (shown.knowledge === "arrived" || shown.knowledge === "sent"))) open = false;
++        else if (added > 0) open = true;
++      };
++      const waits = async (ms: number) => { offset += ms; await Promise.allSettled(net.running.splice(0)); };
++      const canRepeat = () => shown.is === "told" && shown.knowledge !== "pending" && shown.until === null;
++      const passes = async () => {
++        if (shown.is === "told" && typeof shown.until === "number" && Date.now() >= shown.until) shown = { ...shown, until: null };
++        if (shown.is === "told" && shown.knowledge === "pending") { shown = { is: "told", ...(await Effect.runPromise(lookAgain(change))) }; log.push(["looked", shown]); }
++      };
++      for (let step = 0; step < 6; step += 1) {
++        const act = random();
++        if (act < 0.2) { drafts = real.makeDrafts(); shown = nothing; log.push(["reload"]); }
++        if (act > 0.35) await waits(pick(random, [0, 61_000, 61_000, 700_000]));
++        await passes();
++        net.way = pick(random, ["fine", "fine", "fine", "never arrives", "answer lost", "cut early"]);
++        site = pick(random, ["ok", "ok", "lost", "slow", "no browser"]);
++        await acted(canRepeat() && random() < 0.7 ? "again" : "Run");
++      }
++      const before = mine().length;
++      let tries = 0;
++      for (; tries < 8 && mine().length === before; tries += 1) {
++        await waits(61_000);
++        await passes();
++        net.way = "fine";
++        site = "ok";
++        if (tries === 3 && random() < 0.5) { drafts = real.makeDrafts(); shown = nothing; }
++        await acted(canRepeat() ? "again" : "Run");
++      }
++      const key = `a healthy copy after ${mine().length === before ? "more than 8" : tries} presses`;
++      counts[key] = (counts[key] ?? 0) + 1;
++      if (mine().length === before) wrong.push({ why: "no way to send", seed, log });
++      await waits(700_000);
++    }
++    const kinds: Record<string, number> = {};
++    for (const { why } of wrong as ReadonlyArray<{ readonly why: string }>) kinds[why] = (kinds[why] ?? 0) + 1;
++    say(`${kind}, ${sequences} sequences`, { presses, counts, wrong: kinds });
++    for (const why of Object.keys(kinds)) say(`first: ${why}`, (wrong as ReadonlyArray<{ readonly why: string }>).filter((entry) => entry.why === why).toSorted((one, two) => JSON.stringify(one).length - JSON.stringify(two).length)[0]);
++  }
++  void DateTime;
++}, 800_000);
+diff --git a/apps/engine/src/zz-rig.ts b/apps/engine/src/zz-rig.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0f5e4405ea94a8eacf01b099222f82d40b727bd4
+--- /dev/null
++++ b/apps/engine/src/zz-rig.ts
+@@ -0,0 +1,73 @@
++import fs from "node:fs";
++import path from "node:path";
++import { Effect, Schema } from "effect";
++import { fixedPorts } from "../../../fixtures/site/site.ts";
++import type { Executor, SessionRequest } from "@ownmcp.dev/core/executor";
++import { siteRecipeWith } from "../test/edited-recipe.ts";
++import { scratch } from "../test/harness.ts";
++import { childEnvironment, childTarget, fixtureSite, integration, json, platformAt, runDaemon, scriptedLease, testEngine } from "../test/platform-engine.ts";
++import { enrolmentWith, grantedIn, joinedIn } from "../test/registered-accounts.ts";
++import { stdioAt } from "../test/stdio-arguments.ts";
++
++export const origin = `http://127.0.0.1:${fixedPorts.transport}`;
++const text = { type: "string" };
++const filled = { type: "string", minLength: 1 };
++const objectOf = (required: ReadonlyArray<string>, properties: object) => ({ type: "object", properties, required });
++const writes = { effect: "write", class: "changes", weight: 1, route: "send", condition: "exclusive_session" };
++
++export const recipeWith = (apartSeconds: number | undefined) =>
++  siteRecipeWith({
++    "operations.personNow": {
++      origin, method: "GET", path: "/changing/people/{person}", input: objectOf(["person"], { person: filled }), request: { slots: { person: { from: "input", field: "person" } } },
++      projection: { id: "#/id", member: "#/memberId", name: { join: ["#/firstName", "#/lastName"] } }, output: { schema: objectOf(["id", "member", "name"], { id: text, member: text, name: text }) }, effect: "read", class: "read", weight: 1, route: "send",
++    },
++    "operations.sendNow": {
++      origin, method: "POST", path: "/changing/messages", input: objectOf(["person", "name", "text"], { person: filled, name: text, text }),
++      request: {
++        headers: { "x-csrf-token": "{csrf}" },
++        body: { kind: "json", value: { to: "{member}", text: "{text}", originToken: "{token}" } },
++        slots: { text: { from: "input", field: "text" }, member: { from: "role", role: "live", field: "member" }, csrf: { from: "auth", value: "csrf" }, token: { from: "unique", as: "uuid" } },
++      },
++      projection: { id: "#/id" }, output: { schema: objectOf(["id"], { id: text }) }, ...writes,
++      outcomes: [{ status: 201, equal: { "#/to": { from: "role", role: "live", field: "member" }, "#/originToken": { from: "unique", slot: "token" } }, outcome: "committed" }],
++    },
++    "tools.send_now": { description: "Sends a message to a person.", task: { kind: "write", live: { operation: "personNow", targets: [{ compare: [{ field: "id", input: "person" }, { field: "name", input: "name" }], to: "member" }] }, write: "sendNow", message: { text: "text", read: "list_messages" } } },
++    "limits.routes.send": { perMinute: 10_000 },
++    "limits.accountPerDay": 100_000,
++    "limits.classes.message": { window: "utcWeek", recommended: 50_000, maximum: 90_000, ...(apartSeconds === undefined ? {} : { apartSeconds }) },
++    "limits.classes.read": { window: "utcDay", recommended: 50_000, maximum: 90_000 },
++    "limits.classes.changes": { window: "utcDay", recommended: 50_000, maximum: 90_000, ...(apartSeconds === undefined ? {} : { apartSeconds }) },
++  });
++
++export type Arrival = { readonly text: string; readonly to: string; readonly token: string; readonly at: number };
++
++export const rigged = async (label: string, { apart, answers = () => undefined, around = (site) => site }: { readonly apart?: number; readonly answers?: (arrival: Arrival) => ReturnType<typeof json> | undefined; readonly around?: (site: Executor) => Executor } = {}) => {
++  const home = scratch(label);
++  const root = path.join(home, "data");
++  fs.mkdirSync(root, { recursive: true, mode: 0o700 });
++  const [account = ""] = await joinedIn(root, 1);
++  grantedIn(root, { [account]: "readWrite" });
++  const arrivals: Array<Arrival> = [];
++  const site = fixtureSite((request: SessionRequest) => {
++    if (request.operation === "personNow") return json(200, { id: "tamsin-vale", memberId: "m-7", firstName: "Tamsin", lastName: "Vale-Okeke" });
++    if (request.operation === "transportSession") return json(200, { account: { id: request.account, name: request.account } });
++    if (request.operation !== "sendNow") return undefined;
++    const body = JSON.parse(request.body ?? "{}");
++    const arrival = { text: String(body.text), to: String(body.to), token: String(body.originToken), at: Date.now() };
++    arrivals.push(arrival);
++    return answers(arrival) ?? json(201, { id: `x-${arrivals.length}`, ...body });
++  });
++  const target = childTarget(home);
++  const { lease } = scriptedLease(() => Effect.succeed(around(site.executor)));
++  let engine = runDaemon(platformAt(root).place, target, undefined, enrolmentWith({ ...lease, retire: () => Effect.void }, new Map([[integration, recipeWith(apart)]])));
++  await engine.announced;
++  const env = childEnvironment(home);
++  const command = [process.execPath, ...testEngine, ...stdioAt(root, "default")];
++  return { home, root, account, arrivals, site, target, env, command, logs: engine.logs, stop: () => engine.stop() };
++};
++
++export const hello = { person: "tamsin-vale", name: "Tamsin Vale-Okeke" };
++const meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "probe", version: "1.0.0" }, "io.modelcontextprotocol/clientCapabilities": {} };
++export const lineOf = (id: number, name: string, input: object) => `${JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: input, _meta: meta } })}\n`;
++export const Attempts = Schema.decodeUnknownSync(Schema.Struct({ attempts: Schema.Array(Schema.Struct({ state: Schema.String })) }));
++export const say = (name: string, value: unknown) => console.log(`PROBE ${name} ${JSON.stringify(value)}`);
+diff --git a/packages/core/zz-random.test.ts b/packages/core/zz-random.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a8846c040fdeead6b5e622e2089fd07432bbf52e
+--- /dev/null
++++ b/packages/core/zz-random.test.ts
+@@ -0,0 +1,239 @@
++import { test } from "bun:test";
++import { appendFileSync } from "node:fs";
++import { mkdtemp, rm } from "node:fs/promises";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import type { Task } from "@ownmcp.dev/format/document";
++import { Clock, Effect, Fiber } from "effect";
++import { TestClock } from "effect/testing";
++import { type Edit, written } from "../format/test/people.ts";
++import { ReplyLost } from "./executor.ts";
++import type { Presses } from "./page-press.ts";
++import { assistantsOf, idOf, type Input, namedIn, type Parts, reached, type Reply, type Scratch, second, tagOf } from "./test/changes.ts";
++import { advance, start } from "./test/journal-store.ts";
++
++const scratch = async <A>(use: (file: string) => Promise<A>) => {
++  const directory = await mkdtemp(path.join(tmpdir(), "ownmcp-rules-"));
++  try {
++    return await use(path.join(directory, "dispatch.sqlite"));
++  } finally {
++    await rm(directory, { recursive: true, force: true });
++  }
++};
++
++const origin = "https://people.example";
++const text = { type: "string" };
++const fields = (...names: ReadonlyArray<string>) => ({ type: "object", properties: Object.fromEntries(names.map((name) => [name, name === "person" ? { ...text, minLength: 1 } : text])), required: names });
++const input = (...names: ReadonlyArray<string>) => Object.fromEntries(names.map((name) => [name, { from: "input", field: name }]));
++const writes = { effect: "write", class: "changes", weight: 1, route: "api", condition: "exclusive_session" };
++
++interface Sender {
++  readonly edits: ReadonlyArray<Edit>;
++  readonly at: ReadonlyArray<string>;
++  readonly once: Edit;
++  readonly input: (text: string) => Input;
++}
++
++const senders: { readonly [Kind in Task["kind"]]: Sender | "reads" } = {
++  single: "reads",
++  lookupThenRead: "reads",
++  listPaged: "reads",
++  listThenDetail: "reads",
++  page: "reads",
++  sections: "reads",
++  tokenThenWrite: {
++    edits: [
++      [["operations", "relation", "output", "entity"], "person"],
++      [["operations", "token"], { origin, method: "GET", path: "/api/token", input: { type: "object" }, projection: { token: "#/token" }, output: { schema: fields("token") }, effect: "read", class: "reads", weight: 1, route: "api" }],
++      [["operations", "change"], {
++        origin, method: "POST", path: "/api/notes", input: fields("person", "text"),
++        request: { body: { kind: "json", value: { text: "{text}", token: "{token}" } }, slots: { ...input("text"), token: { from: "role", role: "token", field: "token" } } },
++        projection: { id: "#/id" }, output: { schema: fields("id") }, ...writes,
++        outcomes: [{ status: 201, equal: { "#/text": { from: "input", field: "text" } }, outcome: "committed" }], invalidates: [{ entity: "person", key: "person" }],
++      }],
++      [["tools", "change"], { description: "Leaves a note.", task: { kind: "tokenThenWrite", live: "relation", token: "token", write: "change" } }],
++    ],
++    at: ["operations", "change"],
++    once: [["operations", "change", "request", "body", "value", "once"], "{once}"],
++    input: (note) => ({ person: "pat", text: note }),
++  },
++  write: {
++    edits: [
++      [["operations", "change"], {
++        origin, method: "POST", path: "/api/notes", input: fields("text"), request: { body: { kind: "json", value: { text: "{text}" } }, slots: input("text") },
++        projection: { id: "#/id" }, output: { schema: fields("id") }, ...writes, outcomes: [{ status: 201, equal: { "#/text": { from: "input", field: "text" } }, outcome: "committed" }],
++      }],
++      [["tools", "change"], { description: "Leaves a note.", task: { kind: "write", write: "change" } }],
++    ],
++    at: ["operations", "change"],
++    once: [["operations", "change", "request", "body", "value", "once"], "{once}"],
++    input: (note) => ({ text: note }),
++  },
++  press: {
++    edits: [
++      [["presses", "archive", "repeatable"], undefined],
++      [["tools", "change"], { description: "Archives a job.", task: { kind: "press", press: "archive" } }],
++    ],
++    at: ["presses", "archive"],
++    once: [["presses", "archive", "request", "query"], [{ name: "stage", value: "{once}" }]],
++    input: (title) => ({ job: title, title }),
++  },
++};
++
++const sending = Object.entries(senders).flatMap(([kind, sender]) => (sender === "reads" ? [] : [[kind, sender] as const]));
++
++const played = <A>({ edits }: Sender, more: ReadonlyArray<Edit>, use: (parts: Parts & { readonly sent: () => ReadonlyArray<number>; readonly loses: () => void; readonly next: (reply: Reply) => void; readonly clear: () => void; readonly hangs: () => () => void }) => Effect.Effect<A, unknown>, stored: Scratch = scratch, generation?: "fresh" | "retained") => {
++  const pressed: number[] = [];
++  const ends: Array<"lost" | Promise<void>> = [];
++  const presses: Presses = (visit, handOver) =>
++    Effect.as(
++      Effect.catchTag(
++        handOver(() => Effect.gen(function* () {
++          pressed.push(yield* Clock.currentTimeMillis);
++          const end = ends.shift();
++          if (end === "lost") return yield* new ReplyLost({ operation: visit.operation });
++          if (end !== undefined) yield* Effect.promise(() => end);
++        })),
++        "NotPressed",
++        () => Effect.die("the press was handed over"),
++      ),
++      { kind: "did", did: { state: "done" } } as const,
++    );
++  return assistantsOf(stored, { tools: ["change", "get_messages"], presses: ["archive"], reads: ["get_messages"] }, () => presses, generation)((parts) => {
++    parts.site.answers["/api/token"] = { token: "t-1" };
++    const loses = () => {
++      ends.push("lost");
++      parts.site.replies.push("arrives unseen");
++    };
++    const hangs = () => {
++      const { promise, resolve } = Promise.withResolvers<void>();
++      ends.push(promise);
++      parts.site.replies.push(promise);
++      return resolve;
++    };
++    const next = (reply: Reply) => { ends.push(undefined as never); parts.site.replies.push(reply); };
++    const clear = () => { ends.length = 0; parts.site.replies.length = 0; };
++    return use({ ...parts, next, clear, loses, hangs, sent: () => [...pressed, ...parts.site.sent.map(({ at }) => at)] });
++  }, ...edits, ...more);
++};
++
++
++const print = (label: string, value: unknown) => appendFileSync(process.env["PROBE_OUT"] ?? "/dev/stdout", `${label} ${JSON.stringify(value)}\n`);
++const message: Sender = { edits: [[["tools", "change"], { ...(written().tools as Record<string, object>)["send_message"] }]], at: ["operations", "send"], once: [["x"], 1], input: (note) => ({ person: "pat", name: "Pat Ray", text: note }) };
++const kinds: ReadonlyArray<readonly [string, Sender]> = [...sending, ["message", message]];
++const apartOf = (seconds: number): ReadonlyArray<Edit> => [[["limits", "classes", "changes", "apartSeconds"], seconds === 0 ? undefined : seconds], [["operations", "send", "route"], "api"]];
++const passes = (seconds: number) => Effect.forEach(Array.from({ length: seconds }), () => Effect.andThen(advance(second), Effect.promise(() => Bun.sleep(2))), { discard: true });
++const ended = <A, E>(calls: Fiber.Fiber<A, E>) => Effect.andThen(Effect.whileLoop({ while: () => calls.pollUnsafe() === undefined, body: () => passes(1), step: () => undefined }), Fiber.join(calls));
++const shown = (outcome: unknown) => { const { _tag, reason, value } = outcome as { _tag?: string; reason?: string; value?: { duplicateOf?: string } }; return _tag === undefined ? (value?.duplicateOf === undefined ? "sent" : "duplicate") : reason === undefined ? _tag : `${_tag} ${reason}`; };
++
++const generator = (seed: number) => () => { seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648; return seed / 2_147_483_648; };
++const pick = <T,>(random: () => number, all: ReadonlyArray<T>): T => all[Math.floor(random() * all.length)] as T;
++interface Call { readonly scope: string; readonly name: string; readonly from: number; readonly at: number; to: number; end: number; outcome: string; reason?: string; about?: string; id: string; readonly repeats?: string; readonly control: string; sentAt?: number }
++interface Late { readonly id: string; readonly to: number; readonly outcome: string }
++const journals = Number(process.env["JOURNALS"] ?? 250);
++const isClockSet = process.env["CLOCK"] !== "steady";
++
++test.each(kinds)("random %s", async (kind, sender) => {
++  const counts: Record<string, number> = {};
++  const wrong: Array<{ readonly why: string }> = [];
++  let total = 0;
++  for (let seed = 1; seed <= journals; seed += 1) {
++    const random = generator(seed * 104_729);
++    const log: Call[] = [];
++    const settled: Late[] = [];
++    let count = 0;
++    let seq = 0;
++    const apartSeconds = pick(random, [undefined, 5, 10]);
++    const edits: ReadonlyArray<Edit> = [[["limits", "classes", "changes", "apartSeconds"], apartSeconds], [["limits", "classes", "changes", "recommended"], 90], [["operations", "send", "route"], "api"]];
++    let clock = start;
++    await scratch(async (file) => {
++      for (let part = 0; part < 3; part += 1)
++        await played(sender, edits, (parts) => Effect.gen(function* () {
++          yield* TestClock.setTime(clock);
++          yield* parts.journal.recover;
++          const third = yield* parts.updated();
++          const connections = [["p1", parts.first], ["p1", parts.first], ["p3", third]] as const;
++          for (let round = 0; round < 3; round += 1) {
++            yield* advance(pick(random, [second, 20 * second, 61 * second, 61 * second, 660 * second]));
++            if (isClockSet && random() < 0.15) yield* TestClock.setTime((yield* Clock.currentTimeMillis) - pick(random, [30, 90, 900]) * second);
++            if (random() < 0.4) {
++              const open = (yield* parts.journal.claims).filter(({ outcome }) => outcome === "maybe_committed");
++              const claim = open.length === 0 ? undefined : pick(random, open);
++              if (claim !== undefined) {
++                const outcome = pick(random, ["committed", "committed", "rejected"] as const);
++                yield* parts.journal.settle(claim.id, outcome === "committed" ? { outcome, value: null } : { outcome }, outcome === "committed" ? "succeeded" : "platformRefused");
++                settled.push({ id: claim.id, to: (seq += 1), outcome });
++              }
++            }
++            parts.clear();
++            const slow: Array<() => void> = [];
++            for (let index = 0; index < 3; index += 1) {
++              const reply = pick(random, ["arrives", "arrives", "lost", "lost", "slow", "finds no browser"] as const);
++              if (reply === "lost") parts.loses(); else if (reply === "slow") slow.push(parts.hangs()); else parts.next(reply);
++            }
++            const fibers: Array<Fiber.Fiber<void>> = [];
++            const size = pick(random, [1, 2, 2, 3]);
++            const name = pick(random, ["A", "A", "B"]);
++            for (let index = 0; index < size; index += 1) {
++              const [scope, call] = pick(random, connections);
++              const wait = pick(random, [0, 0, 1, 3, 7]);
++              for (let passed = 0; passed < wait; passed += 1) { yield* advance(second); yield* Effect.promise(() => Bun.sleep(1)); }
++              const named = log.filter((entry) => entry.name === name && entry.scope === scope && entry.about !== undefined).at(-1)?.about;
++              const known = log.filter((entry) => entry.name === name && entry.scope === scope && (entry.outcome === "sent" || entry.outcome === "OutcomeUnknown") && entry.id !== "");
++              const way = random();
++              const repeats = way < 0.5 ? named : way < 0.6 ? (random() < 0.5 ? known.at(-1) : known[0])?.id : way < 0.7 ? pick(random, [...log.filter((entry) => entry.name === name && entry.scope === scope).flatMap(({ repeats: used, about }) => [used, about]).filter((id) => id !== undefined), undefined]) : undefined;
++              const control = repeats === undefined ? `i-${part}-${round}-${index}` : `r-${repeats}`;
++              const entry: Call = { scope, name, from: (seq += 1), at: yield* Clock.currentTimeMillis, to: Infinity, end: Infinity, outcome: "", id: "", control, ...(repeats === undefined ? {} : { repeats }) };
++              log.push(entry);
++              fibers.push(yield* Effect.forkChild(Effect.gen(function* () {
++                const outcome = yield* call("change", { ...sender.input(name), ...(repeats === undefined ? { intentId: control } : { repeatOf: repeats }) });
++                const seen = outcome as { readonly _tag?: string; readonly reason?: string; readonly attempt?: string; readonly repeatOf?: string; readonly attemptId?: string; readonly value?: { readonly duplicateOf?: string } };
++                const about = seen.attempt ?? seen.repeatOf;
++                const lost = seen._tag === "OutcomeUnknown" ? (yield* parts.journal.claims).find((claim) => claim.outcome === "maybe_committed" && claim.scope === `profile-${scope.slice(1)}` && log.every((other) => other.id !== claim.id)) : undefined;
++                Object.assign(entry, { to: (seq += 1), end: yield* Clock.currentTimeMillis, outcome: seen.value?.duplicateOf === undefined ? tagOf(outcome) : "duplicate", ...(seen.reason === undefined ? {} : { reason: seen.reason }), ...(about === undefined ? {} : { about }), id: seen.attemptId ?? lost?.id ?? "" });
++              })));
++            }
++            let passed = 0;
++            while (fibers.some((fiber) => fiber.pollUnsafe() === undefined)) {
++              if ((passed += 1) % 4 === 0) slow.shift()?.();
++              if (passed > 400) throw new Error(`never ends, seed ${seed}`);
++              yield* advance(second);
++              yield* Effect.promise(() => Bun.sleep(1));
++            }
++          }
++          count += parts.sent().length;
++          clock = yield* Clock.currentTimeMillis;
++        }), (use) => use(file), part === 0 ? "fresh" : "retained");
++    });
++    total += log.length;
++    const went = log.filter(({ outcome }) => outcome === "sent" || outcome === "OutcomeUnknown");
++    const copies = went.filter((call, at) => call.id !== "" && went.findIndex(({ id }) => id === call.id) === at).toSorted((one, two) => one.to - two.to);
++    const says = (why: string, call: Call) => wrong.push({ why, seed, apartSeconds, call, settled, log: log.filter(({ name }) => name === call.name) } as never);
++    if (copies.length !== count) counts["answers differ from copies"] = (counts["answers differ from copies"] ?? 0) + 1;
++    const stateAt = (copy: Call, seqAt: number) => { const late = settled.find(({ id, to }) => id === copy.id && to < seqAt); return late?.outcome ?? (copy.outcome === "sent" ? "committed" : "lost"); };
++    for (const call of log) {
++      const key = `${call.control.startsWith("r-") ? "repeatOf" : "intentId"} ${call.outcome}${call.reason === undefined ? "" : ` ${call.reason}`}`;
++      counts[key] = (counts[key] ?? 0) + 1;
++      if (!copies.includes(call)) continue;
++      const equal = copies.filter((other) => other !== call && other.name === call.name);
++      const before = equal.filter((other) => other.to < call.to && stateAt(other, call.from) !== "rejected");
++      const last = before.at(-1);
++      if (call.repeats !== undefined && equal.some((other) => other.scope === call.scope && other.repeats === call.repeats && other.to < call.to && stateAt(other, call.from) !== "rejected")) says("two copies for one yes", call);
++      if (equal.some((other) => other.from < call.to && other.to > call.from && other.to < call.to)) says("two calls at once both sent", call);
++      if (last !== undefined && stateAt(last, call.from) === "lost" && call.repeats !== last.id) says("sent after a lost copy without a yes that names it", call);
++      const named = call.repeats === undefined ? undefined : equal.find(({ id }) => id === call.repeats);
++      if (named !== undefined && stateAt(named, call.to) === "committed") {
++        const arrivedAt = settled.find(({ id }) => id === named.id)?.to ?? named.to;
++        const wasAsked = log.some((other) => other.scope === call.scope && other.about === named.id && other.to < arrivedAt);
++        const wasTold = log.some((other) => other.scope === call.scope && other.about === named.id && other.outcome === "AttemptHeld" && other.reason === "sent" && other.to < call.from);
++        const beside = log.some((other) => other !== call && other.scope === call.scope && other.repeats === call.repeats && other.from < call.to && other.to > call.from);
++        if (wasAsked && !wasTold) says(`sent for a yes before anyone heard that the copy had arrived, ${beside ? "beside a second call of that yes" : "alone"}`, call);
++      }
++    }
++  }
++  const kindsOf: Record<string, number> = {};
++  for (const { why } of wrong) kindsOf[why] = (kindsOf[why] ?? 0) + 1;
++  const firsts = Object.keys(kindsOf).map((why) => wrong.filter((entry) => entry.why === why).toSorted((one, two) => JSON.stringify(one).length - JSON.stringify(two).length)[0]);
++  print(kind, { journals, calls: total, counts, wrong: kindsOf });
++  appendFileSync(process.env["PROBE_OUT"] ?? "/dev/stdout", firsts.map((entry) => `  ${JSON.stringify(entry)}\n`).join(""));
++}, 600_000);
