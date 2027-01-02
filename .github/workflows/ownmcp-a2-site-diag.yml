@@ -1,7 +1,7 @@
-name: ownmcp a2 site-click
+name: ownmcp a2 site-diag
 on:
   push:
-    branches: [probe/ownmcp-a2-site-click]
+    branches: [probe/ownmcp-a2-site-diag]
 permissions:
   contents: read
 concurrency:
@@ -11,7 +11,7 @@ defaults:
   run:
     shell: bash
 env:
-  REF: "c06ccf5bfb4bed2aaec239557a88dbdf128d927c"
+  REF: "cb25459e88b789db6ed07913e42e151eade66472"
   SUITE: "executor"
   FILES: '["./packages/browser/test/board.ts"]'
   GIT_HTTP_LOW_SPEED_LIMIT: 1000
@@ -22,11 +22,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system: ["ubuntu-latest", "windows-latest", "macos-latest"]
+        system: ["macos-latest"]
         project: ["none"]
         part: ["1/1"]
     concurrency:
-      group: ${{ contains(toJSON(matrix.system), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[11,13,1,14,15,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.system), 'macos') && format('slot-macos-{0}', fromJSON('[2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[1,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.system }}
     timeout-minutes: 60
