@@ -1,10 +1,13 @@
 import contextlib
+import functools
 import http.client
 import io
 import json
 import os
 import pathlib
 import re
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -12,6 +15,8 @@ import urllib.error
 from unittest import mock
 
 import slots
+
+slots.NOTES = pathlib.Path(os.devnull, "notes")
 
 FILE = """name: probe
 on: push
@@ -163,7 +168,12 @@ def lengths(kind, empty):
 
 def tables(text):
     """Return the numbers a matrix job gets, by kind."""
-    return {kind: [int(n) for n in table.split(",")] for kind, table in re.findall(r"slot-([a-z-]+)-\{0\}', fromJSON\('\[([\d,]+)\]", text)}
+    return {kind: [int(n) for n in many.split(",")] for kind, _, many in slots.SLOT.findall(text) if "," in many}
+
+
+def singles(text):
+    """Return the slot of every job without a matrix."""
+    return [f"slot-{kind}-{one or many}" for kind, one, many in slots.SLOT.findall(text) if "," not in many]
 
 
 class Choice(unittest.TestCase):
@@ -180,7 +190,7 @@ class Choice(unittest.TestCase):
         text = FILE.replace("[ubuntu-latest, macos-latest]", "[ubuntu-latest, windows-latest]")
         last = slots.COUNT["linux"]
         stamped = slots.stamp(text, "a.yml", "probe/x", slots.Queues(lengths("linux", {1, last - 1, last}), 0))
-        single = int(re.search(r"group: slot-linux-(\d+)", stamped)[1])
+        single = int(singles(stamped)[0].rsplit("-", 1)[1])
         self.assertEqual({single, *tables(stamped)["linux"][:2]}, {1, last - 1, last})
         self.assertEqual(found({"a.yml": stamped}), [])
 
@@ -202,7 +212,7 @@ class Choice(unittest.TestCase):
             files[1].write_text("on: push\n" + job)
             with mock.patch("sys.argv", ["slots.py", "--write", "--branch", "probe/x", *map(str, files)]):
                 self.assertEqual(slots.main(), 0)
-            self.assertIn("group: slot-linux-2\n", files[1].read_text())
+            self.assertEqual(singles(files[1].read_text()), ["slot-linux-2"])
 
     def test_computed_matrix_still_gets_slots(self):
         text = "jobs:\n  a:\n    strategy:\n      matrix: ${{ fromJSON(needs.plan.outputs.cases) }}\n    runs-on: ${{ matrix.os }}\n"
@@ -313,7 +323,9 @@ esac"""
             file.parent.mkdir(parents=True)
             file.write_text(FILE)
             try:
-                code = slots.main()
+                with mock.patch.object(slots, "NOTES", pathlib.Path(folder, "notes")), mock.patch.dict(os.environ, {"T3CODE_THREAD_ID": "mine"}):
+                    code = slots.main()
+                    self.noted = slots.is_own("probe/x", file.read_text())
             except SystemExit as stop:
                 code = stop.code
             return code, output.getvalue(), file.read_text() == FILE
@@ -331,6 +343,12 @@ esac"""
         code, output, _ = self.call(self.refused([("a", "QUEUED")], text))
         self.assertEqual(code, 0)
         self.assertIn(f"macos: {slots.COUNT['macos'] - 1} of ", output)
+
+    def test_writing_slots_notes_the_thread(self):
+        self.assertEqual(self.call(self.github([]), "--write", "--branch", "probe/x")[0], 0)
+        self.assertTrue(self.noted)
+        self.call(self.github([]))
+        self.assertFalse(self.noted)
 
     def test_the_bare_command_fails_without_an_answer(self):
         code, output, _ = self.call("exit 1")
@@ -352,6 +370,204 @@ esac"""
         self.assertEqual(found({"a.yml": slots.stamp(FILE, "a.yml", "probe/x", None)}), [])
 
 
+GITHUB = """import json, pathlib, sys
+folder = pathlib.Path(__file__).parent
+state = json.loads((folder / "state").read_text())
+words = sys.argv[1:]
+writes = words[2] in ("POST", "DELETE") if words[1] == "-X" else False
+def jobs(first, status):
+    return [{"databaseId": first + i, "name": name, "status": status} for i, name in enumerate(state["names"])]
+if writes:
+    path = words[3].split("/actions/")[1]
+    state["writes"].append(" ".join([words[2], path]))
+    values = dict(word.split("=", 1) for word in words[4:] if "=" in word)
+    last = path.split("/")[-1]
+    refused = state["refused"].get(last, 0)
+    if refused:
+        state["refused"][last] = refused - 1
+        state.update(state["meanwhile"].get(last, {}))
+    elif path == "variables":
+        if state["variable"]:
+            refused = 1
+        else:
+            state.update(variable=True, value=json.loads(values["value"]))
+    elif words[2] == "DELETE":
+        state["variable"] = False
+    elif last == "cancel":
+        state.update({"run": "cancelled"} | state["meanwhile"].get(last, {}))
+    elif last == "rerun":
+        state["run"] = "again"
+    print("{}")
+elif "/variables/" in words[1]:
+    refused = 0
+    print(json.dumps({"value": "{}", "created_at": state["created_at"]} if state["variable"] else {"status": "404"}))
+elif "concurrency_groups" in words[1]:
+    refused = 0
+    print(json.dumps({"total_count": len(state["held"]), "concurrency_groups": [{"group_name": name} for name in state["held"]]}))
+elif "resource(" in words[3]:
+    refused = 0
+    state["looks"] += 1
+    if state["run"] == "waits" and state["looks"] >= state["starts_at"]:
+        state["run"] = "runs"
+    listed = {"waits": jobs(10, "PENDING"), "runs": jobs(10, "PENDING")[1:] + jobs(10, "IN_PROGRESS")[:1], "cancelled": jobs(10, "COMPLETED"), "again": jobs(20, "QUEUED")}[state["run"]]
+    ended = state["run"] == "cancelled"
+    print(json.dumps({"data": {"resource": {"checkSuite": {"status": "COMPLETED" if ended else "QUEUED", "conclusion": "CANCELLED" if ended else None, "checkRuns": {"nodes": listed}}}}}))
+elif "qualifiedName" in words[3]:
+    refused = 0
+    print(json.dumps({"data": {"repository": {"ref": state["head"] and {"target": {"oid": state["head"]}}}}}))
+else:
+    refused = 0
+    print(json.dumps({"data": {"repository": {"object": {"text": state["text"]}}}}))
+(folder / "state").write_text(json.dumps(state))
+sys.exit(1 if refused else 0)
+"""
+RUN = "https://github.com/stickerdaniel/probes-tmp/actions/runs/77"
+EMPTY = frozenset({"slot-linux-3", "slot-linux-5", "slot-macos-2"})
+SET, CANCEL, RERUN, UNSET = "POST variables", "POST runs/77/cancel", "POST runs/77/rerun", "DELETE variables/MOVED_77"
+
+
+class Move(unittest.TestCase):
+    """A run of FILE with the jobs `one`, `many (ubuntu-latest)` and `many (macos-latest)`, on a GitHub that remembers what it was asked."""
+
+    def move(self, empty=EMPTY, text=None, starts_at=99, refused=None, branch="probe/x", writer="mine", waiter="mine", meanwhile=None, does=slots.move, **given):
+        every = [f"slot-{kind}-{i + 1}" for kind, count in slots.COUNT.items() for i in range(count)]
+        state = {
+            "text": slots.stamp(text or FILE, "a.yml", branch),
+            "names": ["one", "many (ubuntu-latest)", "many (macos-latest)"],
+            "held": [name for name in every if name not in empty],
+            "starts_at": starts_at,
+            "refused": refused or {},
+            "run": "waits",
+            "looks": 0,
+            "writes": [],
+            "head": "0f5e",
+            "variable": False,
+            "created_at": "2027-01-02T06:00:00Z",
+            "meanwhile": meanwhile or {},
+            **given,
+        }
+        with tempfile.TemporaryDirectory() as name, mock.patch.object(slots, "STEP", 0), mock.patch.object(slots, "PATIENCE", 1):
+            folder = pathlib.Path(name)
+            (folder / "state").write_text(json.dumps(state))
+            (folder / "gh").write_text(f"#!{sys.executable}\n{GITHUB}")
+            (folder / "gh").chmod(0o755)
+            with mock.patch.object(slots, "NOTES", folder / "notes"), mock.patch.dict(os.environ, {"PATH": f"{folder}:{os.environ['PATH']}"}):
+                with mock.patch.dict(os.environ, {"T3CODE_THREAD_ID": writer}):
+                    slots.note(branch, state["text"])
+                with mock.patch.dict(os.environ, {"T3CODE_THREAD_ID": waiter}):
+                    said = does("probe/x" if branch == "probe/other" else branch, RUN, "0f5e", ".github/workflows/a.yml")
+            return said, json.loads((folder / "state").read_text())
+
+    def test_a_waiting_run_starts_again_in_empty_slots(self):
+        said, state = self.move({"slot-linux-3", "slot-linux-5", "slot-macos-2"})
+        self.assertIn("started again", said)
+        self.assertEqual(state["writes"], [SET, CANCEL, RERUN, UNSET])
+        one, many = json.loads(state["value"]["one"]["linux"]), {kind: json.loads(row) for kind, row in state["value"]["many"].items()}
+        self.assertEqual(({one[0], many["linux"][0]}, many["macos"][1]), ({3, 5}, 2))
+
+    def test_a_check_run_stays_in_the_slots_for_checks(self):
+        others = {f"slot-linux-{i + 1}" for i in range(slots.COUNT["linux"])}
+        self.assertEqual(self.move(others | {"slot-check-macos-1"}, branch="check/x")[1]["writes"], [])
+        said, state = self.move({"slot-check-linux-2", "slot-check-linux-4", "slot-check-macos-1"}, branch="check/x")
+        self.assertIn("started again", said)
+        read = {part for part in re.findall(r"\['([\w.-]+)'\]\['([\w-]+)'\]", state["text"])}
+        self.assertEqual(read, {(job, kind) for job, rows in state["value"].items() for kind in rows})
+        self.assertEqual(read, {("one", "check-linux"), ("many", "check-linux"), ("many", "check-macos")})
+
+    def test_the_run_of_another_lane_is_left_alone(self):
+        empty = {"slot-linux-3", "slot-linux-5", "slot-macos-2"}
+        for case in ({"writer": "other"}, {"writer": ""}, {"writer": "", "waiter": ""}, {"branch": "probe/other"}):
+            with self.subTest(case):
+                said, state = self.move(empty, **case)
+                self.assertEqual((said, state["writes"]), (None, []))
+
+    def test_a_run_with_a_started_job_is_left_alone(self):
+        said, state = self.move({"slot-linux-3", "slot-linux-5", "slot-macos-2"}, starts_at=1)
+        self.assertEqual((said, state["writes"]), (None, []))
+
+    def test_a_job_that_starts_meanwhile_keeps_its_run(self):
+        said, state = self.move({"slot-linux-3", "slot-linux-5", "slot-macos-2"}, starts_at=2)
+        self.assertEqual((said, state["writes"]), (None, [SET, UNSET]))
+
+    def test_every_job_needs_an_empty_slot(self):
+        for empty in ({"slot-linux-3", "slot-macos-2"}, {"slot-linux-3", "slot-linux-5"}, {"slot-linux-3", "slot-linux-5", "slot-check-macos-1"}):
+            with self.subTest(sorted(empty)):
+                self.assertEqual(self.move(empty)[1]["writes"], [])
+
+    def test_a_run_that_did_not_start_again_is_asked_again(self):
+        with mock.patch.object(slots, "PATIENCE", 0.3):
+            said, state = self.move({"slot-linux-3", "slot-linux-5", "slot-macos-2"}, refused={"rerun": 2})
+        self.assertIn("started again", said)
+        self.assertEqual(state["writes"], [SET, CANCEL, RERUN, RERUN, RERUN, UNSET])
+
+    def test_a_run_that_never_starts_again_is_named_with_the_command(self):
+        with mock.patch.object(slots, "RERUNS", 1):
+            said, state = self.move({"slot-linux-3", "slot-linux-5", "slot-macos-2"}, refused={"rerun": 9})
+        self.assertIn("gh run rerun 77", said)
+        self.assertEqual((state["run"], state["variable"]), ("cancelled", True))
+
+    def test_a_refused_cancel_changes_nothing(self):
+        said, state = self.move({"slot-linux-3", "slot-linux-5", "slot-macos-2"}, refused={"cancel": 1})
+        self.assertEqual((said, state["run"], state["writes"]), (None, "waits", [SET, CANCEL, UNSET]))
+
+    def test_a_job_outside_the_file_keeps_the_run(self):
+        self.assertEqual(self.move({"slot-linux-3", "slot-linux-5", "slot-macos-2"}, text=FILE.replace("  one:", "  uno:"))[1]["writes"], [])
+
+    def test_a_run_whose_branch_moved_on_stays_cancelled(self):
+        for head in ("51ab", None):
+            with self.subTest(head):
+                said, state = self.move(meanwhile={"cancel": {"head": head}})
+                self.assertEqual((said, state["run"], state["writes"]), (None, "cancelled", [SET, CANCEL, UNSET]))
+
+    def test_a_run_that_somebody_else_cancelled_stays_cancelled(self):
+        said, state = self.move(refused={"cancel": 1}, meanwhile={"cancel": {"run": "cancelled"}})
+        self.assertEqual((said, state["run"], state["writes"]), (None, "cancelled", [SET, CANCEL, UNSET]))
+
+    def test_the_next_look_finishes_a_killed_move(self):
+        said, state = self.move(does=slots.finish, run="cancelled", variable=True)
+        self.assertIn("started again", said)
+        self.assertEqual(state["writes"], [RERUN, UNSET])
+
+    def test_only_a_killed_move_of_this_thread_and_this_commit_starts_again(self):
+        for case, writes in (({"variable": False}, []), ({"writer": "other"}, []), ({"run": "waits"}, []), ({"head": "51ab"}, [UNSET])):
+            with self.subTest(case):
+                said, state = self.move(**{"does": slots.finish, "run": "cancelled", "variable": True, **case})
+                self.assertEqual((said, state["writes"]), (None, writes))
+
+    def test_a_variable_left_before_the_cancel_goes_first(self):
+        self.assertEqual(self.move(variable=True)[1]["writes"], [SET, UNSET])
+
+    def test_two_processes_never_move_at_once(self):
+        code = "import slots, sys\nwith slots.alone() as free:\n    print(free, flush=True)\n    sys.stdin.read()"
+
+        def beside(act, *run):
+            with subprocess.Popen([sys.executable, "-B", "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env={**os.environ, "SLOT_NOTES": str(slots.NOTES)}) as other:
+                self.assertEqual(other.stdout.readline(), "True\n")
+                meanwhile = act(*run)
+                other.kill()
+            return meanwhile, act(*run)
+
+        for act, given in ((slots.move, {}), (slots.finish, {"run": "cancelled", "variable": True})):
+            with self.subTest(act.__name__):
+                meanwhile, later = self.move(does=functools.partial(beside, act), **given)[0]
+                self.assertEqual(meanwhile, None)
+                self.assertIn("started again", later)
+
+    def test_a_move_counts_until_its_time_is_over(self):
+        ago = lambda seconds: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - seconds))
+        for given, expected in (({"variable": True, "created_at": ago(5)}, True), ({"variable": True, "created_at": ago(slots.MOVES_WITHIN + 5)}, False), ({"created_at": ago(5)}, False)):
+            with self.subTest(given):
+                self.assertEqual(self.move(does=lambda _, url, *__: slots.moves(url), **given)[0], expected)
+
+    def test_a_system_inside_an_entry_of_the_matrix_is_read(self):
+        part = lambda *systems: "".join(f'          - {{"title": "t{i}", "os": "{system}", "command": "run [a] {{b}}, c"}}\n' for i, system in enumerate(systems))
+        text = lambda *systems: f"on: push\njobs:\n  many:\n    name: ${{{{ matrix.part.title }}}}\n    strategy:\n      matrix:\n        part:\n{part(*systems)}    runs-on: ${{{{ matrix.part.os }}}}\n    steps:\n      - run: ls\n"
+        said, state = self.move({"slot-linux-3", "slot-macos-2"}, text=text("macos-15", "ubuntu-latest"), names=["t0", "t1"])
+        self.assertIn("started again", said)
+        rows = {kind: json.loads(row) for kind, row in state["value"]["many"].items()}
+        self.assertEqual((rows["macos"][0], rows["linux"][1]), (2, 3))
+
+
 class Slots(unittest.TestCase):
     def test_a_slot_that_can_change_is_known(self):
         for job in slots.parse(FILE):
@@ -369,7 +585,7 @@ class Slots(unittest.TestCase):
     def test_json_workflow_gets_slots(self):
         text = json.dumps({"on": "push", "jobs": {"one": {"runs-on": "macos-latest", "steps": []}}})
         stamped = slots.stamp(text, "a.yml", "probe/x")
-        self.assertRegex(json.loads(stamped)["jobs"]["one"]["concurrency"]["group"], r"^slot-macos-\d+$")
+        self.assertRegex(" ".join(singles(json.loads(stamped)["jobs"]["one"]["concurrency"]["group"])), r"^slot-macos-\d+$")
         self.assertEqual(found({"a.yml": stamped}), [])
 
     def test_check_slots_belong_to_check_branches(self):
@@ -380,10 +596,15 @@ class Slots(unittest.TestCase):
 
     def test_slot_above_the_limit_is_reported(self):
         stamped = slots.stamp(FILE, "a.yml", "probe/x")
-        low, high = f"slot-linux-{slots.COUNT['linux']}", f"slot-linux-{slots.COUNT['linux'] + 1}"
-        moved = "\n".join(f"      group: {high}" if line.startswith("      group: slot-linux-") else line for line in stamped.split("\n"))
-        self.assertIn("above the limit", found({"a.yml": moved})[0])
-        self.assertEqual(found({"a.yml": moved.replace(high, low)}), [])
+        number = singles(stamped)[0].rsplit("-", 1)[1]
+        low, high = f"'[{slots.COUNT['linux']}]'", f"'[{slots.COUNT['linux'] + 1}]'"
+        self.assertIn("above the limit", found({"a.yml": stamped.replace(f"'[{number}]'", high)})[0])
+        self.assertEqual(found({"a.yml": stamped.replace(f"'[{number}]'", low)}), [])
+
+    def test_slots_written_before_runs_could_move_stay_valid(self):
+        text = "jobs:\n  a:\n    concurrency:\n      group: {0}\n      queue: max\n    runs-on: ubuntu-latest\n  b:\n    strategy:\n      matrix:\n        part: [1, 2]\n    concurrency:\n      group: ${{{{ format('slot-linux-{{0}}', fromJSON('[4,7]')[strategy.job-index] || 1) }}}}\n      queue: max\n    runs-on: ubuntu-latest\n"
+        self.assertEqual(found({"a.yml": text.format("slot-linux-4")}), [])
+        self.assertEqual(len(found({"a.yml": text.format("slot-macos-1")})), 1)
 
     def test_macos_job_in_a_linux_slot_is_reported(self):
         stamped = slots.stamp(FILE, "a.yml", "probe/x").replace("runs-on: ubuntu-latest", "runs-on: macos-latest")

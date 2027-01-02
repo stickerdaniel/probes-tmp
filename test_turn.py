@@ -178,6 +178,21 @@ class Turn(unittest.TestCase):
         self.assertIsNone(turn.take("next", now=True))
         self.assertEqual(turn.load()[0]["result"], "failure, success")
 
+    def test_a_cancelled_run_keeps_the_turn_while_it_moves(self):
+        self.enter("a")
+        turn.take("a")
+        stopped, again = [suite(1, "COMPLETED", "CANCELLED")], [suite(1, "QUEUED")]
+
+        def moved(_):
+            self.github({"a": again})
+            return False
+
+        for moves, state in ((lambda _: True, "running"), (moved, "running"), (lambda _: False, "done")):
+            self.github({"a": stopped})
+            with mock.patch.object(turn.slots, "moves", moves):
+                turn.settle(force=True)
+            self.assertEqual(turn.load()[0]["state"], state)
+
     def test_a_run_outlives_its_branch(self):
         self.enter("runs", "next")
         turn.take("runs")

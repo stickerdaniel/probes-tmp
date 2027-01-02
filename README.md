@@ -102,8 +102,12 @@ python3 ended.py recorder-jobs check/ownmcp-desktop
 ```
 
 - The command waits until every run on these branches has ended. A name without `/` is the name of a `suite.py` run.
-- It asks GitHub once a minute with one GraphQL query for all branches, and uses none of the 100 REST reads per hour.
+- It asks GitHub once a minute with one GraphQL query for all branches. That uses none of the 100 REST reads per hour. A run that waits as a whole costs at least one REST read a minute for the list of held slots, and a cancelled run one or two for its variable.
 - It ends with 0 when all are green and with 1 when one is red. `--red` ends at the first red job, `--once` prints the state at once.
+- A run keeps the slots of its push. When your own thread pushed it, all its jobs wait for their slots at two looks in a row, and there is an empty slot of the same kind for each of them, this command cancels the run and starts it again in those slots. A run with a started job stays as it is, and so does the run of another thread: `slots.py --write` notes the thread in `~/.local/state/slots`.
+- The run keeps its number and its commit, and its attempt goes up by one. GitHub shows it as cancelled for about ten seconds, so `ended.py` and `turn.py` call a cancelled run ended only when they see it a second time and no move is under way. `gh run watch` ends there.
+- The new slots stand in the repository variable `MOVED_<run>` until the run has started again. A run whose branch moved on or is gone stays cancelled.
+- One process on a machine moves a run at a time. It holds `~/.local/state/slots.lock`, and its end frees it. When it was killed after the cancel, the next `ended.py` of the same thread starts the run again. Others wait ten minutes for that before they call the run red.
 - After a change, run `python3 test_ended.py`.
 
 ### What the guard saw

@@ -15,7 +15,11 @@ GUARD_JOBS = 1
 
 import argparse
 import concurrent.futures
+import contextlib
+import datetime
+import fcntl
 import functools
+import hashlib
 import http.client
 import itertools
 import json
@@ -44,6 +48,13 @@ if min(COUNT["macos"], COUNT["linux"]) < 1 or min(COUNT.values()) < 0:
 TABLE = 64
 GUESS = 4
 PATIENCE = 10
+STEP = 2
+CANCELLED_WITHIN = 60
+RERUNS = 6
+MOVES_WITHIN = 600
+NOTE_DAYS = 7
+NOTES = pathlib.Path(os.environ.get("SLOT_NOTES") or pathlib.Path.home() / ".local/state/slots")
+ENDING = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
 KEY = re.compile(r"""^( *)(["']?)([\w.-]+)\2 *:(?: +(.*))?$""")
 MOVED = "fromJSON(vars[format('MOVED_{{0}}', github.run_id)] || '{{}}')['{job}']['{kind}'] || "
 SLOT = re.compile(r"slot-((?:check-)?(?:linux|macos))-(?:(\d+)|\{0\}', fromJSON\((?:fromJSON\(vars[^|]*\|\| '\{\}'\)\['[\w.-]+'\]\['[\w-]+'\] \|\| )?'\[([\d,]+)\]'\))")
@@ -117,6 +128,9 @@ def values(text):
 
 
 def fields(text):
+    with contextlib.suppress(ValueError):
+        if isinstance(entry := json.loads(text), dict):
+            return entry
     if text.startswith("{") and text.endswith("}") and not re.search(r"[\[{]", text[1:-1]):
         return {scalar(key): scalar(value) for key, _, value in (part.partition(":") for part in text[1:-1].split(",") if part.strip())}
     raise Unreadable(text)
@@ -164,7 +178,7 @@ def matrix_of(lines, strategy):
 
 def kinds(runs_on, axes):
     """Return `macos` or `linux` for every job of a matrix in the order of `strategy.job-index`, or None when unknown."""
-    key = re.fullmatch(r"\s*\$\{\{\s*matrix\.([\w-]+)\s*\}\}\s*", runs_on.strip('"'))
+    key = re.fullmatch(r"\s*\$\{\{\s*matrix\.([\w-]+)(?:\.([\w-]+))?\s*\}\}\s*", runs_on.strip('"'))
     if not isinstance(axes, dict) or "exclude" in axes or (not key and "${{" in runs_on):
         return None
     include = axes.get("include", [])
@@ -180,7 +194,9 @@ def kinds(runs_on, axes):
                 jobs[i].update(entry)
         else:
             jobs.append(dict(entry))
-    labels = [str(job.get(key[1], "")) if key else runs_on for job in jobs]
+    if key and key[2] and not all(isinstance(job.get(key[1]), dict) for job in jobs):
+        return None
+    labels = [str((job[key[1]] if key[2] else job).get(key[2] or key[1], "")) if key else runs_on for job in jobs]
     return ["macos" if "macos" in label.lower() else "linux" for label in labels] or None
 
 
@@ -256,7 +272,7 @@ def slot(wanted, job, check, numbers, movable):
     return f"format('slot-{kind}-{{0}}', {table}[{'strategy.job-index' if job.matrix else 0}] || 1)", True
 
 
-def group(job, check, numbers, movable=False):
+def group(job, check, numbers, movable=True):
     expressions = re.findall(r"\$\{\{(.*?)\}\}", job.runs_on, re.S)
     outside = re.sub(r"\$\{\{.*?\}\}", "", job.runs_on, flags=re.S)
     if "macos" in outside.lower() or not expressions:
@@ -526,6 +542,200 @@ def slots_in(text, runs):
                 yield kind, numbers[index] if index < len(numbers) else 1
 
 
+def empty_places(text, names, empty):
+    """Return an empty slot for every job in names, or None when one job finds none or cannot be told from the file."""
+    empty = {kind: list(numbers) for kind, numbers in empty.items()}
+    chosen, placed = {}, 0
+    for job in parse(text):
+        found = sum(bool(titles(job).fullmatch(name)) for name in names)
+        if not found:
+            continue
+        if not job.owns_slot() or "MOVED_" not in job.concurrency["group"]:
+            return None
+        choices = {kind.removeprefix("check-"): kind for kind, _, _ in SLOT.findall(job.concurrency["group"])}
+        systems = list(choices) * found if len(choices) == 1 else kinds(job.runs_on, job.read_axes()) if job.matrix else None
+        if not systems or len(systems) != found:
+            return None
+        for index, system in enumerate(systems):
+            kind = choices[system]
+            if not empty[kind]:
+                return None
+            chosen.setdefault(job.name, {}).setdefault(kind, [1] * found)[index] = empty[kind].pop()
+        placed += found
+    return {job: {kind: json.dumps(row) for kind, row in rows.items()} for job, rows in chosen.items()} if placed == len(names) else None
+
+
+def note_of(branch, text):
+    return NOTES / hashlib.sha256(f"{branch}\n{text}".encode()).hexdigest()
+
+
+def note(branch, text):
+    """Remember which thread wrote the slots of a file, so that only this thread moves its run."""
+    thread = os.environ.get("T3CODE_THREAD_ID")
+    if not thread:
+        return
+    with contextlib.suppress(OSError):
+        NOTES.mkdir(parents=True, exist_ok=True)
+        for old in NOTES.iterdir():
+            if old.stat().st_mtime < time.time() - NOTE_DAYS * 86400:
+                old.unlink(missing_ok=True)
+        note_of(branch, text).write_text(thread)
+
+
+def is_own(branch, text):
+    thread = os.environ.get("T3CODE_THREAD_ID")
+    try:
+        return bool(thread) and note_of(branch, text).read_text() == thread
+    except OSError:
+        return False
+
+
+def send(method, path, **fields):
+    """Return whether GitHub took the request, or None when it did not say."""
+    command = ["gh", "api", "-X", method, f"repos/{REPOSITORY}/actions/{path}", *(part for key, value in fields.items() for part in ("-f", f"{key}={value}"))]
+    try:
+        return subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=PATIENCE).returncode == 0
+    except subprocess.TimeoutExpired:
+        return None
+
+
+def variable_of(run):
+    """Return the variable with the new slots of a run, or None when there is none."""
+    found = ask(f"repos/{REPOSITORY}/actions/variables/MOVED_{run}")
+    return found if "value" in found else None
+
+
+def moves(url):
+    """Tell whether a run is between its old and its new slots. What a move leaves behind counts for MOVES_WITHIN seconds."""
+    try:
+        variable = variable_of(url.rsplit("/", 1)[1])
+        return bool(variable) and time.time() - datetime.datetime.fromisoformat(variable["created_at"]).timestamp() < MOVES_WITHIN
+    except NO_ANSWER:
+        return True
+
+
+def state_of(url):
+    """Return the conclusion of a run, None while it is active, and the state and the name of its jobs by their id."""
+    query = f"{{ resource(url: {json.dumps(url)}) {{ ... on WorkflowRun {{ checkSuite {{ status conclusion checkRuns(first: 100, filterBy: {{checkType: LATEST}}) {{ nodes {{ databaseId name status }} }} }} }} }} }}"
+    suite = ask("graphql", "-f", f"query={query}")["data"]["resource"]["checkSuite"]
+    return suite["conclusion"] if suite["status"] == "COMPLETED" else None, {job["databaseId"]: (job["status"], job["name"]) for job in suite["checkRuns"]["nodes"]}
+
+
+def waits_whole(jobs):
+    return bool(jobs) and all(status == "PENDING" for status, _ in jobs.values())
+
+
+def asked_until(url, wanted, seconds):
+    """Return the first state of a run that is wanted, or None after this time."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        with contextlib.suppress(*NO_ANSWER):
+            state = state_of(url)
+            if wanted(*state):
+                return state
+        time.sleep(STEP)
+    return None
+
+
+@contextlib.contextmanager
+def alone():
+    """Yield whether no other process of this machine moves a run. Its end, also by a kill, lets the next one in."""
+    try:
+        NOTES.parent.mkdir(parents=True, exist_ok=True)
+        file = open(f"{NOTES}.lock", "a")
+    except OSError:
+        yield False
+        return
+    with file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+            return
+        yield True
+
+
+def text_at(commit, path):
+    return graphql(f"query($owner: String!, $name: String!) {{ repository(owner: $owner, name: $name) {{ object(expression: {json.dumps(f'{commit}:{path}')}) {{ ... on Blob {{ text }} }} }} }}")["object"]["text"]
+
+
+def stands_at(branch, commit):
+    ref = graphql("query($owner: String!, $name: String!, $ref: String!) { repository(owner: $owner, name: $name) { ref(qualifiedName: $ref) { target { oid } } } }", ref=f"refs/heads/{branch}")["ref"]
+    return bool(ref) and ref["target"]["oid"] == commit
+
+
+def move(branch, url, commit, path):
+    """Cancel a run of this thread whose jobs all wait for a slot and start it again in empty slots. Return what happened, or None when the run stays."""
+    run = url.rsplit("/", 1)[1]
+    with alone() as free, contextlib.suppress(*NO_ANSWER):
+        if not free:
+            return None
+        _, jobs = state_of(url)
+        text = text_at(commit, path) if waits_whole(jobs) else None
+        if not text or not is_own(branch, text):
+            return None
+        held = held_groups()
+        empty = {kind: [i + 1 for i in range(count) if f"slot-{kind}-{i + 1}" not in held] for kind, count in COUNT.items()}
+        for numbers in empty.values():
+            random.shuffle(numbers)
+        chosen = empty_places(text, [name for _, name in jobs.values()], empty)
+        if chosen:
+            with unstopped():
+                return replace(branch, url, commit, run, jobs, chosen)
+    return None
+
+
+def finish(branch, url, commit, path):
+    """Start a cancelled run of this thread again when a move was killed after its cancel. Return what happened, or None when no move is left."""
+    run = url.rsplit("/", 1)[1]
+    with alone() as free, contextlib.suppress(*NO_ANSWER):
+        if free and variable_of(run) and is_own(branch, text_at(commit, path)):
+            conclusion, jobs = state_of(url)
+            if conclusion == "CANCELLED":
+                with unstopped():
+                    return start_again(branch, url, commit, run, jobs)
+    return None
+
+
+@contextlib.contextmanager
+def unstopped():
+    signal.pthread_sigmask(signal.SIG_BLOCK, ENDING)
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, ENDING)
+
+
+def replace(branch, url, commit, run, jobs, chosen):
+    begun = False
+    try:
+        if send("POST", "variables", name=f"MOVED_{run}", value=json.dumps(chosen)) and waits_whole(state_of(url)[1]):
+            begun = send("POST", f"runs/{run}/cancel") is not False
+    finally:
+        if not begun:
+            send("DELETE", f"variables/MOVED_{run}")
+    return start_again(branch, url, commit, run, jobs) if begun else None
+
+
+def start_again(branch, url, commit, run, old):
+    """Start a run that this script cancelled, unless its branch has moved on. The variable stays until that is settled, for finish()."""
+    ended = asked_until(url, lambda conclusion, _: conclusion, CANCELLED_WITHIN)
+    if not ended:
+        return f"{url} was asked to end and has not ended yet"
+    said = None
+    for _ in range(RERUNS):
+        if ended[0] != "CANCELLED" or not stands_at(branch, commit):
+            break
+        send("POST", f"runs/{run}/rerun")
+        if asked_until(url, lambda conclusion, jobs: jobs and not set(jobs) & set(old), PATIENCE):
+            said = f"{url} waited for a slot and started again in an empty one"
+            break
+    else:
+        return f"{url} is cancelled and did not start again: gh run rerun {run} --repo {REPOSITORY}"
+    send("DELETE", f"variables/MOVED_{run}")
+    return said
+
+
 def queues_of_active_runs():
     """Count the jobs in every slot from the active runs and their workflow files."""
     suites = list(active_suites())
@@ -648,6 +858,7 @@ def main():
                 new = stamp(text, path, branch, queues)
                 if new != text:
                     file.write_bytes(new.encode())
+                note(branch, new)
             except (Unreadable, ValueError, KeyError) as error:
                 print(f"{path}: not changed: {error}", file=sys.stderr)
                 failed = True

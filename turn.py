@@ -30,6 +30,8 @@ import subprocess
 import sys
 import time
 
+import slots
+
 HOME = "stickerdaniel/probes-tmp"
 FOLDER = pathlib.Path(os.environ.get("SUITE_TURN") or pathlib.Path.home() / ".local/state/suite-turn")
 POLL = 10
@@ -121,6 +123,8 @@ def settle(force=False):
         row["asked"] = time.time()
         save(rows)
     runs = runs_of(row)
+    if runs and any(run["conclusion"] == "CANCELLED" for run in runs.values()):
+        runs = None if any(slots.moves(url) for url in runs) else runs_of(row)
     if runs is None:
         return
     with locked():
