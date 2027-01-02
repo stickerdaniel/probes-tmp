@@ -100,7 +100,7 @@ jobs:
             browser) run=(bun run e2e:browser) ;;
             executor) run=(bun run e2e:executor) ;;
             fixture) run=(bun run e2e:fixture) ;;
-            reader) run=(bun run e2e:reader) ;;
+            reader | runner | recorder | sign-in) run=(bun run "e2e:$SUITE") ;;
             test) run=(bun run test) ;;
           esac
           if [ "${#files[@]}" -gt 0 ]; then
@@ -113,10 +113,18 @@ jobs:
                 run+=("${files[@]}") ;;
               executor | fixture) run=(bun test --timeout 300000 "${files[@]}") ;;
               reader) run=(bun test --timeout 300000 --parallel=2 "${files[@]}") ;;
+              runner | recorder) run=(bun test --timeout 120000 "${files[@]}") ;;
+              sign-in) run=(bun test --timeout 300000 --max-concurrency 4 "${files[@]}") ;;
               *) run+=("${files[@]}") ;;
             esac
           fi
-          if [ "$RUNNER_OS" = Linux ] && [ "$SUITE" != e2e ] && [ "$SUITE" != test ]; then run=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash .github/with-openbox.sh "${run[@]}"); fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            case "$SUITE" in
+              e2e | test) ;;
+              runner | recorder) run=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${run[@]}") ;;
+              *) run=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash .github/with-openbox.sh "${run[@]}") ;;
+            esac
+          fi
           echo "$(git rev-parse HEAD): ${run[*]}"
           "${run[@]}"
       - name: Keep the pages of a red test

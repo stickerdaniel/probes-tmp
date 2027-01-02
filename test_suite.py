@@ -51,6 +51,23 @@ class Suite(unittest.TestCase):
                 done = subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=folder, env={"PATH": f"{folder}:/usr/bin:/bin", "RUNNER_OS": "macOS", "SUITE": "browser", "FILES": '["./sign-in.ts"]'}, capture_output=True, text=True)
                 self.assertEqual((done.returncode, done.stdout.splitlines()[-1]), (0, f"bun test {options} ./sign-in.ts"), done.stderr)
 
+    def test_the_suites_of_the_recorder_jobs_run_as_in_ci(self):
+        script = textwrap.dedent(flow("recorder").split("- name: Run the suite\n")[1].split("run: |\n")[1].split("      - name:")[0])
+        desktop = "-a -s -screen 0 1280x1024x24 -noreset"
+        for kind, files, command in (
+            ("runner", "[]", f"{desktop} bun run e2e:runner"),
+            ("recorder", "[]", f"{desktop} bun run e2e:recorder"),
+            ("sign-in", "[]", f"{desktop} bash .github/with-openbox.sh bun run e2e:sign-in"),
+            ("recorder", '["./recorder.ts"]', f"{desktop} bun test --timeout 120000 ./recorder.ts"),
+            ("sign-in", '["./sign-in.ts"]', f"{desktop} bash .github/with-openbox.sh bun test --timeout 300000 --max-concurrency 4 ./sign-in.ts"),
+        ):
+            with self.subTest(kind=kind, files=files), tempfile.TemporaryDirectory() as folder:
+                for name in ("xvfb-run", "git"):
+                    pathlib.Path(folder, name).write_text('#!/bin/sh\necho "$*"\n')
+                    pathlib.Path(folder, name).chmod(0o755)
+                done = subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=folder, env={"PATH": f"{folder}:/usr/bin:/bin", "RUNNER_OS": "Linux", "SUITE": kind, "FILES": files}, capture_output=True, text=True)
+                self.assertEqual((done.returncode, done.stdout.splitlines()[-1]), (0, command), done.stderr)
+
     def test_refuses_what_the_suite_cannot_take(self):
         for kind, given in (("browser", {"parts": 2}), ("interface", {"projects": ["webkit"]}), ("e2e", {"files": ["a.ts'; id"]}), ("test", {}), ("test", {"files": ["a.test.ts"], "parts": 2})):
             with self.assertRaises(suite.Refused):
