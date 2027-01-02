@@ -1,0 +1,308 @@
+name: ownmcp a2 press
+'on':
+  push:
+    branches:
+    - probe/ownmcp-a2-press
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+jobs:
+  ubuntu-suite:
+    name: press ubuntu
+    concurrency:
+      group: slot-linux-5
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        repository: ownmcp/ownmcp
+        ref: 5b330fb11846612c504424f7c4190adaeaa70841
+        persist-credentials: false
+    - name: Keep temporary files on the workspace volume
+      run: 'echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+        echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+        '
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with: &id001
+        bun-version-file: package.json
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - name: Install the system packages
+      if: runner.os == 'Linux'
+      run: 'sudo apt-get update -qq
+
+        sudo apt-get install -y -qq --no-install-recommends openbox xvfb x11-utils xdotool xauth > /dev/null
+
+        '
+    - name: Name the inputs of the native packages
+      id: native
+      run: 'if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+
+        echo "sqlcipher=sqlcipher-$(bun packages/sqlcipher/build.ts key)" >> "$GITHUB_OUTPUT"
+
+        echo "icu=icu-$(bun packages/icu/build.ts key)" >> "$GITHUB_OUTPUT"
+
+        '
+    - id: sqlcipher
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with: &id002
+        path: packages/sqlcipher/build
+        key: ${{ steps.native.outputs.sqlcipher }}
+    - id: icu
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with: &id003
+        path: packages/icu/build
+        key: ${{ steps.native.outputs.icu }}
+    - name: Build or verify the native packages
+      env: &id004
+        SQLCIPHER: ${{ steps.sqlcipher.outputs.cache-hit }}
+        ICU: ${{ steps.icu.outputs.cache-hit }}
+      run: 'if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+
+        if [ "$SQLCIPHER" = true ]; then bun packages/sqlcipher/build.ts verify; else bun packages/sqlcipher/build.ts build; fi
+
+        bun packages/icu/build.ts fetch
+
+        if [ "$ICU" = true ]; then bun packages/icu/build.ts verify; else bun packages/icu/build.ts build; fi
+
+        '
+    - name: Install Google Chrome Stable
+      run: bash .github/chrome-stable.sh
+    - name: Run the suite of the recorder
+      if: ${{ !cancelled() }}
+      run: 'if [ "$RUNNER_OS" = Linux ]; then x=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"); else x=(); fi
+
+        "${x[@]}" bun run e2e:runner
+
+        '
+    - name: Run the unit tests
+      if: ${{ !cancelled() }}
+      run: 'bun test --timeout 60000 ./packages/browser/authoring/runner.test.ts
+
+        '
+    - name: Press twenty times each
+      if: ${{ !cancelled() }}
+      run: 'if [ "$RUNNER_OS" = Linux ]; then x=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"); else x=(); fi
+
+        sed -i.bak ''s/const rounds = 3;/const rounds = 20;/; s/^    expect(seen).toEqual({ told: Array.from({ length: rounds }/    console.log(`ROUNDS ${process.platform} ${_}: ${JSON.stringify(seen)}`);\n&/'' ./packages/browser/test/runner.ts
+
+        test "$(grep -c ''const rounds = 20;'' ./packages/browser/test/runner.ts)" = 1 && test "$(grep -c ''ROUNDS'' ./packages/browser/test/runner.ts)" = 1
+
+        "${x[@]}" bun test --timeout 300000 ./packages/browser/test/runner.ts -t "tells the outcome of"
+
+        '
+  windows-suite:
+    name: press windows
+    concurrency:
+      group: slot-linux-15
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        repository: ownmcp/ownmcp
+        ref: 5b330fb11846612c504424f7c4190adaeaa70841
+        persist-credentials: false
+    - name: Keep temporary files on the workspace volume
+      run: 'echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+        echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+        '
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with: *id001
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - name: Install the system packages
+      if: runner.os == 'Linux'
+      run: 'sudo apt-get update -qq
+
+        sudo apt-get install -y -qq --no-install-recommends openbox xvfb x11-utils xdotool xauth > /dev/null
+
+        '
+    - name: Name the inputs of the native packages
+      id: native
+      run: 'if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+
+        echo "sqlcipher=sqlcipher-$(bun packages/sqlcipher/build.ts key)" >> "$GITHUB_OUTPUT"
+
+        echo "icu=icu-$(bun packages/icu/build.ts key)" >> "$GITHUB_OUTPUT"
+
+        '
+    - id: sqlcipher
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with: *id002
+    - id: icu
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with: *id003
+    - name: Build or verify the native packages
+      env: *id004
+      run: 'if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+
+        if [ "$SQLCIPHER" = true ]; then bun packages/sqlcipher/build.ts verify; else bun packages/sqlcipher/build.ts build; fi
+
+        bun packages/icu/build.ts fetch
+
+        if [ "$ICU" = true ]; then bun packages/icu/build.ts verify; else bun packages/icu/build.ts build; fi
+
+        '
+    - name: Install Google Chrome Stable
+      run: bash .github/chrome-stable.sh
+    - name: Run the suite of the recorder
+      if: ${{ !cancelled() }}
+      run: 'if [ "$RUNNER_OS" = Linux ]; then x=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"); else x=(); fi
+
+        "${x[@]}" bun run e2e:runner
+
+        '
+    - name: Run the unit tests
+      if: ${{ !cancelled() }}
+      run: 'bun test --timeout 60000 ./packages/browser/authoring/runner.test.ts
+
+        '
+    - name: Press twenty times each
+      if: ${{ !cancelled() }}
+      run: 'if [ "$RUNNER_OS" = Linux ]; then x=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"); else x=(); fi
+
+        sed -i.bak ''s/const rounds = 3;/const rounds = 20;/; s/^    expect(seen).toEqual({ told: Array.from({ length: rounds }/    console.log(`ROUNDS ${process.platform} ${_}: ${JSON.stringify(seen)}`);\n&/'' ./packages/browser/test/runner.ts
+
+        test "$(grep -c ''const rounds = 20;'' ./packages/browser/test/runner.ts)" = 1 && test "$(grep -c ''ROUNDS'' ./packages/browser/test/runner.ts)" = 1
+
+        "${x[@]}" bun test --timeout 300000 ./packages/browser/test/runner.ts -t "tells the outcome of"
+
+        '
+  ubuntu-faults:
+    name: faults ubuntu
+    concurrency:
+      group: slot-linux-5
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        repository: ownmcp/ownmcp
+        ref: 5b330fb11846612c504424f7c4190adaeaa70841
+        persist-credentials: false
+    - name: Keep temporary files on the workspace volume
+      run: 'echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+        echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+        '
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with: *id001
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - name: Install the system packages
+      if: runner.os == 'Linux'
+      run: 'sudo apt-get update -qq
+
+        sudo apt-get install -y -qq --no-install-recommends openbox xvfb x11-utils xdotool xauth > /dev/null
+
+        '
+    - name: Name the inputs of the native packages
+      id: native
+      run: 'if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+
+        echo "sqlcipher=sqlcipher-$(bun packages/sqlcipher/build.ts key)" >> "$GITHUB_OUTPUT"
+
+        echo "icu=icu-$(bun packages/icu/build.ts key)" >> "$GITHUB_OUTPUT"
+
+        '
+    - id: sqlcipher
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with: *id002
+    - id: icu
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with: *id003
+    - name: Build or verify the native packages
+      env: *id004
+      run: 'if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+
+        if [ "$SQLCIPHER" = true ]; then bun packages/sqlcipher/build.ts verify; else bun packages/sqlcipher/build.ts build; fi
+
+        bun packages/icu/build.ts fetch
+
+        if [ "$ICU" = true ]; then bun packages/icu/build.ts verify; else bun packages/icu/build.ts build; fi
+
+        '
+    - name: Install Google Chrome Stable
+      run: bash .github/chrome-stable.sh
+    - name: Plant the faults
+      if: ${{ !cancelled() }}
+      run: "cat > \"$RUNNER_TEMP/faults.py\" <<'PROBE'\nimport os, subprocess, sys\nA = 'packages/browser/authoring/actions.ts'\nchrome, unit = './packages/browser/test/runner.ts', './packages/browser/authoring/runner.test.ts'\nF = {\n  'waits two frames only': (chrome, 'reloaded by itself', 'return showsContent.then(', 'return Promise.resolve().then('),\n  'waits for content without an end': (chrome, 'no text and no picture', '    setTimeout(resolve, standsSince + longest - performance.now());\\n', ''),\n  'waits a second each time': (chrome, 'waits no second again', 'setTimeout(resolve, standsSince + longest - performance.now())', 'setTimeout(resolve, longest)'),\n  'counts an event the page can hold back': (chrome, 'takes their events away', 'world.ask(arrivalsInPage, Schema.Number, [{ value: type }]', 'world.ask(arrivalsInPage, Schema.Number, [{ value: type === \"pointerdown\" ? \"mousedown\" : type }]'),\n  'looks at the top page only': (chrome, 'takes their events away', 'this.views = [contentWindow, (ownerDocument ?? reached).defaultView]', 'this.views = [contentWindow === undefined || ownerDocument ? document.defaultView : document.defaultView]'),\n  'forgets a part drawn by a style': (chrome, 'drawn by its style', 'const reached = this.bare(node).element ?? node;', 'const reached = node;'),\n  'trusts the listener only': (chrome, 'takes their events away', 'onSuccess: (after) => Effect.succeed(after > before)', 'onSuccess: (after) => (after < before ? Effect.succeed(false) : wasHeard)'),\n  'forgets the listener, in Chrome': (chrome, 'leaves as soon as', 'onFailure: () => wasHeard', 'onFailure: () => Effect.map(wasHeard, () => false)'),\n  'forgets the listener': (unit, None, 'onFailure: () => wasHeard', 'onFailure: () => Effect.map(wasHeard, () => false)'),\n  'says delivered always': (unit, None, 'return (yield* Fiber.join(arrival)) ?', 'return (yield* Fiber.join(arrival)) || true ?'),\n  'keeps an unknown press down': (unit, None, '      yield* up;\\n', '      if (yield* Fiber.join(arrival)) yield* up;\\n'),\n  'holds a press until the page counted': (unit, 'still owes its count', 'yield* Effect.timeoutOption(Fiber.join(arrival), heldFor);', 'yield* Fiber.join(arrival);'),\n  'leaves the question open': (unit, 'leaves no question open', 'const heard = yield* Effect.forkScoped(', 'const heard = yield* Effect.forkDetach('),\n}\ntext = open(A, encoding='utf8', newline='').read().replace('\\r\\n', '\\n')\ngreen = []\npart, parts = (int(n) for n in (sys.argv[1].split('/') if len(sys.argv) > 1 else '1/1'.split('/')))\ntry:\n    for name, (file, only, a, b) in list(F.items())[part - 1::parts]:\n        assert text.count(a) == 1, name\n        open(A, 'w', encoding='utf8', newline='').write(text.replace(a, b))\n        run = subprocess.run(['bun', 'test', '--timeout', '20000' if only and file == unit else '60000', file, *(['-t', only] if only else [])], capture_output=True, text=True, encoding='utf8', errors='replace')\n        said = run.stdout + run.stderr\n        failed = [line[:170] for line in said.splitlines() if line.startswith('(fail)')]\n        print('\\n  '.join([f\"FAULT {name}: {'red' if failed else 'GREEN'} {len(failed)}\", *failed[:3]]), flush=True)\n        if not failed or 'error between tests' in said: green.append(name); print(said[-3000:])\nfinally:\n    open(A, 'w', encoding='utf8', newline='').write(text)\nsys.exit(1 if green else 0)\nPROBE\nif [ \"$RUNNER_OS\" = Linux ]; then x=(xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\"); else x=(); fi\ngit checkout -q -- packages\npy=$(command -v python3 || command -v python)\n\"${x[@]}\" \"$py\" \"$RUNNER_TEMP/faults.py\" 1/1\n"
+  windows-faults:
+    name: faults windows
+    concurrency:
+      group: slot-linux-10
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        repository: ownmcp/ownmcp
+        ref: 5b330fb11846612c504424f7c4190adaeaa70841
+        persist-credentials: false
+    - name: Keep temporary files on the workspace volume
+      run: 'echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+        echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+        '
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with: *id001
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - name: Install the system packages
+      if: runner.os == 'Linux'
+      run: 'sudo apt-get update -qq
+
+        sudo apt-get install -y -qq --no-install-recommends openbox xvfb x11-utils xdotool xauth > /dev/null
+
+        '
+    - name: Name the inputs of the native packages
+      id: native
+      run: 'if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+
+        echo "sqlcipher=sqlcipher-$(bun packages/sqlcipher/build.ts key)" >> "$GITHUB_OUTPUT"
+
+        echo "icu=icu-$(bun packages/icu/build.ts key)" >> "$GITHUB_OUTPUT"
+
+        '
+    - id: sqlcipher
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with: *id002
+    - id: icu
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with: *id003
+    - name: Build or verify the native packages
+      env: *id004
+      run: 'if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+
+        if [ "$SQLCIPHER" = true ]; then bun packages/sqlcipher/build.ts verify; else bun packages/sqlcipher/build.ts build; fi
+
+        bun packages/icu/build.ts fetch
+
+        if [ "$ICU" = true ]; then bun packages/icu/build.ts verify; else bun packages/icu/build.ts build; fi
+
+        '
+    - name: Install Google Chrome Stable
+      run: bash .github/chrome-stable.sh
+    - name: Plant the faults
+      if: ${{ !cancelled() }}
+      run: "cat > \"$RUNNER_TEMP/faults.py\" <<'PROBE'\nimport os, subprocess, sys\nA = 'packages/browser/authoring/actions.ts'\nchrome, unit = './packages/browser/test/runner.ts', './packages/browser/authoring/runner.test.ts'\nF = {\n  'waits two frames only': (chrome, 'reloaded by itself', 'return showsContent.then(', 'return Promise.resolve().then('),\n  'waits for content without an end': (chrome, 'no text and no picture', '    setTimeout(resolve, standsSince + longest - performance.now());\\n', ''),\n  'waits a second each time': (chrome, 'waits no second again', 'setTimeout(resolve, standsSince + longest - performance.now())', 'setTimeout(resolve, longest)'),\n  'counts an event the page can hold back': (chrome, 'takes their events away', 'world.ask(arrivalsInPage, Schema.Number, [{ value: type }]', 'world.ask(arrivalsInPage, Schema.Number, [{ value: type === \"pointerdown\" ? \"mousedown\" : type }]'),\n  'looks at the top page only': (chrome, 'takes their events away', 'this.views = [contentWindow, (ownerDocument ?? reached).defaultView]', 'this.views = [contentWindow === undefined || ownerDocument ? document.defaultView : document.defaultView]'),\n  'forgets a part drawn by a style': (chrome, 'drawn by its style', 'const reached = this.bare(node).element ?? node;', 'const reached = node;'),\n  'trusts the listener only': (chrome, 'takes their events away', 'onSuccess: (after) => Effect.succeed(after > before)', 'onSuccess: (after) => (after < before ? Effect.succeed(false) : wasHeard)'),\n  'forgets the listener, in Chrome': (chrome, 'leaves as soon as', 'onFailure: () => wasHeard', 'onFailure: () => Effect.map(wasHeard, () => false)'),\n  'forgets the listener': (unit, None, 'onFailure: () => wasHeard', 'onFailure: () => Effect.map(wasHeard, () => false)'),\n  'says delivered always': (unit, None, 'return (yield* Fiber.join(arrival)) ?', 'return (yield* Fiber.join(arrival)) || true ?'),\n  'keeps an unknown press down': (unit, None, '      yield* up;\\n', '      if (yield* Fiber.join(arrival)) yield* up;\\n'),\n  'holds a press until the page counted': (unit, 'still owes its count', 'yield* Effect.timeoutOption(Fiber.join(arrival), heldFor);', 'yield* Fiber.join(arrival);'),\n  'leaves the question open': (unit, 'leaves no question open', 'const heard = yield* Effect.forkScoped(', 'const heard = yield* Effect.forkDetach('),\n}\ntext = open(A, encoding='utf8', newline='').read().replace('\\r\\n', '\\n')\ngreen = []\npart, parts = (int(n) for n in (sys.argv[1].split('/') if len(sys.argv) > 1 else '1/1'.split('/')))\ntry:\n    for name, (file, only, a, b) in list(F.items())[part - 1::parts]:\n        assert text.count(a) == 1, name\n        open(A, 'w', encoding='utf8', newline='').write(text.replace(a, b))\n        run = subprocess.run(['bun', 'test', '--timeout', '20000' if only and file == unit else '60000', file, *(['-t', only] if only else [])], capture_output=True, text=True, encoding='utf8', errors='replace')\n        said = run.stdout + run.stderr\n        failed = [line[:170] for line in said.splitlines() if line.startswith('(fail)')]\n        print('\\n  '.join([f\"FAULT {name}: {'red' if failed else 'GREEN'} {len(failed)}\", *failed[:3]]), flush=True)\n        if not failed or 'error between tests' in said: green.append(name); print(said[-3000:])\nfinally:\n    open(A, 'w', encoding='utf8', newline='').write(text)\nsys.exit(1 if green else 0)\nPROBE\nif [ \"$RUNNER_OS\" = Linux ]; then x=(xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\"); else x=(); fi\ngit checkout -q -- packages\npy=$(command -v python3 || command -v python)\n\"${x[@]}\" \"$py\" \"$RUNNER_TEMP/faults.py\" 1/1\n"
