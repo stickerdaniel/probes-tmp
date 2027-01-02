@@ -1,0 +1,60 @@
+B='packages/browser/authoring/body.ts'
+H='packages/browser/authoring/hops.ts'
+M='packages/browser/authoring/messages.ts'
+O='packages/browser/authoring/observation.ts'
+R='packages/browser/authoring/recorder.ts'
+S='packages/browser/authoring/streams.ts'
+P='packages/mirror/capture.ts'
+U='packages/browser/authoring/uploads.ts'
+Q='packages/browser/authoring/posted.ts'
+F = {
+  'the last piece is missing': (S, 'Buffer.concat([stream.early, ...stream.pieces])', 'Buffer.concat([stream.early, ...stream.pieces.slice(0, -1)])'),
+  'what came before the stream is missing': (S, 'Buffer.concat([stream.early, ...stream.pieces])', 'Buffer.concat(stream.pieces)'),
+  'a stream with a gap counts as whole': (S, 'return bytes?.length === size ? bytes : undefined;', 'return bytes;'),
+  'a stream stays in the memory': (S, '        drop(key);\n        return bytes?', '        return bytes?'),
+  'every reply is streamed': (R, '!hasMessages(typeOf(hop.answered)) && (hop.size ?? 0) <= replyCeiling', 'false'),
+  'no large reply is streamed': (R, '!hasMessages(typeOf(hop.answered)) && (hop.size ?? 0) <= replyCeiling', '!hasMessages(typeOf(hop.answered))'),
+  'a stream of messages is not followed from its start': (R, '!hasMessages(typeOf(hop.answered)) && (hop.size ?? 0) <= replyCeiling', '(hop.size ?? 0) <= replyCeiling'),
+  'another encoding is streamed': (H, ' && /^(?:utf-?8|us-ascii)?$/iu.test(hop.charset ?? "")', ''),
+  'pieces of another encoding are read': (B, '    const text = strict.decode(bytes);\n    return text.includes("\\0") ? undefined : text;', '    return strict.decode(bytes);'),
+  'messages of another encoding are read': (B, 'return text.includes("\\0") ? undefined : endsIn(type)?.exec(text)?.[0];', 'return endsIn(type)?.exec(text)?.[0];'),
+  'an unfinished message is kept': (B, 'endsIn(type)?.exec(text)?.[0];', 'endsIn(type) === undefined ? undefined : text;'),
+  'a running reply reads complete': (R, '{ ...held, isPart: true }', 'held'),
+  'a running reply is left out': (R, '        keepsMessages();\n', ''),
+  'the way of a body is not told': (R, 'if (streamed !== undefined) hop.streamed = true;', ''),
+  'the direction is turned': (O, 'isSent ? { sent: body } : { received: body }', 'isSent ? { received: body } : { sent: body }'),
+  'received messages teach nothing': ('packages/browser/authoring/compared.ts', 'if (!isSent && content.state === "held")', 'if (isSent && content.state === "held")'),
+  'messages are stored without a mask': (O, 'bodyOf(carried.content, undefined, false)', 'Effect.succeed<ObservedBody>(carried.content.state === "held" ? { state: "complete", text: marked(carried.content.text) } : withheld(carried.content.state))'),
+  'a lost recording keeps the text of messages': (R, 'observe.message(message, isLost)', 'observe.message(message, false)'),
+  'readable bytes are left out': (M, 'text === undefined || binary.test(text)', 'text !== ""'),
+  'control characters are kept': (M, 'text === undefined || binary.test(text)', 'text === undefined'),
+  'the time of a message is the one of its connection': (H, 'hop.at + Math.max(0, frame.timestamp - hop.began) * 1000', 'hop.at'),
+  'a message of an open connection is dropped': (H, '?? connects(event, frame.requestId, "", now);', '?? undefined;'),
+  'the address of an open connection is invented': (R, 'hop.address === "" || ', ''),
+  'a connection has no end': (H, 'if (open.get(key)?.type === socketKind) settled(event, key, { state: "absent" }, failure);', 'if (open.get(key)?.type === socketKind) open.delete(key);'),
+  'the error of a connection is dropped': (H, '/net::[A-Z\\d_]+/u.exec(broken.errorMessage)?.[0] ?? ""', '""'),
+  'a connection is a candidate': (R, 'if (hop.type !== socketKind) candidates', 'candidates'),
+  'a message without room is not counted': (H, 'if (!entries.take(ofMessage)) {\n      excluded += 1;', 'if (!entries.take(ofMessage)) {'),
+  'the size of a message is not told': (O, '...sizeOf({ size }, body), ', ''),
+  'a message is not stored with its connection': (P, 'JSON.stringify({ socket, size }), { sent, received }', 'JSON.stringify({ size }), { sent, received }'),
+  'the store drops the way of a body': (P, 'kind, size, sentSize, streamed, evidence, positions, redirectedFrom, failed, method, address, status, headers, cookies }), { sent', 'kind, size, sentSize, evidence, positions, redirectedFrom, failed, method, address, status, headers, cookies }), { sent'),
+  'the store drops the size of a sent body': (P, 'JSON.stringify({ reference, until, kind, size, sentSize, streamed', 'JSON.stringify({ reference, until, kind, size, streamed'),
+  'the content of a file is kept': (U, 'const text = filename === undefined && kindOf(type) !== undefined ? textOfBytes(asRead(content)) : undefined;', 'const text = textOfBytes(asRead(content));'),
+  'a field of an upload is not masked': (O, 'yield* bodyOf(hop.sent, sentType(hop), isRemote(hop.address));', 'hop.sent.state === "held" ? { state: "complete", text: marked(hop.sent.text) } : withheld(hop.sent.state);'),
+  'a marker beside a protected field is not seen': (O, 'hop.sent.state === "held" && hop.isForm === true && isProtectedFields(fieldsOf(writtenFields(hop.sent.text)))', 'false'),
+  'a file whose content is missing counts as empty': (U, 'formIn(bytes, type, null)', 'formIn(bytes, type, 0)'),
+  'two files get the size of both': (U, 'left === 0 || open === 1 ?', 'left === 0 || open > 0 ?'),
+  'an open size reads as none': (U, 'size: content === "" ? emptySize : content.length', 'size: content.length'),
+  'the length on the wire is not read': (H, '        onWire(event);\n', ''),
+  'a length before its request is lost': (H, '    else early.set(key, length);\n', ''),
+  'a quoted name stays escaped': (U, 'filename: unescaped(filename)', 'filename'),
+  'a form that Chrome hands over at once stays raw': (U, '    if (form === undefined) return undefined;\n', '    if (form !== "") return undefined;\n'),
+  'a form without its end is read': (U, 'before !== "" || end?.startsWith("--") !== true', 'before !== ""'),
+  'text before a missing file reads complete': (U, 'hop.sent = { ...sent, isPart: true };', 'hop.sent = { ...sent };'),
+  'a missing file reads as no body': (U, '  else if (sent.state === "absent" && left > 0) hop.sent = { state: "unsupported" };\n', ''),
+  'the size of a sent file is not told': (O, '        ...sentSizeOf(hop, sentBody),\n', ''),
+  'a body above the largest answer reads as not there': (Q, 'Effect.sync(() => keeps("tooLarge"))', 'Effect.void'),
+  'fields of an upload are names of a batch': (O, ' || hop.isForm === true || !', ' || !'),
+  'a file that is there at once teaches nothing': (R, 'if (replaced !== undefined) yield* compared.posted(replaced);', ''),
+  'a head with more parameters is read': (U, '(?:;[ \\t]*filename="([^"\\\\]*)")?[ \\t]*$/iu', '(?:;[ \\t]*filename="([^"\\\\]*)")?/iu'),
+}

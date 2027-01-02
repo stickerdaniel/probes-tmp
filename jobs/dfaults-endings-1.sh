@@ -1,0 +1,1 @@
+python3 -I "$PROBE/heads/planted.py" "$PROBE/heads/faults-endings.py" 1/2 bun test --timeout 30000 ./packages/browser/authoring/recorder.test.ts ./packages/browser/authoring/places.test.ts ./packages/mirror/capture.test.ts

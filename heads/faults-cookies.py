@@ -1,0 +1,36 @@
+C='packages/browser/authoring/cookies.ts'
+H='packages/browser/authoring/hops.ts'
+O='packages/browser/authoring/observation.ts'
+R='packages/browser/authoring/recorder.ts'
+F = {
+  'drops Set-Cookie of a reply': (C, 'const taken = linesIn(reply.headers)', 'const taken = linesIn({})'),
+  'a deletion reads set': (C, 'change: isOver ? "deleted" : "set"', 'change: "set"'),
+  'max-age is ignored': (C, '/^-?\\d+$/u.test(age)', 'false'),
+  'redirects without extra shift the chain': (C, 'before.isTold = sent.redirectHasExtraInfo !== false', 'before.isTold = true'),
+  'a dropped message shifts the chain': (C, '.answered.push(held(told));', '.answered.push(...[held(told)].filter((one) => one.length > 0));'),
+  'refused cookies read set': (C, '.filter((line) => !refused.some((one) => one.line === line))', ''),
+  'withheld again and again': (C, 'for (const one of kept) withheld.add(sameness(one));', ''),
+  'noted as told although the room was full': (C, 'for (const one of kept) withheld.add(sameness(one));', 'for (const one of told) withheld.add(sameness(one));'),
+  'a long name is read': (O, 'if (text.length > longestName)', 'if (text.length > 1e9)'),
+  'another path counts as withheld': (C, '!elsewhere.has(reason)', 'reason !== ""'),
+  'foreign tabs are heard': (R, '(scope.hears(event) ? cookies.see(event, now) : undefined)', 'cookies.see(event, now)'),
+  'unheard requests are ignored': (R, '        yield* keeps(undefined);\n', ''),
+  'value in clear': (O, 'value: marked(valueMark(marks, value))', 'value: marked(value)'),
+  'name in clear': (O, 'name: yield* inName(name, "=x")', 'name: marked(name)'),
+  'domain in clear': (O, 'domain: yield* inName(domain)', 'domain: marked(domain)'),
+  'path in clear': (O, 'path: yield* inName(path)', 'path: marked(path)'),
+  'cookies of a lost recording': (R, 'const observe = missed > 0 ? undefined : yield* established;', 'const observe = yield* established;'),
+  'dropped not counted': (R, 'hops.excluded() + cookies.dropped()', 'hops.excluded()'),
+  'no link to the redirect': (H, 'sent.redirectResponse === undefined ? undefined : before?.reference', 'undefined'),
+  'failure text unchecked': (H, 'named(errorText, /^net::[A-Z\\d_]{1,64}$/u)', 'errorText'),
+  'no reason of a failure': (O, '  ...(hop.failure === undefined ? {} : { failed: hop.failure }),\n', ''),
+  'time of writing': ('packages/mirror/capture.ts', '            inTurn(entry(at, "request",', '            inTurn(entry(0, "request",'),
+  'cookie kind unchecked': ('packages/mirror/capture.ts', '            inTurn(entry(at, "cookie", JSON.stringify({ by, change, request, name,', '            inTurn(entry(at, "cookie", JSON.stringify({ by, change, name,'),
+  'the end is the start': (H, 'hop.at + Math.max(0, now - hop.began) * 1000', 'hop.at'),
+  'a redirect has no end': (H, 'settled(event, key, { state: declaresBody', 'settled({ ...event, params: {} }, key, { state: declaresBody'),
+  'any text is a kind': (O, '/^[A-Za-z]{1,32}$/u.test(hop.type)', 'true'),
+  'text of another encoding is read': ('packages/browser/authoring/body.ts', 'text.includes("\\0") ? undefined : text', 'text'),
+  'each size is told': (O, 'size !== undefined && (state === "unsupported" || state === "overLimit")', 'size !== undefined'),
+  'the size of a large reply is missing': (O, ' || state === "overLimit")', ')'),
+  'the size is not stored': ('packages/mirror/capture.ts', 'reference, until, kind, size, evidence', 'reference, until, kind, evidence'),
+}

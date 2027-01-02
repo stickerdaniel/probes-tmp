@@ -16,12 +16,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {"name": "dfresh-static", "os": "ubuntu-latest", "sha": "0546821abd05454f29ca6945c10aaf85e4f37f03", "native": false}
-          - {"name": "dfresh-linux", "os": "ubuntu-latest", "sha": "0546821abd05454f29ca6945c10aaf85e4f37f03", "native": true}
-          - {"name": "dfresh-windows", "os": "windows-latest", "sha": "0546821abd05454f29ca6945c10aaf85e4f37f03", "native": true}
+          - {"name": "dfaults-cookies-1", "os": "ubuntu-latest", "sha": "dd2ed9cc5be58be02f6a80ebc604795674bc089e", "native": true}
+          - {"name": "dfaults-cookies-2", "os": "ubuntu-latest", "sha": "dd2ed9cc5be58be02f6a80ebc604795674bc089e", "native": true}
+          - {"name": "dfaults-headers-1", "os": "ubuntu-latest", "sha": "2b2c4c66f81de2612f964e8a9c2b5da0848e5435", "native": true}
+          - {"name": "dfaults-headers-2", "os": "ubuntu-latest", "sha": "2b2c4c66f81de2612f964e8a9c2b5da0848e5435", "native": true}
+          - {"name": "dfaults-endings-1", "os": "ubuntu-latest", "sha": "9219434828d6fab95b07e0a3164e8bf974d9d460", "native": true}
+          - {"name": "dfaults-endings-2", "os": "ubuntu-latest", "sha": "9219434828d6fab95b07e0a3164e8bf974d9d460", "native": true}
+          - {"name": "dfaults-outlines-1", "os": "ubuntu-latest", "sha": "1979c69fc69f1e9815fd91fd4ab5ae54a6aef349", "native": true}
+          - {"name": "dfaults-outlines-2", "os": "ubuntu-latest", "sha": "1979c69fc69f1e9815fd91fd4ab5ae54a6aef349", "native": true}
+          - {"name": "dstatic-headers", "os": "ubuntu-latest", "sha": "2b2c4c66f81de2612f964e8a9c2b5da0848e5435", "native": true}
+          - {"name": "dstatic-outlines", "os": "ubuntu-latest", "sha": "1979c69fc69f1e9815fd91fd4ab5ae54a6aef349", "native": true}
     name: ${{ matrix.name }} ${{ matrix.os }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[9,1,2,3,4,6,7,8,9,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[7,8,10,11,13,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
