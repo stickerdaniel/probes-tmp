@@ -1,9 +1,9 @@
-name: a2-ends-win
+name: a2-steady
 on:
   push:
-    branches: [probe/ownmcp-a2-ends-win]
+    branches: [probe/ownmcp-a2-steady]
 concurrency:
-  group: probe/ownmcp-a2-ends-win
+  group: probe/ownmcp-a2-steady
   cancel-in-progress: true
 permissions:
   contents: read
@@ -16,10 +16,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: ends windows, os: windows-latest, ref: 6e820a9c284aae236833c545a2a7db163e7de9ce, run: "failed=0; for turn in $(seq 12); do bun test --timeout 60000 ./apps/engine/src/events/commits.test.ts -t 'keeps the change and still ends' || failed=$((failed + 1)); done; echo red $failed of 12; test $failed -eq 0" }
+          - { name: steady windows, os: windows-latest, ref: 52e15cbd49f22d7d3e56c78c56c03f9f6051c28c, run: "bun run test ./apps/engine/src/bridge ./apps/engine/src/events && failed=0; for turn in $(seq 8); do bun test --timeout 60000 ./apps/engine/src/events/commits.test.ts -t 'keeps the change and still ends' || failed=$((failed + 1)); done; echo red $failed of 8; test $failed -eq 0" }
+          - { name: steady linux, os: ubuntu-latest, ref: 52e15cbd49f22d7d3e56c78c56c03f9f6051c28c, run: "bun run test ./apps/engine/src/bridge ./apps/engine/src/events" }
+          - { name: steady macos, os: macos-latest, ref: 52e15cbd49f22d7d3e56c78c56c03f9f6051c28c, run: "bun run test ./apps/engine/src/bridge ./apps/engine/src/events" }
     name: ${{ matrix.name }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[10,7,10,4,5,7,9,10,12,13,14,1,3,4,5,7,8,9,10,11,12,13,14,15,16,1,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[4,10,1,4,7,10,14,1,3,4,5,7,9,10,11,12,13,14,15,16,1,3,4,5,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
