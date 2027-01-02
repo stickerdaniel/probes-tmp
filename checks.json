@@ -1,0 +1,5 @@
+[
+  "python3 ../probe/suites/plant.py ../probe/faults.py 1/3 'cd apps/desktop && bunx playwright install --with-deps webkit >/dev/null && bunx playwright test several-accounts stores --project webkit --reporter line'",
+  "python3 ../probe/suites/plant.py ../probe/faults.py 2/3 'cd apps/desktop && bunx playwright install --with-deps webkit >/dev/null && bunx playwright test several-accounts stores --project webkit --reporter line'",
+  "python3 ../probe/suites/plant.py ../probe/faults.py 3/3 'cd apps/desktop && bunx playwright install --with-deps webkit >/dev/null && bunx playwright test several-accounts stores --project webkit --reporter line'"
+]
