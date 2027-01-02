@@ -1,0 +1,75 @@
+name: ownmcp a2 count lockwin
+'on':
+  push:
+    branches:
+    - probe/ownmcp-a2-count-lockwin
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  BUN_PIN: 1.5.0
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+defaults:
+  run:
+    shell: bash
+jobs:
+  lock:
+    name: lock lockwin
+    concurrency:
+      group: slot-linux-5
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: '0'
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        repository: ownmcp/ownmcp
+        ref: 3219a9b3220f50787570f28c695aa475ee7b7782
+        persist-credentials: false
+    - name: Require the lockfile and an exact Bun pin
+      run: "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: ${{ env.BUN_PIN }}
+    - name: Compare the installed Bun with the pin
+      run: "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+    - name: Install the pinned Rust toolchain
+      run: bun scripts/rust-toolchain.ts
+    - id: bun-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ~/.bun/install/cache
+        key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}
+        restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-
+    - id: cargo-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: '~/.cargo/registry/index
+
+          ~/.cargo/registry/cache
+
+          ~/.cargo/git/db
+
+          '
+        key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/rust-toolchain.toml', 'apps/desktop/Cargo.lock') }}
+        restore-keys: cargo-${{ runner.os }}-${{ runner.arch }}-
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - name: Build the engine for the shell
+      run: bun run build:engine
+      id: ready
+    - name: Measure life
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      run: "cat > apps/engine/test/zz-life.ts <<'PROBE'\nimport fs from \"node:fs\";\nimport os from \"node:os\";\nimport path from \"node:path\";\nimport { Effect } from \"effect\";\nimport { processTable } from \"@ownmcp.dev/browser/processes\";\n\nconst windows = process.platform === \"win32\";\nconst folder = fs.mkdtempSync(path.join(os.tmpdir(), \"ownmcp-life-\"));\nconst dist = path.join(process.cwd(), \"apps/engine/dist\");\nfor (const name of fs.readdirSync(dist)) fs.cpSync(path.join(dist, name), path.join(folder, name), { recursive: true });\nconst engine = path.join(folder, windows ? \"ownmcp-engine.exe\" : \"ownmcp-engine\");\nconst table = () => Effect.runPromise(processTable());\nlet isRed = false;\nfor (const round of [1, 2, 3]) {\n  const daemon = Bun.spawn([engine, \"daemon\"], { stdin: \"ignore\", stdout: \"ignore\", stderr: \"pipe\" });\n  const reader = daemon.stderr.pipeThrough(new TextDecoderStream()).getReader();\n  let log = \"\";\n  while (!log.includes(\"listening on\")) {\n    const { value, done } = await reader.read();\n    if (done) throw new Error(`The engine ended: ${log}`);\n    log += value;\n  }\n  const before = (await table()).filter(({ parent }) => parent === daemon.pid).length;\n  const setup = Bun.spawnSync([engine, \"cli\", \"client\", \"setup\", \"--json\"]);\n  const helpers = (await table()).filter(({ parent, name }) => parent === daemon.pid && (name === undefined || name.startsWith(\"ownmcp-engine\"))).map(({ pid }) => pid);\n  const killed = performance.now();\n  if (windows) Bun.spawnSync([\"taskkill.exe\", \"/F\", \"/PID\", String(daemon.pid)]);\n  else daemon.kill(\"SIGKILL\");\n  await daemon.exited;\n  let left = helpers;\n  while (left.length > 0 && performance.now() - killed < 10_000) left = (await table()).filter(({ pid, zombie }) => helpers.includes(pid) && !zombie).map(({ pid }) => pid);\n  const after = Math.round(performance.now() - killed);\n  let replaced = \"replaced\";\n  try {\n    fs.renameSync(engine, `${engine}.old`);\n    fs.rmSync(`${engine}.old`);\n    fs.cpSync(path.join(dist, path.basename(engine)), engine);\n  } catch (error) {\n    replaced = String(error);\n  }\n  console.log(`LIFE round ${round}: children before the clients are read ${before}, setup exit ${setup.exitCode}, helpers ${JSON.stringify(helpers)}, left ${JSON.stringify(left)} ${after} ms after the kill, engine file ${replaced}`);\n  for (const pid of left) process.kill(pid, \"SIGKILL\");\n  if (left.length > 0) await Bun.sleep(2000);\n  isRed ||= helpers.length !== 1 || left.length > 0 || replaced !== \"replaced\";\n  if (!fs.existsSync(engine)) fs.cpSync(path.join(dist, path.basename(engine)), engine);\n}\nprocess.exit(isRed ? 1 : 0);\nPROBE\nbun apps/engine/test/zz-life.ts\n"
+    - name: Measure open.test
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      run: "cat > apps/engine/test/zz-open.test.ts <<'PROBE'\nimport { test } from \"bun:test\";\nimport path from \"node:path\";\nimport { Database } from \"bun:sqlite\";\nimport { Effect, Result } from \"effect\";\nimport { bytesOf, configuratorIn, connectIn, definition, destinationIn, outcomeOf, prepareDirectory, reconcileIn, type Root, rootIn, undoIn } from \"./configurator-fixture.ts\";\nimport { journalIn } from \"../src/clients/layer.ts\";\n\nconst cutAt = async (where: Root, point: string) => {\n  const child = Bun.spawn([process.execPath, path.join(import.meta.dir, \"configurator-cut.ts\"), JSON.stringify({ root: where.root, moved: where.moved, client: \"grok-terminal\", kind: \"undo\", point })], { stdout: \"pipe\", stderr: \"pipe\" });\n  await child.exited;\n};\nconst claims = (where: Root) => {\n  const db = new Database(journalIn(where.data), { readonly: true });\n  const found = db.query(\"SELECT o.phase, o.outcome FROM claim c JOIN operation o ON o.id = c.operation\").all();\n  db.close();\n  return JSON.stringify(found);\n};\nconst say = (o: any) => (o.ok ? `${o.ok.state}${o.ok.observed ? ` ${o.ok.observed}` : \"\"}` : o.error._tag);\nfor (const point of [\"undo:intent\", \"undo:moved\", \"undo:removed\", \"undo:verified\"])\n  test(point, async () => {\n    const prepared = async () => {\n      const where = rootIn(\"zz\");\n      prepareDirectory(where, definition(\"grok-terminal\"));\n      await connectIn(where, \"grok-terminal\");\n      await cutAt(where, point);\n      return where;\n    };\n    const entry = (where: Root) => `entry ${bytesOf(destinationIn(where, definition(\"grok-terminal\"))) === undefined ? \"gone\" : \"there\"}`;\n    const short = await prepared();\n    await reconcileIn(short);\n    console.log(`${point} | start that ends at once: claims ${claims(short)}, ${entry(short)}, next process undo ${say(await undoIn(short, \"grok-terminal\"))}`);\n    await Effect.runPromise(Effect.scoped(Effect.gen(function* () {\n      const c = yield* configuratorIn(short);\n      const began = performance.now();\n      yield* c.reconcile;\n      while (claims(short) !== \"[]\" && performance.now() - began < 5000) yield* Effect.sleep(1);\n      console.log(`${point} | second start that stays open: claims ${claims(short)} after ${Math.round(performance.now() - began)} ms, ${entry(short)}`);\n    })));\n    console.log(`${point} | then undo ${say(await undoIn(short, \"grok-terminal\"))}`);\n    const click = await prepared();\n    await Effect.runPromise(Effect.scoped(Effect.gen(function* () {\n      const c = yield* configuratorIn(click);\n      yield* c.reconcile;\n      const first = outcomeOf(yield* Effect.result(c.undo({ client: definition(\"grok-terminal\") })));\n      const second = outcomeOf(yield* Effect.result(c.undo({ client: definition(\"grok-terminal\") })));\n      console.log(`${point} | click right after the start: ${say(first)}, then ${say(second)}, ${entry(click)}`);\n    })));\n  });\nPROBE\nbun test --timeout 60000 ./apps/engine/test/zz-open.test.ts\n"
+    - name: Measure lock
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      run: "cat > apps/engine/test/zz-lock.ts <<'PROBE'\nimport fs from \"node:fs\";\nimport os from \"node:os\";\nimport path from \"node:path\";\nimport { Database } from \"bun:sqlite\";\nimport { Effect } from \"effect\";\nimport type { Point } from \"../src/clients/configurator.ts\";\nimport { journalIn } from \"../src/clients/layer.ts\";\nimport { connectIn, definition, destinationIn, type Root, undoIn } from \"./configurator-fixture.ts\";\n\nconst windows = process.platform === \"win32\";\nconst home = os.homedir();\nconst exe = (name: string) => path.join(process.cwd(), \"apps/engine/dist\", windows ? `${name}.exe` : name);\nconst local = process.env[\"LOCALAPPDATA\"] ?? \"\";\nconst data = windows ? path.join(local, \"dev.ownmcp.desktop\") : process.platform === \"darwin\" ? path.join(home, \"Library/Application Support/dev.ownmcp.desktop\") : path.join(home, \".local/share/dev.ownmcp.desktop\");\nconst where: Root = { root: home, moved: {}, data, surroundings: { roots: { home, localAppData: local, appData: process.env[\"APPDATA\"] ?? \"\", programFiles: process.env[\"ProgramFiles\"] ?? \"\", ...(windows ? {} : { root: \"/\" }) }, loginPath: [], variables: {} }, command: exe(\"ownmcp-stdio\") };\nconst [, , mode, point] = process.argv;\nif (mode === \"cut\") {\n  await undoIn(where, \"grok-terminal\", { reached: (at: Point) => (at === point ? Effect.sync(() => process.kill(process.pid, \"SIGKILL\")) : Effect.void) });\n  process.exit(3);\n}\nconst file = destinationIn(where, definition(\"grok-terminal\"));\nconst entry = () => (fs.existsSync(file) ? \"there\" : \"gone\");\nconst claims = () => {\n  const db = new Database(journalIn(data), { readonly: true });\n  try {\n    return db.query(\"SELECT o.phase, o.outcome FROM claim c JOIN operation o ON o.id = c.operation\").all().map((row) => JSON.stringify(row)).join();\n  } finally {\n    db.close();\n  }\n};\nconst start = async () => {\n  const daemon = Bun.spawn([exe(\"ownmcp-engine\"), \"daemon\"], { stdin: \"ignore\", stdout: \"ignore\", stderr: \"pipe\" });\n  const reader = daemon.stderr.pipeThrough(new TextDecoderStream()).getReader();\n  let log = \"\";\n  while (!log.includes(\"listening on\")) {\n    const { value, done } = await reader.read();\n    if (done) throw new Error(log);\n    log += value;\n  }\n  return { at: performance.now(), kill: async () => { daemon.kill(\"SIGKILL\"); await daemon.exited; } };\n};\nconst undo = () => Bun.spawnSync([exe(\"ownmcp-engine\"), \"cli\", \"client\", \"undo\", \"--client\", \"grok-terminal\", \"--json\"]).stdout.toString().trim().slice(0, 160);\nawait (await start()).kill();\nfs.mkdirSync(path.dirname(file), { recursive: true });\nlet isRed = false;\nfor (const at of [\"undo:intent\", \"undo:moved\", \"undo:removed\", \"undo:verified\"]) {\n  fs.rmSync(file, { force: true });\n  const connected = await connectIn(where, \"grok-terminal\");\n  Bun.spawnSync([process.execPath, import.meta.path, \"cut\", at]);\n  const cut = `${claims()}, entry ${entry()}`;\n  const engine = await start();\n  let after: number | undefined;\n  while (after === undefined && performance.now() - engine.at < 10_000) {\n    if (claims() === \"\") after = Math.round(performance.now() - engine.at);\n    else await Bun.sleep(1);\n  }\n  isRed ||= after === undefined;\n  console.log(`LOCK ${at}: connect ${JSON.stringify(connected).slice(0, 40)}, after the cut ${cut} | engine started: open until ${after ?? \"never\"} ms after it listens, entry ${entry()}, left ${JSON.stringify(fs.readdirSync(path.dirname(file)))} | click ${undo()}`);\n  await engine.kill();\n}\nprocess.exit(isRed ? 1 : 0);\nPROBE\nbun apps/engine/test/zz-lock.ts\n"
