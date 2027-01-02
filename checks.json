@@ -1,0 +1,6 @@
+[
+  "time bash .github/chrome-stable.sh && cd \"/c/Program Files/Google/Chrome/Application\" && ls -l */*.dll && cd - && time cat \"/c/Program Files/Google/Chrome/Application\"/*/chrome.dll > /dev/null && bun packages/browser/test/first-start.ts",
+  "time bash .github/chrome-stable.sh && cd \"/c/Program Files/Google/Chrome/Application\" && ls -l */*.dll && cd - && time bun -e \"for (const name of new Bun.Glob(\\\"*/chrome.dll\\\").scanSync(\\\"C:/Program Files/Google/Chrome/Application\\\")) console.log(name, (await Bun.file(\\\"C:/Program Files/Google/Chrome/Application/\\\" + name).arrayBuffer()).byteLength)\" && bun packages/browser/test/first-start.ts",
+  "time bash .github/chrome-stable.sh && cd \"/c/Program Files/Google/Chrome/Application\" && ls -l */*.dll && cd - && time bun -e \"for (const name of new Bun.Glob(\\\"*/chrome.dll\\\").scanSync(\\\"C:/Program Files/Google/Chrome/Application\\\")) console.log(name, (await Bun.file(\\\"C:/Program Files/Google/Chrome/Application/\\\" + name).arrayBuffer()).byteLength)\" && bun packages/browser/test/first-start.ts # 2",
+  "time bash .github/chrome-stable.sh && cd \"/c/Program Files/Google/Chrome/Application\" && ls -l */*.dll && cd - && bun packages/browser/test/first-start.ts read"
+]
