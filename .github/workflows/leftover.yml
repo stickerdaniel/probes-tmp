@@ -1,0 +1,149 @@
+name: ownmcp a2 leftover
+'on':
+  push:
+    branches:
+    - probe/ownmcp-a2-leftover
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  pr:
+    name: leftover pr
+    concurrency:
+      group: slot-linux-13
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 110
+    env:
+      BUN_PIN: 1.5.0
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: '0'
+      GIT_HTTP_LOW_SPEED_LIMIT: 1000
+      GIT_HTTP_LOW_SPEED_TIME: 30
+      BUNDLES: nsis
+      TRIPLE: x86_64-pc-windows-msvc
+      BUN_ZIP: bun-windows-x64
+      BUN_SHA256: a0d14cdac6a3b97cb232fa0786fd371f2634241067e3e6b7f0ed73dcb3054511
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        repository: ownmcp/ownmcp
+        ref: de9b702faf86c98ce50857f3f22b4125868ab670
+        persist-credentials: false
+    - name: Require the lockfile and an exact Bun pin
+      run: "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+    - name: Download the pinned Bun and check its SHA-256
+      run: "zip=\"$RUNNER_TEMP/$BUN_ZIP.zip\"\ncurl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 300 -o \"$zip\" \"https://github.com/oven-sh/bun/releases/download/bun-v$BUN_PIN/$BUN_ZIP.zip\"\ndigest=$(openssl dgst -sha256 -r < \"$zip\" | cut -d ' ' -f 1)\nif [ \"$digest\" != \"$BUN_SHA256\" ]; then\n  echo \"::error file=.github/workflows/release.yml::$BUN_ZIP.zip of Bun $BUN_PIN has SHA-256 $digest, and this job requires $BUN_SHA256.\"\n  exit 1\nfi\nif [ \"$RUNNER_OS\" = Windows ]; then 7z x -bso0 -o\"$RUNNER_TEMP\" \"$zip\"; else unzip -q \"$zip\" -d \"$RUNNER_TEMP\"; fi\necho \"$RUNNER_TEMP/$BUN_ZIP\" >> \"$GITHUB_PATH\"\n"
+    - name: Compare the installed Bun with the pin
+      run: "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: positive-Windows
+        path: apps/desktop/target/release/bundle
+        run-id: 53300417030
+        github-token: ${{ github.token }}
+    - name: Find the setup
+      run: "find apps/desktop/target/release/bundle -type f\nif [ ! -d apps/desktop/target/release/bundle/nsis ]; then\n  mkdir -p apps/desktop/target/release/bundle/nsis\n  mv apps/desktop/target/release/bundle/*-setup.exe apps/desktop/target/release/bundle/nsis/\nfi\n"
+    - name: Show the version of WebView2
+      shell: pwsh
+      run: Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application' -Directory | ForEach-Object { 'PROBE WebView2 folder ' + $_.Name }
+    - name: Repeat the failing update
+      timeout-minutes: 47
+      run: "cat > patch.py <<'PROBE'\nimport pathlib\nfolder = pathlib.Path('apps/engine/test')\ndef swap(text, old, new):\n    assert text.count(old) == 1, (text.count(old), old)\n    return text.replace(old, new)\ntargets = (folder / 'installed-targets.ts').read_text()\nstart = targets.index('  if (process.platform === \"win32\") {\\n    await until(', targets.index('export const launch'))\nend = targets.index('  const child = Bun.spawn([target.shell]', start)\ntargets = targets[:start] + '  await freeOfBrowsers(target.shell);\\n' + targets[end:] + (pathlib.Path('zz-watch.ts')).read_text()\ntargets = 'import { windowsListing } from \"../../../packages/browser/processes.ts\";\\n' + targets\n(folder / 'installed-targets.ts').write_text(targets)\ntests = (folder / 'installed.ts').read_text()\ntests = tests[:tests.index('await script(async () => {')]\ncase = tests.index('const failedUpdateCase'); stop = '  for (const pid of started) await stopPid(pid);\\n'\nat = tests.index(stop, case)\ntests = tests[:at] + '  console.log(`PROBE ${clock()} the test ends ${started.join(\" \")}, browsers ${shapes(browsersNow())}`);\\n' + tests[at:]\ntests = 'import { browsersNow, clock, shapes } from \"./installed-targets.ts\";\\n' + tests + pathlib.Path('zz-main.ts').read_text()\n(folder / 'zz-loop.ts').write_text(tests)\nPROBE\ncat > zz-watch.ts <<'PROBE'\n\nexport const clock = () => new Date().toISOString().slice(11, 23);\nexport const browsersNow = () => windowsListing().filter(({ name }) => name === \"msedgewebview2.exe\");\ntype Entry = ReturnType<typeof windowsListing>[number];\nconst age = (created: string) => Date.now() - Number((BigInt(created) - 116444736000000000n) / 10000n);\nexport const shapes = (entries: ReadonlyArray<Entry>) => {\n  const all = new Map(windowsListing().map((entry) => [entry.pid, entry]));\n  return `[${entries.map(({ pid, parent, line, created }) => {\n    const by = all.get(parent);\n    const lives = by !== undefined && BigInt(by.created) <= BigInt(created);\n    return `${/--type=(\\S+)/.exec(line ?? \"\")?.[1] ?? (line === undefined ? \"unreadable\" : \"browser\")} ${pid} age ${age(created)} ms, parent ${parent} ${lives ? `${by.name} lives` : \"gone\"}`;\n  }).join(\"; \")}]`;\n};\nexport const totals = { waits: 0, slow: 0, left: 0 };\nconst freeOfBrowsers = async (shell: string) => {\n  const from = Date.now();\n  const mine = () => browsersNow().filter(({ line }) => line?.includes(\"dev.ownmcp.desktop\"));\n  const gone = async (ms: number) => {\n    for (; Date.now() - from < ms; await Bun.sleep(50)) if (mine().length === 0) return true;\n    return false;\n  };\n  totals.waits += 1;\n  const shown = () => `${shapes(browsersNow())}, apps [${windowsListing().filter(({ name }) => name?.startsWith(\"ownmcp\")).map(({ pid, name, parent, created }) => `${name} ${pid} age ${age(created)} ms, parent ${parent}`).join(\"; \")}]`;\n  if (await gone(3_000)) return;\n  totals.slow += 1;\n  console.log(`PROBE ${clock()} LEFT after 3 s ${shown()}`);\n  for (const ms of [20_000, 60_000, 120_000]) {\n    if (await gone(ms)) return console.log(`PROBE ${clock()} gone after ${Date.now() - from} ms`);\n    console.log(`PROBE ${clock()} LEFT after ${ms / 1000} s ${shown()}`);\n  }\n  totals.left += 1;\n  const child = Bun.spawn([shell], { stdin: \"ignore\", stdout: \"ignore\", stderr: \"pipe\" });\n  const seen = { lines: \"\" };\n  void (async () => { for await (const chunk of child.stderr.pipeThrough(new TextDecoderStream())) seen.lines += chunk; })();\n  const begun = Date.now();\n  while (!seen.lines.includes(\"started\") && child.exitCode === null && Date.now() - begun < 90_000) await Bun.sleep(20);\n  console.log(`PROBE ${clock()} NEXT APP ${child.pid} ${seen.lines.includes(\"started\") ? \"started\" : \"did not start\"} after ${Date.now() - begun} ms, exit ${child.exitCode}, said ${JSON.stringify(seen.lines)}, ${shown()}`);\n  child.kill(\"SIGKILL\");\n  await child.exited;\n  for (const { pid } of mine()) try { process.kill(pid, \"SIGKILL\"); } catch {}\n  await Bun.sleep(1_000);\n  console.log(`PROBE ${clock()} after the clean-up ${shown()}`);\n};\nPROBE\ncat > zz-main.ts <<'PROBE'\nimport { totals } from \"./installed-targets.ts\";\nawait script(async () => {\n  const factory = targets[process.platform];\n  if (factory === undefined) throw new Error(\"No target.\");\n  const target = await factory(path.resolve(process.argv[2] ?? \"\"));\n  onFinish(async () => { await target.remove(); });\n  const installed = await target.install();\n  if (installed.exitCode !== 0) throw new Error(`The install failed: ${shown(installed)}`);\n  const setup = target.setup;\n  if (setup === undefined) throw new Error(\"No setup.\");\n  const until = Date.now() + Number(process.argv[3]) * 60_000;\n  let round = 0;\n  while (Date.now() < until) {\n    round += 1;\n    console.log(`PROBE ${clock()} round ${round}`);\n    await failedUpdateCase(target, setup, \"a file that nobody may rename\", () => readersOf(target.stdio, \"Read\"));\n  }\n  console.log(`PROBE total: ${round} rounds, ${totals.waits} waits, ${totals.slow} over 3 s, ${totals.left} over 120 s`);\n});\nPROBE\ncat > apps/engine/test/zz-webviews.ts <<'PROBE'\nimport { dlopen, FFIType, ptr } from \"bun:ffi\";\nimport { windowsListing } from \"../../../packages/browser/processes.ts\";\n\nconst { OpenProcess, GetExitCodeProcess } = dlopen(\"kernel32.dll\", {\n  OpenProcess: { args: [FFIType.u32, FFIType.i32, FFIType.u32], returns: FFIType.ptr },\n  GetExitCodeProcess: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },\n}).symbols;\ntype Seen = { readonly what: string; readonly handle: ReturnType<typeof OpenProcess> };\nconst known = new Map<string, Seen>();\nconst at = () => new Date().toISOString().slice(11, 23);\nwhile (true) {\n  const now = new Map(windowsListing().map((entry) => [`${entry.pid}/${entry.created}`, entry]));\n  for (const [key, { handle, what }] of known)\n    if (!now.has(key) || (() => { const code = new Uint32Array(1); GetExitCodeProcess(handle, ptr(code)); return code[0] !== 259; })()) {\n      const code = new Uint32Array(1);\n      if (handle) GetExitCodeProcess(handle, ptr(code));\n      console.log(`WATCH ${at()} ended ${key.split(\"/\")[0]} exit ${handle ? code[0] : \"unknown\"} ${what}`);\n      known.delete(key);\n      now.delete(key);\n    }\n  for (const [key, { pid, name, parent, line }] of now) {\n    const isBrowser = name === \"msedgewebview2.exe\" && line !== undefined && !line.includes(\"--type=\") && line.includes(\"dev.ownmcp.desktop\");\n    if (known.has(key) || !(isBrowser || name === \"ownmcp-desktop.exe\" || name === \"ownmcp.exe\")) continue;\n    const handle = OpenProcess(0x1000, 0, pid);\n    const code = Uint32Array.of(0);\n    if (!handle || (GetExitCodeProcess(handle, ptr(code)), code[0] !== 259)) continue;\n    const what = isBrowser ? `browser of ${parent}` : `app of ${parent} ${line?.replace(/^\"[^\"]*\"|^\\S+/, \"\").slice(0, 60)}`;\n    known.set(key, { what, handle });\n    console.log(`WATCH ${at()} began ${pid} ${what}`);\n  }\n  await Bun.sleep(25);\n}\nPROBE\nPYTHONUTF8=1 python patch.py\nbun apps/engine/test/zz-webviews.ts &\nwatcher=$!\ncode=0\nbun apps/engine/test/zz-loop.ts apps/desktop/target/release/bundle 35 || code=$?\nkill $watcher\nexit $code\n"
+  main:
+    name: leftover main
+    concurrency:
+      group: slot-linux-14
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 110
+    env:
+      BUN_PIN: 1.5.0
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: '0'
+      GIT_HTTP_LOW_SPEED_LIMIT: 1000
+      GIT_HTTP_LOW_SPEED_TIME: 30
+      BUNDLES: nsis
+      TRIPLE: x86_64-pc-windows-msvc
+      BUN_ZIP: bun-windows-x64
+      BUN_SHA256: a0d14cdac6a3b97cb232fa0786fd371f2634241067e3e6b7f0ed73dcb3054511
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        repository: ownmcp/ownmcp
+        ref: f95eb39a851647c01f67f6b3152ce24a75a607d5
+        persist-credentials: false
+    - name: Require the lockfile and an exact Bun pin
+      run: "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+    - name: Download the pinned Bun and check its SHA-256
+      run: "zip=\"$RUNNER_TEMP/$BUN_ZIP.zip\"\ncurl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 300 -o \"$zip\" \"https://github.com/oven-sh/bun/releases/download/bun-v$BUN_PIN/$BUN_ZIP.zip\"\ndigest=$(openssl dgst -sha256 -r < \"$zip\" | cut -d ' ' -f 1)\nif [ \"$digest\" != \"$BUN_SHA256\" ]; then\n  echo \"::error file=.github/workflows/release.yml::$BUN_ZIP.zip of Bun $BUN_PIN has SHA-256 $digest, and this job requires $BUN_SHA256.\"\n  exit 1\nfi\nif [ \"$RUNNER_OS\" = Windows ]; then 7z x -bso0 -o\"$RUNNER_TEMP\" \"$zip\"; else unzip -q \"$zip\" -d \"$RUNNER_TEMP\"; fi\necho \"$RUNNER_TEMP/$BUN_ZIP\" >> \"$GITHUB_PATH\"\n"
+    - name: Compare the installed Bun with the pin
+      run: "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+    - name: Install the pinned Rust toolchain
+      run: bun scripts/rust-toolchain.ts
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - name: Install the pinned NSIS 3.13 and hand it to the bundler through NSIS_PATH
+      if: runner.os == 'Windows'
+      run: 'nsis=$(bun scripts/release/nsis.ts install "$RUNNER_TEMP")
+
+        echo "NSIS_PATH=$nsis" >> "$GITHUB_ENV"
+
+        '
+    - name: Build the SQLCipher addon twice and keep the matching build
+      run: 'if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+
+        ${IN_IMAGE:-} bun packages/sqlcipher/build.ts build --repeat
+
+        '
+    - name: Fetch the ICU4C 79.1 assets, check them and build the ICU library twice
+      run: '${IN_IMAGE:-} bun packages/icu/build.ts fetch
+
+        ${IN_IMAGE:-} bun packages/icu/build.ts build --repeat
+
+        '
+    - name: Compare the addon digest with the carrier selection
+      run: bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json
+    - name: Compare the ICU library and data digests with the ICU selection
+      run: bun packages/mirror/selection.ts check-unicode packages/icu/build/*-*/build-record.json
+    - name: Build the engine with the build ID of this run
+      env:
+        OWNMCP_BUILD_ID: run-${{ github.run_id }}.attempt-${{ github.run_attempt }}.${{ env.TRIPLE }}
+      run: 'echo "Build ID: $OWNMCP_BUILD_ID" | tee -a "$GITHUB_STEP_SUMMARY"
+
+        bun run build:engine
+
+        '
+    - name: Place the engine as the shell's sidecar
+      run: "triple=$(cd apps/desktop && rustc -vV | sed -n 's/^host: //p')\nif [ \"$triple\" != \"$TRIPLE\" ]; then\n  echo \"::error::The Rust host is $triple, and this job builds for $TRIPLE.\"\n  exit 1\nfi\nsuffix=$([ \"$RUNNER_OS\" = Windows ] && echo .exe || true)\nmkdir -p apps/desktop/src-tauri/binaries\ncp \"apps/engine/dist/ownmcp-engine$suffix\" \"apps/desktop/src-tauri/binaries/ownmcp-engine-$triple$suffix\"\n"
+    - name: Stage the addon, the ICU library and the ICU data as members of the positive package
+      run: "case \"$RUNNER_OS\" in\n  macOS)\n    member=Contents/Frameworks/ownmcp-sqlcipher.node\n    library=libownmcp-icu.dylib\n    icu_library=Contents/Frameworks/libownmcp-icu.dylib\n    icu_data=Contents/Resources/icudt79l.dat\n    overlay='{\"bundle\":{\"macOS\":{\"files\":{\"Frameworks/ownmcp-sqlcipher.node\":\"native/ownmcp-sqlcipher.node\",\"Frameworks/libownmcp-icu.dylib\":\"native/libownmcp-icu.dylib\",\"Resources/icudt79l.dat\":\"native/icudt79l.dat\",\"MacOS/ownmcp\":\"native/ownmcp\",\"MacOS/ownmcp-stdio\":\"native/ownmcp-stdio\",\"MacOS/ownmcp-native-host\":\"native/ownmcp-native-host\"}}}}' ;;\n  Windows)\n    member=ownmcp-new/ownmcp-sqlcipher.node\n    library=ownmcp-icu.dll\n    icu_library=ownmcp-new/ownmcp-icu.dll\n    icu_data=ownmcp-new/icudt79l.dat\n    overlay='{\"bundle\":{\"resources\":{\"native/ownmcp-sqlcipher.node\":\"ownmcp-sqlcipher.node\",\"native/ownmcp-icu.dll\":\"ownmcp-icu.dll\",\"native/icudt79l.dat\":\"icudt79l.dat\",\"native/ownmcp.exe\":\"ownmcp.exe\",\"native/ownmcp-stdio.exe\":\"ownmcp-stdio.exe\",\"native/ownmcp-native-host.exe\":\"ownmcp-native-host.exe\"}}}' ;;\n  Linux)\n    member=usr/lib/ownmcp/ownmcp-sqlcipher.node\n    library=libownmcp-icu.so\n    icu_library=usr/lib/ownmcp/libownmcp-icu.so\n    icu_data=usr/lib/ownmcp/icudt79l.dat\n    overlay='{\"bundle\":{\"linux\":{\"deb\":{\"files\":{\"/usr/lib/ownmcp/ownmcp-sqlcipher.node\":\"native/ownmcp-sqlcipher.node\",\"/usr/lib/ownmcp/libownmcp-icu.so\":\"native/libownmcp-icu.so\",\"/usr/lib/ownmcp/icudt79l.dat\":\"native/icudt79l.dat\",\"/usr/bin/ownmcp\":\"native/ownmcp\",\"/usr/bin/ownmcp-stdio\":\"native/ownmcp-stdio\",\"/usr/bin/ownmcp-native-host\":\"native/ownmcp-native-host\"}}}}}' ;;\nesac\nmkdir -p apps/desktop/src-tauri/native\ncp packages/sqlcipher/build/*/sqlcipher.node apps/desktop/src-tauri/native/ownmcp-sqlcipher.node\ncp packages/icu/build/*-*/\"$library\" \"apps/desktop/src-tauri/native/$library\"\ncp packages/icu/build/assets/icudt79l.dat apps/desktop/src-tauri/native/icudt79l.dat\nsuffix=$([ \"$RUNNER_OS\" = Windows ] && echo .exe || true)\nfor launcher in ownmcp ownmcp-stdio ownmcp-native-host; do\n  cp \"apps/engine/dist/$launcher$suffix\" \"apps/desktop/src-tauri/native/$launcher$suffix\"\ndone\necho \"$overlay\" > \"$RUNNER_TEMP/native.json\"\n{\n  echo \"ADDON_MEMBER=$member\"\n  echo \"ICU_LIBRARY_MEMBER=$icu_library\"\n  echo \"ICU_DATA_MEMBER=$icu_data\"\n} >> \"$GITHUB_ENV\"\n"
+    - name: Turn the macOS app icon into icon.icns
+      working-directory: apps/desktop
+      run: 'bun run tauri icon src-tauri/icons/macos/app-icon.png --output "$RUNNER_TEMP/macos-icons"
+
+        cp "$RUNNER_TEMP/macos-icons/icon.icns" src-tauri/icons/macos/icon.icns
+
+        '
+    - name: Sign the registry that the test packages trust
+      if: ${{ !inputs.production }}
+      run: bun scripts/release/test-registry.ts "$RUNNER_TEMP/registry"
+    - name: Bundle the shell, the engine and the addon
+      working-directory: apps/desktop
+      env:
+        PRODUCTION: ${{ inputs.production }}
+      run: "read -ra bundles <<< \"$BUNDLES\"\nfeatures=()\nif [ \"$PRODUCTION\" != true ]; then features=(--features fixture-root); fi\nsign=(--no-sign)\nkey=()\nif [ \"$RUNNER_OS\" = macOS ]; then\n  sign=()\n  file=$(mktemp -d \"$RUNNER_TEMP/updater.XXXXXX\")/throwaway.key\n  bun run tauri signer generate --ci -p '' -w \"$file\"\n  key=(env \"TAURI_SIGNING_PRIVATE_KEY=$file\")\nfi\n\"${key[@]}\" ${IN_IMAGE:+\"$IN_IMAGE\"} bun run tauri build --ci \"${sign[@]}\" --config src-tauri/tauri.release.json --config \"$RUNNER_TEMP/native.json\" --bundles \"${bundles[@]}\" \"${features[@]}\" -- --locked\n"
+    - name: Show the version of WebView2
+      shell: pwsh
+      run: Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application' -Directory | ForEach-Object { 'PROBE WebView2 folder ' + $_.Name }
+    - name: Repeat the failing update
+      timeout-minutes: 47
+      run: "cat > patch.py <<'PROBE'\nimport pathlib\nfolder = pathlib.Path('apps/engine/test')\ndef swap(text, old, new):\n    assert text.count(old) == 1, (text.count(old), old)\n    return text.replace(old, new)\ntargets = (folder / 'installed-targets.ts').read_text()\nstart = targets.index('  if (process.platform === \"win32\") {\\n    await until(', targets.index('export const launch'))\nend = targets.index('  const child = Bun.spawn([target.shell]', start)\ntargets = targets[:start] + '  await freeOfBrowsers(target.shell);\\n' + targets[end:] + (pathlib.Path('zz-watch.ts')).read_text()\ntargets = 'import { windowsListing } from \"../../../packages/browser/processes.ts\";\\n' + targets\n(folder / 'installed-targets.ts').write_text(targets)\ntests = (folder / 'installed.ts').read_text()\ntests = tests[:tests.index('await script(async () => {')]\ncase = tests.index('const failedUpdateCase'); stop = '  for (const pid of started) await stopPid(pid);\\n'\nat = tests.index(stop, case)\ntests = tests[:at] + '  console.log(`PROBE ${clock()} the test ends ${started.join(\" \")}, browsers ${shapes(browsersNow())}`);\\n' + tests[at:]\ntests = 'import { browsersNow, clock, shapes } from \"./installed-targets.ts\";\\n' + tests + pathlib.Path('zz-main.ts').read_text()\n(folder / 'zz-loop.ts').write_text(tests)\nPROBE\ncat > zz-watch.ts <<'PROBE'\n\nexport const clock = () => new Date().toISOString().slice(11, 23);\nexport const browsersNow = () => windowsListing().filter(({ name }) => name === \"msedgewebview2.exe\");\ntype Entry = ReturnType<typeof windowsListing>[number];\nconst age = (created: string) => Date.now() - Number((BigInt(created) - 116444736000000000n) / 10000n);\nexport const shapes = (entries: ReadonlyArray<Entry>) => {\n  const all = new Map(windowsListing().map((entry) => [entry.pid, entry]));\n  return `[${entries.map(({ pid, parent, line, created }) => {\n    const by = all.get(parent);\n    const lives = by !== undefined && BigInt(by.created) <= BigInt(created);\n    return `${/--type=(\\S+)/.exec(line ?? \"\")?.[1] ?? (line === undefined ? \"unreadable\" : \"browser\")} ${pid} age ${age(created)} ms, parent ${parent} ${lives ? `${by.name} lives` : \"gone\"}`;\n  }).join(\"; \")}]`;\n};\nexport const totals = { waits: 0, slow: 0, left: 0 };\nconst freeOfBrowsers = async (shell: string) => {\n  const from = Date.now();\n  const mine = () => browsersNow().filter(({ line }) => line?.includes(\"dev.ownmcp.desktop\"));\n  const gone = async (ms: number) => {\n    for (; Date.now() - from < ms; await Bun.sleep(50)) if (mine().length === 0) return true;\n    return false;\n  };\n  totals.waits += 1;\n  const shown = () => `${shapes(browsersNow())}, apps [${windowsListing().filter(({ name }) => name?.startsWith(\"ownmcp\")).map(({ pid, name, parent, created }) => `${name} ${pid} age ${age(created)} ms, parent ${parent}`).join(\"; \")}]`;\n  if (await gone(3_000)) return;\n  totals.slow += 1;\n  console.log(`PROBE ${clock()} LEFT after 3 s ${shown()}`);\n  for (const ms of [20_000, 60_000, 120_000]) {\n    if (await gone(ms)) return console.log(`PROBE ${clock()} gone after ${Date.now() - from} ms`);\n    console.log(`PROBE ${clock()} LEFT after ${ms / 1000} s ${shown()}`);\n  }\n  totals.left += 1;\n  const child = Bun.spawn([shell], { stdin: \"ignore\", stdout: \"ignore\", stderr: \"pipe\" });\n  const seen = { lines: \"\" };\n  void (async () => { for await (const chunk of child.stderr.pipeThrough(new TextDecoderStream())) seen.lines += chunk; })();\n  const begun = Date.now();\n  while (!seen.lines.includes(\"started\") && child.exitCode === null && Date.now() - begun < 90_000) await Bun.sleep(20);\n  console.log(`PROBE ${clock()} NEXT APP ${child.pid} ${seen.lines.includes(\"started\") ? \"started\" : \"did not start\"} after ${Date.now() - begun} ms, exit ${child.exitCode}, said ${JSON.stringify(seen.lines)}, ${shown()}`);\n  child.kill(\"SIGKILL\");\n  await child.exited;\n  for (const { pid } of mine()) try { process.kill(pid, \"SIGKILL\"); } catch {}\n  await Bun.sleep(1_000);\n  console.log(`PROBE ${clock()} after the clean-up ${shown()}`);\n};\nPROBE\ncat > zz-main.ts <<'PROBE'\nimport { totals } from \"./installed-targets.ts\";\nawait script(async () => {\n  const factory = targets[process.platform];\n  if (factory === undefined) throw new Error(\"No target.\");\n  const target = await factory(path.resolve(process.argv[2] ?? \"\"));\n  onFinish(async () => { await target.remove(); });\n  const installed = await target.install();\n  if (installed.exitCode !== 0) throw new Error(`The install failed: ${shown(installed)}`);\n  const setup = target.setup;\n  if (setup === undefined) throw new Error(\"No setup.\");\n  const until = Date.now() + Number(process.argv[3]) * 60_000;\n  let round = 0;\n  while (Date.now() < until) {\n    round += 1;\n    console.log(`PROBE ${clock()} round ${round}`);\n    await failedUpdateCase(target, setup, \"a file that nobody may rename\", () => readersOf(target.stdio, \"Read\"));\n  }\n  console.log(`PROBE total: ${round} rounds, ${totals.waits} waits, ${totals.slow} over 3 s, ${totals.left} over 120 s`);\n});\nPROBE\ncat > apps/engine/test/zz-webviews.ts <<'PROBE'\nimport { dlopen, FFIType, ptr } from \"bun:ffi\";\nimport { windowsListing } from \"../../../packages/browser/processes.ts\";\n\nconst { OpenProcess, GetExitCodeProcess } = dlopen(\"kernel32.dll\", {\n  OpenProcess: { args: [FFIType.u32, FFIType.i32, FFIType.u32], returns: FFIType.ptr },\n  GetExitCodeProcess: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },\n}).symbols;\ntype Seen = { readonly what: string; readonly handle: ReturnType<typeof OpenProcess> };\nconst known = new Map<string, Seen>();\nconst at = () => new Date().toISOString().slice(11, 23);\nwhile (true) {\n  const now = new Map(windowsListing().map((entry) => [`${entry.pid}/${entry.created}`, entry]));\n  for (const [key, { handle, what }] of known)\n    if (!now.has(key) || (() => { const code = new Uint32Array(1); GetExitCodeProcess(handle, ptr(code)); return code[0] !== 259; })()) {\n      const code = new Uint32Array(1);\n      if (handle) GetExitCodeProcess(handle, ptr(code));\n      console.log(`WATCH ${at()} ended ${key.split(\"/\")[0]} exit ${handle ? code[0] : \"unknown\"} ${what}`);\n      known.delete(key);\n      now.delete(key);\n    }\n  for (const [key, { pid, name, parent, line }] of now) {\n    const isBrowser = name === \"msedgewebview2.exe\" && line !== undefined && !line.includes(\"--type=\") && line.includes(\"dev.ownmcp.desktop\");\n    if (known.has(key) || !(isBrowser || name === \"ownmcp-desktop.exe\" || name === \"ownmcp.exe\")) continue;\n    const handle = OpenProcess(0x1000, 0, pid);\n    const code = Uint32Array.of(0);\n    if (!handle || (GetExitCodeProcess(handle, ptr(code)), code[0] !== 259)) continue;\n    const what = isBrowser ? `browser of ${parent}` : `app of ${parent} ${line?.replace(/^\"[^\"]*\"|^\\S+/, \"\").slice(0, 60)}`;\n    known.set(key, { what, handle });\n    console.log(`WATCH ${at()} began ${pid} ${what}`);\n  }\n  await Bun.sleep(25);\n}\nPROBE\nPYTHONUTF8=1 python patch.py\nbun apps/engine/test/zz-webviews.ts &\nwatcher=$!\ncode=0\nbun apps/engine/test/zz-loop.ts apps/desktop/target/release/bundle 35 || code=$?\nkill $watcher\nexit $code\n"
