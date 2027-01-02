@@ -1,0 +1,3 @@
+[
+  "B=\"bun test --timeout 180000\"; if command -v xvfb-run >/dev/null; then B=\"xvfb-run -a bash .github/with-openbox.sh $B\"; fi; a=0; $B ./apps/engine/test/fixture/recorded-person.ts ./apps/engine/test/fixture/unanswered.ts || a=1; $B ./apps/engine/test/fixture/authoring.ts ./apps/engine/test/fixture/author.ts || a=1; $B -t \"the tab of a recording\" ./apps/engine/test/browsers.ts || a=1; bun test --timeout 60000 ./apps/engine/src/sign-in-kept.test.ts ./apps/engine/src/person-judgement.test.ts ./apps/engine/src/recordings.test.ts ./apps/engine/src/authoring.test.ts ./apps/engine/src/author.test.ts || a=1; exit $a"
+]
