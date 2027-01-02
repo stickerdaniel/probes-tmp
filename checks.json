@@ -1,0 +1,3 @@
+[
+  "sandbox-exec -p '(version 1)(allow default)(deny network-outbound)(allow network-outbound (remote tcp \"example.com:443\"))' /usr/bin/true; echo \"EXIT $?\"; sandbox-exec -p '(version 1)(allow default)(deny network-outbound)(allow network-outbound (remote ip \"1.1.1.1:443\"))' /usr/bin/true; echo \"EXIT $?\"; man sandbox-exec | col -b | head -n 20; sw_vers"
+]
