@@ -1,0 +1,4 @@
+[
+  "bun scripts/rust-toolchain.ts && bun run --cwd apps/desktop build && bun run build:engine && cd apps/desktop && cargo test --no-run --locked -p ownmcp --features custom-protocol,webview-probe --test launch && sed -i 's/let _ = page.show();/let _ = page;/' src-tauri/src/main.rs && git diff --stat | grep -q main.rs && if cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test launch -- --nocapture; then exit 1; else echo FAULT FOUND; fi",
+  "bun scripts/rust-toolchain.ts && bun run --cwd apps/desktop build && bun run build:engine && cd apps/desktop && cargo test --no-run --locked -p ownmcp --features custom-protocol,webview-probe --test launch && sed -i 's/^        present_page(self, visible);/        let _ = present_page;/' src-tauri/src/main.rs && git diff --stat | grep -q main.rs && if cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test launch -- --nocapture; then exit 1; else echo FAULT FOUND; fi"
+]
