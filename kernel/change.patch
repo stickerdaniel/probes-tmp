@@ -1,0 +1,126 @@
+diff --git a/packages/browser/test/profile-fixture.ts b/packages/browser/test/profile-fixture.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3fed868a9bb3fb0aba37db8726722154770add83
+--- /dev/null
++++ b/packages/browser/test/profile-fixture.ts
+@@ -0,0 +1,14 @@
++import { readFileSync, writeFileSync } from "node:fs";
++
++const file = new URL("../../../fixtures/site/reading.ts", import.meta.url);
++const edits = [
++  ['`<style>main { height: 90vh; overflow: auto }</style>`', '`<style>main { height: 90vh; overflow: auto } section { min-height: ${numberIn(query, "tall", 0)}px }</style>`'],
++  ['    if (inTurn === undefined) await', '    if (new URL(location.href).searchParams.has("lazy")) { const seen = new IntersectionObserver((all) => { for (const { isIntersecting, target } of all) if (isIntersecting) { seen.unobserve(target); void fill(target); } }); for (const place of places) seen.observe(place); } else if (inTurn === undefined) await'],
++  ['yield* holds === "card" ? state.stalls("card") : late(searchParams);', 'yield* Effect.sleep(Duration.millis(numberIn(searchParams, "wait", 0)));'],
++] as const;
++let text = readFileSync(file, "utf8");
++for (const [from, to] of edits) {
++  if (text.split(from).length !== 2) throw new Error(from);
++  text = text.replace(from, () => to);
++}
++writeFileSync(file, text);
+diff --git a/packages/browser/test/profile-time.ts b/packages/browser/test/profile-time.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..80ba7418a9cba6c57b91acbd31ea68a39ee07e21
+--- /dev/null
++++ b/packages/browser/test/profile-time.ts
+@@ -0,0 +1,100 @@
++import { describe, expect, test } from "bun:test";
++import { readFileSync } from "node:fs";
++import path from "node:path";
++import { type Dispatcher, makeDispatcher, settingsOf } from "@ownmcp.dev/core/dispatcher";
++import { ExecutorLease, fixedLease, type HostedExecutor } from "@ownmcp.dev/core/executor";
++import { answerOf, type Held, MirrorAnswers } from "@ownmcp.dev/core/mirror-answers";
++import { compileRecipe } from "@ownmcp.dev/core/recipe";
++import { validateRecipe } from "@ownmcp.dev/format/document";
++import { Clock, Deferred, Effect, Fiber, Layer, Option, Result, Schema } from "effect";
++import { Digest } from "effect/crypto";
++import { layerZones } from "../../core/schedule.ts";
++import { always, fencedBy, grantedFor, session } from "../../core/test/dispatch.ts";
++import { withJournal } from "../../core/test/journal-store.ts";
++import { account, bound, data, opened, printSamplesAtTheEnd, probeAt, run, signIn, started } from "./chrome.ts";
++import { readerAt } from "./page-support.ts";
++import { FixtureSite } from "@ownmcp.dev/fixture-site";
++
++printSamplesAtTheEnd();
++
++const source = readFileSync(new URL("../../../fixtures/site/recipe/recipe.json", import.meta.url), "utf8");
++
++type Parts = { readonly [section: string]: { readonly end: string; readonly query?: ReadonlyArray<{ readonly name: string; readonly value: string }>; readonly withinMs?: number } };
++
++const profile: Parts = { overview: { end: "overview" }, experience: { end: "experience" }, skills: { end: "skills" } };
++
++const compiledAt = (origin: string, transport: string, parts = profile) => {
++  const document = JSON.parse(source.replaceAll("http://127.0.0.1:8787", origin).replaceAll("http://127.0.0.1:8788", transport));
++  const person = { type: "object", properties: { person: { type: "string", minLength: 1 } }, required: ["person"] };
++  const mapped = <A>(make: (part: Parts[string], name: string) => A) => Object.fromEntries(Object.entries(parts).map(([name, part]) => [name, make(part, name)]));
++  document.notFound = [{ location: "/404" }];
++  document.entities = { ...document.entities, person: { schema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] }, key: "id", class: "cache", maxAge: 0 } };
++  document.pages = mapped(({ end, query = [] }) => ({
++    origin,
++    path: `/reading/people/{person}/${end}/`,
++    input: person,
++    request: { query, slots: { person: { from: "input", field: "person" } } },
++    class: "read",
++    weight: 1,
++    route: "api",
++    cache: { maxAge: 3600, entity: "person", key: "person" },
++    page: { regions: { main: { select: "main", characters: 10_000 } }, fields: { name: "main h1" }, scroll: "main", needed: ["/reading/cards/*/*/*"] },
++  }));
++  document.tools = { get_person: { description: "Reads a person.", task: { kind: "sections", head: { as: "person", input: "person", name: "name" }, sections: mapped((_part, name) => ({ description: `The part ${name}.`, page: name })), default: Object.keys(parts).slice(0, 1) } } };
++  return Result.getOrThrow(compileRecipe(Result.getOrThrow(validateRecipe(new TextEncoder().encode(JSON.stringify(document)))), { account, device: "d", generation: 1, subject: "a" }));
++};
++
++const memory = () => {
++  const held = new Map<string, Held>();
++  return MirrorAnswers.of({
++    get: (_account, entity, key) => Effect.sync(() => Option.flatMap(Option.fromUndefinedOr(held.get(`${entity}/${key}`)), answerOf)),
++    update: (_account, entity, key, next) => Effect.sync(() => void held.set(`${entity}/${key}`, next(Option.fromUndefinedOr(held.get(`${entity}/${key}`))))),
++  });
++};
++
++const dispatching = <A, E>({ limits, bindings }: ReturnType<typeof compiledAt>, executor: HostedExecutor, use: (dispatch: Dispatcher["dispatch"]) => Effect.Effect<A, E>) =>
++  Effect.flatMap(data, (root) =>
++    withJournal(
++      path.join(root, "sections.sqlite"),
++      (journal) => Effect.flatMap(makeDispatcher<never>(journal, settingsOf(limits, always), bindings, { ...session, authorities: fencedBy(Effect.succeed(grantedFor({ get_person: "read" }))) }), ({ dispatch }) => use(dispatch)),
++      { generation: "fresh" },
++    ).pipe(Effect.provideService(ExecutorLease, fixedLease(executor)), Effect.provideService(MirrorAnswers, memory()), Effect.provide(Layer.mergeAll(Digest.layerWebCrypto, layerZones))),
++  );
++
++
++const Answer = Schema.Struct({ sections: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown)), notRead: Schema.Array(Schema.Unknown) });
++
++const starts = [700, 1100, 1500, 1900, 2300, 2700];
++
++describe("time of a profile with six sections", () => {
++  test.each([
++    ["one screen", 100, false],
++    ["five screens", 640, false],
++    ["five screens, each part asked for when it comes into view", 640, true],
++  ])("%s", async (label, tall, lazy) => {
++    const names = starts.map((_, index) => `s${index + 1}`);
++    const cards = 5;
++    const parts: Parts = Object.fromEntries(starts.map((wait, index) => [`s${index + 1}`, { end: "experience", query: Object.entries({ cards, wait, tall, streams: "text", inner: "1", part: index, ...(lazy ? { lazy: "1" } : {}) }).map(([name, value]) => ({ name, value: String(value) })) }]));
++    const seen = await run(
++      Effect.gen(function* () {
++        const site = yield* FixtureSite;
++        const browser = yield* started(yield* data);
++        const page = yield* opened(browser, site.origin);
++        yield* signIn(page, "a");
++        const executor = yield* bound(browser, page.targetId, site.origin, undefined, { reader: readerAt(browser, site.origin) });
++        return yield* dispatching(compiledAt(site.origin, site.transportOrigin, parts), executor, (dispatch) =>
++          Effect.gen(function* () {
++            const begun = yield* Clock.currentTimeMillis;
++            const { value } = yield* dispatch({ tool: "get_person", input: { person: "tamsin-vale", sections: names } });
++            const ended = yield* Clock.currentTimeMillis;
++            const { sections, notRead } = yield* Schema.decodeUnknownEffect(Answer)(value);
++            const at = (yield* site.arrivals).flatMap(({ path: where, destination, time }) => (destination === "document" && where.includes("/experience/") ? [time - begun] : []));
++            return { ms: ended - begun, at, sections: Object.entries(sections).map(([name, { text, ...rest }]) => [name, String(text).length, String(text).includes(`Text of note ${cards}`), rest]), notRead };
++          }),
++        );
++      }),
++    );
++    console.log(`TIME ${process.platform} ${label}: ${JSON.stringify(seen)}`);
++    expect(seen.sections.length).toBeGreaterThan(0);
++  }, 120_000);
++});
