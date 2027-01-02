@@ -1,0 +1,581 @@
+name: ownmcp a2 full mac
+'on':
+  push:
+    branches:
+    - probe/ownmcp-a2-full-mac
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  package:
+    name: package macos
+    concurrency:
+      group: slot-macos-1
+      queue: max
+    runs-on: macos-latest
+    timeout-minutes: 80
+    env:
+      BUN_PIN: 1.5.0
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: '0'
+      GIT_HTTP_LOW_SPEED_LIMIT: 1000
+      GIT_HTTP_LOW_SPEED_TIME: 30
+      BUNDLES: app dmg
+      TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
+      TRIPLE: aarch64-apple-darwin
+      BUN_ZIP: bun-darwin-aarch64
+      BUN_SHA256: f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        repository: ownmcp/ownmcp
+        ref: de9b702faf86c98ce50857f3f22b4125868ab670
+        persist-credentials: false
+    - name: Require the lockfile and an exact Bun pin
+      run: "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+    - name: Download the pinned Bun and check its SHA-256
+      run: "zip=\"$RUNNER_TEMP/$BUN_ZIP.zip\"\ncurl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 300 -o \"$zip\" \"https://github.com/oven-sh/bun/releases/download/bun-v$BUN_PIN/$BUN_ZIP.zip\"\ndigest=$(openssl dgst -sha256 -r < \"$zip\" | cut -d ' ' -f 1)\nif [ \"$digest\" != \"$BUN_SHA256\" ]; then\n  echo \"::error file=.github/workflows/release.yml::$BUN_ZIP.zip of Bun $BUN_PIN has SHA-256 $digest, and this job requires $BUN_SHA256.\"\n  exit 1\nfi\nif [ \"$RUNNER_OS\" = Windows ]; then 7z x -bso0 -o\"$RUNNER_TEMP\" \"$zip\"; else unzip -q \"$zip\" -d \"$RUNNER_TEMP\"; fi\necho \"$RUNNER_TEMP/$BUN_ZIP\" >> \"$GITHUB_PATH\"\n"
+    - name: Compare the installed Bun with the pin
+      run: "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+    - name: Install the pinned Rust toolchain
+      run: bun scripts/rust-toolchain.ts
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - name: Build the SQLCipher addon twice and keep the matching build
+      run: 'if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+
+        ${IN_IMAGE:-} bun packages/sqlcipher/build.ts build --repeat
+
+        '
+    - name: Fetch the ICU4C 79.1 assets, check them and build the ICU library twice
+      run: '${IN_IMAGE:-} bun packages/icu/build.ts fetch
+
+        ${IN_IMAGE:-} bun packages/icu/build.ts build --repeat
+
+        '
+    - name: Compare the addon digest with the carrier selection
+      run: bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json
+    - name: Compare the ICU library and data digests with the ICU selection
+      run: bun packages/mirror/selection.ts check-unicode packages/icu/build/*-*/build-record.json
+    - name: Build the engine with the build ID of this run
+      env: &id001
+        OWNMCP_BUILD_ID: run-${{ github.run_id }}.attempt-${{ github.run_attempt }}.${{ env.TRIPLE }}
+      run: 'echo "Build ID: $OWNMCP_BUILD_ID" | tee -a "$GITHUB_STEP_SUMMARY"
+
+        bun run build:engine
+
+        '
+    - name: Place the engine as the shell's sidecar
+      run: "triple=$(cd apps/desktop && rustc -vV | sed -n 's/^host: //p')\nif [ \"$triple\" != \"$TRIPLE\" ]; then\n  echo \"::error::The Rust host is $triple, and this job builds for $TRIPLE.\"\n  exit 1\nfi\nsuffix=$([ \"$RUNNER_OS\" = Windows ] && echo .exe || true)\nmkdir -p apps/desktop/src-tauri/binaries\ncp \"apps/engine/dist/ownmcp-engine$suffix\" \"apps/desktop/src-tauri/binaries/ownmcp-engine-$triple$suffix\"\n"
+    - name: Stage the addon, the ICU library and the ICU data as members of the positive package
+      run: "case \"$RUNNER_OS\" in\n  macOS)\n    member=Contents/Frameworks/ownmcp-sqlcipher.node\n    library=libownmcp-icu.dylib\n    icu_library=Contents/Frameworks/libownmcp-icu.dylib\n    icu_data=Contents/Resources/icudt79l.dat\n    overlay='{\"bundle\":{\"macOS\":{\"files\":{\"Frameworks/ownmcp-sqlcipher.node\":\"native/ownmcp-sqlcipher.node\",\"Frameworks/libownmcp-icu.dylib\":\"native/libownmcp-icu.dylib\",\"Resources/icudt79l.dat\":\"native/icudt79l.dat\",\"MacOS/ownmcp\":\"native/ownmcp\",\"MacOS/ownmcp-stdio\":\"native/ownmcp-stdio\",\"MacOS/ownmcp-native-host\":\"native/ownmcp-native-host\"}}}}' ;;\n  Windows)\n    member=ownmcp-new/ownmcp-sqlcipher.node\n    library=ownmcp-icu.dll\n    icu_library=ownmcp-new/ownmcp-icu.dll\n    icu_data=ownmcp-new/icudt79l.dat\n    overlay='{\"bundle\":{\"resources\":{\"native/ownmcp-sqlcipher.node\":\"ownmcp-sqlcipher.node\",\"native/ownmcp-icu.dll\":\"ownmcp-icu.dll\",\"native/icudt79l.dat\":\"icudt79l.dat\",\"native/ownmcp.exe\":\"ownmcp.exe\",\"native/ownmcp-stdio.exe\":\"ownmcp-stdio.exe\",\"native/ownmcp-native-host.exe\":\"ownmcp-native-host.exe\"}}}' ;;\n  Linux)\n    member=usr/lib/ownmcp/ownmcp-sqlcipher.node\n    library=libownmcp-icu.so\n    icu_library=usr/lib/ownmcp/libownmcp-icu.so\n    icu_data=usr/lib/ownmcp/icudt79l.dat\n    overlay='{\"bundle\":{\"linux\":{\"deb\":{\"files\":{\"/usr/lib/ownmcp/ownmcp-sqlcipher.node\":\"native/ownmcp-sqlcipher.node\",\"/usr/lib/ownmcp/libownmcp-icu.so\":\"native/libownmcp-icu.so\",\"/usr/lib/ownmcp/icudt79l.dat\":\"native/icudt79l.dat\",\"/usr/bin/ownmcp\":\"native/ownmcp\",\"/usr/bin/ownmcp-stdio\":\"native/ownmcp-stdio\",\"/usr/bin/ownmcp-native-host\":\"native/ownmcp-native-host\"}}}}}' ;;\nesac\nmkdir -p apps/desktop/src-tauri/native\ncp packages/sqlcipher/build/*/sqlcipher.node apps/desktop/src-tauri/native/ownmcp-sqlcipher.node\ncp packages/icu/build/*-*/\"$library\" \"apps/desktop/src-tauri/native/$library\"\ncp packages/icu/build/assets/icudt79l.dat apps/desktop/src-tauri/native/icudt79l.dat\nsuffix=$([ \"$RUNNER_OS\" = Windows ] && echo .exe || true)\nfor launcher in ownmcp ownmcp-stdio ownmcp-native-host; do\n  cp \"apps/engine/dist/$launcher$suffix\" \"apps/desktop/src-tauri/native/$launcher$suffix\"\ndone\necho \"$overlay\" > \"$RUNNER_TEMP/native.json\"\n{\n  echo \"ADDON_MEMBER=$member\"\n  echo \"ICU_LIBRARY_MEMBER=$icu_library\"\n  echo \"ICU_DATA_MEMBER=$icu_data\"\n} >> \"$GITHUB_ENV\"\n"
+    - name: Turn the macOS app icon into icon.icns
+      working-directory: apps/desktop
+      run: 'bun run tauri icon src-tauri/icons/macos/app-icon.png --output "$RUNNER_TEMP/macos-icons"
+
+        cp "$RUNNER_TEMP/macos-icons/icon.icns" src-tauri/icons/macos/icon.icns
+
+        '
+    - name: Sign the registry that the test packages trust
+      run: bun scripts/release/test-registry.ts "$RUNNER_TEMP/registry"
+    - name: Bundle the negative package without the addon
+      working-directory: apps/desktop
+      run: "read -ra bundles <<< \"$BUNDLES\"\nfeatures=(--features fixture-root)\nsign=(--no-sign)\nkey=()\nif [ \"$RUNNER_OS\" = macOS ]; then\n  sign=()\n  file=$(mktemp -d \"$RUNNER_TEMP/updater.XXXXXX\")/throwaway.key\n  bun run tauri signer generate --ci -p '' -w \"$file\"\n  key=(env \"TAURI_SIGNING_PRIVATE_KEY=$file\")\nfi\n\"${key[@]}\" ${IN_IMAGE:+\"$IN_IMAGE\"} bun run tauri build --ci \"${sign[@]}\" --config src-tauri/tauri.release.json --bundles \"${bundles[@]}\" \"${features[@]}\" -- --locked\nmkdir -p \"$RUNNER_TEMP/negative\"\nfor kind in dmg nsis deb; do\n  if [ -d \"target/release/bundle/$kind\" ]; then mv \"target/release/bundle/$kind\" \"$RUNNER_TEMP/negative/$kind\"; fi\ndone\nrm -rf target/release/bundle\n"
+    - name: Bundle the shell, the engine and the addon
+      working-directory: apps/desktop
+      env: &id002
+        PRODUCTION: ${{ inputs.production }}
+      run: "read -ra bundles <<< \"$BUNDLES\"\nfeatures=()\nif [ \"$PRODUCTION\" != true ]; then features=(--features fixture-root); fi\nsign=(--no-sign)\nkey=()\nif [ \"$RUNNER_OS\" = macOS ]; then\n  sign=()\n  file=$(mktemp -d \"$RUNNER_TEMP/updater.XXXXXX\")/throwaway.key\n  bun run tauri signer generate --ci -p '' -w \"$file\"\n  key=(env \"TAURI_SIGNING_PRIVATE_KEY=$file\")\nfi\n\"${key[@]}\" ${IN_IMAGE:+\"$IN_IMAGE\"} bun run tauri build --ci \"${sign[@]}\" --config src-tauri/tauri.release.json --config \"$RUNNER_TEMP/native.json\" --bundles \"${bundles[@]}\" \"${features[@]}\" -- --locked\n"
+    - name: Check that each package holds the shell and the engine side by side
+      working-directory: apps/desktop/target/release/bundle
+      run: "case \"$RUNNER_OS\" in\n  macOS)\n    mount=$(mktemp -d)\n    hdiutil attach -readonly -nobrowse -mountpoint \"$mount\" dmg/*.dmg > /dev/null\n    listing=$(cd \"$mount\" && find . -type f)\n    hdiutil detach \"$mount\" > /dev/null\n    expected=('./OwnMCP.app/Contents/MacOS/ownmcp-desktop' './OwnMCP.app/Contents/MacOS/ownmcp-engine' './OwnMCP.app/Contents/MacOS/ownmcp' './OwnMCP.app/Contents/MacOS/ownmcp-stdio' './OwnMCP.app/Contents/MacOS/ownmcp-native-host' './.DS_Store') ;;\n  Windows)\n    listing=$(7z l -slt nsis/*-setup.exe | tr -d '\\r' | tr '\\134' '/' | sed -n 's/^Path = //p')\n    expected=('ownmcp-new/ownmcp-desktop.exe' 'ownmcp-new/ownmcp-engine.exe' 'ownmcp-new/ownmcp.exe' 'ownmcp-new/ownmcp-stdio.exe' 'ownmcp-new/ownmcp-native-host.exe') ;;\n  Linux)\n    listing=$(dpkg-deb --fsys-tarfile deb/*.deb | tar -t | sed 's|^\\./||')\n    expected=('usr/bin/ownmcp-desktop' 'usr/bin/ownmcp-engine' 'usr/bin/ownmcp' 'usr/bin/ownmcp-stdio' 'usr/bin/ownmcp-native-host') ;;\nesac\ngrep -i 'ownmcp' <<< \"$listing\" || true\nfor entry in \"${expected[@]}\"; do\n  grep -qxF \"$entry\" <<< \"$listing\" || { echo \"::error::The package lacks $entry.\"; exit 1; }\ndone\n"
+    - name: Check the signature, the resource seal and the lowest macOS of each DMG
+      run: 'shopt -s nullglob
+
+        bun scripts/release/seal.ts apps/desktop/target/release/bundle/dmg/*.dmg "$RUNNER_TEMP"/negative/dmg/*.dmg
+
+        '
+    - name: Check that only the positive package holds the addon, once, at its member path
+      run: "listing() {\n  [ -d \"$1\" ] || return 0\n  case \"$RUNNER_OS\" in\n    macOS)\n      mount=$(mktemp -d)\n      hdiutil attach -readonly -nobrowse -mountpoint \"$mount\" \"$1\"/dmg/*.dmg > /dev/null\n      (cd \"$mount\" && find . -type f | sed 's|^\\./OwnMCP\\.app/||')\n      hdiutil detach \"$mount\" > /dev/null ;;\n    Windows) 7z l -slt \"$1\"/nsis/*-setup.exe | tr -d '\\r' | tr '\\134' '/' | sed -n 's/^Path = //p' ;;\n    Linux) dpkg-deb --fsys-tarfile \"$1\"/deb/*.deb | tar -t | sed 's|^\\./||' ;;\n  esac\n}\npositive=$(listing apps/desktop/target/release/bundle | grep -E '\\.node$' || true)\nnegative=$(listing \"$RUNNER_TEMP/negative\" | grep -E '\\.node$' || true)\necho \"positive: ${positive:-none}\"\necho \"negative: ${negative:-none}\"\n[ \"$positive\" = \"$ADDON_MEMBER\" ] || { echo \"::error::The positive package holds the addons '$positive', and its member is $ADDON_MEMBER.\"; exit 1; }\n[ -z \"$negative\" ] || { echo \"::error::The negative package holds '$negative'.\"; exit 1; }\npositive_icu=$(listing apps/desktop/target/release/bundle | grep -E '(ownmcp-icu[^/]*|icudt[0-9]+[lb]\\.dat)$' | sort || true)\nnegative_icu=$(listing \"$RUNNER_TEMP/negative\" | grep -E '(ownmcp-icu[^/]*|icudt[0-9]+[lb]\\.dat)$' || true)\nexpected_icu=$(printf '%s\\n' \"$ICU_LIBRARY_MEMBER\" \"$ICU_DATA_MEMBER\" | sort)\necho \"positive ICU: ${positive_icu:-none}\"\necho \"negative ICU: ${negative_icu:-none}\"\n[ \"$positive_icu\" = \"$expected_icu\" ] || { echo \"::error::The positive package holds the ICU members '$positive_icu', and its members are $ICU_LIBRARY_MEMBER and $ICU_DATA_MEMBER.\"; exit 1; }\n[ -z \"$negative_icu\" ] || { echo \"::error::The negative package holds '$negative_icu'.\"; exit 1; }\n"
+    - name: Record the size and digest of each package
+      working-directory: apps/desktop/target/release/bundle
+      run: "digest() { if command -v sha256sum > /dev/null; then sha256sum \"$1\"; else shasum -a 256 \"$1\"; fi | cut -d ' ' -f 1; }\n{\n  echo \"| Commit | Target | Package | Bytes | SHA-256 |\"\n  echo \"| --- | --- | --- | --- | --- |\"\n  for file in dmg/*.dmg nsis/*-setup.exe deb/*.deb \"$RUNNER_TEMP\"/negative/*/*; do\n    [ -f \"$file\" ] || continue\n    echo \"| $(git rev-parse HEAD) | $TRIPLE | ${file#\"$RUNNER_TEMP\"/} | $(wc -c < \"$file\" | tr -d ' ') | $(digest \"$file\") |\"\n  done\n  echo\n  echo \"SQLCipher addon, package member \\`$ADDON_MEMBER\\`:\"\n  echo\n  echo '```json'\n  (cd ../../../../.. && bun packages/sqlcipher/build.ts describe \"$ADDON_MEMBER\")\n  echo '```'\n  echo\n  echo \"ICU library \\`$ICU_LIBRARY_MEMBER\\` and data \\`$ICU_DATA_MEMBER\\`:\"\n  echo\n  echo '```json'\n  (cd ../../../../.. && bun packages/icu/build.ts describe \"$ICU_LIBRARY_MEMBER\" \"$ICU_DATA_MEMBER\")\n  echo '```'\n} | tee -a \"$GITHUB_STEP_SUMMARY\"\n"
+      id: ready
+    - name: Run the installed store matrix on the positive package
+      timeout-minutes: 15
+      run: bun apps/engine/test/installed-store.ts positive apps/desktop/target/release/bundle packages/sqlcipher/build/*/build-record.json "$RUNNER_TEMP/cross-open"
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+    - name: Run the mirror suite on the installed addon
+      timeout-minutes: 20
+      run: bun apps/engine/test/installed-store.ts mirror apps/desktop/target/release/bundle packages/sqlcipher/build/*/build-record.json
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+    - name: Check the installed ICU library and data
+      timeout-minutes: 20
+      run: bun apps/engine/test/installed-unicode.ts positive apps/desktop/target/release/bundle packages/icu/test packages/icu/build/*-*/build-record.json
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+    - name: Build stored search generations on the installed ICU library and data
+      timeout-minutes: 30
+      run: bun apps/engine/test/installed-search.ts apps/desktop/target/release/bundle packages/mirror/test/search-corpus.json packages/icu/build/*-*/build-record.json
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+    - name: Check mirror handle lifetimes on the installed engine
+      timeout-minutes: 30
+      run: ${{ runner.os == 'Linux' && 'dbus-run-session --' || '' }} bun apps/engine/test/installed-lifecycle.ts apps/desktop/target/release/bundle
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+    - name: Sign an assistant in over HTTP on the installed engine
+      timeout-minutes: 10
+      run: ${{ runner.os == 'Linux' && 'dbus-run-session --' || '' }} bun apps/engine/test/installed-http.ts apps/desktop/target/release/bundle
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+    - name: Install, remove and reinstall the package
+      timeout-minutes: 20
+      run: ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a' || '' }} bun run e2e:installed apps/desktop/target/release/bundle
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+    - name: Install, update and withdraw a recipe in the installed app
+      timeout-minutes: 10
+      run: ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a' || '' }} bun apps/engine/test/installed-registry.ts apps/desktop/target/release/bundle "$RUNNER_TEMP/registry"
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+    - name: Quit the app from the menu bar, then move it to the Trash in Finder
+      timeout-minutes: 10
+      run: bun apps/engine/test/installed-quit.ts apps/desktop/target/release/bundle
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+    - name: Run the installed command and stdio entry from unrelated directories
+      timeout-minutes: 20
+      run: ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a' || '' }} bun run e2e:command apps/desktop/target/release/bundle
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+    - name: Remove the positive package before the checks of the negative one
+      run: "app=\"$HOME/Applications/OwnMCP.app\"\nrm -rf \"$app\" || true\nif [ -e \"$app\" ]; then\n  echo \"::error::The positive package is still at $app.\"\n  exit 1\nfi\n"
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+    - name: Install the negative package and check that the store refuses typed
+      timeout-minutes: 10
+      run: bun apps/engine/test/installed-store.ts negative "$RUNNER_TEMP/negative"
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+    - name: Install the negative package again and check that the Unicode service refuses typed
+      timeout-minutes: 10
+      run: bun apps/engine/test/installed-unicode.ts negative "$RUNNER_TEMP/negative" packages/icu/test
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+    - name: Plant a helper that stays
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      run: 'sed -i.bak ''s/process.stdin.once("end", () => process.exit(0));/setInterval(() => undefined, 1000);/'' apps/engine/src/clients/reach-helper.ts
+
+        if git diff --quiet -- apps/engine/src/clients/reach-helper.ts; then exit 1; fi
+
+        rm -rf apps/desktop/target/release/bundle
+
+        '
+    - name: Build the engine with the build ID of this run, with a helper that stays
+      env: *id001
+      run: 'echo "Build ID: $OWNMCP_BUILD_ID" | tee -a "$GITHUB_STEP_SUMMARY"
+
+        bun run build:engine
+
+        '
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+    - name: Place the engine as the shell's sidecar, with a helper that stays
+      run: "triple=$(cd apps/desktop && rustc -vV | sed -n 's/^host: //p')\nif [ \"$triple\" != \"$TRIPLE\" ]; then\n  echo \"::error::The Rust host is $triple, and this job builds for $TRIPLE.\"\n  exit 1\nfi\nsuffix=$([ \"$RUNNER_OS\" = Windows ] && echo .exe || true)\nmkdir -p apps/desktop/src-tauri/binaries\ncp \"apps/engine/dist/ownmcp-engine$suffix\" \"apps/desktop/src-tauri/binaries/ownmcp-engine-$triple$suffix\"\n"
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+    - name: Bundle the shell, the engine and the addon, with a helper that stays
+      working-directory: apps/desktop
+      env: *id002
+      run: "read -ra bundles <<< \"$BUNDLES\"\nfeatures=()\nif [ \"$PRODUCTION\" != true ]; then features=(--features fixture-root); fi\nsign=(--no-sign)\nkey=()\nif [ \"$RUNNER_OS\" = macOS ]; then\n  sign=()\n  file=$(mktemp -d \"$RUNNER_TEMP/updater.XXXXXX\")/throwaway.key\n  bun run tauri signer generate --ci -p '' -w \"$file\"\n  key=(env \"TAURI_SIGNING_PRIVATE_KEY=$file\")\nfi\n\"${key[@]}\" ${IN_IMAGE:+\"$IN_IMAGE\"} bun run tauri build --ci \"${sign[@]}\" --config src-tauri/tauri.release.json --config \"$RUNNER_TEMP/native.json\" --bundles \"${bundles[@]}\" \"${features[@]}\" -- --locked\n"
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+    - name: The quit test turns red with a helper that stays
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      timeout-minutes: 10
+      run: 'pkill -KILL -x ownmcp-desktop || true
+
+        pkill -KILL -x ownmcp-engine || true
+
+        set +e
+
+        bun apps/engine/test/installed-quit.ts apps/desktop/target/release/bundle 2>&1 | tee "$RUNNER_TEMP/fault.log"
+
+        code=${PIPESTATUS[0]}
+
+        set -e
+
+        pkill -KILL -x ownmcp-desktop || true
+
+        pkill -KILL -x ownmcp-engine || true
+
+        test "$code" -ne 0
+
+        grep -qF "FAIL quit: a click on the menu bar item" "$RUNNER_TEMP/fault.log"
+
+        grep -qF "FAIL quit: the bundle goes to the Trash" "$RUNNER_TEMP/fault.log"
+
+        '
+    - name: Plant a second engine
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      run: 'git checkout -q -- apps/engine/src apps/desktop/crates
+
+        bun -e ''
+
+        const file = "apps/desktop/crates/supervisor/src/tree.rs";
+
+        const text = await Bun.file(file).text();
+
+        const extra = `std::mem::forget(Command::new(command.get_program()).arg("file-check").stdin(Stdio::piped()).stdout(Stdio::null()).spawn()?);\n            `;
+
+        const [posix, win] = ["let (ours, theirs) = UnixStream::pair()?;", "command.stdin(Stdio::piped()).creation_flags("];
+
+        if (!text.includes(posix) || !text.includes(win)) throw new Error("no place for the second engine");
+
+        await Bun.write(file, text.replace(posix, () => extra + posix).replace(win, () => extra + win));
+
+        ''
+
+        rm -rf apps/desktop/target/release/bundle
+
+        '
+    - name: Build the engine with the build ID of this run, with a second engine
+      env: *id001
+      run: 'echo "Build ID: $OWNMCP_BUILD_ID" | tee -a "$GITHUB_STEP_SUMMARY"
+
+        bun run build:engine
+
+        '
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+    - name: Place the engine as the shell's sidecar, with a second engine
+      run: "triple=$(cd apps/desktop && rustc -vV | sed -n 's/^host: //p')\nif [ \"$triple\" != \"$TRIPLE\" ]; then\n  echo \"::error::The Rust host is $triple, and this job builds for $TRIPLE.\"\n  exit 1\nfi\nsuffix=$([ \"$RUNNER_OS\" = Windows ] && echo .exe || true)\nmkdir -p apps/desktop/src-tauri/binaries\ncp \"apps/engine/dist/ownmcp-engine$suffix\" \"apps/desktop/src-tauri/binaries/ownmcp-engine-$triple$suffix\"\n"
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+    - name: Bundle the shell, the engine and the addon, with a second engine
+      working-directory: apps/desktop
+      env: *id002
+      run: "read -ra bundles <<< \"$BUNDLES\"\nfeatures=()\nif [ \"$PRODUCTION\" != true ]; then features=(--features fixture-root); fi\nsign=(--no-sign)\nkey=()\nif [ \"$RUNNER_OS\" = macOS ]; then\n  sign=()\n  file=$(mktemp -d \"$RUNNER_TEMP/updater.XXXXXX\")/throwaway.key\n  bun run tauri signer generate --ci -p '' -w \"$file\"\n  key=(env \"TAURI_SIGNING_PRIVATE_KEY=$file\")\nfi\n\"${key[@]}\" ${IN_IMAGE:+\"$IN_IMAGE\"} bun run tauri build --ci \"${sign[@]}\" --config src-tauri/tauri.release.json --config \"$RUNNER_TEMP/native.json\" --bundles \"${bundles[@]}\" \"${features[@]}\" -- --locked\n"
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+    - name: The quit test turns red with a second engine
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      timeout-minutes: 10
+      run: 'pkill -KILL -x ownmcp-desktop || true
+
+        pkill -KILL -x ownmcp-engine || true
+
+        set +e
+
+        bun apps/engine/test/installed-quit.ts apps/desktop/target/release/bundle 2>&1 | tee "$RUNNER_TEMP/fault.log"
+
+        code=${PIPESTATUS[0]}
+
+        set -e
+
+        pkill -KILL -x ownmcp-desktop || true
+
+        pkill -KILL -x ownmcp-engine || true
+
+        test "$code" -ne 0
+
+        grep -qF "FAIL the script: Error: The shell started the engines [" "$RUNNER_TEMP/fault.log"
+
+        '
+  platform:
+    name: platform macos-latest
+    concurrency:
+      group: slot-macos-2
+      queue: max
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      BUN_PIN: 1.5.0
+      GIT_HTTP_LOW_SPEED_LIMIT: 1000
+      GIT_HTTP_LOW_SPEED_TIME: 30
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: '0'
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        repository: ownmcp/ownmcp
+        ref: de9b702faf86c98ce50857f3f22b4125868ab670
+        persist-credentials: false
+    - name: Turn off the Google updater, record the Chrome build and keep Chrome off the internet
+      if: runner.os == 'macOS'
+      run: 'bash .github/chrome-stable.sh hold
+
+        bash .github/chrome-stable.sh offline
+
+        '
+    - name: Require the lockfile and an exact Bun pin
+      run: "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: ${{ env.BUN_PIN }}
+    - name: Compare the installed Bun with the pin
+      run: "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+    - name: Install the pinned Rust toolchain
+      run: bun scripts/rust-toolchain.ts
+    - id: bun-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ~/.bun/install/cache
+        key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}
+        restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-
+    - id: cargo-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: '~/.cargo/registry/index
+
+          ~/.cargo/registry/cache
+
+          ~/.cargo/git/db
+
+          '
+        key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/rust-toolchain.toml', 'apps/desktop/Cargo.lock') }}
+        restore-keys: cargo-${{ runner.os }}-${{ runner.arch }}-
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - name: Describe the inputs of the SQLCipher addon
+      id: sqlcipher
+      run: 'if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+
+        key=$(bun packages/sqlcipher/build.ts key)
+
+        echo "key=sqlcipher-$key" >> "$GITHUB_OUTPUT"
+
+        '
+    - id: sqlcipher-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: packages/sqlcipher/build
+        key: ${{ steps.sqlcipher.outputs.key }}
+    - name: Build or verify the SQLCipher addon
+      env:
+        HIT: ${{ steps.sqlcipher-cache.outputs.cache-hit }}
+      run: "if [ \"$RUNNER_OS\" = Windows ]; then export CC=clang; fi\nif [ \"$HIT\" = true ]; then\n  bun packages/sqlcipher/build.ts verify\nelse\n  bun packages/sqlcipher/build.ts build --repeat\nfi\n"
+    - name: Describe the pinned ICU4C 79.1 release assets
+      id: icu-assets
+      run: echo "key=icu-assets-$(bun packages/icu/build.ts assets-key)" >> "$GITHUB_OUTPUT"
+    - id: icu-assets-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: packages/icu/build/assets
+        key: ${{ steps.icu-assets.outputs.key }}
+    - name: Fetch the ICU4C assets and check their digests, md5 lists and signatures
+      run: bun packages/icu/build.ts fetch
+    - name: Describe the inputs of the ICU library
+      id: icu
+      run: 'echo "key=icu-$(bun packages/icu/build.ts key)" >> "$GITHUB_OUTPUT"
+
+        '
+    - id: icu-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: packages/icu/build/${{ runner.os == 'Windows' && 'win32' || runner.os == 'macOS' && 'darwin' || 'linux' }}-*
+        key: ${{ steps.icu.outputs.key }}
+    - name: Build or verify the ICU library
+      env:
+        HIT: ${{ steps.icu-cache.outputs.cache-hit }}
+      run: "if [ \"$HIT\" = true ]; then\n  bun packages/icu/build.ts verify\nelse\n  bun packages/icu/build.ts build --repeat\nfi\n"
+    - if: env.TAKES_THE_SUITES != 'true'
+      run: bun run check:desktop
+    - if: env.TAKES_THE_SUITES != 'true'
+      run: bun run check:platform ${{ runner.os == 'macOS' && '--parallel=3' || '' }}
+    - if: env.TAKES_THE_SUITES != 'true'
+      run: bun run e2e:skeleton
+    - if: env.TAKES_THE_SUITES != 'true'
+      run: bun run e2e:front
+    - if: env.TAKES_THE_SUITES != 'true'
+      run: bun run e2e:local-boundary
+    - if: env.TAKES_THE_SUITES != 'true'
+      run: bun run e2e:development
+    - name: Check the format and the lints of the command entry
+      if: env.TAKES_THE_SUITES != 'true'
+      working-directory: apps/engine/launcher
+      run: 'cargo fmt --check
+
+        cargo clippy --locked --all-targets
+
+        '
+    - if: env.TAKES_THE_SUITES != 'true'
+      run: bun run e2e:command
+    - if: env.TAKES_THE_SUITES != 'true'
+      run: bun run e2e:connect-client
+    - if: env.TAKES_THE_SUITES != 'true'
+      run: bun run e2e:agent-setup
+    - name: Build the interface
+      if: env.TAKES_THE_SUITES != 'true'
+      run: bun run --cwd apps/desktop build
+    - name: Test the interface
+      if: env.TAKES_THE_SUITES != 'true'
+      run: bun run test apps/desktop
+    - name: Describe the inputs of the compiled debug dependencies
+      id: compiled
+      if: env.TAKES_THE_SUITES != 'true'
+      run: bun scripts/cargo-inputs.ts
+    - name: Restore the compiled debug dependencies
+      id: compiled-cache
+      if: env.TAKES_THE_SUITES != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: apps/desktop/target/debug
+        key: ${{ steps.compiled.outputs.key }}
+    - name: Lint the shell
+      if: env.TAKES_THE_SUITES != 'true'
+      working-directory: apps/desktop
+      run: cargo clippy --locked --workspace --all-targets
+    - name: Test the shell, the supervisor and the generated module
+      if: env.TAKES_THE_SUITES != 'true'
+      working-directory: apps/desktop
+      run: cargo test --locked --workspace
+    - name: Build the shell from the lockfile
+      if: env.TAKES_THE_SUITES != 'true'
+      working-directory: apps/desktop
+      run: cargo build --locked -p ownmcp --features custom-protocol
+    - name: Build the engine for the shell
+      if: env.TAKES_THE_SUITES != 'true'
+      run: bun run build:engine
+    - name: Run the shell with a cold link and a second instance
+      if: env.TAKES_THE_SUITES != 'true'
+      working-directory: apps/desktop
+      env:
+        WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+      run: ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"' || '' }} cargo test --locked -p ownmcp --features custom-protocol --test runtime --test owner --test explorer
+    - name: Check the command grants and a link burst in the system WebView
+      if: env.TAKES_THE_SUITES != 'true'
+      working-directory: apps/desktop
+      env:
+        WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+      run: ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"' || '' }} cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test grants --test links --test sidebar --test registry
+    - name: Switch the display to a mode below 1280 by 800
+      if: runner.os == 'macOS' && env.TAKES_THE_SUITES != 'true'
+      run: swift .github/small-display.swift
+    - name: Open the first window on a work area below 1280 by 800
+      if: env.TAKES_THE_SUITES != 'true'
+      working-directory: apps/desktop
+      env:
+        WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+      run: "test=(cargo test --locked -p ownmcp --features \"custom-protocol,webview-probe\" --test launch -- --nocapture)\nif [ \"$RUNNER_OS\" = Linux ]; then\n  dbus-run-session -- xvfb-run -a -s \"-screen 0 1024x768x24 -noreset\" bash ../../.github/with-openbox.sh \"${test[@]}\"\nelse\n  \"${test[@]}\"\nfi\n"
+    - name: Switch the display to its largest mode
+      if: runner.os == 'macOS' && env.TAKES_THE_SUITES != 'true'
+      run: swift .github/largest-display.swift
+    - name: Check the macOS title bar over the app
+      if: runner.os == 'macOS' && env.TAKES_THE_SUITES != 'true'
+      working-directory: apps/desktop
+      run: cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test titlebar -- --nocapture
+    - name: Pause the engine under the macOS and Windows tray
+      if: runner.os != 'Linux' && env.TAKES_THE_SUITES != 'true'
+      working-directory: apps/desktop
+      run: cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test pause -- --nocapture
+    - name: Check the Effect UI client against gate G-UI in the system WebView
+      if: env.TAKES_THE_SUITES != 'true'
+      timeout-minutes: 25
+      working-directory: apps/desktop
+      env:
+        TAURI_CONFIG: '{"build":{"frontendDist":"../dist-gate"}}'
+        WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+        OWNMCP_GATE_SHOTS: ${{ runner.temp }}/gate-shots
+      run: 'bun run build:gate
+
+        ${{ runner.os == ''Linux'' && ''dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"'' || '''' }} cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test gate -- --nocapture
+
+        '
+    - name: Test the browser supervisor against Google Chrome Stable
+      if: env.LEFT_THE_SUITES != 'true'
+      timeout-minutes: 20
+      run: "bash .github/chrome-stable.sh\nif [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash .github/with-openbox.sh bun run e2e:browser\nelse\n  bun run e2e:browser\nfi\n"
+    - name: Compare the Chrome build with the one at the job start
+      if: ${{ !cancelled() && runner.os == 'macOS' && env.LEFT_THE_TEST != 'true' }}
+      run: bash .github/chrome-stable.sh unchanged
+    - name: Test the Chrome executor against the fixture site
+      if: env.LEFT_THE_SUITES != 'true'
+      timeout-minutes: 10
+      run: "if [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bun run e2e:executor\nelse\n  bun run e2e:executor\nfi\n"
+    - name: Compare the Chrome build with the one at the job start
+      if: ${{ !cancelled() && runner.os == 'macOS' && env.LEFT_THE_TEST != 'true' }}
+      run: bash .github/chrome-stable.sh unchanged
+    - name: Test the page reader against the fixture site
+      if: env.LEFT_THE_SUITES != 'true'
+      timeout-minutes: 15
+      run: "bash .github/chrome-stable.sh\nif [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash .github/with-openbox.sh bun run e2e:reader\nelse\n  bun run e2e:reader\nfi\n"
+    - name: Compare the Chrome build with the one at the job start
+      if: ${{ !cancelled() && runner.os == 'macOS' && env.LEFT_THE_TEST != 'true' }}
+      run: bash .github/chrome-stable.sh unchanged
+    - name: Test one Chrome per account against the fixture site
+      if: env.LEFT_THE_SUITES != 'true'
+      timeout-minutes: 45
+      run: "if [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash .github/with-openbox.sh bun run e2e:fixture\nelse\n  bun run e2e:fixture\nfi\n"
+    needs: package
+    if: ${{ !cancelled() }}
+  drill:
+    name: update drill macos-latest
+    concurrency:
+      group: slot-macos-1
+      queue: max
+    runs-on: macos-latest
+    timeout-minutes: 75
+    env:
+      BUN_PIN: 1.5.0
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: '0'
+      GIT_HTTP_LOW_SPEED_LIMIT: 1000
+      GIT_HTTP_LOW_SPEED_TIME: 30
+      DRILL_PORT: '47811'
+      DRILL_FROM: 0.1.0
+      DRILL_NEXT: 0.1.1
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        repository: ownmcp/ownmcp
+        ref: de9b702faf86c98ce50857f3f22b4125868ab670
+        persist-credentials: false
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: ${{ env.BUN_PIN }}
+        no-cache: true
+    - name: Install the pinned Rust toolchain
+      run: bun scripts/rust-toolchain.ts
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - name: Name the package that the updater takes on this system
+      run: "case \"$RUNNER_OS\" in\n  macOS) lines=(TARGET=darwin-aarch64-app TRIPLE=aarch64-apple-darwin BUNDLES='app dmg' PACKAGE=macos/OwnMCP.app.tar.gz) ;;\n  Windows) lines=(TARGET=windows-x86_64-nsis TRIPLE=x86_64-pc-windows-msvc BUNDLES=nsis PACKAGE=\"nsis/OwnMCP_${DRILL_NEXT}_x64-setup.exe\") ;;\n  Linux) lines=(TARGET=linux-x86_64-deb TRIPLE=x86_64-unknown-linux-gnu BUNDLES=deb PACKAGE=\"deb/ownmcp_${DRILL_NEXT}_amd64.deb\") ;;\nesac\nprintf '%s\\n' \"${lines[@]}\" >> \"$GITHUB_ENV\"\n"
+    - name: Build the SQLCipher addon and the ICU library
+      run: 'if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+
+        bun packages/sqlcipher/build.ts build
+
+        bun packages/icu/build.ts fetch
+
+        bun packages/icu/build.ts build
+
+        '
+    - name: Build the engine and the launchers
+      run: bun run build:engine
+    - name: Stage the addon, the ICU library and the ICU data as members of the positive package
+      run: "case \"$RUNNER_OS\" in\n  macOS)\n    member=Contents/Frameworks/ownmcp-sqlcipher.node\n    library=libownmcp-icu.dylib\n    icu_library=Contents/Frameworks/libownmcp-icu.dylib\n    icu_data=Contents/Resources/icudt79l.dat\n    overlay='{\"bundle\":{\"macOS\":{\"files\":{\"Frameworks/ownmcp-sqlcipher.node\":\"native/ownmcp-sqlcipher.node\",\"Frameworks/libownmcp-icu.dylib\":\"native/libownmcp-icu.dylib\",\"Resources/icudt79l.dat\":\"native/icudt79l.dat\",\"MacOS/ownmcp\":\"native/ownmcp\",\"MacOS/ownmcp-stdio\":\"native/ownmcp-stdio\",\"MacOS/ownmcp-native-host\":\"native/ownmcp-native-host\"}}}}' ;;\n  Windows)\n    member=ownmcp-new/ownmcp-sqlcipher.node\n    library=ownmcp-icu.dll\n    icu_library=ownmcp-new/ownmcp-icu.dll\n    icu_data=ownmcp-new/icudt79l.dat\n    overlay='{\"bundle\":{\"resources\":{\"native/ownmcp-sqlcipher.node\":\"ownmcp-sqlcipher.node\",\"native/ownmcp-icu.dll\":\"ownmcp-icu.dll\",\"native/icudt79l.dat\":\"icudt79l.dat\",\"native/ownmcp.exe\":\"ownmcp.exe\",\"native/ownmcp-stdio.exe\":\"ownmcp-stdio.exe\",\"native/ownmcp-native-host.exe\":\"ownmcp-native-host.exe\"}}}' ;;\n  Linux)\n    member=usr/lib/ownmcp/ownmcp-sqlcipher.node\n    library=libownmcp-icu.so\n    icu_library=usr/lib/ownmcp/libownmcp-icu.so\n    icu_data=usr/lib/ownmcp/icudt79l.dat\n    overlay='{\"bundle\":{\"linux\":{\"deb\":{\"files\":{\"/usr/lib/ownmcp/ownmcp-sqlcipher.node\":\"native/ownmcp-sqlcipher.node\",\"/usr/lib/ownmcp/libownmcp-icu.so\":\"native/libownmcp-icu.so\",\"/usr/lib/ownmcp/icudt79l.dat\":\"native/icudt79l.dat\",\"/usr/bin/ownmcp\":\"native/ownmcp\",\"/usr/bin/ownmcp-stdio\":\"native/ownmcp-stdio\",\"/usr/bin/ownmcp-native-host\":\"native/ownmcp-native-host\"}}}}}' ;;\nesac\nmkdir -p apps/desktop/src-tauri/native\ncp packages/sqlcipher/build/*/sqlcipher.node apps/desktop/src-tauri/native/ownmcp-sqlcipher.node\ncp packages/icu/build/*-*/\"$library\" \"apps/desktop/src-tauri/native/$library\"\ncp packages/icu/build/assets/icudt79l.dat apps/desktop/src-tauri/native/icudt79l.dat\nsuffix=$([ \"$RUNNER_OS\" = Windows ] && echo .exe || true)\nfor launcher in ownmcp ownmcp-stdio ownmcp-native-host; do\n  cp \"apps/engine/dist/$launcher$suffix\" \"apps/desktop/src-tauri/native/$launcher$suffix\"\ndone\necho \"$overlay\" > \"$RUNNER_TEMP/native.json\"\n{\n  echo \"ADDON_MEMBER=$member\"\n  echo \"ICU_LIBRARY_MEMBER=$icu_library\"\n  echo \"ICU_DATA_MEMBER=$icu_data\"\n} >> \"$GITHUB_ENV\"\n"
+    - name: Turn the macOS app icon into icon.icns
+      working-directory: apps/desktop
+      run: 'bun run tauri icon src-tauri/icons/macos/app-icon.png --output "$RUNNER_TEMP/macos-icons"
+
+        cp "$RUNNER_TEMP/macos-icons/icon.icns" src-tauri/icons/macos/icon.icns
+
+        '
+    - name: Generate a trusted and a foreign test Minisign key
+      working-directory: apps/desktop
+      run: 'bun run tauri signer generate --ci -p '''' -w "$RUNNER_TEMP/trusted.key"
+
+        bun run tauri signer generate --ci -p '''' -w "$RUNNER_TEMP/foreign.key"
+
+        '
+    - name: Generate the drill's TUF keys and root
+      run: bun scripts/release/drill-tuf.ts root "$RUNNER_TEMP/tuf-keys" "$RUNNER_TEMP/tuf"
+    - name: Build both versions with the trusted key and the drill's TUF root
+      working-directory: apps/desktop
+      run: "export TAURI_SIGNING_PRIVATE_KEY=\"$RUNNER_TEMP/trusted.key\" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=\"\"\nexport OWNMCP_DRILL_ROOT=\"$RUNNER_TEMP/tuf/metadata/root.json\"\nexport OWNMCP_DRILL_METADATA=\"http://127.0.0.1:$DRILL_PORT/tuf/metadata/\"\nexport OWNMCP_DRILL_TARGETS=\"http://127.0.0.1:$DRILL_PORT/tuf/targets/\"\nsuffix=$([ \"$RUNNER_OS\" = Windows ] && echo .exe || true)\nread -ra bundles <<< \"$BUNDLES\"\nmkdir -p src-tauri/binaries\nfor version in \"$DRILL_FROM\" \"$DRILL_NEXT\"; do\n  OWNMCP_BUILD_ID=\"drill-$version\" bun run --cwd ../.. build:engine\n  cp \"../engine/dist/ownmcp-engine$suffix\" \"src-tauri/binaries/ownmcp-engine-$TRIPLE$suffix\"\n  jq -n --arg version \"$version\" --arg pubkey \"$(cat \"$RUNNER_TEMP/trusted.key.pub\")\" --arg endpoint \"http://127.0.0.1:$DRILL_PORT/feed\" \\\n    '{version: $version, plugins: {updater: {pubkey: $pubkey, endpoints: [$endpoint], dangerousInsecureTransportProtocol: true}}}' > \"$RUNNER_TEMP/drill-$version.json\"\n  rm -rf target/release/bundle\n  bun run tauri build --ci --config src-tauri/tauri.release.json --config \"$RUNNER_TEMP/native.json\" --config \"$RUNNER_TEMP/drill-$version.json\" --bundles \"${bundles[@]}\" --features update-drill,fixture-root -- --locked\n  mv target/release/bundle \"$RUNNER_TEMP/$version\"\ndone\nls -l \"$RUNNER_TEMP/$DRILL_NEXT/$PACKAGE\" \"$RUNNER_TEMP/$DRILL_NEXT/$PACKAGE.sig\"\n"
+    - name: Sign the same package with the foreign key
+      working-directory: apps/desktop
+      run: 'mkdir -p "$RUNNER_TEMP/foreign"
+
+        cp "$RUNNER_TEMP/$DRILL_NEXT/$PACKAGE" "$RUNNER_TEMP/foreign/package"
+
+        bun run tauri signer sign -f "$RUNNER_TEMP/foreign.key" -p '''' --app-version "$DRILL_NEXT" "$RUNNER_TEMP/foreign/package"
+
+        '
+    - name: Sign the package as a TUF target under the trusted key
+      run: bun scripts/release/drill-tuf.ts targets "$RUNNER_TEMP/tuf-keys" "$RUNNER_TEMP/tuf" "$RUNNER_TEMP/trusted.key.pub" "$RUNNER_TEMP/$DRILL_NEXT/$PACKAGE" "$DRILL_NEXT" "$TARGET"
+    - name: Update the installed version in the app
+      timeout-minutes: 45
+      run: ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a' || '' }} bun apps/engine/test/installed-update.ts "$RUNNER_TEMP/$DRILL_FROM" "$RUNNER_TEMP/$DRILL_NEXT" "$RUNNER_TEMP/$DRILL_NEXT/$PACKAGE" "$RUNNER_TEMP/$DRILL_NEXT/$PACKAGE.sig" "$RUNNER_TEMP/foreign/package.sig" "$RUNNER_TEMP/tuf"
+    needs: platform
+    if: ${{ !cancelled() }}
