@@ -1,0 +1,4 @@
+[
+  "a=0; for i in 1 2 3 4 5 6 7 8; do sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null; xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash .github/with-openbox.sh bun test --timeout 180000 -t \"page tool of its account\" ./apps/engine/test/browsers.ts || a=1; done; exit $a",
+  "a=0; for i in 1 2 3 4 5 6 7 8; do sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null; xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash .github/with-openbox.sh bun test --timeout 180000 -t \"page tool of its account\" ./apps/engine/test/browsers.ts || a=1; done; exit $a # 2"
+]
