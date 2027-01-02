@@ -1,0 +1,7 @@
+[
+  "bun test --timeout 180000 ./apps/engine/test/fixture/author.ts",
+  "bun test --timeout 180000 ./apps/engine/test/fixture/authoring.ts",
+  "bun test --timeout 180000 -t \"the tab of a recording\" ./apps/engine/test/browsers.ts",
+  "bun test --timeout 180000 ./packages/browser/test/page-gate.ts",
+  "bun test --timeout 60000 ./apps/engine/src/events/authority.test.ts ./apps/engine/src/author.test.ts ./apps/engine/src/authoring.test.ts ./apps/engine/src/recordings.test.ts ./apps/engine/src/site-profiles.test.ts ./apps/engine/src/sign-in-kept.test.ts ./apps/engine/src/policy.test.ts ./apps/engine/src/storage-actions.test.ts ./packages/core/journal.test.ts ./packages/core/journal-laws.test.ts ./packages/core/dispatcher.test.ts ./packages/browser/authoring ./packages/mirror/capture.test.ts ./packages/mirror/recordings.test.ts ./apps/engine/src/capture-deletion.test.ts ./apps/engine/src/recording-age.test.ts ./apps/engine/test/stores.test.ts"
+]
