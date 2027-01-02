@@ -1,0 +1,293 @@
+name: ownmcp linux train-96-chrome
+'on':
+  push:
+    branches:
+    - check/ownmcp-linux-train-96-chrome
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  browser_linux:
+    name: browser ubuntu-latest
+    concurrency:
+      group: slot-check-linux-3
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        repository: ownmcp/ownmcp
+        ref: b3eab64939cefde33175f51ddf28a0af63419df5
+        persist-credentials: false
+    - &id001
+      name: Require the lockfile and an exact Bun pin
+      run: "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+    - &id002
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: ${{ env.BUN_PIN }}
+    - &id003
+      name: Compare the installed Bun with the pin
+      run: "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+    - &id019
+      name: Describe the packages of the WebView
+      id: webview-debs
+      if: runner.os == 'Linux'
+      run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh describe platform >> "$GITHUB_OUTPUT"
+    - &id020
+      id: webview-debs-cache
+      if: runner.os == 'Linux'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ steps.webview-debs.outputs.path }}
+        key: ${{ steps.webview-debs.outputs.key }}
+        restore-keys: ${{ steps.webview-debs.outputs.prefix }}
+    - &id021
+      name: Install the system libraries of the WebView
+      if: runner.os == 'Linux'
+      run: bash .github/apt-packages.sh install platform
+    - &id004
+      id: bun-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ~/.bun/install/cache
+        key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}
+        restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-
+    - &id005
+      run: bun install --frozen-lockfile --ignore-scripts
+    - &id006
+      name: Describe the inputs of the SQLCipher addon
+      id: sqlcipher
+      run: 'if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+
+        key=$(bun packages/sqlcipher/build.ts key)
+
+        echo "key=sqlcipher-$key" >> "$GITHUB_OUTPUT"
+
+        '
+    - &id007
+      id: sqlcipher-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: packages/sqlcipher/build
+        key: ${{ steps.sqlcipher.outputs.key }}
+    - &id008
+      name: Build or verify the SQLCipher addon
+      env:
+        HIT: ${{ steps.sqlcipher-cache.outputs.cache-hit }}
+      run: "if [ \"$RUNNER_OS\" = Windows ]; then export CC=clang; fi\nif [ \"$HIT\" = true ]; then\n  bun packages/sqlcipher/build.ts verify\nelse\n  bun packages/sqlcipher/build.ts build --repeat\nfi\n"
+    - &id009
+      name: Describe the pinned ICU4C 79.1 release assets
+      id: icu-assets
+      run: echo "key=icu-assets-$(bun packages/icu/build.ts assets-key)" >> "$GITHUB_OUTPUT"
+    - &id010
+      id: icu-assets-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: packages/icu/build/assets
+        key: ${{ steps.icu-assets.outputs.key }}
+    - &id011
+      name: Fetch the ICU4C assets and check their digests, md5 lists and signatures
+      run: bun packages/icu/build.ts fetch
+    - &id012
+      name: Describe the inputs of the ICU library
+      id: icu
+      run: 'echo "key=icu-$(bun packages/icu/build.ts key)" >> "$GITHUB_OUTPUT"
+
+        '
+    - &id013
+      id: icu-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: packages/icu/build/${{ runner.os == 'Windows' && 'win32' || runner.os == 'macOS' && 'darwin' || 'linux' }}-*
+        key: ${{ steps.icu.outputs.key }}
+    - &id014
+      name: Build or verify the ICU library
+      env:
+        HIT: ${{ steps.icu-cache.outputs.cache-hit }}
+      run: "if [ \"$HIT\" = true ]; then\n  bun packages/icu/build.ts verify\nelse\n  bun packages/icu/build.ts build --repeat\nfi\n"
+    - &id015
+      name: Run the interface on an engine
+      id: interface
+      if: env.TAKES_THE_SUITES != 'true' && (runner.os == 'Linux' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'train/'))
+      timeout-minutes: 15
+      run: "(cd apps/desktop && bun ../../scripts/time-limit.ts 120 bunx playwright install chromium --only-shell)\nif [ \"$RUNNER_OS\" = Linux ]; then\n  bash .github/chrome-stable.sh\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash .github/with-openbox.sh bun run e2e:interface --workers=4\nelse\n  bun run e2e:interface --workers=4\nfi\n"
+    - &id016
+      name: Test the browser supervisor against Google Chrome Stable
+      if: env.LEFT_THE_SUITES != 'true'
+      timeout-minutes: 20
+      run: "bash .github/chrome-stable.sh\nif [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash .github/with-openbox.sh bun run e2e:browser\nelse\n  bun run e2e:browser\nfi\n"
+    - name: Describe the packages of the GNOME keyring
+      id: keyring-debs
+      if: runner.os == 'Linux'
+      run: bash .github/apt-packages.sh describe gnome-keyring >> "$GITHUB_OUTPUT"
+    - id: keyring-debs-cache
+      if: runner.os == 'Linux'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ steps.keyring-debs.outputs.path }}
+        key: ${{ steps.keyring-debs.outputs.key }}
+        restore-keys: ${{ steps.keyring-debs.outputs.prefix }}
+    - name: Hold Chrome back while the GNOME keyring is not ready
+      if: runner.os == 'Linux'
+      timeout-minutes: 15
+      run: bash .github/gnome-keyring.sh
+    - &id017
+      name: Test the Chrome executor against the fixture site
+      if: env.LEFT_THE_SUITES != 'true'
+      timeout-minutes: 10
+      run: "if [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bun run e2e:executor\nelse\n  bun run e2e:executor\nfi\n"
+    - name: Test the page reader against the fixture site
+      if: env.LEFT_THE_SUITES != 'true'
+      timeout-minutes: 15
+      run: "bash .github/chrome-stable.sh\nif [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash .github/with-openbox.sh bun run e2e:reader\nelse\n  bun run e2e:reader\nfi\n"
+    - &id018
+      name: Test one Chrome per account against the fixture site
+      if: env.LEFT_THE_SUITES != 'true'
+      timeout-minutes: 45
+      run: "if [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash .github/with-openbox.sh bun run e2e:fixture\nelse\n  bun run e2e:fixture\nfi\n"
+    env:
+      BUN_PIN: 1.5.0
+      GIT_HTTP_LOW_SPEED_LIMIT: 1000
+      GIT_HTTP_LOW_SPEED_TIME: 30
+  browser_windows:
+    name: browser windows-latest
+    concurrency:
+      group: slot-check-linux-4
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        repository: ownmcp/ownmcp
+        ref: b3eab64939cefde33175f51ddf28a0af63419df5
+        persist-credentials: false
+    - *id001
+    - &id022
+      name: Keep temporary files on the workspace volume
+      run: 'echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+        echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+        '
+    - *id002
+    - *id003
+    - *id004
+    - *id005
+    - *id006
+    - *id007
+    - *id008
+    - *id009
+    - *id010
+    - *id011
+    - *id012
+    - *id013
+    - *id014
+    - *id015
+    - *id016
+    - *id017
+    - *id018
+    env:
+      BUN_PIN: 1.5.0
+      GIT_HTTP_LOW_SPEED_LIMIT: 1000
+      GIT_HTTP_LOW_SPEED_TIME: 30
+  recorder_linux:
+    name: recorder ubuntu-latest
+    concurrency:
+      group: slot-check-linux-1
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        repository: ownmcp/ownmcp
+        ref: b3eab64939cefde33175f51ddf28a0af63419df5
+        persist-credentials: false
+    - *id001
+    - *id002
+    - *id003
+    - *id019
+    - *id020
+    - *id021
+    - *id004
+    - *id005
+    - *id006
+    - *id007
+    - *id008
+    - *id009
+    - *id010
+    - *id011
+    - *id012
+    - *id013
+    - *id014
+    - &id023
+      name: Test the browser runner against the fixture site
+      timeout-minutes: 10
+      run: "bash .github/chrome-stable.sh\nif [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bun run e2e:runner\nelse\n  bun run e2e:runner\nfi\n"
+    - &id024
+      name: Test the recorder against the fixture site
+      timeout-minutes: 10
+      run: "if [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bun run e2e:recorder\nelse\n  bun run e2e:recorder\nfi\n"
+    - &id025
+      name: Test the sign-in window against an invented school
+      timeout-minutes: 15
+      run: "if [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash .github/with-openbox.sh bun run e2e:sign-in\nelse\n  bun run e2e:sign-in\nfi\n"
+    - name: Test the sidebar in Chromium
+      id: browser
+      timeout-minutes: 25
+      working-directory: apps/desktop
+      run: 'bun ../../scripts/apt-get.ts install --no-install-recommends fonts-wqy-microhei
+
+        bun ../../scripts/time-limit.ts 120 bunx playwright install chromium
+
+        bun run e2e --workers=4 --project=''chromium*''
+
+        '
+    env:
+      BUN_PIN: 1.5.0
+      GIT_HTTP_LOW_SPEED_LIMIT: 1000
+      GIT_HTTP_LOW_SPEED_TIME: 30
+  recorder_windows:
+    name: recorder windows-latest
+    concurrency:
+      group: slot-check-linux-2
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        repository: ownmcp/ownmcp
+        ref: b3eab64939cefde33175f51ddf28a0af63419df5
+        persist-credentials: false
+    - *id001
+    - *id022
+    - *id002
+    - *id003
+    - *id004
+    - *id005
+    - *id006
+    - *id007
+    - *id008
+    - *id009
+    - *id010
+    - *id011
+    - *id012
+    - *id013
+    - *id014
+    - *id023
+    - *id024
+    - *id025
+    env:
+      BUN_PIN: 1.5.0
+      GIT_HTTP_LOW_SPEED_LIMIT: 1000
+      GIT_HTTP_LOW_SPEED_TIME: 30
