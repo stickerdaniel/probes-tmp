@@ -1,0 +1,5 @@
+[
+  "bun run test",
+  "bunx effect-tsgo tsc@7.0.2 --noEmit && (cd apps/desktop && bun run check) && bun --bun eslint apps/desktop && bun run check:boundaries && bun run check:api",
+  "bun run check:desktop"
+]
