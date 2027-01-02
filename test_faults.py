@@ -1,6 +1,8 @@
 import argparse
+import os
 import pathlib
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -180,7 +182,7 @@ F |= {'fourth': (A, 'o', 'n', *('-t', 'x')), 'fifth': ['a.ts', 'o', 'n', '-t', '
                     (home / "probe" / file).write_text(content)
                 (home / "code").mkdir()
                 (home / "code/code.txt").write_bytes(b"one two\n")
-                done = subprocess.run(["bash", "-euo", "pipefail", "-c", runs[0]], cwd=home / "code", capture_output=True, text=True)
+                done = subprocess.run([shutil.which("bash"), "-euo", "pipefail", "-c", runs[0]], cwd=home / "code", capture_output=True, text=True)
                 self.assertEqual((done.returncode, [line for line in done.stdout.splitlines() if not line.startswith(" ")]), (1, ["caught  seen", "MISSED  unseen", "1 of 2 found"]), done.stderr)
 
     def test_an_old_text_that_does_not_fit_the_commit_stops_before_the_push(self):
@@ -191,6 +193,7 @@ F |= {'fourth': (A, 'o', 'n', *('-t', 'x')), 'fifth': ['a.ts', 'o', 'n', '-t', '
                 suite.planned(argparse.Namespace(suite="faults", faults=given, run=["true"], parts=1, only=[]), "a" * 40, lambda _, file: {"code.txt": b"one"}.get(file))
             self.assertEqual(str(refused.exception).splitlines()[1:], ["  gone: code.txt has the old text 0 times: 'three'", "  no file: none.txt does not exist"])
 
+    @unittest.skipIf(os.name == "nt", "plant_copies.py runs on macOS and Linux")
     def test_copies_use_the_same_rule(self):
         with tempfile.TemporaryDirectory() as folder:
             home = pathlib.Path(folder)
