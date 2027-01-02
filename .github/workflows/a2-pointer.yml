@@ -16,14 +16,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: pointer engine, os: ubuntu-latest, ref: 41491aeba1dd2782c372be910a718290bfceb184, run: "bun run test ./apps/engine" }
-          - { name: pointer rest linux, os: ubuntu-latest, ref: 41491aeba1dd2782c372be910a718290bfceb184, run: "bun run test ./apps/desktop ./packages ./scripts ./release" }
+          - { name: pointer types, os: ubuntu-latest, ref: f9ffb94b2f6c3daf4877ffaaf73ca339b0f38f29, run: "bun run lint && bun run typecheck && bun run check:boundaries" }
+          - { name: pointer engine linux, os: ubuntu-latest, ref: f9ffb94b2f6c3daf4877ffaaf73ca339b0f38f29, run: "bun run test ./packages/browser/pointer ./apps/engine" }
+          - { name: pointer engine windows, os: windows-latest, ref: f9ffb94b2f6c3daf4877ffaaf73ca339b0f38f29, run: "bun run test ./packages/browser/pointer ./apps/engine" }
+          - { name: pointer engine macos, os: macos-latest, ref: f9ffb94b2f6c3daf4877ffaaf73ca339b0f38f29, run: "bun run test ./packages/browser/pointer ./apps/engine" }
+          - { name: pointer rest linux, os: ubuntu-latest, ref: f9ffb94b2f6c3daf4877ffaaf73ca339b0f38f29, run: "bun run test ./apps/desktop ./packages ./scripts ./release" }
     name: ${{ matrix.name }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[1,12,1,2,7,12,13,1,2,3,4,6,7,8,9,10,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[11,11,11,1,3,7,11,2,3,7,8,11,13,1,2,3,6,7,8,11,12,13,1,2,3,4,5,6,7,8,10,11,12,13,1,2,3,4,5,6,7,8,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { repository: ownmcp/ownmcp, ref: "${{ matrix.ref }}", fetch-depth: 0, persist-credentials: false }
