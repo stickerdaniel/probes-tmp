@@ -1,0 +1,17 @@
+F = {
+ 'a paused account starts a recording': ('apps/engine/src/authoring.ts', '          if (!isSite) yield* Effect.andThen(openNow(account), notWithdrawn(account));\n', ''),
+ 'a pause reads as lowered access': ('apps/engine/src/authoring.ts', 'return "accountPaused";', 'return "accessLost";'),
+ 'a changing tool that is off is ignored': ('apps/engine/src/recording-rights.ts', ' && changing.every(({ name }) => Result.isSuccess(authorize(current, { tool: name, account })))', ' && changing.length >= 0'),
+ 'the access is read at the start alone': ('apps/engine/src/authoring.ts', 'opens: (grant: Grant) => !("grant" in held.current) || mayRecordIn({ ...held.current, grant }, account)', 'opens: () => true'),
+ 'new tools of the integration end it': ('apps/engine/src/authoring.ts', ', outlivesTools: true as const', ''),
+ 'a website recording ends with the access': ('apps/engine/src/authoring.ts', 'integration === undefined ? undefined : { account', 'false ? undefined : { account'),
+ 'www counts as another host': ('apps/engine/src/author.ts', '.replace(/^www\\./u, "")', ''),
+ 'a dot at the end counts as another host': ('apps/engine/src/author.ts', '.replace(/\\.$/u, "")', ''),
+ 'a host below the website of an account is open': ('apps/engine/src/author.ts', ' || hostOf(inner).endsWith(`.${hostOf(outer)}`)', ''),
+ 'the website stays open after the sign-in': ('apps/engine/src/author.ts', 'return !isSealed() ||', 'return true ||'),
+ 'an address outside the account starts': ('apps/engine/src/author.ts', 'opensInAccount({ origins, named: registered })(address) ? { website, origins }', 'true ? { website, origins }'),
+ 'a website of an account starts without it': ('apps/engine/src/author.ts', 'if (there.length > 0)', 'if (false)'),
+ 'a start of the engine leaves recordings open': ('packages/core/journal.ts', '      yield* sql`UPDATE author_session SET ended_at = COALESCE((SELECT MAX(claim.created_at) FROM author_action JOIN claim ON claim.id = author_action.claim WHERE author_action.session = author_session.id), opened_at) WHERE ended_at IS NULL`;\n', ''),
+ 'a kept profile stays forever': ('apps/engine/src/site-profiles.ts', 'now - at > Duration.toMillis(keptUnused)', 'false'),
+ 'the sweep takes a profile in use': ('apps/engine/src/site-profiles.ts', ' || isInUse(folder)', ''),
+}
