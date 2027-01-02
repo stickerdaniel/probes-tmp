@@ -1,0 +1,104 @@
+name: ownmcp a2 reach
+'on':
+  push:
+    branches:
+    - probe/ownmcp-a2-reach
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+jobs:
+  reach:
+    name: reach windows
+    concurrency:
+      group: slot-linux-8
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        repository: ownmcp/ownmcp
+        ref: de9b702faf86c98ce50857f3f22b4125868ab670
+        persist-credentials: false
+    - name: Keep temporary files on the workspace volume
+      run: 'echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+        echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+        '
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version-file: package.json
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - name: Install the system packages
+      if: runner.os == 'Linux'
+      run: 'sudo apt-get update -qq
+
+        sudo apt-get install -y -qq --no-install-recommends openbox xvfb x11-utils xdotool xauth > /dev/null
+
+        '
+    - name: Name the inputs of the native packages
+      id: native
+      run: 'if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+
+        echo "sqlcipher=sqlcipher-$(bun packages/sqlcipher/build.ts key)" >> "$GITHUB_OUTPUT"
+
+        echo "icu=icu-$(bun packages/icu/build.ts key)" >> "$GITHUB_OUTPUT"
+
+        '
+    - id: sqlcipher
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: packages/sqlcipher/build
+        key: ${{ steps.native.outputs.sqlcipher }}
+    - id: icu
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: packages/icu/build
+        key: ${{ steps.native.outputs.icu }}
+    - name: Build or verify the native packages
+      env:
+        SQLCIPHER: ${{ steps.sqlcipher.outputs.cache-hit }}
+        ICU: ${{ steps.icu.outputs.cache-hit }}
+      run: 'if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+
+        if [ "$SQLCIPHER" = true ]; then bun packages/sqlcipher/build.ts verify; else bun packages/sqlcipher/build.ts build; fi
+
+        bun packages/icu/build.ts fetch
+
+        if [ "$ICU" = true ]; then bun packages/icu/build.ts verify; else bun packages/icu/build.ts build; fi
+
+        '
+    - name: Run the tests of the helper
+      if: ${{ !cancelled() }}
+      run: 'bun test --timeout 60000 ./apps/engine/src/clients/reach.test.ts
+
+        '
+    - name: The tests of the helper turn red with a helper that stays
+      if: ${{ !cancelled() }}
+      run: 'sed -i.bak ''s/process.stdin.once("end", () => process.exit(0));/setInterval(() => undefined, 1000);/'' apps/engine/src/clients/reach-helper.ts
+
+        if git diff --quiet -- apps/engine/src/clients/reach-helper.ts; then exit 1; fi
+
+        set +e
+
+        bun test --timeout 60000 ./apps/engine/src/clients/reach.test.ts -t "a helper ends when" 2>&1 | tee "$RUNNER_TEMP/fault.log"
+
+        code=${PIPESTATUS[0]}
+
+        set -e
+
+        test "$code" -ne 0
+
+        grep -qF "The end of the helper" "$RUNNER_TEMP/fault.log"
+
+        '
