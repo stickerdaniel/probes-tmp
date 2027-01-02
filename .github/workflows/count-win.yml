@@ -1,0 +1,152 @@
+name: ownmcp a2 count win
+'on':
+  push:
+    branches:
+    - probe/ownmcp-a2-count-win
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  BUN_PIN: 1.5.0
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+defaults:
+  run:
+    shell: bash
+jobs:
+  desktop:
+    name: desktop windows
+    concurrency:
+      group: slot-linux-8
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 75
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: '0'
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        repository: ownmcp/ownmcp
+        ref: 3219a9b3220f50787570f28c695aa475ee7b7782
+        persist-credentials: false
+    - name: Require the lockfile and an exact Bun pin
+      run: "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: ${{ env.BUN_PIN }}
+    - name: Compare the installed Bun with the pin
+      run: "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+    - name: Install the pinned Rust toolchain
+      run: bun scripts/rust-toolchain.ts
+    - id: bun-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ~/.bun/install/cache
+        key: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}
+        restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-
+    - id: cargo-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: '~/.cargo/registry/index
+
+          ~/.cargo/registry/cache
+
+          ~/.cargo/git/db
+
+          '
+        key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/rust-toolchain.toml', 'apps/desktop/Cargo.lock') }}
+        restore-keys: cargo-${{ runner.os }}-${{ runner.arch }}-
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - name: Build the interface
+      run: bun run --cwd apps/desktop build
+    - name: Build the shell from the lockfile
+      working-directory: apps/desktop
+      run: cargo build --locked -p ownmcp --features custom-protocol
+    - name: Build the engine for the shell
+      run: bun run build:engine
+      id: ready
+    - name: Write the check of the helper's end
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      run: "cat > apps/engine/test/zz-life.ts <<'LIFE'\nimport fs from \"node:fs\";\nimport os from \"node:os\";\nimport path from \"node:path\";\nimport { Effect } from \"effect\";\nimport { processTable } from \"@ownmcp.dev/browser/processes\";\n\nconst windows = process.platform === \"win32\";\nconst folder = fs.mkdtempSync(path.join(os.tmpdir(), \"ownmcp-life-\"));\nconst dist = path.join(process.cwd(), \"apps/engine/dist\");\nfor (const name of fs.readdirSync(dist)) fs.cpSync(path.join(dist, name), path.join(folder, name), { recursive: true });\nconst engine = path.join(folder, windows ? \"ownmcp-engine.exe\" : \"ownmcp-engine\");\nconst table = () => Effect.runPromise(processTable());\nlet isRed = false;\nfor (const round of [1, 2, 3]) {\n  const daemon = Bun.spawn([engine, \"daemon\"], { stdin: \"ignore\", stdout: \"ignore\", stderr: \"pipe\" });\n  const reader = daemon.stderr.pipeThrough(new TextDecoderStream()).getReader();\n  let log = \"\";\n  while (!log.includes(\"listening on\")) {\n    const { value, done } = await reader.read();\n    if (done) throw new Error(`The engine ended: ${log}`);\n    log += value;\n  }\n  const before = (await table()).filter(({ parent }) => parent === daemon.pid).length;\n  const setup = Bun.spawnSync([engine, \"cli\", \"client\", \"setup\", \"--json\"]);\n  const helpers = (await table()).filter(({ parent, name }) => parent === daemon.pid && (name === undefined || name.startsWith(\"ownmcp-engine\"))).map(({ pid }) => pid);\n  const killed = performance.now();\n  if (windows) Bun.spawnSync([\"taskkill.exe\", \"/F\", \"/PID\", String(daemon.pid)]);\n  else daemon.kill(\"SIGKILL\");\n  await daemon.exited;\n  let left = helpers;\n  while (left.length > 0 && performance.now() - killed < 10_000) left = (await table()).filter(({ pid, zombie }) => helpers.includes(pid) && !zombie).map(({ pid }) => pid);\n  const after = Math.round(performance.now() - killed);\n  let replaced = \"replaced\";\n  try {\n    fs.renameSync(engine, `${engine}.old`);\n    fs.rmSync(`${engine}.old`);\n    fs.cpSync(path.join(dist, path.basename(engine)), engine);\n  } catch (error) {\n    replaced = String(error);\n  }\n  console.log(`LIFE round ${round}: children before the clients are read ${before}, setup exit ${setup.exitCode}, helpers ${JSON.stringify(helpers)}, left ${JSON.stringify(left)} ${after} ms after the kill, engine file ${replaced}`);\n  for (const pid of left) process.kill(pid, \"SIGKILL\");\n  if (left.length > 0) await Bun.sleep(2000);\n  isRed ||= helpers.length !== 1 || left.length > 0 || replaced !== \"replaced\";\n  if (!fs.existsSync(engine)) fs.cpSync(path.join(dist, path.basename(engine)), engine);\n}\nprocess.exit(isRed ? 1 : 0);\nLIFE\n"
+    - name: The helper ends when the engine is killed, and the engine file can be replaced
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      run: bun apps/engine/test/zz-life.ts
+    - name: Run the tests of the helper
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      run: bun test --timeout 60000 ./apps/engine/src/clients/reach.test.ts
+    - name: Run the Explorer tests
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      working-directory: apps/desktop
+      run: 'cargo test --locked -p ownmcp --features custom-protocol --test explorer '
+    - name: The tests of the helper turn red with a helper that stays
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      run: 'sed -i.bak ''s/process.stdin.once("end", () => process.exit(0));/setInterval(() => undefined, 1000);/'' apps/engine/src/clients/reach-helper.ts
+
+        if git diff --quiet -- apps/engine/src/clients/reach-helper.ts; then exit 1; fi
+
+        set +e
+
+        bun test --timeout 60000 ./apps/engine/src/clients/reach.test.ts -t "a helper ends when" 2>&1 | tee "$RUNNER_TEMP/fault.log"
+
+        code=${PIPESTATUS[0]}
+
+        set -e
+
+        test "$code" -ne 0
+
+        grep -qF "The end of the helper" "$RUNNER_TEMP/fault.log"
+
+        git checkout -q -- apps/engine/src apps/desktop/crates
+
+        '
+    - name: The Explorer tests turn red with a second engine
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      run: 'bun -e ''
+
+        const file = "apps/desktop/crates/supervisor/src/tree.rs";
+
+        const text = await Bun.file(file).text();
+
+        const extra = `std::mem::forget(Command::new(command.get_program()).arg("file-check").stdin(Stdio::piped()).stdout(Stdio::null()).spawn()?);\n            `;
+
+        const [posix, win] = ["let (ours, theirs) = UnixStream::pair()?;", "command.stdin(Stdio::piped()).creation_flags("];
+
+        if (!text.includes(posix) || !text.includes(win)) throw new Error("no place for the second engine");
+
+        await Bun.write(file, text.replace(posix, () => extra + posix).replace(win, () => extra + win));
+
+        ''
+
+        cd apps/desktop
+
+        set +e
+
+        cargo test --locked -p ownmcp --features custom-protocol --test explorer -- --exact starts_at_once_after_an_ending_app_become_one_app_with_every_link 2>&1 | tee "$RUNNER_TEMP/fault.log"
+
+        code=${PIPESTATUS[0]}
+
+        set -e
+
+        test "$code" -ne 0
+
+        grep -qF "the engine of the one app" "$RUNNER_TEMP/fault.log"
+
+        cd ../..
+
+        git checkout -q -- apps/engine/src apps/desktop/crates
+
+        '
+    - name: Run the Explorer tests of the head before
+      if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      run: 'git fetch -q --depth 1 origin a119b48e8a9cd048d9e97a5265bb8c5c54888112
+
+        git show a119b48e8a9cd048d9e97a5265bb8c5c54888112:apps/desktop/src-tauri/tests/explorer.rs > apps/desktop/src-tauri/tests/explorer.rs
+
+        cd apps/desktop
+
+        cargo test --locked -p ownmcp --features custom-protocol --test explorer '
+      continue-on-error: true
