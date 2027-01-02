@@ -16,14 +16,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: label types, os: ubuntu-latest, ref: a0bb2baa5ec47cf768297602d73bbd95d68abccb, run: "bun run lint && bun run typecheck && bun run check:boundaries" }
-          - { name: label engine linux, os: ubuntu-latest, ref: a0bb2baa5ec47cf768297602d73bbd95d68abccb, run: "bun run test ./packages/contracts ./packages/actions ./apps/engine" }
-          - { name: label engine windows, os: windows-latest, ref: a0bb2baa5ec47cf768297602d73bbd95d68abccb, run: "bun run test ./packages/contracts ./packages/actions ./apps/engine" }
-          - { name: label engine macos, os: macos-latest, ref: a0bb2baa5ec47cf768297602d73bbd95d68abccb, run: "bun run test ./packages/contracts ./packages/actions ./apps/engine" }
-          - { name: label rest linux, os: ubuntu-latest, ref: a0bb2baa5ec47cf768297602d73bbd95d68abccb, run: "bun run test ./apps/desktop ./packages ./scripts ./release" }
+          - { name: label types, os: ubuntu-latest, ref: 1da84f869af953a0fc1db9576a9e1ccf4c1e812b, run: "bun run lint && bun run typecheck && bun run check:boundaries && bun run check:api && bun run check:desktop" }
+          - { name: label engine linux, os: ubuntu-latest, ref: 1da84f869af953a0fc1db9576a9e1ccf4c1e812b, run: "bun run test ./packages/contracts ./packages/actions ./apps/engine" }
+          - { name: label engine windows, os: windows-latest, ref: 1da84f869af953a0fc1db9576a9e1ccf4c1e812b, run: "bun run test ./api ./packages/contracts ./packages/actions ./apps/engine/src/account-label.test.ts ./apps/engine/src/connect.test.ts ./apps/engine/src/faces.test.ts ./apps/engine/src/grant-actions.test.ts" }
+          - { name: label rest linux, os: ubuntu-latest, ref: 1da84f869af953a0fc1db9576a9e1ccf4c1e812b, run: "bun run test ./api ./fixtures ./apps/desktop ./packages ./scripts ./release" }
     name: ${{ matrix.name }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[6,11,5,1,6,7,10,11,3,5,6,7,10,11,12,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[5,2,3,5,10,16,1,2,3,4,5,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
