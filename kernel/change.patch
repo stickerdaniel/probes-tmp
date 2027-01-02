@@ -1,0 +1,507 @@
+diff --git a/apps/engine/test/fixture/changes.ts b/apps/engine/test/fixture/changes.ts
+index 77c63bf53eeae8e5899d3e40af33c64884e6cf26..86e1e4754c712e54d7f7a41e8da59df48e0f0b4a 100644
+--- a/apps/engine/test/fixture/changes.ts
++++ b/apps/engine/test/fixture/changes.ts
+@@ -31,7 +31,13 @@ const recipe = siteRecipeWith({
+       slots: { ...named("text"), member: { from: "role", role: "live", field: "member" }, csrf: { from: "auth", value: "csrf" }, token },
+     },
+     projection: { id: "#/id" }, output: { schema: objectOf(["id"], { id: text }) }, ...writes,
+-    outcomes: [{ status: 201, equal: { "#/to": { from: "role", role: "live", field: "member" }, "#/originToken": { from: "unique", slot: "token" } }, outcome: "committed" }, { status: 422, outcome: "refused" }],
++    outcomes: [{ status: 201, equal: { "#/to": { from: "role", role: "live", field: "member" }, "#/originToken": { from: "unique", slot: "token" } }, outcome: "committed" }],
++  },
++  "operations.inviteNow": {
++    origin, method: "POST", path: "/changing/invitations", input: objectOf(["person", "name"], { person: filled, name: text }),
++    request: { headers: { "x-csrf-token": "{csrf}" }, body: { kind: "json", value: { to: "{member}" } }, slots: { member: { from: "role", role: "live", field: "member" }, csrf: { from: "auth", value: "csrf" } } },
++    projection: { to: "#/to" }, output: { schema: objectOf(["to"], { to: text }) }, ...writes,
++    outcomes: [{ status: 201, equal: { "#/to": { from: "role", role: "live", field: "member" } }, outcome: "committed" }],
+   },
+   "presses.archive": {
+     origin, path: "/applying/tracker", language: "en", effect: "write", class: "changes", weight: 1, route: "pages",
+@@ -50,6 +56,7 @@ const recipe = siteRecipeWith({
+     class: "read", route: "pages", weight: 1, page: { regions: { main: { select: "main", characters: 10_000 } } },
+   },
+   "tools.send_now": { description: "Sends a message to a person.", task: { kind: "write", live: { operation: "personNow", targets: [{ compare: [{ field: "id", input: "person" }, { field: "name", input: "name" }], to: "member" }] }, write: "sendNow", message: { text: "text", read: "list_messages" } } },
++  "tools.invite_now": { description: "Invites a person.", task: { kind: "write", live: { operation: "personNow", targets: [{ compare: [{ field: "id", input: "person" }, { field: "name", input: "name" }] }] }, write: "inviteNow" } },
+   "tools.archive_job": { description: "Archives a job.", task: { kind: "press", press: "archive" } },
+   "tools.follow_person": { description: "Follows a person.", task: { kind: "press", press: "follow" } },
+   "tools.read_person": { description: "Reads the page of a person.", task: { kind: "page", page: "person" } },
+@@ -78,12 +85,13 @@ const worldOf = async (label: string, profiles?: ReadonlyArray<string>) => {
+       const reply = await asks(tool, { ...input, ...(intentId === undefined ? {} : { intentId }) });
+       return errorClassOf(reply) ?? fieldOf(reply.result, "structuredContent", "state") ;
+     };
+-    return { send: changing("send_now"), archive: changing("archive_job"), follow: changing("follow_person"), attempts: async (tool: string) => fieldOf((await asks("ownmcp_attempt_list", { tool })).result, "structuredContent", "attempts", "length") };
++    return { send: changing("send_now"), invite: changing("invite_now"), archive: changing("archive_job"), follow: changing("follow_person"), attempts: async (tool: string) => fieldOf((await asks("ownmcp_attempt_list", { tool })).result, "structuredContent", "attempts", "length") };
+   };
+   return {
+     ...world,
+     plan: (...turns: ReadonlyArray<Turn>) => Effect.runPromise(site.changing.plan(...turns)),
+     sends: () => Effect.runPromise(site.changing.counts("send")),
++    invites: () => Effect.runPromise(site.changing.counts("invite")),
+     ...(await assistantOf("default")),
+     assistantOf,
+     archived: async () => (await Effect.runPromise(site.applied)).archived,
+@@ -119,6 +127,17 @@ describe("a message to a person", () => {
+   }, 120_000);
+ });
+ 
++test("a change that arrived stays unclear if the site refuses the second copy that Chrome sends, and the next call sends nothing", async () => {
++  const { send, sends, invite, invites, plan } = await worldOf("second-copy");
++  await plan(...(["send", "invite"] as const).flatMap((call): Turn[] => [{ call, answers: "lost-and-repeated", arrives: "at-once" }, { call, answers: "refused" }]));
++  const outcomes = [await send(hello), await send(hello), await invite(bram), await invite(bram)];
++  expect({ outcomes, sends: await sends(), invites: await invites() }).toEqual({
++    outcomes: ["OutcomeUnknown", "AttemptHeld", "OutcomeUnknown", "OutcomeUnknown"],
++    sends: { requests: 2, effects: 1, repeats: 1 },
++    invites: { requests: 2, effects: 1, repeats: 0 },
++  });
++}, 120_000);
++
+ describe("a tracked job that is archived", () => {
+   test("is pressed once and proven, and a page with another title or language is left alone", async () => {
+     const { archive, archived, pressed } = await worldOf("archived");
+diff --git a/apps/engine/test/fixture/origin.ts b/apps/engine/test/fixture/origin.ts
+index 532f0aeac7d9912318f3b5558cc29babd90f7e49..2efbfd62f8149574987290b7a1a1887195b66c3d 100644
+--- a/apps/engine/test/fixture/origin.ts
++++ b/apps/engine/test/fixture/origin.ts
+@@ -52,7 +52,7 @@ describe("the origin rules of a signed-in account through its Chrome", () => {
+     });
+     const refused = {
+       read: "Redirected",
+-      written: "Redirected",
++      written: "OutcomeUnknown",
+       again: "OutcomeUnknown",
+       requests: ["GET /api/conversations/c-2", "GET /api/conversations/c-1", "GET /api/compose?conversation=c-1", "POST /api/conversations/c-1/messages"],
+     };
+diff --git a/packages/browser/extension-executor.test.ts b/packages/browser/extension-executor.test.ts
+index 84239f95fdbc237f82756ecd6f7628831776ed91..603cb71e726a7015dc55c7d59de704bd9bf793af 100644
+--- a/packages/browser/extension-executor.test.ts
++++ b/packages/browser/extension-executor.test.ts
+@@ -76,7 +76,7 @@ describe("what the answer of the extension means", () => {
+     ["an expired request", { extension: { kind: "expired" } }, { read: away, write: unknown, settled: "maybe_committed", proof: away }],
+     ["a timeout", { extension: { kind: "timeout" } }, { read: away, write: unknown, settled: "maybe_committed", proof: away }],
+     ["a failed request", { extension: { kind: "failed" } }, { read: away, write: unknown, settled: "maybe_committed", proof: away }],
+-    ["a redirect", { extension: { kind: "redirected" } }, { read: { _tag: "Redirected" }, write: { _tag: "Redirected" }, settled: "maybe_committed", proof: { _tag: "Redirected" } }],
++    ["a redirect", { extension: { kind: "redirected" } }, { read: { _tag: "Redirected" }, write: unknown, settled: "maybe_committed", proof: { _tag: "Redirected" } }],
+     ["a body over the ceiling", { extension: { kind: "bodyTooLarge" } }, { read: { _tag: "ResultTooLarge" }, write: unknown, settled: "maybe_committed", proof: changed }],
+     ["a reply of another document", { extension: { ...answeredHere, document: "m" } }, { read: changed, write: unknown, settled: "maybe_committed", proof: changed }],
+     ["a port lost after the hand-over", "pipeLost", { read: changed, write: unknown, settled: "maybe_committed", proof: changed }],
+@@ -185,6 +185,20 @@ describe("what the extension is asked for", () => {
+     ]);
+   });
+ 
++  test("a change that needs a browser of its own is never sent in the browser of the person", async () => {
++    const observed = await runAt(
++      Effect.gen(function* () {
++        const { port, calls } = answering(Effect.succeed({ ...answeredHere, status: 201 }));
++        const executor = yield* pickedOn({ port }, probeAt(origin));
++        const write = (subject: NonNullable<SessionRequest["subject"]>) => outcomeOf(Effect.suspend(() => executor.write({ ...conditioned, subject })));
++        const exclusive = yield* write({ exclusive: true });
++        const before = calls.length;
++        return { exclusive, before, other: yield* write({ provider: "the site names the account", mismatch: 412 }), after: calls.length };
++      }),
++    );
++    expect(observed).toEqual({ exclusive: "UpstreamChanged", before: 0, other: "answered", after: 1 });
++  });
++
+   test("a body of 8,388,608 bytes arrives whole, and one byte more sends nothing", async () => {
+     const whole = `${"€".repeat(2_796_202)}é`;
+     const over = `${whole}a`;
+diff --git a/packages/browser/test/press.ts b/packages/browser/test/press.ts
+index 746377c589d67325fa706b8df55afcf3cb8a7d8c..2a79c7d82d9424455a4fef2d47747dbb2042d99a 100644
+--- a/packages/browser/test/press.ts
++++ b/packages/browser/test/press.ts
+@@ -377,8 +377,11 @@ describe("a page with a row", () => {
+     expect([await served({ "/": moved }), await served({ "/": moved }, { press: { ...archives, landing: ["/opened/*"] } })]).toEqual([["elsewhere", ["/menu"]], ["done", ["/menu", "/archived"]]]);
+   }, 60_000);
+ 
+-  test("has an unknown outcome if the page to look at shows another list", async () => {
+-    const other = `${tracker()}<script>history.replaceState(null, "", "/archive?stage=saved")</script>`;
++  test.each([
++    ["shows another list", "/archive?stage=saved"],
++    ["moves to another page with the same row", "/recent?stage=archived"],
++  ])("has an unknown outcome if the page to look at %s", async (_, address) => {
++    const other = `${tracker()}<script>history.replaceState(null, "", "${address}")</script>`;
+     expect(await served({ "/": tracker(), "/archive": other })).toEqual(["ReplyLost", ["/menu", "/archived"]]);
+   }, 60_000);
+ });
+diff --git a/packages/core/change-task.test.ts b/packages/core/change-task.test.ts
+index 4d6057e31d540a32b355b3908f2e1f93b6e8d2fd..c246375397f9df2b8c5b3e406a2e20511aec94c1 100644
+--- a/packages/core/change-task.test.ts
++++ b/packages/core/change-task.test.ts
+@@ -5,6 +5,7 @@ import path from "node:path";
+ import { Effect, Fiber } from "effect";
+ import type { Edit } from "../format/test/people.ts";
+ import { answer, assistantsOf, hello, idOf, type Input, minute, type Outcome, pat, reached, type Reply, second, tagOf, tokens } from "./test/changes.ts";
++import { session } from "./test/dispatch.ts";
+ import { advance, start } from "./test/journal-store.ts";
+ 
+ const scratch = async <A>(use: (file: string) => Promise<A>) => {
+@@ -66,7 +67,8 @@ describe("a change after a live read", () => {
+     ["a sign-out", 401, "OutcomeUnknown", 1],
+     ["a rate limit", 429, "OutcomeUnknown", 1],
+     ["an error of the site", 500, "OutcomeUnknown", 1],
+-    ["a declared refusal", 422, "UpstreamChanged", 2],
++    ["a status that may answer a second copy", 422, "OutcomeUnknown", 1],
++    ["a refusal that names the message", "is refused", "UpstreamChanged", 2],
+     ["a browser that is gone before the send", "finds no browser", "SessionUnavailable", 1],
+   ])("after %s", async (_name, reply, tag, sent) => {
+     const seen = await withAssistants(({ site, first }) => Effect.gen(function* () {
+@@ -154,6 +156,19 @@ describe("a message with the same recipient and text", () => {
+     expect((await played([{}, { input: { text: "Bye" }, control: "repeat newest" }])).outcomes.map(tagOf)).toEqual(["sent", "InputInvalid"]);
+   });
+ 
++  test("is held for the account that took over a deleted one, and goes out after a yes as the same request", async () => {
++    const wait = 61 * second;
++    const seen = await withAssistants(({ site, journal, first, elsewhere }) => Effect.gen(function* () {
++      site.replies.push("arrives unseen");
++      const outcomes = [yield* first("send_message", hello)];
++      yield* journal.takeOver("account-b", [session.account]);
++      yield* advance(wait);
++      outcomes.push(yield* elsewhere("send_message", hello), yield* elsewhere("send_message", { ...hello, intentId: "yes" }));
++      return { outcomes: outcomes.map(tagOf), sent: site.sent.length, different: new Set(tokens(site)).size };
++    }));
++    expect(seen).toEqual({ outcomes: ["OutcomeUnknown", "AttemptOpen", "sent"], sent: 2, different: 1 });
++  });
++
+   test("goes out once if two assistants send it at the same time", async () => {
+     const seen = await withAssistants(({ site, first, second: other }) => Effect.map(Effect.all([first("send_message", hello), other("reply", answer), first("send_message", hello)], { concurrency: "unbounded" }), (outcomes) => ({ outcomes: outcomes.map(tagOf).toSorted(), sent: site.sent.length })));
+     expect(seen).toEqual({ outcomes: ["AttemptHeld", "AttemptHeld", "sent"], sent: 1 });
+diff --git a/packages/core/dispatcher.test.ts b/packages/core/dispatcher.test.ts
+index ea7d675121a11b8d88e9d9fc3b6f359ed9b4d26f..87f63989c9d12b35725240e6cfd4d966841d7e99 100644
+--- a/packages/core/dispatcher.test.ts
++++ b/packages/core/dispatcher.test.ts
+@@ -791,10 +791,9 @@ describe("the dispatcher over the journal and the session executor", () => {
+         ),
+       ),
+     );
+-    const redirected = { error: { class: "Redirected", code: "redirected", nextAction: { kind: "repair_integration" } } };
+     const denied = { error: { class: "OriginDenied", code: "origin_denied", nextAction: { kind: "repair_integration" } } };
+     expect(observed).toEqual([
+-      { result: redirected, again: unknownOutcome, outcomes: ["maybe_committed"], mutations: 1 },
++      { result: unknownOutcome, again: unknownOutcome, outcomes: ["maybe_committed"], mutations: 1 },
+       { result: denied, again: denied, outcomes: ["rejected", "rejected"], mutations: 2 },
+     ]);
+   });
+diff --git a/packages/core/journal.ts b/packages/core/journal.ts
+index 76ace7da091e92e0bd357cd8b38b8e1d72cf26fe..72ce9ba6467b7fd7539d0a9d3366954059da1ca8 100644
+--- a/packages/core/journal.ts
++++ b/packages/core/journal.ts
+@@ -179,6 +179,7 @@ export const journalMigrations = {
+     yield* sql`ALTER TABLE claim ADD COLUMN content TEXT`;
+     yield* sql`ALTER TABLE claim ADD COLUMN unique_values TEXT`;
+     yield* sql`CREATE INDEX claim_content ON claim (account, content) WHERE content IS NOT NULL`;
++    yield* sql`CREATE TABLE former_account (account TEXT NOT NULL, former TEXT NOT NULL, PRIMARY KEY (account, former))`;
+   }),
+ };
+ 
+@@ -694,7 +695,7 @@ export const makeJournal = (sql: SqlClient.SqlClient, options: JournalOptions =
+   const earlierWith = (claim: string, account: string, key: string) =>
+     Effect.map(
+       sql<{ readonly id: string; readonly scope: string; readonly at: number; readonly outcome: Outcome | null; readonly settled_at: number | null; readonly unique_values: string | null }>`SELECT id, scope, dispatched_at AS at, outcome, settled_at, unique_values FROM claim INDEXED BY claim_content
+-        WHERE account = ${account} AND content = ${key} AND id <> ${claim} AND (outcome IS NULL OR outcome IN ('committed', 'maybe_committed')) ORDER BY dispatched_at, rowid`,
++        WHERE account IN (SELECT ${account} UNION ALL SELECT former FROM former_account WHERE account = ${account}) AND content = ${key} AND id <> ${claim} AND (outcome IS NULL OR outcome IN ('committed', 'maybe_committed')) ORDER BY dispatched_at, rowid`,
+       (rows) => rows.map(({ outcome, settled_at, ...row }) => ({ ...row, outcome: outcome === null ? ("open" as const) : outcome === "committed" ? outcome : ("lost" as const), ...(settled_at === null ? {} : { endedAt: settled_at }) })),
+     );
+ 
+@@ -891,6 +892,7 @@ export const makeJournal = (sql: SqlClient.SqlClient, options: JournalOptions =
+           ON CONFLICT (account, kind, name, starts) DO UPDATE SET spent = spent - taken + excluded.spent, taken = excluded.taken`;
+         const holds = yield* sql<{ readonly origin: string; readonly until: number; readonly until_origin: Origin }>`SELECT origin, until, until_origin FROM cooldown WHERE account IN (SELECT value FROM json_each(${accounts})) AND until > ${now}`;
+         for (const { origin, until, until_origin } of holds) yield* coolDownIn(account, origin, { until, untilOrigin: until_origin });
++        yield* sql`INSERT INTO former_account (account, former) SELECT ${account}, value FROM json_each(${accounts}) WHERE true ON CONFLICT DO NOTHING`;
+       }),
+     );
+ 
+diff --git a/packages/core/kernel.ts b/packages/core/kernel.ts
+index f4b989d8e9c480036353d7b83aa840d75501964c..80cf4f86515a7a9b8cd658d5d9f76d208f1b84dc 100644
+--- a/packages/core/kernel.ts
++++ b/packages/core/kernel.ts
+@@ -945,7 +945,7 @@ export const makeSession = (journal: Journal, settings: Settings, session: Sessi
+           return yield* Effect.fail(toolErrorOf(failure));
+         }
+         yield* settled(claim, { outcome: "maybe_committed" }, "outcomeUnknown");
+-        return yield* Effect.fail(failure._tag === "Redirected" ? toolErrorOf(failure) : outcomeUnknown);
++        return yield* Effect.fail(outcomeUnknown);
+       });
+ 
+     const resumed = (tool: string, binding: WriteOperation, claim: Claim, resuming: boolean, content: Schema.JsonObject, asked: SendRequest) =>
+diff --git a/packages/core/test/changes.ts b/packages/core/test/changes.ts
+index 700f1a71ac07f764f50f6796226c9e79124a657e..cf45eb12b5d0d90a4e989943c9a570b66c082d4d 100644
+--- a/packages/core/test/changes.ts
++++ b/packages/core/test/changes.ts
+@@ -15,7 +15,7 @@ import { runAt, withJournal } from "./journal-store.ts";
+ 
+ type Json = Schema.Json;
+ export type Input = { readonly [name: string]: Json };
+-export type Reply = "arrives" | "arrives unseen" | "is lost on the way" | "hangs" | "finds no browser" | number;
++export type Reply = "arrives" | "arrives unseen" | "is lost on the way" | "hangs" | "finds no browser" | "is refused" | number;
+ 
+ export const second = 1_000;
+ export const minute = 60 * second;
+@@ -51,6 +51,7 @@ export const makeSite = (presses?: Presses) => {
+       if (reply !== "is lost on the way") sent.push({ path: url.pathname + url.search, body, exclusive: request.subject !== undefined && "exclusive" in request.subject, at: yield* Effect.clockWith((clock) => clock.currentTimeMillis) });
+       if (reply === "hangs") return yield* Effect.never;
+       if (typeof reply === "number") return replied({}, reply);
++      if (reply === "is refused") return replied({ sent: false, token: body["token"] ?? null }, 422);
+       return reply === "arrives" ? resultOf(url, body) : yield* new ReplyLost({ operation: request.operation });
+     });
+   const executor: Executor = {
+diff --git a/packages/format/change.test.ts b/packages/format/change.test.ts
+index 52a5d83dd618c6caf084cffc8356bb6382fed6a4..87b5ece7e83c1d79f815ea2e8fa40803f4cd5a23 100644
+--- a/packages/format/change.test.ts
++++ b/packages/format/change.test.ts
+@@ -30,14 +30,17 @@ const apply = ["presses", "apply"] as const;
+ const archive = ["presses", "archive"] as const;
+ const readForm = ["presses", "readForm"] as const;
+ const text = { type: "string" };
++const refusal = { status: 422, outcome: "refused" };
+ 
+ describe("a change that sends a request", () => {
+   test.each<readonly [string, string, ReadonlyArray<Edit>]>([
+-    ["a refused outcome with an unclear status", "/operations/send/outcomes/1/status", [[[...send, "outcomes", 1, "status"], [403, 429]]]],
++    ["a refused outcome with an unclear status", "/operations/dismiss/outcomes/1/status", [[["operations", "dismiss", "outcomes", 1, "status"], [403, 429]]]],
++    ["a refused status of a message", "/tools/send_message/task/write", [[[...send, "outcomes", 1], refusal]]],
++    ["a refused status of an invitation", "/tools/invite/task/write", [[["operations", "invite", "outcomes", 1], refusal]]],
+     ["an empty reply with a comparison", "/operations/accept/outcomes/0/empty", [[["operations", "accept", "outcomes", 0, "equal"], { "#/id": { from: "input", field: "person" } }]]],
+     ["an empty reply whose result has a required field", "/operations/accept/outcomes/0/empty", [[["operations", "accept", "output", "schema"], { type: "object", properties: { id: text }, required: ["id"] }], [["operations", "accept", "projection"], { id: "#/id" }]]],
+     ["an empty reply that is refused", "/operations/accept/outcomes/0/empty", [[["operations", "accept", "outcomes", 0], { status: 404, empty: true, outcome: "refused" }]]],
+-    ["no committed outcome", "/tools/send_message/task/write", [[[...send, "outcomes"], [{ status: 403, outcome: "refused" }]]]],
++    ["no committed outcome", "/tools/send_message/task/write", [[[...send, "outcomes"], [{ status: 403, outcome: "unknown" }]]]],
+     ["an element of a list without a comparison", "/operations/dismiss/outcomes/0/among", [[["operations", "dismiss", "outcomes", 0, "equal"], undefined]]],
+     ["a comparison with a unique slot that it lacks", "/operations/reply/outcomes/0/equal/#~1token/slot", [[["operations", "reply", "outcomes", 0, "equal", "#/token", "slot"], "text"]]],
+     ["a unique value in a read", "/operations/relation/request/slots/person", [[["operations", "relation", "request", "slots", "person"], { from: "unique", as: "uuid" }]]],
+@@ -50,7 +53,7 @@ describe("a change that sends a request", () => {
+ 
+   test("with a token of the site takes no refused status as proof", () => {
+     const token = { kind: "tokenThenWrite", live: "relation", token: "relation", write: "send" };
+-    expect(refusedAt([["tools", "send_message", "task"], token])).toContain("/tools/send_message/task/write");
++    expect(refusedAt([["tools", "send_message", "task"], token], [[...send, "repeatable"], true], [[...send, "outcomes", 1], refusal])).toContain("/tools/send_message/task/write");
+   });
+ });
+ 
+@@ -69,6 +72,13 @@ describe("the live read before a change", () => {
+     ["a message without a unique value", "/tools/send_message/task/message", [[[...send, "request", "slots", "token"], { from: "input", field: "name" }]]],
+     ["a repeatable message", "/tools/send_message/task/message", [[[...send, "repeatable"], true]]],
+     ["a message that no tool shows", "/tools/send_message/task/message/read", [[[...messageTask, "message", "read"], "none"]]],
++    ["a message that a changing tool shows", "/tools/send_message/task/message/read", [[[...messageTask, "message", "read"], "invite"]]],
++    ["a message to the input in place of the live recipient", "/tools/send_message/task/live/targets/0/to", [[[...send, "request", "slots", "member"], { from: "input", field: "person" }]]],
++    ["a message to a recipient other than the one it names", "/tools/send_message/task/live/targets/0/to", [[[...messageTask, "live", "targets", 0, "to"], "id"]]],
++    ["a recipient that the live read may leave out", "/tools/send_message/task/live/targets/0/to", [[["operations", "relation", "output", "schema", "required"], ["id", "name"]]]],
++    ["a recipient that is no text", "/tools/send_message/task/live/targets/0/to", [[["operations", "relation", "output", "schema", "properties", "member"], { type: "integer" }]]],
++    ["a reply to the conversation of the input", "/tools/reply/task/live/targets/0/to", [[["operations", "reply", "request", "slots", "conversation"], { from: "input", field: "conversation" }]]],
++    ["a second message with another name for its unique value", "/tools/reply/task/message", [[["operations", "reply", "request", "slots", "fresh"], { from: "unique", as: "uuid" }], [["operations", "reply", "request", "slots", "token"], undefined], [["operations", "reply", "request", "body", "value", "token"], "{fresh}"], [["operations", "reply", "outcomes", 0, "equal", "#/token", "slot"], "fresh"]]],
+     ["a message in a field that is not sent", "/tools/send_message/task/message/text", [[[...messageTask, "message", "text"], "name"]]],
+   ])("is refused for %s", (_, pointer, edits) => {
+     expect(refusedAt(...edits)).toContain(pointer);
+@@ -87,12 +97,16 @@ describe("a message to a person", () => {
+     expect([await sends("send_message", { person: "pat", name: "Ada Ray", text: "Hello" }, mismatch, [pat]), await sends("send_message", { person: "pat", name: "Pat Ray", text: " " }, invalid, [])]).toEqual([[], []]);
+   });
+ 
+-  test("is refused by a declared status, and unclear after every other reply", async () => {
++  test("may be compared by the name alone", () => {
++    expect(refusedAt([[...messageTask, "live", "targets", 0, "compare"], [{ field: "name", input: "name" }]])).toEqual([]);
++  });
++
++  test("is refused by a compared reply, and unclear after every other one", async () => {
+     const input = { person: "pat", name: "Pat Ray", text: "Hello" };
+-    const answered = (expected: Expect, reply?: { readonly status: number; readonly json?: { readonly to: string; readonly id: string } }) => sends("send_message", input, expected, [pat, post("/api/messages", { to: "m-7", text: "Hello", token: "t-1" }, reply)]);
++    const answered = (expected: Expect, reply?: { readonly status: number; readonly json?: { readonly [name: string]: string | boolean } }) => sends("send_message", input, expected, [pat, post("/api/messages", { to: "m-7", text: "Hello", token: "t-1" }, reply)]);
+     const unclear: Expect = { error: "OutcomeUnknown", write: "maybe_committed" };
+-    expect(await answered({ error: "UpstreamChanged", write: "rejected" }, { status: 422 })).toEqual([]);
+-    for (const reply of [undefined, { status: 401 }, { status: 409 }, { status: 429 }, { status: 500 }, { status: 201, json: { id: "x-1", to: "m-8" } }]) expect(await answered(unclear, reply)).toEqual([]);
++    expect(await answered({ error: "UpstreamChanged", write: "rejected" }, { status: 422, json: { sent: false, token: "t-1" } })).toEqual([]);
++    for (const reply of [undefined, { status: 422 }, { status: 422, json: { sent: false, token: "t-0" } }, { status: 401 }, { status: 409 }, { status: 429 }, { status: 500 }, { status: 201, json: { id: "x-1", to: "m-8" } }]) expect(await answered(unclear, reply)).toEqual([]);
+   });
+ });
+ 
+diff --git a/packages/format/document.ts b/packages/format/document.ts
+index 9303dc0fad90e744417f6d5a0c3cd2c2b0ca39ff..01e56437a1260199de031935a081c7b718038ce9 100644
+--- a/packages/format/document.ts
++++ b/packages/format/document.ts
+@@ -56,7 +56,7 @@ const Predicate = Schema.Struct({
+   empty: Schema.optionalKey(Schema.Literal(true).annotate({ description: "The reply has no body. The result of the operation is then an empty object." })),
+   outcome: WriteOutcome.annotate({
+     description:
+-      "zeroEffect states that the site never applied a write for this token. Chrome can send a write twice, so the reply to a used token must match no zeroEffect outcome. A reply with status 401 or with the mismatch status of the condition is always unknown, because the sign-in can change between the two requests. The two limits are a site that answers the second request with a rate limit before it checks the token, and a site that reports a sign-out with another status than 401. refused states that the site turned the change down and did nothing. It needs no comparison and takes a 4xx status other than 401, 408, 409, 425 and 429. Use it only if the site gives a repeated change the same reply as the first one.",
++      "zeroEffect states that the site never applied a write for this token. Chrome can send a write twice, so the reply to a used token must match no zeroEffect outcome. A reply with status 401 or with the mismatch status of the condition is always unknown, because the sign-in can change between the two requests. The two limits are a site that answers the second request with a rate limit before it checks the token, and a site that reports a sign-out with another status than 401. refused states that the site turned the change down and did nothing. It needs no comparison and takes a 4xx status other than 401, 408, 409, 425 and 429. Only a repeatable change has it, since a status alone may answer the second copy of a change that arrived.",
+   }),
+ });
+ export type Predicate = typeof Predicate.Type;
+@@ -876,7 +876,7 @@ const checkDocument = (document: RecipeDocument): Result.Result<CompiledRecipe,
+   else if (probe.effect !== "read") refuse(["auth", "probe"], "the probe is a read");
+ 
+   (document.notFound ?? []).forEach((marker, index) => void locationAt(["notFound", index, "location"], marker.location));
+-  checkTasks(document, { refuse, operations: compiled });
++  checkTasks(document, { refuse, operations: compiled, changes: (task) => changes(document, task) });
+   const inputFieldsOf = (task: Task) =>
+     new Set([...rolesOf(task).map(([, id]) => own(document.operations, id)?.input), ...pagesOfTask(task).map((id) => own(document.pages ?? {}, id)?.input), ...(task.kind === "press" ? [own(document.presses ?? {}, task.press)?.input] : [])].flatMap((input) => Object.keys(propertiesOf(input))));
+   for (const [tool, { task, given, inputDependent = [], aliases = {}, addresses = {} }] of Object.entries(document.tools)) {
+@@ -909,7 +909,7 @@ const checkDocument = (document: RecipeDocument): Result.Result<CompiledRecipe,
+       const at = placeOf(base, task, role);
+       const operation = own(document.operations, id);
+       if (operation === undefined) return refuse(at, `operations declares no ${id}`);
+-      if (role === "write" && task.kind === "tokenThenWrite" && (operation.outcomes ?? []).some(({ outcome }) => outcome === "refused")) refuse(at, `${id} sends a token that the site takes once, so a refused status may answer the second copy of the change. Compare the reply in a zeroEffect outcome`);
++      if (role === "write" && (task.kind === "tokenThenWrite" || operation.repeatable !== true) && (operation.outcomes ?? []).some(({ outcome }) => outcome === "refused")) refuse(at, `a refused status may answer the second copy of a change that arrived, so only a repeatable change takes it. Compare the reply to ${id} in a zeroEffect outcome`);
+       const expected = role === "write" ? "write" : role === "operation" ? operation.effect : "read";
+       if (operation.effect !== expected) refuse(at, `the role ${role} binds a ${expected}`);
+       if (task.kind === "listPaged" && operation.paging === undefined) refuse(at, "the list of listPaged declares its paging");
+diff --git a/packages/format/page-check.ts b/packages/format/page-check.ts
+index a949134e1e7634d6ca412c856e55527d357780db..b6c1dfd5369df4949707a66aed9697ce5714246d 100644
+--- a/packages/format/page-check.ts
++++ b/packages/format/page-check.ts
+@@ -1,7 +1,7 @@
+ import { fieldOf, inputIssuesOf, normalizeOrigin, originReason, type Path, pathIssueOf, placeholders, queryTemplates } from "./address-check.ts";
+ import { type Dialog, type Element, otherFields, type Press, type PressTask, type WriteTask } from "./change.ts";
+ import { cssIssueOf } from "./css.ts";
+-import type { CompiledOperation, CompiledPage, CompiledPress, RecipeDocument } from "./document.ts";
++import type { CompiledOperation, CompiledPage, CompiledPress, RecipeDocument, Task } from "./document.ts";
+ import type { Page, PageOperation, PageTask, SectionsTask } from "./page.ts";
+ import type { AuthorSchema, Role } from "./profile.ts";
+ import type { Json } from "./source.ts";
+@@ -17,6 +17,7 @@ interface Context {
+ interface TaskContext {
+   readonly refuse: Refuse;
+   readonly operations: ReadonlyMap<string, CompiledOperation>;
++  readonly changes: (task: Task) => boolean;
+ }
+ 
+ const own = <V>(record: { readonly [name: string]: V } | undefined, name: string): V | undefined => (record !== undefined && Object.hasOwn(record, name) ? record[name] : undefined);
+@@ -221,7 +222,17 @@ export const regionOf = (page: Pick<Page, "regions"> | undefined, region: string
+   return region === undefined ? (names.length === 1 ? names[0] : undefined) : names.find((name) => name === region);
+ };
+ 
+-export const checkTasks = (document: RecipeDocument, { refuse, operations }: TaskContext) => {
++export const checkTasks = (document: RecipeDocument, { refuse, operations, changes }: TaskContext) => {
++  const placed = Object.entries(document.tools).flatMap(([tool, { task, given }]) => [[["tools", tool, "task"], task] as const, ...(given === undefined ? [] : [[["tools", tool, "given", "task"], given.task] as const])]);
++  const uniqueOf = (id: string) => Object.entries(operations.get(id)?.declaration.request?.slots ?? {}).flatMap(([name, slot]) => (slot.from === "unique" ? [`${name} (${slot.as})`] : [])).toSorted();
++  const [firstUnique = []] = placed.flatMap(([, task]) => (task.kind === "write" && task.message !== undefined ? [uniqueOf(task.write)] : [])).filter((values) => values.length > 0);
++
++  const showing = (at: Path, name: string) => {
++    const shown = own(document.tools, name);
++    if (shown === undefined) refuse(at, `the recipe declares no tool ${name}`);
++    else if (changes(shown.task)) refuse(at, `${name} changes something, and the tool that shows a change only reads`);
++  };
++
+   const pageTask = (at: Path, { page, region }: Pick<PageTask, "page" | "region">) => {
+     const declared = own(document.pages, page);
+     if (declared === undefined) refuse([...at, "page"], `pages declares no ${page}`);
+@@ -283,6 +294,7 @@ export const checkTasks = (document: RecipeDocument, { refuse, operations }: Tas
+       const listed = isObject(schema) && schema["type"] === "array";
+       const row: Json = listed ? { ...(isObject(schema["items"]) ? schema["items"] : {}), ...(schema["$defs"] === undefined ? {} : { $defs: schema["$defs"] }) } : schema;
+       const derived: ReadonlyArray<string> = live.others === undefined ? [] : otherFields;
++      const sentLive = Object.values(write?.request?.slots ?? {}).flatMap((slot) => (slot.from === "role" && slot.role === "live" ? [slot.field] : []));
+       const given = (path: Path, name: string) => void (declaredOf(row).includes(name) || derived.includes(name) || refuse(path, `the live read returns no field ${name}`));
+       if (live.others !== undefined) {
+         const { list, id: key, name } = live.others;
+@@ -304,6 +316,8 @@ export const checkTasks = (document: RecipeDocument, { refuse, operations }: Tas
+         });
+         if (!compare.some((comparison) => "input" in comparison)) refuse([...targetAt, "compare"], "a target compares at least one input with the live read");
+         if (to !== undefined) given([...targetAt, "to"], to);
++        if (to !== undefined && declaredOf(row).includes(to) && (fieldOf(row, to)?.["type"] !== "string" || !requiredOf(row).includes(to))) refuse([...targetAt, "to"], `the live read always returns the recipient ${to} as a text`);
++        if (to !== undefined && write !== undefined && !sentLive.includes(to) && !(derived.includes(to) && sentLive.length > 0)) refuse([...targetAt, "to"], `${id} sends no value of the live field ${to}, so the change may reach another one than the one compared`);
+         if ((to === undefined) !== (message === undefined)) refuse([...targetAt, "to"], message === undefined ? "a recipient belongs to a message" : "each target of a message names the live field with the recipient");
+       });
+       (live.ends ?? []).forEach((end, index) => given([...liveAt, "ends", index, "field"], end.field));
+@@ -312,19 +326,20 @@ export const checkTasks = (document: RecipeDocument, { refuse, operations }: Tas
+     const slots = Object.values(write.request?.slots ?? {});
+     if (live === undefined) refuse([...at, "live"], "a message reads its recipient right before it is sent");
+     if (fieldOf(write.input, message.text)?.["type"] !== "string" || !slots.some((slot) => slot.from === "input" && slot.field === message.text)) refuse([...at, "message", "text"], `${id} sends no text field ${message.text} of its input`);
+-    if (!Object.hasOwn(document.tools, message.read)) refuse([...at, "message", "read"], `the recipe declares no tool ${message.read}`);
+-    if (!slots.some(({ from }) => from === "unique")) refuse([...at, "message"], `${id} sends a unique value, by which the site can drop a second copy of the message`);
++    showing([...at, "message", "read"], message.read);
++    const unique = uniqueOf(id);
++    if (unique.length === 0) refuse([...at, "message"], `${id} sends a unique value, by which the site can drop a second copy of the message`);
++    else if (unique.join() !== firstUnique.join()) refuse([...at, "message"], `${id} sends its unique value as ${unique.join(", ")}, and another message of the recipe as ${firstUnique.join(", ")}. A message that is sent again through the other one keeps its value only under the same name and kind`);
+     if (write.repeatable !== undefined) refuse([...at, "message"], `${id} is repeatable, and an equal message is held`);
+   };
+ 
+   const pressTask = (at: Path, { press, read }: PressTask) => {
+     const declared = own(document.presses, press);
+     if (declared === undefined) refuse([...at, "press"], `presses declares no ${press}`);
+-    if (read !== undefined && !Object.hasOwn(document.tools, read)) refuse([...at, "read"], `the recipe declares no tool ${read}`);
++    if (read !== undefined) showing([...at, "read"], read);
+     if (read !== undefined && declared !== undefined && (declared.effect === "read" || declared.repeatable === true)) refuse([...at, "read"], `${press} is never asked about after a lost reply`);
+   };
+ 
+-  const placed = Object.entries(document.tools).flatMap(([tool, { task, given }]) => [[["tools", tool, "task"], task] as const, ...(given === undefined ? [] : [[["tools", tool, "given", "task"], given.task] as const])]);
+   for (const [at, task] of placed) {
+     if (task.kind === "page") pageTask(at, task);
+     if (task.kind === "page") lookupOf(at, task);
+diff --git a/packages/format/recipe.schema.json b/packages/format/recipe.schema.json
+index a9ed6ee8adac39242eb99e394d42593ca1b8b9b9..68b919cd33a92546716887acdc9f4e3214941b96 100644
+--- a/packages/format/recipe.schema.json
++++ b/packages/format/recipe.schema.json
+@@ -838,7 +838,7 @@
+                             "zeroEffect",
+                             "refused"
+                           ],
+-                          "description": "zeroEffect states that the site never applied a write for this token. Chrome can send a write twice, so the reply to a used token must match no zeroEffect outcome. A reply with status 401 or with the mismatch status of the condition is always unknown, because the sign-in can change between the two requests. The two limits are a site that answers the second request with a rate limit before it checks the token, and a site that reports a sign-out with another status than 401. refused states that the site turned the change down and did nothing. It needs no comparison and takes a 4xx status other than 401, 408, 409, 425 and 429. Use it only if the site gives a repeated change the same reply as the first one."
++                          "description": "zeroEffect states that the site never applied a write for this token. Chrome can send a write twice, so the reply to a used token must match no zeroEffect outcome. A reply with status 401 or with the mismatch status of the condition is always unknown, because the sign-in can change between the two requests. The two limits are a site that answers the second request with a rate limit before it checks the token, and a site that reports a sign-out with another status than 401. refused states that the site turned the change down and did nothing. It needs no comparison and takes a 4xx status other than 401, 408, 409, 425 and 429. Only a repeatable change has it, since a status alone may answer the second copy of a change that arrived."
+                         }
+                       },
+                       "required": [
+@@ -1046,7 +1046,7 @@
+                           "zeroEffect",
+                           "refused"
+                         ],
+-                        "description": "zeroEffect states that the site never applied a write for this token. Chrome can send a write twice, so the reply to a used token must match no zeroEffect outcome. A reply with status 401 or with the mismatch status of the condition is always unknown, because the sign-in can change between the two requests. The two limits are a site that answers the second request with a rate limit before it checks the token, and a site that reports a sign-out with another status than 401. refused states that the site turned the change down and did nothing. It needs no comparison and takes a 4xx status other than 401, 408, 409, 425 and 429. Use it only if the site gives a repeated change the same reply as the first one."
++                        "description": "zeroEffect states that the site never applied a write for this token. Chrome can send a write twice, so the reply to a used token must match no zeroEffect outcome. A reply with status 401 or with the mismatch status of the condition is always unknown, because the sign-in can change between the two requests. The two limits are a site that answers the second request with a rate limit before it checks the token, and a site that reports a sign-out with another status than 401. refused states that the site turned the change down and did nothing. It needs no comparison and takes a 4xx status other than 401, 408, 409, 425 and 429. Only a repeatable change has it, since a status alone may answer the second copy of a change that arrived."
+                       }
+                     },
+                     "required": [
+diff --git a/packages/format/replay.test.ts b/packages/format/replay.test.ts
+index c51593225c2beb87f65475570215cc93f9b55d55..4c14e35e41b47311103731271515b28d14f6b3d1 100644
+--- a/packages/format/replay.test.ts
++++ b/packages/format/replay.test.ts
+@@ -442,15 +442,15 @@ describe("runCase with the format mechanisms", () => {
+     ]);
+   });
+ 
+-  test("gives Redirected with an unknown write for a 302, also when the recipe declares that a 302 has no effect", async () => {
++  test("leaves a write answered with a 302 unknown, also when the recipe declares that a 302 has no effect", async () => {
+     const declared = compiled((document) => {
+       declareMechanisms(document);
+       at(document, "operations", "sendMessage", "outcomes", 2).status = [302, 409];
+     });
+     const answered = async (status: number) => calls(await replayed(message({ status, headers: { location: "/landing" }, json: { applied: false, token: "t1" } }), declared));
+     const undeclared = calls(await replayed(message({ status: 302, headers: { location: "/landing" } })));
+-    const redirected = [{ error: "Redirected", write: "maybe_committed" }];
+-    expect({ undeclared, declared: await answered(302), refused: await answered(409) }).toEqual({ undeclared: redirected, declared: redirected, refused: [{ error: "UpstreamChanged", write: "rejected" }] });
++    const unknown = [{ error: "OutcomeUnknown", write: "maybe_committed" }];
++    expect({ undeclared, declared: await answered(302), refused: await answered(409) }).toEqual({ undeclared: unknown, declared: unknown, refused: [{ error: "UpstreamChanged", write: "rejected" }] });
+   });
+ 
+   test("fails an independent caller expectation when a refused write reads as submitted", async () => {
+diff --git a/packages/format/replay.ts b/packages/format/replay.ts
+index 3e88e5666241052c83a8804de3c3898bfb0277de..f041ac2db6f682d579c1fa7b9d8f8a2207165f0e 100644
+--- a/packages/format/replay.ts
++++ b/packages/format/replay.ts
+@@ -265,7 +265,7 @@ export const runCase = (recipe: CompiledRecipe, replayCase: ReplayCase): Effect.
+       const decideWrite = (operation: CompiledOperation, reply: RecordedReply | undefined, roles: ReadonlyMap<RoleName, Json>): WriteDecision => {
+         const { outcomes } = operation.declaration;
+         if (reply === undefined) return { write: "maybe_committed", error: "OutcomeUnknown" };
+-        if (reply.status >= 300 && reply.status < 400) return { write: "maybe_committed", error: "Redirected" };
++        if (reply.status >= 300 && reply.status < 400) return { write: "maybe_committed", error: "OutcomeUnknown" };
+         if (signInMayHaveChanged(operation.declaration, reply.status)) return { write: "maybe_committed", error: "OutcomeUnknown" };
+         const matched = matchedOutcomes(outcomes ?? [], { status: reply.status, text: hasNoBody(reply) ? "" : textOf(reply) }, (operand) => operandValue(operand, roles));
+         const settled = new Set(matched.map(({ outcome }) => outcome));
+diff --git a/packages/format/test/people.ts b/packages/format/test/people.ts
+index ef6a0501ab447f3eeb42eea986ce54f718c5d609..9f41636578b0bbf616c780caec9e016686905a6a 100644
+--- a/packages/format/test/people.ts
++++ b/packages/format/test/people.ts
+@@ -87,7 +87,7 @@ const document = {
+       origin, method: "POST", path: "/api/messages", input: { type: "object", properties: { person: personId, name: text, text }, required: ["person", "name", "text"] },
+       request: { body: { kind: "json", value: { to: "{member}", text: "{text}", token: "{token}" } }, slots: { member: { from: "role", role: "live", field: "member" }, text: { from: "input", field: "text" }, token: { from: "unique", as: "uuid" } } },
+       projection: { id: "#/id" }, output: { schema: { type: "object", properties: { id: text }, required: ["id"] } }, ...writes,
+-      outcomes: [{ status: 201, equal: { "#/to": { from: "role", role: "live", field: "member" } }, outcome: "committed" }, { status: [403, 422], outcome: "refused" }],
++      outcomes: [{ status: 201, equal: { "#/to": { from: "role", role: "live", field: "member" } }, outcome: "committed" }, { status: [403, 422], equal: { "#/sent": { from: "const", value: false }, "#/token": { from: "unique", slot: "token" } }, outcome: "zeroEffect" }],
+     },
+     reply: {
+       origin, method: "POST", path: "/api/conversations/{conversation}/messages",
+@@ -110,7 +110,7 @@ const document = {
+       origin, method: "POST", path: "/api/jobs/{job}", input: { type: "object", properties: { job: text, undo: { type: "boolean" } }, required: ["job"] },
+       request: { query: [{ name: "action", value: "{action}" }], slots: { job: { from: "input", field: "job" }, action: { from: "input", field: "undo", map: { true: "undoDismiss", false: "dismiss" }, otherwise: "dismiss" } } },
+       projection: {}, output: { schema: { type: "object", properties: {} } }, ...writes, repeatable: true,
+-      outcomes: [{ status: 200, among: "#/included", equal: { "#/dismissed": { from: "input", field: "undo", map: { true: false, false: true }, otherwise: true } }, outcome: "committed" }],
++      outcomes: [{ status: 200, among: "#/included", equal: { "#/dismissed": { from: "input", field: "undo", map: { true: false, false: true }, otherwise: true } }, outcome: "committed" }, { status: 422, outcome: "refused" }],
+     },
+   },
+   pages: {
