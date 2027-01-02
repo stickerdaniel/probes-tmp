@@ -1,0 +1,96 @@
+name: ownmcp suite joint-fault-r5
+on:
+  push:
+    branches: [probe/ownmcp-suite-joint-fault-r5]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  REF: "3434936434aecd747824c406ff7b7af245827a15"
+  PYTHONUTF8: 1
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+jobs:
+  check:
+    name: ${{ matrix.system }} check ${{ matrix.index }}
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ["ubuntu-latest"]
+        index: [0]
+    concurrency:
+      group: ${{ contains(toJSON(matrix.system), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[5,8,12,3,4,5,7,8,10,12,14,15,16,1,2,3,4,5,6,7,8,10,11,12,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 60
+    env:
+      INDEX: ${{ matrix.index }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: probe
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        timeout-minutes: 3
+        with:
+          repository: ownmcp/ownmcp
+          ref: ${{ env.REF }}
+          fetch-depth: 0
+          path: code
+          persist-credentials: false
+      - name: Keep temporary files on the workspace volume
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: code/package.json
+      - run: bun install --frozen-lockfile --ignore-scripts
+        working-directory: code
+      - name: Install the system packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends openbox xvfb x11-utils xdotool xauth > /dev/null
+      - name: Name the inputs of the native packages
+        id: native
+        working-directory: code
+        run: |
+          jq -e ".[$INDEX] | test(\"bun (run )?test\")" ../probe/checks.json > /dev/null || exit 0
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          echo "sqlcipher=sqlcipher-$(bun packages/sqlcipher/build.ts key)" >> "$GITHUB_OUTPUT"
+          echo "icu=icu-$(bun packages/icu/build.ts key)" >> "$GITHUB_OUTPUT"
+      - id: sqlcipher
+        if: steps.native.outputs.sqlcipher
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: code/packages/sqlcipher/build
+          key: ${{ steps.native.outputs.sqlcipher }}
+      - id: icu
+        if: steps.native.outputs.icu
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: code/packages/icu/build
+          key: ${{ steps.native.outputs.icu }}
+      - name: Build or verify the native packages
+        if: steps.native.outputs.icu
+        working-directory: code
+        env:
+          SQLCIPHER: ${{ steps.sqlcipher.outputs.cache-hit }}
+          ICU: ${{ steps.icu.outputs.cache-hit }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          if [ "$SQLCIPHER" = true ]; then bun packages/sqlcipher/build.ts verify; else bun packages/sqlcipher/build.ts build; fi
+          bun packages/icu/build.ts fetch
+          if [ "$ICU" = true ]; then bun packages/icu/build.ts verify; else bun packages/icu/build.ts build; fi
+      - name: Run the check
+        working-directory: code
+        run: |
+          run=$(jq -r ".[$INDEX]" ../probe/checks.json | tr -d '\r')
+          echo "$(git rev-parse HEAD): $run"
+          bash -euo pipefail -c "$run"
