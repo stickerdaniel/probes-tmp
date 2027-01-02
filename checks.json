@@ -1,0 +1,3 @@
+[
+  "bun run test apps/engine/src/bridge/intake-posts.test.ts apps/engine/src/bridge/pool.test.ts apps/engine/test/bridge packages/mirror && bun test --timeout 240000 ./apps/engine/src/bridge/post-times.test.ts && FROM=3000 WALKS=150 bun test --timeout 280000 ./apps/engine/src/bridge/post-walks.test.ts"
+]
