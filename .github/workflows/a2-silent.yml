@@ -16,12 +16,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: silent engine windows, os: windows-latest, ref: ed2c91cdc83618c3d54647c599e93da5c54261cf, run: "bun test ./apps/engine/src/clients/silent-drive.test.ts && bun run test ./apps/engine" }
-          - { name: silent file linux, os: ubuntu-latest, ref: ed2c91cdc83618c3d54647c599e93da5c54261cf, run: "bun test ./apps/engine/src/clients/silent-drive.test.ts" }
-          - { name: silent file macos, os: macos-latest, ref: ed2c91cdc83618c3d54647c599e93da5c54261cf, run: "bun test ./apps/engine/src/clients/silent-drive.test.ts" }
+          - { name: silent engine windows, os: windows-latest, ref: 23def3a7f40d738abf6e28d4fbfd1d38d9df32c3, run: "bun test --timeout 60000 ./apps/engine/src/clients/silent-drive.test.ts && bun run test ./apps/engine" }
+          - { name: silent types, os: ubuntu-latest, ref: 23def3a7f40d738abf6e28d4fbfd1d38d9df32c3, run: "bun run lint && bun run typecheck && bun run check:boundaries && bun run check:api && bun run check:desktop" }
+          - { name: silent engine linux, os: ubuntu-latest, ref: 23def3a7f40d738abf6e28d4fbfd1d38d9df32c3, run: "bun run test ./apps/engine" }
+          - { name: silent engine macos, os: macos-latest, ref: 23def3a7f40d738abf6e28d4fbfd1d38d9df32c3, run: "bun run test ./apps/engine" }
+          - { name: silent rest linux, os: ubuntu-latest, ref: 23def3a7f40d738abf6e28d4fbfd1d38d9df32c3, run: "bun run test ./apps/desktop ./packages ./scripts ./release" }
     name: ${{ matrix.name }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[16,3,1,6,14,16,1,2,3,4,6,8,10,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[13,16,11,1,13,16,5,11,13,14,15,16,4,5,7,9,11,13,14,15,16,1,2,4,5,7,9,11,13,14,15,16,1,2,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
