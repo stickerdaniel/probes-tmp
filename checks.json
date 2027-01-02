@@ -1,0 +1,5 @@
+[
+  "bunx effect-tsgo tsc@7.0.2 --noEmit && bun scripts/check-boundaries.ts && bun scripts/check-boundaries-api.ts",
+  "bun --bun eslint apps/engine release scripts packages/protocol apps/extension",
+  "cd apps/engine/launcher && cargo test --locked"
+]
