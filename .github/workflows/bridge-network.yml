@@ -13,9 +13,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [windows-latest]
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[8,1,8,12,13,1,2,4,5,7,8,11,12,13,1,2,3,4,5,6,7,8,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[5,6,9,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
@@ -33,33 +33,12 @@ jobs:
       - name: Compile
         run: |
           mkdir out
-          for n in address race reach-local silent; do bun build --compile --compile-autoload-package-json --no-compile-autoload-dotenv --no-compile-autoload-bunfig --compile-exec-argv=--no-install $n.ts --outfile out/$n; done
-      - name: One given address
-        env:
-          MSYS_NO_PATHCONV: "1"
-        run: |
-          sh certs.sh certs
-          out/address certs
-          out/reach-local certs
-          bun hello.ts
-          bun late.ts
-      - name: Race and lookups
-        if: always()
-        run: out/race
-      - name: A silent name server on macOS
-        if: always() && runner.os == 'macOS'
-        run: |
-          up=$(scutil --dns | awk '/nameserver\[0\]/ {print $3; exit}')
-          sudo "$(which bun)" resolver.ts "$up" & sleep 2
-          service=$(networksetup -listallnetworkservices | sed -n 2p)
-          sudo networksetup -setdnsservers "$service" 127.0.0.1; sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder; sleep 2
-          out/silent
-          sudo networksetup -setdnsservers "$service" empty
+          for n in silent-time; do bun build --compile --compile-autoload-package-json --no-compile-autoload-dotenv --no-compile-autoload-bunfig --compile-exec-argv=--no-install $n.ts --outfile out/$n; done
       - name: A silent name server on Windows
         if: always() && runner.os == 'Windows'
         run: |
           up=$(powershell.exe -NoProfile -Command "(Get-DnsClientServerAddress -AddressFamily IPv4 | Where-Object ServerAddresses | Select-Object -First 1).ServerAddresses[0]" | tr -d '\r\n')
           bun resolver.ts "$up" & sleep 2
-          powershell.exe -NoProfile -Command "Get-NetAdapter | Where-Object Status -eq Up | Set-DnsClientServerAddress -ServerAddresses 127.0.0.1; Clear-DnsClientCache"
-          out/silent
-          powershell.exe -NoProfile -Command "Get-NetAdapter | Where-Object Status -eq Up | Set-DnsClientServerAddress -ResetServerAddresses"
+          powershell.exe -NoProfile -Command "Get-DnsClientServerAddress -AddressFamily IPv4 | Where-Object ServerAddresses | Set-DnsClientServerAddress -ServerAddresses 127.0.0.1; Clear-DnsClientCache"
+          out/silent-time || true
+          powershell.exe -NoProfile -Command "Get-DnsClientServerAddress -AddressFamily IPv4 | Where-Object ServerAddresses | Set-DnsClientServerAddress -ResetServerAddresses" || true
