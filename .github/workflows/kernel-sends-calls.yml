@@ -1,0 +1,62 @@
+name: kernel sends-calls
+on:
+  push:
+    branches: [probe/kernel-sends-calls]
+concurrency:
+  group: probe/kernel-sends-calls
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  part:
+    name: ${{ matrix.part.title }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        part:
+          - {"title": "static", "os": "ubuntu-latest", "command": "bun run typecheck && bun run check:desktop && bun run lint && bun run check:boundaries && bun run check:api && bun scripts/action-schema.ts --compare"}
+          - {"title": "packages", "os": "ubuntu-latest", "command": "bun test --timeout 60000 ./packages ./fixtures ./scripts ./release"}
+          - {"title": "engine", "os": "ubuntu-latest", "command": "bun test --timeout 60000 ./apps/engine ./apps/desktop/src"}
+          - {"title": "chrome", "os": "ubuntu-latest", "command": "bash .github/chrome-stable.sh; xvfb-run -a -s '-screen 0 1280x1024x24 -noreset' bash .github/with-openbox.sh bun run e2e:reader && xvfb-run -a -s '-screen 0 1280x1024x24 -noreset' bash .github/with-openbox.sh bun run e2e:executor && xvfb-run -a -s '-screen 0 1280x1024x24 -noreset' bash .github/with-openbox.sh bun test --timeout 120000 ./apps/engine/test/fixture/changes.ts"}
+          - {"title": "acceptance", "os": "ubuntu-latest", "command": "bun run e2e:skeleton && bun run e2e:front && bun run e2e:connect-client && bun run test:bridge-conformance"}
+          - {"title": "windows", "os": "windows-2025", "command": "bash .github/chrome-stable.sh; bun test --timeout 120000 ./apps/engine/test/fixture/changes.ts ./packages/browser/test/press.ts ./packages/browser/proof.test.ts ./packages/core/change-task.test.ts ./packages/core/sending-rules.test.ts ./apps/engine/src/ended-input.test.ts ./packages/core/page-press.test.ts ./packages/core/send-rule.test.ts ./packages/core/journal.test.ts ./packages/core/dispatcher.test.ts ./apps/engine/src/cancelled-calls.test.ts ./apps/engine/src/stop-answer.test.ts ./apps/engine/src/repeated-sends.test.ts ./apps/engine/src/bridge/outcomes.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/src/unclear-sends.test.ts ./apps/engine/src/journal-deletion.test.ts ./apps/engine/src/session.test.ts ./apps/engine/src/daemon.test.ts ./apps/engine/src/shim.test.ts ./apps/engine/test/tailscale-route/registries.test.ts ./apps/engine/test/tailscale-route/switch-calls.test.ts ./packages/browser/test/sections.ts ./apps/engine/src/attempt-check.test.ts ./packages/core/attempt.test.ts ./apps/engine/src/session.test.ts ./apps/engine/src/dispatch.test.ts ./packages/front/server.test.ts ./packages/front/leaving.test.ts ./apps/engine/src/catalog-actions.test.ts && bun run e2e:executor"}
+          - {"title": "macos", "os": "macos-15", "command": "bun test --timeout 120000 ./apps/engine/test/fixture/changes.ts ./packages/browser/test/press.ts ./packages/browser/proof.test.ts ./packages/core/change-task.test.ts ./packages/core/sending-rules.test.ts ./apps/engine/src/ended-input.test.ts ./packages/core/page-press.test.ts ./packages/core/send-rule.test.ts ./packages/core/journal.test.ts ./packages/core/dispatcher.test.ts ./apps/engine/src/cancelled-calls.test.ts ./apps/engine/src/stop-answer.test.ts ./apps/engine/src/repeated-sends.test.ts ./apps/engine/src/bridge/outcomes.test.ts ./apps/engine/test/authority.test.ts ./apps/engine/src/unclear-sends.test.ts ./apps/engine/src/journal-deletion.test.ts ./apps/engine/src/session.test.ts ./apps/engine/src/daemon.test.ts ./apps/engine/src/shim.test.ts ./apps/engine/test/tailscale-route/registries.test.ts ./apps/engine/test/tailscale-route/switch-calls.test.ts ./packages/browser/test/sections.ts ./apps/engine/src/attempt-check.test.ts ./packages/core/attempt.test.ts ./apps/engine/src/session.test.ts ./apps/engine/src/dispatch.test.ts ./packages/front/server.test.ts ./packages/front/leaving.test.ts ./apps/engine/src/catalog-actions.test.ts && bun run e2e:executor"}
+          - {"title": "faults", "os": "ubuntu-latest", "command": "python3 -I ../probe/kernel/lite.py ../probe/kernel/faults.py -- \"bun test --timeout 60000\""}
+    concurrency:
+      group: ${{ contains(toJSON(matrix.part.os), 'macos') && format('slot-macos-{0}', fromJSON('[2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[10,11,12,1,2,3,6,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12]')[strategy.job-index] || 1) }}
+      queue: max
+    runs-on: ${{ matrix.part.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: probe, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { repository: ownmcp/ownmcp, ref: 7eb0001a670a8e2ef6ae31d28d8f7fa7a07a21d9, path: repo, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version-file: repo/package.json }
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: set up
+        working-directory: repo
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          [ ! -s ../probe/kernel/change.patch ] || git apply --index --binary ../probe/kernel/change.patch
+          git -c user.name=probe -c user.email=probe@example.invalid commit -q --allow-empty -m probe
+          bun install --frozen-lockfile --ignore-scripts
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+          [ "$RUNNER_OS" != Linux ] || { bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh install platform; }
+      - name: check
+        working-directory: repo
+        env: { COMMAND: "${{ matrix.part.command }}" }
+        run: |
+          code=0; bash -c "$COMMAND" || code=$?
+          git add -A
+          echo "@@patch"; git diff --cached --binary | base64 | tr -d '\n'; echo; echo "@@exit $code"
+          exit $code
