@@ -1,0 +1,4 @@
+[
+  "bun scripts/rust-toolchain.ts && bun run --cwd apps/desktop build && bun run build:engine && cd apps/desktop && cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test launch -- --nocapture",
+  "bun scripts/rust-toolchain.ts && bun run --cwd apps/desktop build && bun run build:engine && cd apps/desktop && cargo clippy --locked -p ownmcp --all-targets --features custom-protocol,webview-probe -- -D warnings"
+]
