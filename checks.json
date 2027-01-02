@@ -1,0 +1,6 @@
+[
+  "bun run lint && bun run check:boundaries && bun run check:api && bun run check:desktop",
+  "bun run test packages",
+  "bun run test apps/engine --path-ignore-patterns='apps/engine/src/bridge/**'",
+  "bun run test scripts fixtures apps/desktop apps/extension release"
+]
