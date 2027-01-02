@@ -11,7 +11,7 @@ defaults:
   run:
     shell: bash
 env:
-  REF: "cb25459e88b789db6ed07913e42e151eade66472"
+  REF: "736b097b3fba5cab04cdad7847bd848b2e918c9d"
   SUITE: "executor"
   FILES: '["./packages/browser/test/board.ts"]'
   GIT_HTTP_LOW_SPEED_LIMIT: 1000
@@ -26,7 +26,7 @@ jobs:
         project: ["none"]
         part: ["1/1"]
     concurrency:
-      group: ${{ contains(toJSON(matrix.system), 'macos') && format('slot-macos-{0}', fromJSON('[2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[1,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.system), 'macos') && format('slot-macos-{0}', fromJSON('[1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[1,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.system }}
     timeout-minutes: 60
@@ -114,7 +114,7 @@ jobs:
                   case "$word" in ./*) break ;; *) run+=("$word") ;; esac
                 done
                 run+=("${files[@]}") ;;
-              executor | fixture) run=(bun test --timeout 300000 "${files[@]}") ;;
+              executor | fixture) run=(bun test --timeout 300000 --rerun-each 60 -t "changes the conversation without a load" "${files[@]}") ;;
               reader) run=(bun test --timeout 300000 --parallel=2 "${files[@]}") ;;
               runner | recorder) run=(bun test --timeout 120000 "${files[@]}") ;;
               sign-in) run=(bun test --timeout 300000 --max-concurrency 4 "${files[@]}") ;;
