@@ -1,0 +1,5 @@
+[
+  "bun run typecheck",
+  "bun --bun eslint packages apps --max-warnings 0",
+  "bun run check:boundaries && bun scripts/check-boundaries-api.ts && git diff --exit-code"
+]
