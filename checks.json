@@ -1,0 +1,5 @@
+[
+  "bunx effect-tsgo tsc@7.0.2 --noEmit",
+  "bun run lint",
+  "bun scripts/check-boundaries.ts && bun scripts/check-boundaries-api.ts"
+]
