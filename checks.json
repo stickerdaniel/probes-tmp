@@ -1,0 +1,3 @@
+[
+  "sed -i 's/await child.stdin.write(bytes)/child.stdin.write(bytes)/' apps/engine/src/native-host.test.ts && ! grep -q 'await child.stdin.write(bytes)' apps/engine/src/native-host.test.ts && bun test apps/engine/src/native-host.test.ts -t \"store is full\" --rerun-each 25 --timeout 30000"
+]
