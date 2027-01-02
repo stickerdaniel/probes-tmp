@@ -18,6 +18,7 @@ class Ended(unittest.TestCase):
             ("open and red", ref(("IN_PROGRESS", None, [("a", "FAILURE"), ("b", None)]))),
             ("red", ref(("COMPLETED", "FAILURE", [("a", "FAILURE")]))),
             ("red", ref(("COMPLETED", "CANCELLED", []))),
+            ("open and red", ref(("IN_PROGRESS", None, [("a", "TIMED_OUT"), ("b", None)]))),
             ("red", ref(("COMPLETED", "SUCCESS", [("a", "SUCCESS")]), ("COMPLETED", "FAILURE", [("b", "TIMED_OUT")]))),
         ):
             with self.subTest(expected):

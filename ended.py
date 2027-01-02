@@ -56,7 +56,7 @@ def judge(ref):
     lines += [f"  {run['conclusion'] or run['status']} {run['workflowRun']['url']}" for run in runs]
     if unfinished:
         return ("open and red" if red else "open"), lines
-    return ("green" if not red and all(run["conclusion"] in GREEN for run in runs) else "red"), lines
+    return ("green" if all(run["conclusion"] in GREEN for run in runs) else "red"), lines
 
 
 def ends(states, tries, red=False):
