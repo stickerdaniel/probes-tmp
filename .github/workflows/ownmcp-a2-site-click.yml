@@ -11,7 +11,7 @@ defaults:
   run:
     shell: bash
 env:
-  REF: "491dbf7335e7617e1b1b2e11200991e61750b319"
+  REF: "65badeb984672397bf973029ea8252ee204a0b59"
   SUITE: "executor"
   FILES: '["./packages/browser/test/board.ts"]'
   GIT_HTTP_LOW_SPEED_LIMIT: 1000
@@ -26,7 +26,7 @@ jobs:
         project: ["none"]
         part: ["1/1"]
     concurrency:
-      group: ${{ contains(toJSON(matrix.system), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[13,15,1,13,14,15,16,1,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.system), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[1,3,1,7,13,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1,2,3,4,5,6,7,8,9]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.system }}
     timeout-minutes: 60
@@ -114,7 +114,7 @@ jobs:
                   case "$word" in ./*) break ;; *) run+=("$word") ;; esac
                 done
                 run+=("${files[@]}") ;;
-              executor | fixture) run=(bun test --timeout 300000 "${files[@]}") ;;
+              executor | fixture) run=(bun test --timeout 300000 --rerun-each 3 "${files[@]}") ;;
               reader) run=(bun test --timeout 300000 --parallel=2 "${files[@]}") ;;
               runner | recorder) run=(bun test --timeout 120000 "${files[@]}") ;;
               sign-in) run=(bun test --timeout 300000 --max-concurrency 4 "${files[@]}") ;;
