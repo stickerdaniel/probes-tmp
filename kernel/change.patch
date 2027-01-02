@@ -1,0 +1,253 @@
+diff --git a/packages/browser/test/profile-fixture.ts b/packages/browser/test/profile-fixture.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3fed868a9bb3fb0aba37db8726722154770add83
+--- /dev/null
++++ b/packages/browser/test/profile-fixture.ts
+@@ -0,0 +1,14 @@
++import { readFileSync, writeFileSync } from "node:fs";
++
++const file = new URL("../../../fixtures/site/reading.ts", import.meta.url);
++const edits = [
++  ['`<style>main { height: 90vh; overflow: auto }</style>`', '`<style>main { height: 90vh; overflow: auto } section { min-height: ${numberIn(query, "tall", 0)}px }</style>`'],
++  ['    if (inTurn === undefined) await', '    if (new URL(location.href).searchParams.has("lazy")) { const seen = new IntersectionObserver((all) => { for (const { isIntersecting, target } of all) if (isIntersecting) { seen.unobserve(target); void fill(target); } }); for (const place of places) seen.observe(place); } else if (inTurn === undefined) await'],
++  ['yield* holds === "card" ? state.stalls("card") : late(searchParams);', 'yield* Effect.sleep(Duration.millis(numberIn(searchParams, "wait", 0)));'],
++] as const;
++let text = readFileSync(file, "utf8");
++for (const [from, to] of edits) {
++  if (text.split(from).length !== 2) throw new Error(from);
++  text = text.replace(from, () => to);
++}
++writeFileSync(file, text);
+diff --git a/packages/browser/test/profile-time.ts b/packages/browser/test/profile-time.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..80ba7418a9cba6c57b91acbd31ea68a39ee07e21
+--- /dev/null
++++ b/packages/browser/test/profile-time.ts
+@@ -0,0 +1,100 @@
++import { describe, expect, test } from "bun:test";
++import { readFileSync } from "node:fs";
++import path from "node:path";
++import { type Dispatcher, makeDispatcher, settingsOf } from "@ownmcp.dev/core/dispatcher";
++import { ExecutorLease, fixedLease, type HostedExecutor } from "@ownmcp.dev/core/executor";
++import { answerOf, type Held, MirrorAnswers } from "@ownmcp.dev/core/mirror-answers";
++import { compileRecipe } from "@ownmcp.dev/core/recipe";
++import { validateRecipe } from "@ownmcp.dev/format/document";
++import { Clock, Deferred, Effect, Fiber, Layer, Option, Result, Schema } from "effect";
++import { Digest } from "effect/crypto";
++import { layerZones } from "../../core/schedule.ts";
++import { always, fencedBy, grantedFor, session } from "../../core/test/dispatch.ts";
++import { withJournal } from "../../core/test/journal-store.ts";
++import { account, bound, data, opened, printSamplesAtTheEnd, probeAt, run, signIn, started } from "./chrome.ts";
++import { readerAt } from "./page-support.ts";
++import { FixtureSite } from "@ownmcp.dev/fixture-site";
++
++printSamplesAtTheEnd();
++
++const source = readFileSync(new URL("../../../fixtures/site/recipe/recipe.json", import.meta.url), "utf8");
++
++type Parts = { readonly [section: string]: { readonly end: string; readonly query?: ReadonlyArray<{ readonly name: string; readonly value: string }>; readonly withinMs?: number } };
++
++const profile: Parts = { overview: { end: "overview" }, experience: { end: "experience" }, skills: { end: "skills" } };
++
++const compiledAt = (origin: string, transport: string, parts = profile) => {
++  const document = JSON.parse(source.replaceAll("http://127.0.0.1:8787", origin).replaceAll("http://127.0.0.1:8788", transport));
++  const person = { type: "object", properties: { person: { type: "string", minLength: 1 } }, required: ["person"] };
++  const mapped = <A>(make: (part: Parts[string], name: string) => A) => Object.fromEntries(Object.entries(parts).map(([name, part]) => [name, make(part, name)]));
++  document.notFound = [{ location: "/404" }];
++  document.entities = { ...document.entities, person: { schema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] }, key: "id", class: "cache", maxAge: 0 } };
++  document.pages = mapped(({ end, query = [] }) => ({
++    origin,
++    path: `/reading/people/{person}/${end}/`,
++    input: person,
++    request: { query, slots: { person: { from: "input", field: "person" } } },
++    class: "read",
++    weight: 1,
++    route: "api",
++    cache: { maxAge: 3600, entity: "person", key: "person" },
++    page: { regions: { main: { select: "main", characters: 10_000 } }, fields: { name: "main h1" }, scroll: "main", needed: ["/reading/cards/*/*/*"] },
++  }));
++  document.tools = { get_person: { description: "Reads a person.", task: { kind: "sections", head: { as: "person", input: "person", name: "name" }, sections: mapped((_part, name) => ({ description: `The part ${name}.`, page: name })), default: Object.keys(parts).slice(0, 1) } } };
++  return Result.getOrThrow(compileRecipe(Result.getOrThrow(validateRecipe(new TextEncoder().encode(JSON.stringify(document)))), { account, device: "d", generation: 1, subject: "a" }));
++};
++
++const memory = () => {
++  const held = new Map<string, Held>();
++  return MirrorAnswers.of({
++    get: (_account, entity, key) => Effect.sync(() => Option.flatMap(Option.fromUndefinedOr(held.get(`${entity}/${key}`)), answerOf)),
++    update: (_account, entity, key, next) => Effect.sync(() => void held.set(`${entity}/${key}`, next(Option.fromUndefinedOr(held.get(`${entity}/${key}`))))),
++  });
++};
++
++const dispatching = <A, E>({ limits, bindings }: ReturnType<typeof compiledAt>, executor: HostedExecutor, use: (dispatch: Dispatcher["dispatch"]) => Effect.Effect<A, E>) =>
++  Effect.flatMap(data, (root) =>
++    withJournal(
++      path.join(root, "sections.sqlite"),
++      (journal) => Effect.flatMap(makeDispatcher<never>(journal, settingsOf(limits, always), bindings, { ...session, authorities: fencedBy(Effect.succeed(grantedFor({ get_person: "read" }))) }), ({ dispatch }) => use(dispatch)),
++      { generation: "fresh" },
++    ).pipe(Effect.provideService(ExecutorLease, fixedLease(executor)), Effect.provideService(MirrorAnswers, memory()), Effect.provide(Layer.mergeAll(Digest.layerWebCrypto, layerZones))),
++  );
++
++
++const Answer = Schema.Struct({ sections: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown)), notRead: Schema.Array(Schema.Unknown) });
++
++const starts = [700, 1100, 1500, 1900, 2300, 2700];
++
++describe("time of a profile with six sections", () => {
++  test.each([
++    ["one screen", 100, false],
++    ["five screens", 640, false],
++    ["five screens, each part asked for when it comes into view", 640, true],
++  ])("%s", async (label, tall, lazy) => {
++    const names = starts.map((_, index) => `s${index + 1}`);
++    const cards = 5;
++    const parts: Parts = Object.fromEntries(starts.map((wait, index) => [`s${index + 1}`, { end: "experience", query: Object.entries({ cards, wait, tall, streams: "text", inner: "1", part: index, ...(lazy ? { lazy: "1" } : {}) }).map(([name, value]) => ({ name, value: String(value) })) }]));
++    const seen = await run(
++      Effect.gen(function* () {
++        const site = yield* FixtureSite;
++        const browser = yield* started(yield* data);
++        const page = yield* opened(browser, site.origin);
++        yield* signIn(page, "a");
++        const executor = yield* bound(browser, page.targetId, site.origin, undefined, { reader: readerAt(browser, site.origin) });
++        return yield* dispatching(compiledAt(site.origin, site.transportOrigin, parts), executor, (dispatch) =>
++          Effect.gen(function* () {
++            const begun = yield* Clock.currentTimeMillis;
++            const { value } = yield* dispatch({ tool: "get_person", input: { person: "tamsin-vale", sections: names } });
++            const ended = yield* Clock.currentTimeMillis;
++            const { sections, notRead } = yield* Schema.decodeUnknownEffect(Answer)(value);
++            const at = (yield* site.arrivals).flatMap(({ path: where, destination, time }) => (destination === "document" && where.includes("/experience/") ? [time - begun] : []));
++            return { ms: ended - begun, at, sections: Object.entries(sections).map(([name, { text, ...rest }]) => [name, String(text).length, String(text).includes(`Text of note ${cards}`), rest]), notRead };
++          }),
++        );
++      }),
++    );
++    console.log(`TIME ${process.platform} ${label}: ${JSON.stringify(seen)}`);
++    expect(seen.sections.length).toBeGreaterThan(0);
++  }, 120_000);
++});
+diff --git a/packages/browser/test/sections.ts b/packages/browser/test/sections.ts
+index 21132dbd306bca38221b88874961e1d1ec098be7..98115999d36be141b1b242af06545f619eab40c6 100644
+--- a/packages/browser/test/sections.ts
++++ b/packages/browser/test/sections.ts
+@@ -6,13 +6,14 @@ import { ExecutorLease, fixedLease, type HostedExecutor } from "@ownmcp.dev/core
+ import { answerOf, type Held, MirrorAnswers } from "@ownmcp.dev/core/mirror-answers";
+ import { compileRecipe } from "@ownmcp.dev/core/recipe";
+ import { validateRecipe } from "@ownmcp.dev/format/document";
++import { visitPages } from "@ownmcp.dev/format/visits";
+ import { Clock, Deferred, Effect, Fiber, Layer, Option, Result, Schema } from "effect";
+ import { Digest } from "effect/crypto";
+ import { layerZones } from "../../core/schedule.ts";
+ import { always, fencedBy, grantedFor, session } from "../../core/test/dispatch.ts";
+ import { withJournal } from "../../core/test/journal-store.ts";
+ import { account, bound, data, opened, printSamplesAtTheEnd, probeAt, run, signIn, started } from "./chrome.ts";
+-import { readerAt } from "./page-support.ts";
++import { readerAt, whole } from "./page-support.ts";
+ import { FixtureSite } from "@ownmcp.dev/fixture-site";
+ 
+ printSamplesAtTheEnd();
+@@ -138,7 +139,7 @@ describe("a tool that reads sections in Chrome", () => {
+ 
+   test("ends within 60 s with the pages that it has and says time for the rest when six pages are slow", async () => {
+     const names = ["a", "b", "c", "d", "e", "f"];
+-    const slow: Parts = Object.fromEntries(names.map((name) => [name, { end: "experience", query: [{ name: "delay", value: "12000" }, { name: "part", value: name }], withinMs: 15_000 }]));
++    const slow: Parts = Object.fromEntries(names.map((name) => [name, { end: "experience", query: [{ name: "delay", value: "14000" }, { name: "part", value: name }], withinMs: 20_000 }]));
+     const seen = await run(
+       Effect.gen(function* () {
+         const site = yield* FixtureSite;
+@@ -156,4 +157,25 @@ describe("a tool that reads sections in Chrome", () => {
+     expect(seen).toEqual({ isInTime: true, read: names.slice(0, seen.read.length), full: true, notRead: names.slice(seen.read.length).map((section) => ({ section, reason: "time" })) });
+     expect(seen.notRead.length).toBeGreaterThanOrEqual(2);
+   }, 120_000);
++
++  test("gives the text of a page that starts late and never comes to rest", async () => {
++    const seen = await run(
++      Effect.gen(function* () {
++        const site = yield* FixtureSite;
++        const browser = yield* started(yield* data);
++        const page = yield* opened(browser, site.origin);
++        yield* signIn(page, "a");
++        const executor = yield* bound(browser, page.targetId, site.origin, undefined, { reader: readerAt(browser, site.origin) });
++        const now = yield* Clock.currentTimeMillis;
++        const url = `${site.origin}/reading/people/tamsin-vale/experience?streams=text`;
++        return yield* executor.visits({ account, operation: "late", startBy: now + 10_000 }, (open) =>
++          visitPages(["late"], now - 44_000, () => undefined, (_page, notAfter) =>
++            Effect.map(open({ account, operation: "late", url, page: whole, notAfter }), (found) => (found.kind === "read" ? { read: found.page } : { notRead: "page_changed" as const })),
++          ),
++        );
++      }),
++    );
++    const read = seen.loaded.get("late")?.read;
++    expect([[...seen.notRead], read?.regions["main"]?.text.includes("Leads six planners"), read?.unsettled]).toEqual([[], true, true]);
++  }, 60_000);
+ });
+diff --git a/packages/format/visits.test.ts b/packages/format/visits.test.ts
+index ca63aba1f966484aa6d7e56a5751f674ac4f1cf2..555edcc05fa07d1264caac1cb43e6cf0534ed695 100644
+--- a/packages/format/visits.test.ts
++++ b/packages/format/visits.test.ts
+@@ -31,15 +31,28 @@ const walked = (steps: { readonly [name: string]: Step }, stored: ReadonlyMap<st
+ };
+ 
+ describe("the walk over the pages of a call", () => {
+-  test("starts no page later than 40 s after the start, and the rest says time", async () => {
+-    const slow = { takes: 15_000, gives: page("slow") };
+-    expect(await walked({ a: slow, b: slow, c: slow, d: slow, e: slow, f: slow })).toEqual({ asked: ["a", "b", "c"], seen: { a: 60, b: 45, c: 30, d: "time", e: "time", f: "time" } });
++  test("starts a page up to 45 s after the start, and the rest says time", async () => {
++    const [slow, quick] = [{ takes: 22_500, gives: page("slow") }, { takes: 1, gives: page("quick") }];
++    expect(await walked({ a: slow, b: slow, c: quick, d: quick })).toEqual({ asked: ["a", "b", "c"], seen: { a: 60, b: 38, c: 15, d: "time" } });
+   });
+ 
+   test("cuts a page off 55 s after the start and keeps the earlier ones", async () => {
+     expect(await walked({ a: { takes: 39_000, gives: page("a") }, b: { takes: 50_000, gives: page("b") }, c: { takes: 0, gives: page("c") } })).toEqual({ asked: ["a", "b"], seen: { a: 60, b: "time", c: "time" } });
+   });
+ 
++  test("keeps the text of a page that is read up to the limit of its reader and takes 1.9 s to hand it over", async () => {
++    const until = (notAfter: number) => Effect.andThen(Effect.sleep(notAfter + 1_900 - begun - 44_000), Effect.succeed(page("late")));
++    const seen = await Effect.runPromise(
++      Effect.gen(function* () {
++        yield* TestClock.setTime(begun + 44_000);
++        const walk = yield* Effect.forkChild(visitPages(["late"], begun, lossOf, (_page, notAfter) => until(notAfter)));
++        yield* TestClock.adjust(60_000);
++        return yield* Fiber.join(walk);
++      }).pipe(Effect.provide(TestClock.layer())),
++    );
++    expect([[...seen.loaded.keys()], [...seen.notRead]]).toEqual([["late"], []]);
++  });
++
+   test("goes on after a page without an answer, and stops after the tab is gone", async () => {
+     const [read, lost, gone] = [{ takes: 0, gives: page("read") }, { takes: 0, gives: "no answer" }, { takes: 0, gives: "no tab" }] as const;
+     expect([await walked({ a: lost, b: read }), await walked({ a: read, b: gone, c: read })]).toEqual([
+diff --git a/packages/format/visits.ts b/packages/format/visits.ts
+index 987609927205db2a4a66f1739b4a3dec6eb34de9..a7956828c82e2abd71bf28ccbf640def3337f30f 100644
+--- a/packages/format/visits.ts
++++ b/packages/format/visits.ts
+@@ -2,7 +2,7 @@ import { Clock, Effect, Option, Result } from "effect";
+ import type { NotReadReason, PageRead } from "./page.ts";
+ import type { Seen } from "./visit.ts";
+ 
+-export const visitBounds = { pages: 6, lastStartMs: 40_000, endMs: 55_000 } as const;
++export const visitBounds = { pages: 6, lastStartMs: 45_000, readerMs: 53_000, endMs: 55_000 } as const;
+ 
+ export const pagesOfCall = (pages: ReadonlyArray<string>) => ({ loaded: pages.slice(0, visitBounds.pages), left: pages.slice(visitBounds.pages) });
+ 
+@@ -38,7 +38,7 @@ export const visitPages = <E, R>(pages: ReadonlyArray<string>, begun: number, lo
+         notRead.set(page, "time");
+         continue;
+       }
+-      const done = yield* Effect.result(Effect.timeoutOption(visit(page, notAfter), notAfter - readAt));
++      const done = yield* Effect.result(Effect.timeoutOption(visit(page, begun + visitBounds.readerMs), notAfter - readAt));
+       if (Result.isFailure(done)) {
+         const loss = lossOf(done.failure);
+         if (loss === undefined) return yield* Effect.fail(done.failure);
+diff --git a/scripts/fixtures/api-reports/@ownmcp.dev/format/visits.api.md b/scripts/fixtures/api-reports/@ownmcp.dev/format/visits.api.md
+index 02f0836571ef708559cfc5ef53472ad0e3a9838f..86313bdc6bc98ee82e350554fd84610a6fc3cc54 100644
+--- a/scripts/fixtures/api-reports/@ownmcp.dev/format/visits.api.md
++++ b/scripts/fixtures/api-reports/@ownmcp.dev/format/visits.api.md
+@@ -33,7 +33,8 @@ export const seenIn: <E>(input: Visits<E>, stored: ReadonlyMap<string, Pick<Load
+ // @public (undocumented)
+ export const visitBounds: {
+     readonly pages: 6;
+-    readonly lastStartMs: 40000;
++    readonly lastStartMs: 45000;
++    readonly readerMs: 53000;
+     readonly endMs: 55000;
+ };
+ 
