@@ -9,6 +9,7 @@ BRANCH   a whole branch name, or the NAME of a suite.py run
 It prints each job that is red or still open, then one line per run. It ends with 0 when every run is green, 1 when one is red,
 2 when a branch is missing or got no run within five minutes, 3 when --once finds an open run.
 It asks for the newest commit of a branch each time, so a new push is waited for as well. REST reads: none.
+All projects of the account share 5,000 queries an hour. With fewer than 1,000 left it asks every five minutes.
 """
 
 import argparse
@@ -19,6 +20,7 @@ import time
 
 HOME = "stickerdaniel/probes-tmp"
 ACTIONS = 15368
+RESERVE = 1000
 GREEN = ("SUCCESS", "SKIPPED", "NEUTRAL")
 ROW = "checkSuites(first: 20, filterBy: {appId: %d}) { nodes { status conclusion workflowRun { url } checkRuns(first: 100, filterBy: {checkType: LATEST}) { nodes { name status conclusion } } } }" % ACTIONS
 
@@ -30,16 +32,26 @@ def whole(name):
 def query(repo, branches):
     owner, name = repo.split("/")
     refs = " ".join(f"r{index}: ref(qualifiedName: {json.dumps('refs/heads/' + branch)}) {{ target {{ ... on Commit {{ {ROW} }} }} }}" for index, branch in enumerate(branches))
-    return f"{{ repository(owner: {json.dumps(owner)}, name: {json.dumps(name)}) {{ {refs} }} }}"
+    return f"{{ repository(owner: {json.dumps(owner)}, name: {json.dumps(name)}) {{ {refs} }} rateLimit {{ remaining }} }}"
+
+
+def pause(left):
+    """Return the seconds until the next question."""
+    return 300 if left < RESERVE else 60
+
+
+class Spent(OSError):
+    pass
 
 
 def ask(repo, branches):
+    """Return the branches and how many queries the account has left."""
     done = subprocess.run(["gh", "api", "graphql", "-f", f"query={query(repo, branches)}"], capture_output=True, text=True, timeout=60)
     try:
-        answer = json.loads(done.stdout)["data"]["repository"]
-        return [answer[f"r{index}"] for index in range(len(branches))]
+        data = json.loads(done.stdout)["data"]
+        return [data["repository"][f"r{index}"] for index in range(len(branches))], data["rateLimit"]["remaining"]
     except (ValueError, LookupError, TypeError):
-        raise OSError((done.stderr or done.stdout).strip()[:200]) from None
+        raise (Spent if "RATE_LIMIT" in done.stdout else OSError)((done.stderr or done.stdout).strip()[:200]) from None
 
 
 def judge(ref):
@@ -60,7 +72,7 @@ def judge(ref):
 
 
 def ends(states, tries, red=False):
-    """Return the exit code, or None to go on. tries counts the answers without a run for a branch."""
+    """Return the exit code, or None to go on. tries counts the minutes without a run for a branch."""
     if "missing" in states or ("none" in states and tries >= 5):
         return 2
     if red and any(state.endswith("red") for state in states):
@@ -78,24 +90,26 @@ def main():
     parser.add_argument("--repo", default=HOME)
     options = parser.parse_args()
     branches = [whole(name) for name in options.branches]
-    tries = 0
+    tries, wait = 0, 60
     while True:
         try:
-            found = [judge(ref) for ref in ask(options.repo, branches)]
+            refs, left = ask(options.repo, branches)
+            found = [judge(ref) for ref in refs]
         except (OSError, subprocess.SubprocessError) as error:
             print(f"ended.py: GitHub gave no answer, asking again: {error}", file=sys.stderr)
             if options.once:
                 sys.exit(2)
-            time.sleep(60)
+            time.sleep(pause(0) if isinstance(error, Spent) else wait)
             continue
         states = [state for state, _ in found]
-        tries = tries + 1 if "none" in states else 0
+        tries = tries + wait // 60 if "none" in states else 0
         code = ends(states, tries, options.red)
         if code is not None or options.once:
             for branch, (state, lines) in zip(branches, found):
                 print(f"{state} {branch}", *lines, sep="\n")
             sys.exit(3 if code is None else code)
-        time.sleep(60)
+        wait = pause(left)
+        time.sleep(wait)
 
 
 if __name__ == "__main__":

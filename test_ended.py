@@ -1,4 +1,9 @@
+import contextlib
+import io
+import json
+import subprocess
 import unittest
+from unittest import mock
 
 import ended
 
@@ -43,6 +48,30 @@ class Ended(unittest.TestCase):
         ):
             with self.subTest(states=states, tries=tries, red=red):
                 self.assertEqual(ended.ends(states, tries, red), code)
+
+    def waits(self, *answers):
+        """Return the exit code and the seconds between the questions. An answer is a branch and the queries left, or the text of a refusal."""
+        given, slept = iter(answers), []
+
+        def gh(command, **_):
+            self.assertIn("rateLimit { remaining }", command[-1])
+            answer = next(given)
+            text = answer if isinstance(answer, str) else json.dumps({"data": {"repository": {"r0": answer[0]}, "rateLimit": {"remaining": answer[1]}}})
+            return subprocess.CompletedProcess(command, 0, text, "")
+
+        with mock.patch("subprocess.run", gh), mock.patch("time.sleep", slept.append), mock.patch("sys.argv", ["ended.py", "a"]), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as end:
+            ended.main()
+        return end.exception.code, slept
+
+    def test_it_asks_less_often_while_the_account_has_few_queries_left(self):
+        runs, green = ref(("IN_PROGRESS", None, [("a", None)])), ref(("COMPLETED", "SUCCESS", [("a", "SUCCESS")]))
+        spent = '{"errors":[{"type":"RATE_LIMIT","code":"graphql_rate_limit"}]}'
+        self.assertEqual(self.waits((runs, 1000), (runs, 999), (runs, 4990), (green, 4989)), (0, [60, 300, 60]))
+        self.assertEqual(self.waits(spent, (runs, 4990), "", (green, 4989)), (0, [300, 60, 60]))
+
+    def test_a_branch_without_a_run_is_given_up_after_five_minutes(self):
+        self.assertEqual(self.waits(*[(ref(), 4000)] * 5), (2, [60] * 4))
+        self.assertEqual(self.waits(*[(ref(), 10)] * 2), (2, [300]))
 
     def test_the_name_of_a_suite_stands_for_its_branch(self):
         self.assertEqual([ended.whole("a-b"), ended.whole("check/a")], ["probe/ownmcp-suite-a-b", "check/a"])
