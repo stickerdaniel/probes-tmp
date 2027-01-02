@@ -95,6 +95,17 @@ python3 started.py 1066
 - It reads the workflows on `main` of `ownmcp/ownmcp`. A workflow with `paths` is left out.
 - After a change, run `python3 test_started.py`.
 
+## Wait for runs
+
+```sh
+python3 ended.py recorder-jobs check/ownmcp-desktop
+```
+
+- The command waits until every run on these branches has ended. A name without `/` is the name of a `suite.py` run.
+- It asks GitHub once a minute with one GraphQL query for all branches, and uses none of the 100 REST reads per hour.
+- It ends with 0 when all are green and with 1 when one is red. `--red` ends at the first red job, `--once` prints the state at once.
+- After a change, run `python3 test_ended.py`.
+
 ### What the guard saw
 
 This command counts the runs with slots, without slots and cancelled, by branch prefix, and lists the red passes of the guard with their reason. It needs a signed-in `gh`. The time is UTC, the second number is the hours to count. Without both it counts the last hour.
