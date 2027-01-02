@@ -1,0 +1,324 @@
+name: ownmcp suite main-caches
+on:
+  push:
+    branches:
+    - probe/ownmcp-suite-main-caches
+permissions:
+  contents: read
+env:
+  BUN_PIN: 1.5.0
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+defaults:
+  run:
+    shell: bash
+jobs:
+  platform_macos:
+    name: platform macos-latest
+    concurrency:
+      group: slot-macos-1
+      queue: max
+    runs-on: macos-latest
+    timeout-minutes: 90
+    permissions:
+      actions: read
+      contents: read
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: '0'
+    steps:
+    - name: Leave the test to the first Mac
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: "jobs=$(curl -sS --fail --max-time 20 --retry 2 -H \"Authorization: Bearer $GH_TOKEN\" \"$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100\") || jobs='{}'\nanswer=$(jq -r --arg runner \"$RUNNER_NAME\" '\n  def result($step): [.steps[] | select(.name == $step) | .conclusion][0];\n  def alive: .status == \"in_progress\" or .conclusion == \"success\";\n  def takes: result(\"Take the browser suites\") == \"success\";\n  def asks: .status == \"in_progress\" and result(\"Leave the browser suites to the Mac that took them\") == null;\n  def left: result(\"Leave the browser suites to the Mac that took them\") == \"success\" and result(\"Test the browser supervisor against Google Chrome Stable\") == \"skipped\";\n  [.jobs[] | select(.name | IN(\"platform / platform macos-latest\", \"platform 2 / platform macos-latest\", \"platform 3 / platform macos-latest\"))]\n  | map(select(.status == \"in_progress\" and .runner_name == $runner)) as $own\n  | if ($own | length) != 1 then empty\n    else map(select(.name != $own[0].name))\n    | any(.[]; takes and alive) as $taken\n    | map(select((takes | not) and (\n        (.status == \"completed\" and result(\"Leave the test to the first Mac\") == \"success\")\n        or (.status == \"in_progress\" and [.started_at, .name] < ($own[0] | [.started_at, .name]))\n      )))\n    | if length == 1 and ($taken | not) and (.[0] | alive and (asks or left)) then \"take the suites\"\n      else .[0].name // empty\n      end\n    end' <<< \"$jobs\") || answer=\ncase \"$answer\" in\n  \"\") ;;\n  \"take the suites\") echo \"TAKES_THE_SUITES=true\" >> \"$GITHUB_ENV\" ;;\n  *)\n    echo \"::notice::The job $answer has the test.\"\n    echo \"LEFT_THE_TEST=true\" >> \"$GITHUB_ENV\"\n    exit 1\n    ;;\nesac\n"
+    - name: Take the browser suites
+      if: env.TAKES_THE_SUITES == 'true'
+      run: echo "::notice::This Mac runs the browser suites alone. The first Mac runs everything else."
+    - name: Leave every test to the train
+      if: true
+      run: 'echo "::notice::A train has tested this tree. This Mac fills the caches alone."
+
+        printf ''%s\n'' TAKES_THE_SUITES=true LEFT_THE_SUITES=true LEFT_THE_TEST=true >> "$GITHUB_ENV"
+
+        '
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        repository: ownmcp/ownmcp
+        ref: c0f4db22c3263ef9813d0fdc215f3ecfe3316054
+        persist-credentials: false
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        path: .probe
+        persist-credentials: false
+    - name: Apply the patch under test
+      run: git apply --index .probe/pr.patch && rm -rf .probe && git diff --cached --stat
+    - name: Turn off the Google updater, record the Chrome build and keep Chrome off the internet
+      if: runner.os == 'macOS'
+      run: 'bash .github/chrome-stable.sh hold
+
+        bash .github/chrome-stable.sh offline
+
+        '
+    - name: Require the lockfile and an exact Bun pin
+      run: "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing. Run bun install and commit bun.lock.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: ${{ env.BUN_PIN }}
+    - name: Compare the installed Bun with the pin
+      run: "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+    - name: Install the pinned Rust toolchain
+      run: bun scripts/rust-toolchain.ts
+    - id: bun-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ~/.bun/install/cache
+        key: none-bun-${{ runner.os }}-${{ runner.arch }}-${{ env.BUN_PIN }}-${{ hashFiles('bun.lock') }}
+    - id: cargo-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: '~/.cargo/registry/index
+
+          ~/.cargo/registry/cache
+
+          ~/.cargo/git/db
+
+          '
+        key: none-cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/rust-toolchain.toml', 'apps/desktop/Cargo.lock') }}
+    - run: bun install --frozen-lockfile --ignore-scripts
+    - if: github.event_name == 'push'
+      name: Would save bun
+      run: for part in ~/.bun/install/cache; do du -sh $part* || echo "$part is missing"; done
+    - name: Fetch the crates of the lockfile
+      if: github.event_name == 'push' && steps.cargo-cache.outputs.cache-hit != 'true'
+      working-directory: apps/desktop
+      run: cargo fetch --locked --target "$(rustc --print host-tuple)"
+    - if: github.event_name == 'push'
+      name: Would save cargo
+      run: for part in ~/.cargo/registry/index ~/.cargo/registry/cache ~/.cargo/git/db; do du -sh $part* || echo "$part is missing"; done
+    - name: Describe the inputs of the SQLCipher addon
+      id: sqlcipher
+      run: 'if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+
+        key=$(bun packages/sqlcipher/build.ts key)
+
+        echo "key=sqlcipher-$key" >> "$GITHUB_OUTPUT"
+
+        '
+    - id: sqlcipher-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: packages/sqlcipher/build
+        key: ${{ steps.sqlcipher.outputs.key }}
+    - name: Build or verify the SQLCipher addon
+      env:
+        HIT: ${{ steps.sqlcipher-cache.outputs.cache-hit }}
+      run: "if [ \"$RUNNER_OS\" = Windows ]; then export CC=clang; fi\nif [ \"$HIT\" = true ]; then\n  bun packages/sqlcipher/build.ts verify\nelse\n  bun packages/sqlcipher/build.ts build --repeat\nfi\n"
+    - if: github.event_name == 'push' && steps.sqlcipher-cache.outputs.cache-hit != 'true'
+      name: 'Would save '
+      run: for part in packages/sqlcipher/build; do du -sh $part* || echo "$part is missing"; done
+    - name: Describe the pinned ICU4C 79.1 release assets
+      id: icu-assets
+      run: echo "key=icu-assets-$(bun packages/icu/build.ts assets-key)" >> "$GITHUB_OUTPUT"
+    - id: icu-assets-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: packages/icu/build/assets
+        key: ${{ steps.icu-assets.outputs.key }}
+    - name: Fetch the ICU4C assets and check their digests, md5 lists and signatures
+      run: bun packages/icu/build.ts fetch
+    - if: github.event_name == 'push' && steps.icu-assets-cache.outputs.cache-hit != 'true'
+      name: 'Would save '
+      run: for part in packages/icu/build/assets; do du -sh $part* || echo "$part is missing"; done
+    - name: Describe the inputs of the ICU library
+      id: icu
+      run: 'echo "key=icu-$(bun packages/icu/build.ts key)" >> "$GITHUB_OUTPUT"
+
+        '
+    - id: icu-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: packages/icu/build/${{ runner.os == 'Windows' && 'win32' || runner.os == 'macOS' && 'darwin' || 'linux' }}-*
+        key: ${{ steps.icu.outputs.key }}
+    - name: Build or verify the ICU library
+      env:
+        HIT: ${{ steps.icu-cache.outputs.cache-hit }}
+      run: "if [ \"$HIT\" = true ]; then\n  bun packages/icu/build.ts verify\nelse\n  bun packages/icu/build.ts build --repeat\nfi\n"
+    - if: github.event_name == 'push' && steps.icu-cache.outputs.cache-hit != 'true'
+      name: 'Would save '
+      run: for part in packages/icu/build/; do du -sh $part* || echo "$part is missing"; done
+    - if: env.TAKES_THE_SUITES != 'true'
+      run: bun run check:desktop
+    - if: env.TAKES_THE_SUITES != 'true'
+      run: bun run check:platform ${{ runner.os == 'macOS' && '--parallel=3' || '' }}
+    - if: env.TAKES_THE_SUITES != 'true'
+      run: bun run e2e:skeleton
+    - if: env.TAKES_THE_SUITES != 'true'
+      run: bun run e2e:front
+    - if: env.TAKES_THE_SUITES != 'true'
+      run: bun run e2e:local-boundary
+    - if: env.TAKES_THE_SUITES != 'true'
+      run: bun run e2e:development
+    - name: Check the format and the lints of the command entry
+      if: env.TAKES_THE_SUITES != 'true'
+      working-directory: apps/engine/launcher
+      run: 'cargo fmt --check
+
+        cargo clippy --locked --all-targets
+
+        '
+    - if: env.TAKES_THE_SUITES != 'true'
+      run: bun run e2e:command
+    - if: env.TAKES_THE_SUITES != 'true'
+      run: bun run e2e:connect-client
+    - if: env.TAKES_THE_SUITES != 'true'
+      run: bun run e2e:agent-setup
+    - name: Run the interface on an engine
+      id: interface
+      if: env.TAKES_THE_SUITES != 'true' && (runner.os == 'Linux' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'train/'))
+      timeout-minutes: 15
+      run: "(cd apps/desktop && bun ../../scripts/time-limit.ts 120 bunx playwright install chromium --only-shell)\nif [ \"$RUNNER_OS\" = Linux ]; then\n  bash .github/chrome-stable.sh\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash .github/with-openbox.sh bun run e2e:interface --workers=4\nelse\n  bun run e2e:interface --workers=4\nfi\n"
+    - name: Upload the page of each red interface test
+      if: failure() && steps.interface.outcome == 'failure' && env.LEFT_THE_TEST != 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: interface-pages-${{ runner.os }}
+        path: apps/desktop/target/playwright-interface
+        if-no-files-found: warn
+        retention-days: 7
+    - name: Build the interface
+      if: env.TAKES_THE_SUITES != 'true'
+      run: bun run --cwd apps/desktop build
+    - name: Test the interface
+      if: env.TAKES_THE_SUITES != 'true'
+      run: bun run test apps/desktop
+    - name: Describe the inputs of the compiled debug dependencies
+      id: compiled
+      if: env.TAKES_THE_SUITES != 'true' || true
+      run: bun scripts/cargo-inputs.ts
+    - name: Restore the compiled debug dependencies
+      id: compiled-cache
+      if: env.TAKES_THE_SUITES != 'true' || true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: apps/desktop/target/debug
+        key: none-${{ steps.compiled.outputs.key }}
+    - name: Lint the shell
+      if: env.TAKES_THE_SUITES != 'true'
+      working-directory: apps/desktop
+      run: cargo clippy --locked --workspace --all-targets
+    - name: Test the shell, the supervisor and the generated module
+      if: env.TAKES_THE_SUITES != 'true'
+      working-directory: apps/desktop
+      run: cargo test --locked --workspace
+    - name: Build the shell from the lockfile
+      if: env.TAKES_THE_SUITES != 'true'
+      working-directory: apps/desktop
+      run: cargo build --locked -p ownmcp --features custom-protocol
+    - name: Build the engine for the shell
+      if: env.TAKES_THE_SUITES != 'true'
+      run: bun run build:engine
+    - name: Run the shell with a cold link and a second instance
+      if: env.TAKES_THE_SUITES != 'true'
+      working-directory: apps/desktop
+      env:
+        WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+      run: ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"' || '' }} cargo test --locked -p ownmcp --features custom-protocol --test runtime --test owner --test explorer
+    - name: Check the command grants and a link burst in the system WebView
+      if: env.TAKES_THE_SUITES != 'true'
+      working-directory: apps/desktop
+      env:
+        WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+      run: ${{ runner.os == 'Linux' && 'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"' || '' }} cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test grants --test links --test sidebar --test registry
+    - name: Switch the display to a mode below 1280 by 800
+      if: runner.os == 'macOS' && env.TAKES_THE_SUITES != 'true'
+      run: swift .github/small-display.swift
+    - name: Open the first window on a work area below 1280 by 800
+      if: env.TAKES_THE_SUITES != 'true'
+      working-directory: apps/desktop
+      env:
+        WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+      run: "test=(cargo test --locked -p ownmcp --features \"custom-protocol,webview-probe\" --test launch -- --nocapture)\nif [ \"$RUNNER_OS\" = Linux ]; then\n  dbus-run-session -- xvfb-run -a -s \"-screen 0 1024x768x24 -noreset\" bash ../../.github/with-openbox.sh \"${test[@]}\"\nelse\n  \"${test[@]}\"\nfi\n"
+    - name: Switch the display to its largest mode
+      if: runner.os == 'macOS' && env.TAKES_THE_SUITES != 'true'
+      run: swift .github/largest-display.swift
+    - name: Check the macOS title bar over the app
+      if: runner.os == 'macOS' && env.TAKES_THE_SUITES != 'true'
+      working-directory: apps/desktop
+      run: cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test titlebar -- --nocapture
+    - name: Pause the engine under the macOS and Windows tray
+      if: runner.os != 'Linux' && env.TAKES_THE_SUITES != 'true'
+      working-directory: apps/desktop
+      run: cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test pause -- --nocapture
+    - name: Check the Effect UI client against gate G-UI in the system WebView
+      if: env.TAKES_THE_SUITES != 'true'
+      timeout-minutes: 25
+      working-directory: apps/desktop
+      env:
+        TAURI_CONFIG: '{"build":{"frontendDist":"../dist-gate"}}'
+        WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+        OWNMCP_GATE_SHOTS: ${{ runner.temp }}/gate-shots
+      run: 'bun run build:gate
+
+        ${{ runner.os == ''Linux'' && ''dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"'' || '''' }} cargo test --locked -p ownmcp --features custom-protocol,webview-probe --test gate -- --nocapture
+
+        '
+    - name: Upload the native captures of gate G-UI
+      if: always() && env.TAKES_THE_SUITES != 'true' && env.LEFT_THE_TEST != 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: gate-shots-${{ runner.os }}
+        path: ${{ runner.temp }}/gate-shots
+        if-no-files-found: warn
+        retention-days: 7
+    - name: Leave the browser suites to the Mac that took them
+      if: env.TAKES_THE_SUITES != 'true'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: "jobs=$(curl -sS --fail --max-time 20 --retry 2 -H \"Authorization: Bearer $GH_TOKEN\" \"$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100\") || jobs='{}'\ntaker=$(jq -r --arg runner \"$RUNNER_NAME\" '\n  [.jobs[] | select(\n    (.name | IN(\"platform / platform macos-latest\", \"platform 2 / platform macos-latest\", \"platform 3 / platform macos-latest\"))\n    and .runner_name != $runner\n    and (.status == \"in_progress\" or .conclusion == \"success\")\n    and any(.steps[]; .name == \"Take the browser suites\" and .conclusion == \"success\")\n  )][0].name // empty' <<< \"$jobs\") || taker=\nif [ -n \"$taker\" ]; then\n  echo \"::notice::The job $taker has the browser suites.\"\n  echo \"LEFT_THE_SUITES=true\" >> \"$GITHUB_ENV\"\nfi\n"
+    - name: Test the browser supervisor against Google Chrome Stable
+      if: env.LEFT_THE_SUITES != 'true'
+      timeout-minutes: 20
+      run: "bash .github/chrome-stable.sh\nif [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash .github/with-openbox.sh bun run e2e:browser\nelse\n  bun run e2e:browser\nfi\n"
+    - name: Compare the Chrome build with the one at the job start
+      if: ${{ !cancelled() && runner.os == 'macOS' && env.LEFT_THE_TEST != 'true' }}
+      run: bash .github/chrome-stable.sh unchanged
+    - name: Test the Chrome executor against the fixture site
+      if: env.LEFT_THE_SUITES != 'true'
+      timeout-minutes: 10
+      run: "if [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bun run e2e:executor\nelse\n  bun run e2e:executor\nfi\n"
+    - name: Compare the Chrome build with the one at the job start
+      if: ${{ !cancelled() && runner.os == 'macOS' && env.LEFT_THE_TEST != 'true' }}
+      run: bash .github/chrome-stable.sh unchanged
+    - name: Test one Chrome per account against the fixture site
+      if: env.LEFT_THE_SUITES != 'true'
+      timeout-minutes: 45
+      run: "if [ \"$RUNNER_OS\" = Linux ]; then\n  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash .github/with-openbox.sh bun run e2e:fixture\nelse\n  bun run e2e:fixture\nfi\n"
+    - name: Compile the debug dependencies for the cache
+      if: true && steps.compiled-cache.outputs.cache-hit != 'true'
+      working-directory: apps/desktop
+      run: 'bun run build
+
+        cargo clippy --locked --workspace --all-targets
+
+        cargo test --locked --workspace --no-run
+
+        cargo build --locked -p ownmcp --features custom-protocol
+
+        '
+    - name: Remove the workspace crates from the compiled debug dependencies
+      if: github.event_name == 'push' && steps.compiled-cache.outputs.cache-hit != 'true'
+      working-directory: apps/desktop
+      run: cargo clean ${{ steps.compiled.outputs.packages }}
+    - name: 'Would save '
+      if: github.event_name == 'push' && steps.compiled-cache.outputs.cache-hit != 'true'
+      run: for part in apps/desktop/target/debug; do du -sh $part* || echo "$part is missing"; done
+    - name: Ask main to fill the caches
+      if: env.TAKES_THE_SUITES != 'true' && (steps.bun-cache.outputs.cache-hit != 'true' || steps.cargo-cache.outputs.cache-hit != 'true' || steps.sqlcipher-cache.outputs.cache-hit != 'true' || steps.icu-assets-cache.outputs.cache-hit != 'true' || steps.icu-cache.outputs.cache-hit != 'true' || steps.compiled-cache.outputs.cache-hit != 'true')
+      run: echo "Only a push to main saves caches, so main has to run this job once for this tree."
+    - name: Record the tested candidate
+      if: always() && env.LEFT_THE_TEST != 'true'
+      env:
+        STATUS: ${{ job.status }}
+      run: "{\n  echo \"| Commit | Event | Result | System | Architecture | Image | Bun |\"\n  echo \"| --- | --- | --- | --- | --- | --- | --- |\"\n  echo \"| $(git rev-parse HEAD) | $GITHUB_EVENT_NAME | $STATUS | $RUNNER_OS | $RUNNER_ARCH | ${ImageOS:-none} ${ImageVersion:-none} | $(bun --version 2>/dev/null || echo none) |\"\n} >> \"$GITHUB_STEP_SUMMARY\"\n"
