@@ -1,0 +1,195 @@
+name: ownmcp installed e
+'on':
+  push:
+    branches:
+    - probe/ownmcp-installed-e
+permissions:
+  contents: read
+concurrency:
+  group: probe/ownmcp-installed-e
+  cancel-in-progress: true
+env:
+  BUN_PIN: 1.5.0
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: '0'
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+defaults:
+  run:
+    shell: bash
+jobs:
+  windows:
+    name: installed windows
+    concurrency:
+      group: slot-linux-13
+      queue: max
+    runs-on: windows-latest
+    timeout-minutes: 50
+    env:
+      BUNDLES: nsis
+      TRIPLE: x86_64-pc-windows-msvc
+      BUN_ZIP: bun-windows-x64
+      BUN_SHA256: a0d14cdac6a3b97cb232fa0786fd371f2634241067e3e6b7f0ed73dcb3054511
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        repository: ownmcp/ownmcp
+        ref: cb28749f599792376a7642d4aca0930dbc18db02
+        persist-credentials: false
+    - &id001
+      name: Require the lockfile and an exact Bun pin
+      run: "test -f bun.lock || { echo \"::error file=bun.lock::bun.lock is missing.\"; exit 1; }\npin=$(jq -r '.packageManager // \"\"' package.json)\nif [ \"$pin\" != \"bun@$BUN_PIN\" ]; then\n  echo \"::error file=package.json::packageManager is '$pin', and this workflow requires bun@$BUN_PIN.\"\n  exit 1\nfi\n"
+    - &id002
+      name: Download the pinned Bun and check its SHA-256
+      run: "zip=\"$RUNNER_TEMP/$BUN_ZIP.zip\"\ncurl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 300 -o \"$zip\" \"https://github.com/oven-sh/bun/releases/download/bun-v$BUN_PIN/$BUN_ZIP.zip\"\ndigest=$(openssl dgst -sha256 -r < \"$zip\" | cut -d ' ' -f 1)\nif [ \"$digest\" != \"$BUN_SHA256\" ]; then\n  echo \"::error file=.github/workflows/release.yml::$BUN_ZIP.zip of Bun $BUN_PIN has SHA-256 $digest, and this job requires $BUN_SHA256.\"\n  exit 1\nfi\nif [ \"$RUNNER_OS\" = Windows ]; then 7z x -bso0 -o\"$RUNNER_TEMP\" \"$zip\"; else unzip -q \"$zip\" -d \"$RUNNER_TEMP\"; fi\necho \"$RUNNER_TEMP/$BUN_ZIP\" >> \"$GITHUB_PATH\"\n"
+    - &id003
+      name: Compare the installed Bun with the pin
+      run: "installed=$(bun --version)\nif [ \"$installed\" != \"$BUN_PIN\" ]; then\n  echo \"::error::Bun $installed is installed, and package.json pins $BUN_PIN.\"\n  exit 1\nfi\n"
+    - &id004
+      name: Install the pinned Rust toolchain
+      run: bun scripts/rust-toolchain.ts
+    - &id005
+      run: bun install --frozen-lockfile --ignore-scripts
+    - name: Install the pinned NSIS 3.13 and hand it to the bundler through NSIS_PATH
+      if: runner.os == 'Windows'
+      run: 'nsis=$(bun scripts/release/nsis.ts install "$RUNNER_TEMP")
+
+        echo "NSIS_PATH=$nsis" >> "$GITHUB_ENV"
+
+        '
+    - &id006
+      name: Build the SQLCipher addon twice and keep the matching build
+      run: 'if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+
+        ${IN_IMAGE:-} bun packages/sqlcipher/build.ts build --repeat
+
+        '
+    - &id007
+      name: Fetch the ICU4C 79.1 assets, check them and build the ICU library twice
+      run: '${IN_IMAGE:-} bun packages/icu/build.ts fetch
+
+        ${IN_IMAGE:-} bun packages/icu/build.ts build --repeat
+
+        '
+    - &id008
+      name: Compare the addon digest with the carrier selection
+      run: bun packages/mirror/selection.ts check packages/sqlcipher/build/*/build-record.json
+    - &id009
+      name: Compare the ICU library and data digests with the ICU selection
+      run: bun packages/mirror/selection.ts check-unicode packages/icu/build/*-*/build-record.json
+    - &id010
+      name: Build the engine with the build ID of this run
+      env:
+        OWNMCP_BUILD_ID: run-${{ github.run_id }}.attempt-${{ github.run_attempt }}.${{ env.TRIPLE }}
+      run: 'echo "Build ID: $OWNMCP_BUILD_ID" | tee -a "$GITHUB_STEP_SUMMARY"
+
+        bun run build:engine
+
+        '
+    - &id011
+      name: Place the engine as the shell's sidecar
+      run: "triple=$(cd apps/desktop && rustc -vV | sed -n 's/^host: //p')\nif [ \"$triple\" != \"$TRIPLE\" ]; then\n  echo \"::error::The Rust host is $triple, and this job builds for $TRIPLE.\"\n  exit 1\nfi\nsuffix=$([ \"$RUNNER_OS\" = Windows ] && echo .exe || true)\nmkdir -p apps/desktop/src-tauri/binaries\ncp \"apps/engine/dist/ownmcp-engine$suffix\" \"apps/desktop/src-tauri/binaries/ownmcp-engine-$triple$suffix\"\n"
+    - &id012
+      name: Stage the addon, the ICU library and the ICU data as members of the positive package
+      run: "case \"$RUNNER_OS\" in\n  macOS)\n    member=Contents/Frameworks/ownmcp-sqlcipher.node\n    library=libownmcp-icu.dylib\n    icu_library=Contents/Frameworks/libownmcp-icu.dylib\n    icu_data=Contents/Resources/icudt79l.dat\n    overlay='{\"bundle\":{\"macOS\":{\"files\":{\"Frameworks/ownmcp-sqlcipher.node\":\"native/ownmcp-sqlcipher.node\",\"Frameworks/libownmcp-icu.dylib\":\"native/libownmcp-icu.dylib\",\"Resources/icudt79l.dat\":\"native/icudt79l.dat\",\"MacOS/ownmcp\":\"native/ownmcp\",\"MacOS/ownmcp-stdio\":\"native/ownmcp-stdio\"}}}}' ;;\n  Windows)\n    member=ownmcp-new/ownmcp-sqlcipher.node\n    library=ownmcp-icu.dll\n    icu_library=ownmcp-new/ownmcp-icu.dll\n    icu_data=ownmcp-new/icudt79l.dat\n    overlay='{\"bundle\":{\"resources\":{\"native/ownmcp-sqlcipher.node\":\"ownmcp-sqlcipher.node\",\"native/ownmcp-icu.dll\":\"ownmcp-icu.dll\",\"native/icudt79l.dat\":\"icudt79l.dat\",\"native/ownmcp.exe\":\"ownmcp.exe\",\"native/ownmcp-stdio.exe\":\"ownmcp-stdio.exe\"}}}' ;;\n  Linux)\n    member=usr/lib/ownmcp/ownmcp-sqlcipher.node\n    library=libownmcp-icu.so\n    icu_library=usr/lib/ownmcp/libownmcp-icu.so\n    icu_data=usr/lib/ownmcp/icudt79l.dat\n    overlay='{\"bundle\":{\"linux\":{\"deb\":{\"files\":{\"/usr/lib/ownmcp/ownmcp-sqlcipher.node\":\"native/ownmcp-sqlcipher.node\",\"/usr/lib/ownmcp/libownmcp-icu.so\":\"native/libownmcp-icu.so\",\"/usr/lib/ownmcp/icudt79l.dat\":\"native/icudt79l.dat\",\"/usr/bin/ownmcp\":\"native/ownmcp\",\"/usr/bin/ownmcp-stdio\":\"native/ownmcp-stdio\"}}}}}' ;;\nesac\nmkdir -p apps/desktop/src-tauri/native\ncp packages/sqlcipher/build/*/sqlcipher.node apps/desktop/src-tauri/native/ownmcp-sqlcipher.node\ncp packages/icu/build/*-*/\"$library\" \"apps/desktop/src-tauri/native/$library\"\ncp packages/icu/build/assets/icudt79l.dat apps/desktop/src-tauri/native/icudt79l.dat\nsuffix=$([ \"$RUNNER_OS\" = Windows ] && echo .exe || true)\nfor launcher in ownmcp ownmcp-stdio; do\n  cp \"apps/engine/dist/$launcher$suffix\" \"apps/desktop/src-tauri/native/$launcher$suffix\"\ndone\necho \"$overlay\" > \"$RUNNER_TEMP/native.json\"\n{\n  echo \"ADDON_MEMBER=$member\"\n  echo \"ICU_LIBRARY_MEMBER=$icu_library\"\n  echo \"ICU_DATA_MEMBER=$icu_data\"\n} >> \"$GITHUB_ENV\"\n"
+    - &id013
+      name: Turn the macOS app icon into icon.icns
+      working-directory: apps/desktop
+      run: 'bun run tauri icon src-tauri/icons/macos/app-icon.png --output "$RUNNER_TEMP/macos-icons"
+
+        cp "$RUNNER_TEMP/macos-icons/icon.icns" src-tauri/icons/macos/icon.icns
+
+        '
+    - &id014
+      name: Sign the registry that the test packages trust
+      if: ${{ !inputs.production }}
+      run: bun scripts/release/test-registry.ts "$RUNNER_TEMP/registry"
+    - &id015
+      name: Bundle the shell, the engine and the addon
+      working-directory: apps/desktop
+      env:
+        PRODUCTION: ${{ inputs.production }}
+      run: "read -ra bundles <<< \"$BUNDLES\"\nfeatures=()\nif [ \"$PRODUCTION\" != true ]; then features=(--features fixture-root); fi\nsign=(--no-sign)\nkey=()\nif [ \"$RUNNER_OS\" = macOS ]; then\n  sign=()\n  file=$(mktemp -d \"$RUNNER_TEMP/updater.XXXXXX\")/throwaway.key\n  bun run tauri signer generate --ci -p '' -w \"$file\"\n  key=(env \"TAURI_SIGNING_PRIVATE_KEY=$file\")\nfi\n\"${key[@]}\" ${IN_IMAGE:+\"$IN_IMAGE\"} bun run tauri build --ci \"${sign[@]}\" --config src-tauri/tauri.release.json --config \"$RUNNER_TEMP/native.json\" --bundles \"${bundles[@]}\" \"${features[@]}\" -- --locked\n"
+    - name: Record the makensis that built both setups and refuse a fallback toolchain
+      if: runner.os == 'Windows'
+      run: bun scripts/release/nsis.ts record "$LOCALAPPDATA/tauri" | tee -a "$GITHUB_STEP_SUMMARY"
+    - &id016
+      name: Check that each package holds the shell and the engine side by side
+      working-directory: apps/desktop/target/release/bundle
+      run: "case \"$RUNNER_OS\" in\n  macOS)\n    mount=$(mktemp -d)\n    hdiutil attach -readonly -nobrowse -mountpoint \"$mount\" dmg/*.dmg > /dev/null\n    listing=$(cd \"$mount\" && find . -type f)\n    hdiutil detach \"$mount\" > /dev/null\n    expected=('./OwnMCP.app/Contents/MacOS/ownmcp-desktop' './OwnMCP.app/Contents/MacOS/ownmcp-engine' './OwnMCP.app/Contents/MacOS/ownmcp' './OwnMCP.app/Contents/MacOS/ownmcp-stdio' './.DS_Store') ;;\n  Windows)\n    listing=$(7z l -slt nsis/*-setup.exe | tr -d '\\r' | tr '\\134' '/' | sed -n 's/^Path = //p')\n    expected=('ownmcp-new/ownmcp-desktop.exe' 'ownmcp-new/ownmcp-engine.exe' 'ownmcp-new/ownmcp.exe' 'ownmcp-new/ownmcp-stdio.exe') ;;\n  Linux)\n    listing=$(dpkg-deb --fsys-tarfile deb/*.deb | tar -t | sed 's|^\\./||')\n    expected=('usr/bin/ownmcp-desktop' 'usr/bin/ownmcp-engine' 'usr/bin/ownmcp' 'usr/bin/ownmcp-stdio') ;;\nesac\ngrep -i 'ownmcp' <<< \"$listing\" || true\nfor entry in \"${expected[@]}\"; do\n  grep -qxF \"$entry\" <<< \"$listing\" || { echo \"::error::The package lacks $entry.\"; exit 1; }\ndone\n"
+    - name: Check that every program in the setup needs only libraries of a new Windows
+      if: runner.os == 'Windows'
+      run: "known='^((api-ms-win-[a-z0-9-]+|advapi32|bcrypt|bcryptprimitives|combase|comctl32|comdlg32|crypt32|dbghelp|dwmapi|gdi32|imm32|iphlpapi|kernel32|msimg32|ntdll|ole32|oleaut32|shell32|shlwapi|user32|userenv|ws2_32|wsock32)\\.dll|node\\.exe)$'\nsetup=$(ls apps/desktop/target/release/bundle/nsis/*-setup.exe)\n7z x -bso0 -o\"$RUNNER_TEMP/setup\" \"$setup\"\nfiles=$(find \"$RUNNER_TEMP/setup\" -type f \\( -iname '*.exe' -o -iname '*.dll' -o -iname '*.node' \\))\nforeign=0\nwhile IFS= read -r file; do\n  imports=$(llvm-readobj --coff-imports \"$file\" | sed -n 's/^  Name: //p' | tr -d '\\r')\n  echo \"${file##*/}: $(paste -sd ' ' - <<< \"$imports\")\"\n  while IFS= read -r library; do\n    echo \"::error::${file##*/} needs $library, and a new Windows does not have it.\"\n    foreign=1\n  done < <(grep -viE \"$known\" <<< \"$imports\" | grep . || true)\ndone <<< \"$setup\"$'\\n'\"$files\"\nexit \"$foreign\"\n"
+    - &id017
+      name: Check what a bridge of the installed engine reaches
+      timeout-minutes: 10
+      run: bun apps/engine/test/installed-bridge.ts apps/desktop/target/release/bundle
+    - name: Time the start of a worker
+      if: ${{ !cancelled() }}
+      timeout-minutes: 10
+      run: "cat > apps/engine/test/bridge/start-time.ts <<'TIMED'\nimport { writeFileSync } from \"node:fs\";\nimport path from \"node:path\";\nimport { RouteId } from \"@ownmcp.dev/bridge-sdk/identity\";\nimport { makeGenerations } from \"../../src/bridge/generation.ts\";\nimport { ownBridges } from \"../../src/bridge/own-bridges.ts\";\nimport { memoryKeeper } from \"../../src/bridge/session.ts\";\nimport { workerMode } from \"../../src/bridge/wire.ts\";\nimport { scratch } from \"../harness.ts\";\nimport { outcomeOf } from \"./worker.ts\";\n\nconst engine = process.argv[2] ?? \"\";\nconst bridgeWith = (destination: string) => {\n  const development = scratch(\"timed\");\n  writeFileSync(path.join(development, \"bridge.ts\"), `import { chatBridge } from ${JSON.stringify(path.join(import.meta.dir, \"../../../../fixtures/chat/bridge.ts\"))};\\nimport { Effect, Stream } from \"effect\";\\nexport default { ...chatBridge, capabilities: { ...chatBridge.capabilities, requests: [{ purpose: \"test\", method: \"GET\", destination: ${JSON.stringify(destination)} }] }, connect: () => Effect.succeed({ events: Stream.never, operations: {} }) };\\n`);\n  return development;\n};\nconst kinds = { exact: bridgeWith(\"https://service.example.com\"), wildcard: bridgeWith(\"https://*.example.com\") };\nconst times: Record<string, number[]> = { exact: [], wildcard: [] };\nfor (let round = 0; round < 31; round += 1)\n  for (const [kind, development] of Object.entries(kinds)) {\n    const started = performance.now();\n    const outcome = await outcomeOf({\n      library: { generations: makeGenerations(scratch(\"installation\")), lock: ownBridges.lock, target: ownBridges.target },\n      id: \"from-a-folder\", development,\n      binding: { account: \"a\", route: RouteId.make(\"linked\"), generation: 1 },\n      keeper: memoryKeeper().keeper,\n      folders: { directory: scratch(\"account\"), assets: scratch(\"assets\") },\n      workingFolders: scratch(\"working\"),\n      program: { executable: engine, args: [workerMode] },\n    });\n    if (outcome !== \"ready\") throw new Error(`${kind}: ${outcome}`);\n    if (round > 0) times[kind]?.push(performance.now() - started);\n  }\nfor (const [kind, list] of Object.entries(times)) {\n  const sorted = list.toSorted((one, other) => one - other);\n  console.log(kind, \"median\", sorted[15]?.toFixed(0), \"ms, lowest\", sorted[0]?.toFixed(0), \"highest\", sorted.at(-1)?.toFixed(0), \"of\", sorted.length);\n}\nprocess.exit(0);\nTIMED\ncd apps/engine && ls -l dist/* | head -5 || true\ncd \"$GITHUB_WORKSPACE\" && engine=$(ls apps/desktop/src-tauri/binaries/ownmcp-engine* | head -1) && ls -l \"$engine\" && bun apps/engine/test/bridge/start-time.ts \"$PWD/$engine\""
+  linux:
+    name: installed linux
+    concurrency:
+      group: slot-linux-2
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      BUNDLES: deb
+      TRIPLE: x86_64-unknown-linux-gnu
+      BUN_ZIP: bun-linux-x64
+      BUN_SHA256: a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      timeout-minutes: 3
+      with:
+        repository: ownmcp/ownmcp
+        ref: cb28749f599792376a7642d4aca0930dbc18db02
+        persist-credentials: false
+    - *id001
+    - *id002
+    - *id003
+    - name: Install the system libraries of the WebView
+      if: runner.os == 'Linux'
+      run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bun scripts/apt-get.ts install --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev xvfb dbus xdg-utils libglib2.0-bin desktop-file-utils
+    - *id004
+    - *id005
+    - name: Start the Debian 13 build container that builds the DEB
+      if: runner.os == 'Linux'
+      env:
+        IMAGE: mirror.gcr.io/library/debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+      run: "docker run -d --name build -v \"$GITHUB_WORKSPACE:$GITHUB_WORKSPACE\" -v \"$RUNNER_TEMP:$RUNNER_TEMP\" -v \"$HOME/.cargo:$HOME/.cargo\" -v \"$HOME/.rustup:$HOME/.rustup\" -v \"$(readlink -f \"$(command -v bun)\"):/usr/local/bin/bun:ro\" \"$IMAGE\" sleep infinity\ndocker exec -e DEBIAN_FRONTEND=noninteractive build sh -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl git gnupg unzip xz-utils build-essential binutils pkg-config file libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev > /dev/null && git config --global --add safe.directory \"*\"'\ncat > \"$RUNNER_TEMP/in-image\" <<'EOF'\n#!/bin/bash\ndocker exec -w \"$PWD\" -e HOME -e CI -e RUNNER_OS -e RUNNER_TEMP -e GITHUB_ENV -e GITHUB_WORKSPACE -e TRIPLE -e CARGO_TERM_COLOR -e CARGO_INCREMENTAL \\\n  -e CARGO_HOME=\"$HOME/.cargo\" -e RUSTUP_HOME=\"$HOME/.rustup\" -e PATH=\"$HOME/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\" build \"$@\"\nstatus=$?\ndocker exec build chown -R \"$(id -u):$(id -g)\" \"$GITHUB_WORKSPACE\" \"$HOME/.cargo\" \"$HOME/.rustup\"\nexit $status\nEOF\nchmod +x \"$RUNNER_TEMP/in-image\"\necho \"IN_IMAGE=$RUNNER_TEMP/in-image\" >> \"$GITHUB_ENV\"\n\"$RUNNER_TEMP/in-image\" bun scripts/release/deb.ts image\n"
+    - *id006
+    - *id007
+    - *id008
+    - *id009
+    - *id010
+    - *id011
+    - *id012
+    - *id013
+    - *id014
+    - *id015
+    - name: Check the DEB against its inventory and the glibc floor of Debian 13
+      if: runner.os == 'Linux'
+      run: $IN_IMAGE bun scripts/release/deb.ts inventory apps/desktop/target/release/bundle/deb/*.deb
+    - *id016
+    - name: Check that the desktop entry passes the link to the shell
+      if: runner.os == 'Linux'
+      working-directory: apps/desktop/target/release/bundle
+      run: 'entry=$(dpkg-deb --fsys-tarfile deb/*.deb | tar -xO --wildcards ''*usr/share/applications/*.desktop'')
+
+        echo "$entry"
+
+        grep -qE ''^Exec=.* %U$'' <<< "$entry" || { echo "::error::The Exec line of the desktop entry passes no URL."; exit 1; }
+
+        '
+    - name: Download the dependencies of the positive DEB
+      if: runner.os == 'Linux'
+      run: bun scripts/apt-get.ts download --no-install-recommends "$PWD"/apps/desktop/target/release/bundle/deb/*.deb
+    - *id017
+    - name: Time the start of a worker
+      if: ${{ !cancelled() }}
+      timeout-minutes: 10
+      run: "cat > apps/engine/test/bridge/start-time.ts <<'TIMED'\nimport { writeFileSync } from \"node:fs\";\nimport path from \"node:path\";\nimport { RouteId } from \"@ownmcp.dev/bridge-sdk/identity\";\nimport { makeGenerations } from \"../../src/bridge/generation.ts\";\nimport { ownBridges } from \"../../src/bridge/own-bridges.ts\";\nimport { memoryKeeper } from \"../../src/bridge/session.ts\";\nimport { workerMode } from \"../../src/bridge/wire.ts\";\nimport { scratch } from \"../harness.ts\";\nimport { outcomeOf } from \"./worker.ts\";\n\nconst engine = process.argv[2] ?? \"\";\nconst bridgeWith = (destination: string) => {\n  const development = scratch(\"timed\");\n  writeFileSync(path.join(development, \"bridge.ts\"), `import { chatBridge } from ${JSON.stringify(path.join(import.meta.dir, \"../../../../fixtures/chat/bridge.ts\"))};\\nimport { Effect, Stream } from \"effect\";\\nexport default { ...chatBridge, capabilities: { ...chatBridge.capabilities, requests: [{ purpose: \"test\", method: \"GET\", destination: ${JSON.stringify(destination)} }] }, connect: () => Effect.succeed({ events: Stream.never, operations: {} }) };\\n`);\n  return development;\n};\nconst kinds = { exact: bridgeWith(\"https://service.example.com\"), wildcard: bridgeWith(\"https://*.example.com\") };\nconst times: Record<string, number[]> = { exact: [], wildcard: [] };\nfor (let round = 0; round < 31; round += 1)\n  for (const [kind, development] of Object.entries(kinds)) {\n    const started = performance.now();\n    const outcome = await outcomeOf({\n      library: { generations: makeGenerations(scratch(\"installation\")), lock: ownBridges.lock, target: ownBridges.target },\n      id: \"from-a-folder\", development,\n      binding: { account: \"a\", route: RouteId.make(\"linked\"), generation: 1 },\n      keeper: memoryKeeper().keeper,\n      folders: { directory: scratch(\"account\"), assets: scratch(\"assets\") },\n      workingFolders: scratch(\"working\"),\n      program: { executable: engine, args: [workerMode] },\n    });\n    if (outcome !== \"ready\") throw new Error(`${kind}: ${outcome}`);\n    if (round > 0) times[kind]?.push(performance.now() - started);\n  }\nfor (const [kind, list] of Object.entries(times)) {\n  const sorted = list.toSorted((one, other) => one - other);\n  console.log(kind, \"median\", sorted[15]?.toFixed(0), \"ms, lowest\", sorted[0]?.toFixed(0), \"highest\", sorted.at(-1)?.toFixed(0), \"of\", sorted.length);\n}\nprocess.exit(0);\nTIMED\ncd apps/engine && ls -l dist/* | head -5 || true\ncd \"$GITHUB_WORKSPACE\" && engine=$(ls apps/desktop/src-tauri/binaries/ownmcp-engine* | head -1) && ls -l \"$engine\" && bun apps/engine/test/bridge/start-time.ts \"$PWD/$engine\""
