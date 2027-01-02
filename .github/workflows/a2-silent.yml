@@ -16,11 +16,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: silent types, os: ubuntu-latest, ref: 1d03b0d3f565751ee06b886db33b050ca2dc5389, run: "bun run lint && bun run typecheck && bun run check:boundaries" }
-          - { name: silent engine linux, os: ubuntu-latest, ref: 1d03b0d3f565751ee06b886db33b050ca2dc5389, run: "bun run test ./apps/engine" }
-          - { name: silent engine windows, os: windows-latest, ref: 1d03b0d3f565751ee06b886db33b050ca2dc5389, run: "bun run test ./apps/engine" }
-          - { name: silent engine macos, os: macos-latest, ref: 1d03b0d3f565751ee06b886db33b050ca2dc5389, run: "bun run test ./apps/engine" }
-          - { name: silent rest linux, os: ubuntu-latest, ref: 1d03b0d3f565751ee06b886db33b050ca2dc5389, run: "bun run test ./apps/desktop ./packages ./scripts ./release" }
+          - { name: silent types, os: ubuntu-latest, ref: 5aee425279ef82851305f1b5e7b4ff2281ff3dd2, run: "bun run lint && bun run typecheck && bun run check:boundaries" }
+          - { name: silent engine linux, os: ubuntu-latest, ref: 5aee425279ef82851305f1b5e7b4ff2281ff3dd2, run: "bun run test ./apps/engine" }
+          - { name: silent engine windows, os: windows-latest, ref: 5aee425279ef82851305f1b5e7b4ff2281ff3dd2, run: "bun run test ./apps/engine" }
+          - { name: silent engine macos, os: macos-latest, ref: 5aee425279ef82851305f1b5e7b4ff2281ff3dd2, run: "bun run test ./apps/engine" }
+          - { name: silent rest linux, os: ubuntu-latest, ref: 5aee425279ef82851305f1b5e7b4ff2281ff3dd2, run: "bun run test ./apps/desktop ./packages ./scripts ./release" }
     name: ${{ matrix.name }}
     concurrency:
       group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,1,1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[7,7,3,1,5,6,7,2,3,4,5,6,7,8,9,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8]')[strategy.job-index] || 1) }}
