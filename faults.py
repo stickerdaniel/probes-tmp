@@ -1,0 +1,21 @@
+p='apps/engine/src/recordings.ts'
+F = {
+ 'a running step counts as quiet': (p, 'if (one.holds === 0) one.quiet += 1;', 'one.quiet += 1;'),
+ 'a step does not set the clock back': (p, '            one.quiet = 0;\n', ''),
+ 'the clock runs 4 minutes': (p, 'quietSeconds: 300', 'quietSeconds: 240'),
+ 'an end cuts the step': (p, '          one.isEnding = true;\n', '          one.isEnding = true;\n          yield* Deferred.succeed(one.cut, undefined);\n'),
+ 'a deletion waits for the step': (p, 'Effect.andThen(Deferred.succeed(one.cut, undefined), finish(one, interruptedBy(taken)))', 'finish(one, interruptedBy(taken))'),
+ 'a pending end keeps its own reason': (p, 'one.taken === undefined ? asked : interruptedBy(one.taken)', 'true ? asked : interruptedBy("recordingOff")'),
+ 'a starting recording is missed': (p, 'Effect.andThen(meant, starting.withPermit(meant))', 'meant'),
+ 'a starting recording holds up the others': (p, 'Effect.andThen(meant, starting.withPermit(meant))', 'starting.withPermit(meant)'),
+ 'the refusal names recordings of others': (p, 'open: own.map(shown)', 'open: meant.map(shown)'),
+ 'a second assistant reaches it': (p, 'if (one?.place.scope === scope) return', 'if (one !== undefined) return'),
+ 'a second assistant hears the end': (p, 'past?.scope === scope ?', 'past !== undefined ?'),
+ 'a stop leaves the tab': (p, '    yield* Effect.addFinalizer(() => Effect.forEach([...open.values()], ({ scope }) => Effect.exit(Scope.close(scope, Exit.void)), { concurrency: "unbounded", discard: true }));\n', ''),
+ 'a fourth recording starts': (p, 'now.length >= recordingLimits.onDevice', 'now.length > recordingLimits.onDevice'),
+ 'two recordings of one account': (p, 'same.length > 0 ? "account"', 'false ? "account"'),
+ 'the lost text is not named': (p, '(one.hasTyped ?', '(false ?'),
+ 'the end leaves the tab open': (p, '              yield* Effect.exit(Scope.close(one.scope, Exit.void));\n', ''),
+ 'an end leaves its account taken': (p, '              open.delete(one.id);\n', ''),
+ 'a deleted account reads as a closed record': (p, 'return "accountDisconnected";', 'return "closed";'),
+}
