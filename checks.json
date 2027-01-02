@@ -1,0 +1,5 @@
+[
+  "xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash .github/with-openbox.sh bun test --timeout 180000 ./packages/browser/test/page-gate.ts ./packages/browser/test/page-leaving.ts ./packages/browser/test/page-tab.ts",
+  "xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" bash .github/with-openbox.sh bun test --timeout 180000 ./apps/engine/test/browsers.ts -t \"the tab of a recording\"",
+  "bun test --timeout 60000 ./apps/engine/src/recordings.test.ts"
+]
