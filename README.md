@@ -63,7 +63,9 @@ python3 suite.py my-change member/my-change test apps/engine/src/faces.test.ts -
 python3 suite.py my-change member/my-change checks --run 'bun run typecheck' --run 'bun --bun eslint .'
 python3 suite.py my-change member/my-change faults --faults faults.py --run 'bun test scripts/changelog.test.ts' --parts 4
 python3 suite.py my-change member/my-change faults --faults faults.py --run 'bun test scripts/changelog.test.ts' --only 'ends a day early'
+python3 suite.py my-change member/my-change faults --faults faults.py --run 'bun generate.ts > list.txt && bun test scripts/list.test.ts' --system windows macos
 python3 suite.py my-change --status
+python3 suite.py my-change --results
 python3 suite.py my-change --remove
 ```
 
@@ -72,9 +74,26 @@ python3 suite.py my-change --remove
 - `browser` with named files takes the options of `bun test` from `e2e:browser` in the `package.json` of the commit.
 - A planted fault is found by a test that was green without it and is red in two runs with it. The report names each failed test. `--bail` is left out of the command, because both runs could stop at another test. A run that hangs, or ends with an error before any test, finds nothing. The rule stands in [`suites/verdict.py`](suites/verdict.py).
 - The list of faults has the form of `plant-faults`, see [`suites/planted.py`](suites/planted.py). It is data: the scripts read it and never run it, and a list with other code is refused with its line.
+- `--run` takes one line for bash. The line runs as a whole for each fault, with `&&`, pipes and redirects, and the words of a fault go to its end.
+- `checks` and `faults` run on Linux, or on each system that `--system` names.
+- A fault counts as `SKIPPED` when the system skips every test that its command names. A job in which all faults are skipped is red.
+- `suite.py` refuses an option that the suite does not use, and a commit that is not on GitHub.
 - `faults` compares every old text with the commit before it pushes. It names all that do not fit, and nothing runs.
 - `python3 suites/plant_copies.py [--only <name>] <repository> <faults.py>` plants faults under the same rule on your own machine, 6 copies side by side.
-- After a change, run `python3 test_suite.py` and `python3 test_faults.py`.
+- `--results` reads the log of each finished job. It prints how many tests passed, were skipped and failed, each red test, each fault that nothing found, and up to 10 slow tests. [`results.py`](results.py) says when a test counts as slow.
+- After a change, run `python3 test_suite.py`, `python3 test_faults.py` and `python3 test_results.py`.
+
+## Checks that never start
+
+A push one second after `gh pr create` can get no checks. This command waits until every workflow that belongs to a push has a run for the head of the pull request. It names those without a run, says what to do and exits 1.
+
+```sh
+python3 started.py 1066
+```
+
+- It takes several numbers. `--within` sets the seconds to wait, 90 by default.
+- It reads the workflows on `main` of `ownmcp/ownmcp`. A workflow with `paths` is left out.
+- After a change, run `python3 test_started.py`.
 
 ### What the guard saw
 

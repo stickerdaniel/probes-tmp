@@ -52,8 +52,28 @@ class Suite(unittest.TestCase):
     def test_each_check_gets_a_job_with_a_slot(self):
         text = suite.checks(pathlib.Path("suites/checks.yml").read_text(), "try", COMMIT, ["bun run typecheck", "bun run lint"])
         self.assertIn("index: [0, 1]", text)
+        self.assertIn('system: ["ubuntu-latest"]', text)
         stamped = slots.stamp(text, "suite.yml", "probe/ownmcp-suite-try", None)
         self.assertEqual(slots.problems("suite.yml", "probe/ownmcp-suite-try", lambda _: stamped), [])
+
+    def test_checks_run_on_the_named_systems(self):
+        text = suite.checks(pathlib.Path("suites/checks.yml").read_text(), "try", COMMIT, ["bun run typecheck"], ["windows", "macos"])
+        self.assertIn('system: ["windows-latest", "macos-latest"]', text)
+        self.assertIn("runs-on: ${{ matrix.system }}", text)
+        stamped = slots.stamp(text, "suite.yml", "probe/ownmcp-suite-try", None)
+        self.assertEqual(slots.problems("suite.yml", "probe/ownmcp-suite-try", lambda _: stamped), [])
+
+    def test_refuses_an_option_that_would_do_nothing(self):
+        for words in ("checks a.test.ts --run true", "checks --run true --parts 2", "checks --run true --only x", "checks --run true --project webkit", "faults --faults f.py --run true a.test.ts", "test a.test.ts --run true", "e2e --faults f.py"):
+            with self.assertRaisesRegex(suite.Refused, "takes no "):
+                suite.fit(suite.asked(["try", "main", *words.split()]))
+        for words in ("checks --run true --system windows", "faults --faults f.py --run true --parts 2 --only x --system macos", "e2e a.e2e.ts --project webkit --parts 2"):
+            suite.fit(suite.asked(["try", "main", *words.split()]))
+
+    def test_refuses_a_commit_that_github_lacks(self):
+        with self.assertRaisesRegex(suite.Refused, COMMIT):
+            suite.commit_of(COMMIT, known=lambda sha: False)
+        self.assertEqual(suite.commit_of(COMMIT, known=lambda sha: sha == COMMIT), COMMIT)
 
     def test_refuses_a_branch_that_the_code_lacks(self):
         with self.assertRaises(suite.Refused):

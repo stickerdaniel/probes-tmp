@@ -2,9 +2,10 @@
 
 FAULTS is the list of planted.py, the same as for `plant-faults`. PART is 1/4 for the first of four parts. --only runs the fault with this name alone.
 Each old text is checked first. If one does not fit, the script names all that do not fit, and nothing runs (exit 2).
-COMMAND runs without a fault, and its output is shown. It has to pass.
+COMMAND is one line for bash, such as 'a > b && bun test', or a program with its arguments. The words of a fault go to its end.
+It runs without a fault, and its output is shown. It has to pass.
 Then each fault goes into the clean checkout alone, and COMMAND runs. verdict.py has the rule that a test has to find it. Each failed test is named.
-Exit 1 when a fault is not found.
+Exit 1 when a fault is not found, or when all are skipped.
 """
 
 import argparse
@@ -12,7 +13,7 @@ import pathlib
 import sys
 
 from planted import Plant, Unfit, fitting, read, report
-from verdict import judged, tested
+from verdict import judged, line_of, tested
 
 LIMIT = 300
 
@@ -33,18 +34,19 @@ def main(*given):
         sys.exit(2)
     index, count = map(int, options.part.split("/"))
     faults = faults[index - 1 :: count]
+    line = line_of(options.command)
     green = {}
     for words in dict.fromkeys(fault.words for fault in faults):
-        run = tested([*options.command, *words], LIMIT)
+        run = tested(line, words, LIMIT)
         print(run.output, end="", flush=True)
         if run.code != 0:
-            sys.exit(f"Without a fault, this {'hangs' if run.code is None else 'fails'}: {' '.join([*options.command, *words])}")
-        green[words] = run.passed
+            sys.exit(f"Without a fault, this {'hangs' if run.code is None else 'fails'}: {' '.join([line, *words])}")
+        green[words] = run
 
     def results():
         for fault in faults:
             with Plant(root, fault):
-                state, lines = judged(lambda: tested([*options.command, *fault.words], LIMIT), green[fault.words])
+                state, lines = judged(lambda: tested(line, fault.words, LIMIT), green[fault.words].passed, green[fault.words].skipped)
             yield fault.name, state, lines
 
     sys.exit(report(results()))

@@ -1,6 +1,6 @@
 """The list of planted faults, for plant.py, plant_copies.py and suite.py. `plant-faults` reads the same form.
 
-Each old text stands exactly once in its file. A fourth text goes to the end of the test command, quoted as in a shell.
+Each old text stands exactly once in its file. In a file with Windows line ends, both texts get them too. A fourth text goes to the end of the test command, quoted as in a shell.
 A list plants several changes as one fault:
 
   F = {
@@ -17,6 +17,7 @@ Two older forms still work: more than four texts, each a word of the command, an
 import ast
 import collections
 import pathlib
+import re
 import shlex
 
 Fault = collections.namedtuple("Fault", "name changes words")
@@ -145,12 +146,13 @@ def planted(root, changes):
             if not path.is_file():
                 raise Unfit(f"{file} does not exist")
             files[path] = path.read_bytes()
-        count = files[path].count(old.encode())
+        had, gets = (re.sub(b"\r?\n", b"\r\n", text.encode()) if b"\r\n" in files[path] else text.encode() for text in (old, new))
+        count = files[path].count(had)
         if count != 1:
             raise Unfit(f"{file} has the old text {count} times: {old!r}")
         if old == new:
             raise Unfit(f"the old and the new text for {file} are the same: {old!r}")
-        files[path] = files[path].replace(old.encode(), new.encode())
+        files[path] = files[path].replace(had, gets)
     return files
 
 
@@ -180,10 +182,10 @@ class Plant:
 
 
 def report(results):
-    total = wrong = 0
+    states = collections.Counter()
     for name, state, lines in results:
-        total += 1
-        wrong += state != "caught"
+        states[state] += 1
         print(f"{state:7} {name}", *(f"        {line}" for line in lines), sep="\n", flush=True)
-    print(f"{total - wrong} of {total} found")
-    return 1 if wrong else 0
+    total = states.total() - states["SKIPPED"]
+    print(f"{states['caught']} of {total} found" + (f", {states['SKIPPED']} skipped on this system" if states["SKIPPED"] else ""))
+    return 0 if 0 < states["caught"] == total else 1

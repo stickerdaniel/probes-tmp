@@ -1,5 +1,6 @@
 import argparse
 import pathlib
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -64,6 +65,24 @@ class Faults(unittest.TestCase):
         for stop in (["--bail"], ["--bail=1"], ["--bail", "1"]):
             done = plant({"both": ("code.txt", "one", "x")}, sys.executable, "-c", STOPPED, *stop)
             self.assertEqual((done.returncode, done.stdout.splitlines()[2:]), (0, ["caught  both", "        keeps two", "        keeps one", "1 of 1 found"]), stop)
+
+    def test_a_command_in_a_shell_stops_at_no_red_test_either(self):
+        for stop in ("--bail", "--bail=1", "--bail 1"):
+            done = plant({"both": ("code.txt", "one", "x")}, f"cat code.txt > seen.txt && {shlex.join([sys.executable, '-c', STOPPED])} {stop} 2> errors.txt")
+            self.assertEqual((done.returncode, done.stdout.splitlines()[2:]), (0, ["caught  both", "        keeps two", "        keeps one", "1 of 1 found"]), stop)
+
+    def test_a_skipped_test_is_skipped_and_never_missed(self):
+        show = 'echo "(skip) keeps windows [0.10ms]"'
+        done = plant({"elsewhere": ("code.txt", "one", "x")}, show)
+        self.assertEqual((done.returncode, done.stdout.splitlines()[1:]), (1, ["SKIPPED elsewhere", "        keeps windows", "0 of 0 found, 1 skipped on this system"]))
+        done = plant({"elsewhere": ("code.txt", "one", "x", "skip"), "here": ("code.txt", "one", "x", "one")}, "sh", "-c", f'[ "$1" = one ] || exec {show}; grep -q "$1" code.txt', "sh")
+        self.assertEqual((done.returncode, done.stdout.splitlines()[-1]), (0, "1 of 1 found, 1 skipped on this system"), done.stdout)
+        done = plant({"unseen": ("code.txt", "one", "x")}, f'{show}; echo "(pass) keeps two"')
+        self.assertEqual((done.returncode, done.stdout.splitlines()[2:]), (1, ["MISSED  unseen", "        skipped on this system: keeps windows", "0 of 1 found"]))
+
+    def test_an_old_text_of_several_lines_fits_a_file_with_windows_line_ends(self):
+        done = plant({"end": ("code.txt", "two\n", "three\nfour\n")}, "! grep -q three code.txt || { od -c code.txt; exit 1; }")
+        self.assertEqual((done.returncode, done.stdout.splitlines()[-1]), (0, "1 of 1 found"), done.stderr)
 
     def test_a_run_that_names_no_failed_test_finds_nothing(self):
         done = plant({"crash": ("code.txt", "one", "crash")}, *TESTED)
@@ -149,6 +168,20 @@ F |= {'fourth': (A, 'o', 'n', *('-t', 'x')), 'fifth': ['a.ts', 'o', 'n', '-t', '
             (home / "code/code.txt").write_bytes(code["code.txt"])
             done = subprocess.run(["sh", "-c", runs[0]], cwd=home / "code", capture_output=True, text=True)
             self.assertEqual((len(runs), done.returncode, done.stdout.splitlines()[-1:]), (1, 0, ["1 of 1 found"]), done.stderr)
+
+    def test_the_whole_command_runs_for_each_fault(self):
+        for run, words in (("cat code.txt > seen.txt && grep -q one seen.txt", ()), ("cat code.txt > seen.txt && grep -q", ("one seen.txt",)), ("cat code.txt | tee seen.txt | grep -q 'one t'", ())):
+            with tempfile.TemporaryDirectory() as folder:
+                home = pathlib.Path(folder)
+                (home / "given.py").write_text(f"F = {{'seen': {('code.txt', 'one', 'x', *words)!r}, 'unseen': {('code.txt', chr(10), ' end', *words)!r}}}")
+                runs, files = suite.planned(argparse.Namespace(suite="faults", faults=home / "given.py", run=[run], parts=1, only=[]), "a" * 40, lambda *_: b"one two\n")
+                for file, content in files.items():
+                    (home / "probe" / file).parent.mkdir(parents=True, exist_ok=True)
+                    (home / "probe" / file).write_text(content)
+                (home / "code").mkdir()
+                (home / "code/code.txt").write_bytes(b"one two\n")
+                done = subprocess.run(["bash", "-euo", "pipefail", "-c", runs[0]], cwd=home / "code", capture_output=True, text=True)
+                self.assertEqual((done.returncode, [line for line in done.stdout.splitlines() if not line.startswith(" ")]), (1, ["caught  seen", "MISSED  unseen", "1 of 2 found"]), done.stderr)
 
     def test_an_old_text_that_does_not_fit_the_commit_stops_before_the_push(self):
         with tempfile.TemporaryDirectory() as folder:

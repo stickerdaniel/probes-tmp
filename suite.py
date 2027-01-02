@@ -2,18 +2,20 @@
 
 python3 suite.py NAME REF SUITE [FILE...] [--system linux windows macos] [--project webkit chromium] [--parts N] [--replace]
 python3 suite.py NAME REF test FILE... [--system linux windows macos]
-python3 suite.py NAME REF checks --run COMMAND [--run COMMAND...]
-python3 suite.py NAME REF faults --faults FILE --run COMMAND [--parts N] [--only NAME]...
+python3 suite.py NAME REF checks --run COMMAND [--run COMMAND...] [--system linux windows macos]
+python3 suite.py NAME REF faults --faults FILE --run COMMAND [--parts N] [--only NAME]... [--system linux windows macos]
 python3 suite.py NAME --status
+python3 suite.py NAME --results   counts the tests of each finished job and names the red tests, the faults that nothing found, and the slow tests, see results.py
 python3 suite.py NAME --remove   stops the run and deletes the branch
 
 NAME    ends the branch name probe/ownmcp-suite-NAME
-REF     a branch or a whole commit SHA of ownmcp/ownmcp
+REF     a branch or a whole commit SHA of ownmcp/ownmcp. A commit that is not on GitHub is refused
 SUITE   e2e, interface, browser, executor, fixture or reader
 test    runs the named files of `bun test` and nothing else. It installs no Chrome and no xvfb
-checks  runs each COMMAND in a job of its own on Linux
+checks  runs each COMMAND in a job of its own, on Linux without --system. COMMAND is a line for bash: 'a > b && bun test' runs as a whole
 faults  plants each fault of FILE alone and runs COMMAND, see suites/plant.py. FILE is the list of `plant-faults`, see suites/planted.py.
-        An old text that does not fit REF stops the command before the push. --only takes the names of single faults
+        An old text that does not fit REF stops the command before the push. --only takes the names of single faults.
+        A fault whose tests are all skipped on the system counts as SKIPPED
 FILE    as the suite takes it: deletion.e2e.ts for e2e, cases/assistants.ts for interface, ./packages/browser/test/runner.ts for browser, executor, fixture and reader,
         apps/engine/src/faces.test.ts for test
 
@@ -38,11 +40,13 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "suites"))
 
 import planted
+import results
 
 HOME = "stickerdaniel/probes-tmp"
 CODE = "ownmcp/ownmcp"
 SYSTEMS = {"linux": "ubuntu-latest", "windows": "windows-latest", "macos": "macos-latest"}
 SUITES = ("e2e", "interface", "browser", "executor", "fixture", "reader", "test")
+TAKES = {"files": SUITES, "project": ("e2e",), "parts": ("e2e", "interface", "faults"), "run": ("checks", "faults"), "faults": ("faults",), "only": ("faults",)}
 SHA = re.compile(r"[0-9a-f]{40}")
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 FILE = re.compile(r"[\w./:-]+")
@@ -59,8 +63,16 @@ def output(*command, cwd=None):
     return done.stdout.strip()
 
 
-def commit_of(ref, listed=None):
+def on_github(sha):
+    owner, name = CODE.split("/")
+    answer = json.loads(output("gh", "api", "graphql", "-f", "query=query($owner: String!, $name: String!, $sha: GitObjectID!) { repository(owner: $owner, name: $name) { object(oid: $sha) { __typename } } }", "-f", f"owner={owner}", "-f", f"name={name}", "-f", f"sha={sha}"))
+    return (answer["data"]["repository"]["object"] or {}).get("__typename") == "Commit"
+
+
+def commit_of(ref, listed=None, known=on_github):
     if SHA.fullmatch(ref):
+        if not known(ref):
+            raise Refused(f"{CODE} has no commit {ref} on GitHub. Push it first.")
         return ref
     rows = (listed if listed is not None else output("git", "ls-remote", f"https://github.com/{CODE}", f"refs/heads/{ref}")).splitlines()
     if len(rows) != 1:
@@ -93,12 +105,18 @@ def workflow(template, name, sha, suite, files=(), systems=("linux",), projects=
     return re.sub(r"\b(?:" + "|".join(values) + r")\b", lambda found: values[found[0]], template)
 
 
-def checks(template, name, sha, runs):
+def fit(options):
+    for option, suites in TAKES.items():
+        if getattr(options, option) not in ([], None, 1) and options.suite not in suites:
+            raise Refused(f"{options.suite} takes no {'FILE' if option == 'files' else f'--{option}'}.")
+
+
+def checks(template, name, sha, runs, systems=("linux",)):
     if not NAME.fullmatch(name):
         raise Refused(f"The name {name!r} has to match {NAME.pattern}.")
     if not runs:
         raise Refused("Give a command with --run.")
-    values = {"NAME": f"ownmcp suite {name}", "BRANCH": f"probe/ownmcp-suite-{name}", "SHA": sha, "INDEXES": json.dumps(list(range(len(runs))))}
+    values = {"NAME": f"ownmcp suite {name}", "BRANCH": f"probe/ownmcp-suite-{name}", "SHA": sha, "INDEXES": json.dumps(list(range(len(runs)))), "SYSTEMS": json.dumps([SYSTEMS[system] for system in systems])}
     return re.sub(r"\b(?:" + "|".join(values) + r")\b", lambda found: values[found[0]], template)
 
 
@@ -137,18 +155,19 @@ def planned(options, sha, fetch=fetched):
         raise Refused(error) from error
     parts = min(options.parts, len(faults))
     only = "".join(f"--only {shlex.quote(name)} " for name in options.only)
-    plant = lambda part: f"python3 ../probe/suites/plant.py {only}../probe/faults.py {part}/{parts} {options.run[0]}"
+    plant = lambda part: f"python3 ../probe/suites/plant.py {only}../probe/faults.py {part}/{parts} {shlex.quote(options.run[0])}"
     return [plant(part) for part in range(1, parts + 1)], {"faults.py": pathlib.Path(options.faults).read_text(), **{file: (HERE / file).read_text() for file in ("suites/plant.py", "suites/planted.py", "suites/verdict.py")}}
 
 
 def launch(options):
     branch = f"probe/ownmcp-suite-{options.name}"
+    fit(options)
     sha = commit_of(options.ref)
     added = {}
     if options.suite in ("checks", "faults"):
         runs, added = planned(options, sha)
         added["checks.json"] = json.dumps(runs, indent=2) + "\n"
-        text = checks((HERE / "suites/checks.yml").read_text(), options.name, sha, runs)
+        text = checks((HERE / "suites/checks.yml").read_text(), options.name, sha, runs, options.system)
     else:
         text = workflow((HERE / "suites/desktop.yml").read_text(), options.name, sha, options.suite, options.files, options.system, options.project, options.parts)
     with tempfile.TemporaryDirectory() as folder:
@@ -174,13 +193,13 @@ def launch(options):
         time.sleep(5)
         runs = jobs_of(branch)
         if runs:
-            print(runs[0])
+            print(runs[0][0])
             return
     raise Refused(f"{branch} is pushed, and GitHub shows no run after 60 s.")
 
 
 QUERY = """query($owner: String!, $name: String!, $branch: String!) { repository(owner: $owner, name: $name) { ref(qualifiedName: $branch) { target { ... on Commit {
-  checkSuites(first: 20) { nodes { workflowRun { url } checkRuns(first: 100, filterBy: {checkType: LATEST}) { nodes { name status conclusion } } } } } } } } }"""
+  checkSuites(first: 20) { nodes { workflowRun { url } checkRuns(first: 100, filterBy: {checkType: LATEST}) { nodes { databaseId name status conclusion } } } } } } } } }"""
 
 
 def jobs_of(branch):
@@ -192,12 +211,24 @@ def jobs_of(branch):
     rows = []
     for one in ref["target"]["checkSuites"]["nodes"]:
         if one["workflowRun"]:
-            rows.append(one["workflowRun"]["url"])
-            rows += [f"  {job['conclusion'] or job['status']} {job['name']}" for job in one["checkRuns"]["nodes"]]
+            rows.append((one["workflowRun"]["url"], one["checkRuns"]["nodes"]))
     return rows
 
 
-def main():
+def state_of(job):
+    return f"  {job['conclusion'] or job['status']} {job['name']}"
+
+
+def read(job):
+    if job["conclusion"] in (None, "SKIPPED"):
+        return [state_of(job)]
+    done = subprocess.run(["gh", "api", f"repos/{HOME}/actions/jobs/{job['databaseId']}/logs"], capture_output=True)
+    if done.returncode != 0:
+        return [state_of(job), f"    no log: {done.stderr.decode(errors='replace').strip()}"]
+    return [state_of(job), *(f"    {row}" for row in results.read(done.stdout.decode(errors="replace"), job["conclusion"] != "SUCCESS"))]
+
+
+def asked(given=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("name")
     parser.add_argument("ref", nargs="?")
@@ -211,19 +242,26 @@ def main():
     parser.add_argument("--only", action="append", default=[])
     parser.add_argument("--replace", action="store_true")
     parser.add_argument("--status", action="store_true")
+    parser.add_argument("--results", action="store_true")
     parser.add_argument("--remove", action="store_true")
-    options = parser.parse_intermixed_args()
+    options = parser.parse_intermixed_args(given)
+    if options.suite is None and not (options.status or options.results or options.remove):
+        parser.error("give REF and SUITE")
+    return options
+
+
+def main():
+    options = asked()
     try:
-        if options.status:
-            print("\n".join(jobs_of(f"probe/ownmcp-suite-{options.name}")))
+        if options.status or options.results:
+            with concurrent.futures.ThreadPoolExecutor(6) as pool:
+                for url, jobs in jobs_of(f"probe/ownmcp-suite-{options.name}"):
+                    print(url, *(row for rows in pool.map(read if options.results else lambda job: [state_of(job)], jobs) for row in rows), sep="\n")
         elif options.remove:
             branch = f"probe/ownmcp-suite-{options.name}"
-            for row in jobs_of(branch):
-                if row.startswith("http"):
-                    subprocess.run(["gh", "run", "cancel", row.rsplit("/", 1)[1], "--repo", HOME], capture_output=True)
+            for url, _ in jobs_of(branch):
+                subprocess.run(["gh", "run", "cancel", url.rsplit("/", 1)[1], "--repo", HOME], capture_output=True)
             output("gh", "api", "-X", "DELETE", f"repos/{HOME}/git/refs/heads/{branch}")
-        elif options.suite is None:
-            parser.error("give REF and SUITE")
         else:
             launch(options)
     except Refused as error:
