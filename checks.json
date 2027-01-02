@@ -1,0 +1,6 @@
+[
+  "bun run typecheck",
+  "bun run lint && bun run check:boundaries && bun run check:api",
+  "bun run check:desktop",
+  "bun run test apps/desktop/src/effect/connecting.test.ts apps/engine/src/connect-exits.test.ts apps/engine/src/connect.test.ts apps/engine/src/rpc.test.ts apps/engine/src/step-accounts.test.ts apps/engine/src/step-actions.test.ts apps/engine/src/step-command.test.ts apps/engine/src/step-windows.test.ts apps/engine/src/stepping.test.ts apps/engine/src/typed-value.test.ts apps/engine/src/busy.test.ts packages/bridge-sdk/contract.test.ts packages/contracts/connect.test.ts packages/core/connect.test.ts packages/protocol/interface.test.ts"
+]
