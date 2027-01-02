@@ -1,0 +1,3 @@
+[
+  "bun test --timeout 60000 ./apps/engine/src/typed-value.test.ts && d=$(mktemp -d) && mkdir -p $d/icudt79l/brkitr $d/brkitr && echo \"not break rules\" > $d/icudt79l/brkitr/char.brk && echo \"not break rules\" > $d/brkitr/char.brk && ICU_DATA=$d bun -e 'await import(\"./apps/engine/src/step-command.ts\"); console.log(\"module starts\")' && sed -i.bak \"s/^const lettersOf = .*/const letters = new Intl.Segmenter(); const lettersOf = (text: ReadonlyArray<string>) => Array.from(letters.segment(text.join(\\\"\\\")), ({ segment }) => segment);/\" apps/engine/src/typed-value.ts && grep -c \"new Intl.Segmenter\" apps/engine/src/typed-value.ts && ! ICU_DATA=$d bun -e 'await import(\"./apps/engine/src/step-command.ts\"); console.log(\"module starts\")'"
+]
