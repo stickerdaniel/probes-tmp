@@ -1,0 +1,216 @@
+name: ownmcp coh u12-old-faults
+on:
+  push:
+    branches: [probe/ownmcp-coh-u12-old-faults]
+permissions:
+  contents: read
+concurrency:
+  group: ownmcp-coh-u12-old-faults
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+jobs:
+  faults0:
+    name: faults 0
+    concurrency:
+      group: slot-linux-2
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: a7b328d3dd8dfd15251149a5132ff16c111294cf
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = a7b328d3dd8dfd15251149a5132ff16c111294cf
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: coh
+          persist-credentials: false
+      - run: if [ -d coh/over ]; then cp -R coh/over/. .; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          python3 coh/plant.py 0 5 'bun test --timeout 60000 ./packages/format/draft ./packages/browser/authoring/folder.test.ts'
+  faults1:
+    name: faults 1
+    concurrency:
+      group: slot-linux-3
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: a7b328d3dd8dfd15251149a5132ff16c111294cf
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = a7b328d3dd8dfd15251149a5132ff16c111294cf
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: coh
+          persist-credentials: false
+      - run: if [ -d coh/over ]; then cp -R coh/over/. .; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          python3 coh/plant.py 1 5 'bun test --timeout 60000 ./packages/format/draft ./packages/browser/authoring/folder.test.ts'
+  faults2:
+    name: faults 2
+    concurrency:
+      group: slot-linux-7
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: a7b328d3dd8dfd15251149a5132ff16c111294cf
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = a7b328d3dd8dfd15251149a5132ff16c111294cf
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: coh
+          persist-credentials: false
+      - run: if [ -d coh/over ]; then cp -R coh/over/. .; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          python3 coh/plant.py 2 5 'bun test --timeout 60000 ./packages/format/draft ./packages/browser/authoring/folder.test.ts'
+  faults3:
+    name: faults 3
+    concurrency:
+      group: slot-linux-1
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: a7b328d3dd8dfd15251149a5132ff16c111294cf
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = a7b328d3dd8dfd15251149a5132ff16c111294cf
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: coh
+          persist-credentials: false
+      - run: if [ -d coh/over ]; then cp -R coh/over/. .; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          python3 coh/plant.py 3 5 'bun test --timeout 60000 ./packages/format/draft ./packages/browser/authoring/folder.test.ts'
+  faults4:
+    name: faults 4
+    concurrency:
+      group: slot-linux-2
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ownmcp/ownmcp
+          ref: a7b328d3dd8dfd15251149a5132ff16c111294cf
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.5.0
+      - run: test "$(git rev-parse HEAD)" = a7b328d3dd8dfd15251149a5132ff16c111294cf
+      - run: |
+          bun scripts/apt-sources.ts
+          bun scripts/apt-get.ts update
+          bash .github/apt-packages.sh install platform
+          bun scripts/rust-toolchain.ts
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then export CC=clang; fi
+          bun packages/sqlcipher/build.ts build
+          bun packages/icu/build.ts fetch
+          bun packages/icu/build.ts build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: coh
+          persist-credentials: false
+      - run: if [ -d coh/over ]; then cp -R coh/over/. .; fi
+      - if: ${{ !cancelled() }}
+        run: |
+          python3 coh/plant.py 4 5 'bun test --timeout 60000 ./packages/format/draft ./packages/browser/authoring/folder.test.ts'
