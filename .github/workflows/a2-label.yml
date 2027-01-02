@@ -16,11 +16,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: label types, os: ubuntu-latest, ref: a834120c55b1ba6d0ef2a8f33f5e50693835fd75, run: "bun run lint && bun run typecheck && bun run check:boundaries" }
-          - { name: label engine linux, os: ubuntu-latest, ref: a834120c55b1ba6d0ef2a8f33f5e50693835fd75, run: "bun run test ./packages/contracts ./packages/actions ./apps/engine" }
-          - { name: label engine windows, os: windows-latest, ref: a834120c55b1ba6d0ef2a8f33f5e50693835fd75, run: "bun run test ./packages/contracts ./packages/actions ./apps/engine" }
-          - { name: label engine macos, os: macos-latest, ref: a834120c55b1ba6d0ef2a8f33f5e50693835fd75, run: "bun run test ./packages/contracts ./packages/actions ./apps/engine" }
-          - { name: label rest linux, os: ubuntu-latest, ref: a834120c55b1ba6d0ef2a8f33f5e50693835fd75, run: "bun run test ./apps/desktop ./packages ./scripts ./release" }
+          - { name: label types, os: ubuntu-latest, ref: a0bb2baa5ec47cf768297602d73bbd95d68abccb, run: "bun run lint && bun run typecheck && bun run check:boundaries" }
+          - { name: label engine linux, os: ubuntu-latest, ref: a0bb2baa5ec47cf768297602d73bbd95d68abccb, run: "bun run test ./packages/contracts ./packages/actions ./apps/engine" }
+          - { name: label engine windows, os: windows-latest, ref: a0bb2baa5ec47cf768297602d73bbd95d68abccb, run: "bun run test ./packages/contracts ./packages/actions ./apps/engine" }
+          - { name: label engine macos, os: macos-latest, ref: a0bb2baa5ec47cf768297602d73bbd95d68abccb, run: "bun run test ./packages/contracts ./packages/actions ./apps/engine" }
+          - { name: label rest linux, os: ubuntu-latest, ref: a0bb2baa5ec47cf768297602d73bbd95d68abccb, run: "bun run test ./apps/desktop ./packages ./scripts ./release" }
     name: ${{ matrix.name }}
     concurrency:
       group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,2,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[6,11,5,1,6,7,10,11,3,5,6,7,10,11,12,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10]')[strategy.job-index] || 1) }}
