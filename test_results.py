@@ -27,6 +27,7 @@ class Results(unittest.TestCase):
         tests = [f"(pass) case {index} [3.{index}s]" for index in range(4)]
         self.assertEqual(read(f"{'a' * 40}: bun test a.test.ts", *tests), ["4 pass, 0 skip, 0 fail", *(f"near its limit of 5 s: 3.{index} s  case {index}" for index in (3, 2, 1, 0))])
         self.assertEqual(read(f"{'a' * 40}: bun run test a.test.ts", "$ bun test --timeout 60000 a.test.ts", *tests), ["4 pass, 0 skip, 0 fail"])
+        self.assertEqual(read(f"{'a' * 40}: git apply a.patch && bun run test a.test.ts", "$ bun scripts/test.ts a.test.ts", *tests), ["4 pass, 0 skip, 0 fail"])
 
     def test_shows_each_fault_that_nothing_found_with_its_reason(self):
         rows = read("caught  first", "        keeps one", "MISSED  second", "        skipped on this system: keeps two", "HANGS   third", "SKIPPED fourth", "        keeps four", "1 of 3 found, 1 skipped on this system", failed=True)

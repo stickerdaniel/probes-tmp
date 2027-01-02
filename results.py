@@ -1,7 +1,7 @@
 """Read the log of a job: how many tests ran, which are red, which are slow, and what became of the planted faults.
 
 A test is slow when it takes 3 times as long as the middle one of its siblings and at least 1 s. Siblings are the tests of one `describe`, or of one file when the `describe` has fewer than 4.
-A test is near its limit from 60 % on. The limit of bun is the last --timeout in the log, or 5 s. Playwright has 30 s, and 60 s in the interface suite.
+A test is near its limit from 60 % on. The limit of bun is the last --timeout in the log, or 5 s, and 60 s for `bun run test` of ownmcp/ownmcp. Playwright has 30 s, and 60 s in the interface suite.
 """
 
 import collections
@@ -22,6 +22,7 @@ BUN = re.compile(r"\((pass|fail|skip)\) (.*?)(?: \[([\d.]+) ?(ms|s)\])?")
 PLAYWRIGHT = re.compile(r" +([✓✘-]) +\d+ (?:\[[^\]]+\] › )(\S+?):\d+:\d+ › (.*?)(?: \(([\d.]+)(ms|s|m)\))?")
 CARGO = re.compile(r"test (\S+)(?: - should panic)? \.\.\. (ok|FAILED|ignored).*")
 LIMIT = re.compile(r"--timeout[ =](\d+)")
+OWN = "$ bun scripts/test.ts"
 FILE = re.compile(r"(?:##\[group\])?(\S+\.[jt]sx?):")
 FAULT = re.compile(r"(caught|MISSED|HANGS|SKIPPED) +(.*)")
 STARTED = re.compile(r"[0-9a-f]{40}: .*")
@@ -50,6 +51,8 @@ def tests_in(lines):
             found["cargo", one[1]] = Test(ENGLISH[one[2]], "cargo", "", one[1], 0, 0)
         elif given := LIMIT.findall(line):
             limit = int(given[-1])
+        elif line.startswith(OWN):
+            limit = 60_000
     return list(found.values())
 
 
