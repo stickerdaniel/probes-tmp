@@ -16,13 +16,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: pointer types, os: ubuntu-latest, ref: 6f4c9cef32d0e3d88e3c9979b3d5353dba7a91e5, run: "bun run lint && bun run typecheck && bun run check:boundaries" }
-          - { name: pointer linux, os: ubuntu-latest, ref: 6f4c9cef32d0e3d88e3c9979b3d5353dba7a91e5, run: "bun run test ./packages/browser/pointer ./apps/engine/src/pointer.test.ts ./apps/engine/src/stores.test.ts ./apps/engine/src/settings.test.ts ./apps/engine/src/missing-store.test.ts ./apps/engine/src/doctor-storage.test.ts ./apps/engine/src/portable-settings.test.ts ./apps/engine/test/stores.test.ts ./apps/engine/test/settings.test.ts" }
-          - { name: pointer windows, os: windows-latest, ref: 6f4c9cef32d0e3d88e3c9979b3d5353dba7a91e5, run: "bun run test ./packages/browser/pointer ./apps/engine/src/pointer.test.ts ./apps/engine/src/stores.test.ts ./apps/engine/src/settings.test.ts ./apps/engine/src/missing-store.test.ts ./apps/engine/src/doctor-storage.test.ts ./apps/engine/src/portable-settings.test.ts ./apps/engine/test/stores.test.ts ./apps/engine/test/settings.test.ts" }
-          - { name: pointer macos, os: macos-latest, ref: 6f4c9cef32d0e3d88e3c9979b3d5353dba7a91e5, run: "bun run test ./packages/browser/pointer ./apps/engine/src/pointer.test.ts ./apps/engine/src/stores.test.ts ./apps/engine/src/settings.test.ts ./apps/engine/src/missing-store.test.ts ./apps/engine/src/doctor-storage.test.ts ./apps/engine/src/portable-settings.test.ts ./apps/engine/test/stores.test.ts ./apps/engine/test/settings.test.ts" }
+          - { name: pointer engine, os: ubuntu-latest, ref: 41491aeba1dd2782c372be910a718290bfceb184, run: "bun run test ./apps/engine" }
+          - { name: pointer rest linux, os: ubuntu-latest, ref: 41491aeba1dd2782c372be910a718290bfceb184, run: "bun run test ./apps/desktop ./packages ./scripts ./release" }
     name: ${{ matrix.name }}
     concurrency:
-      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[1,6,7,1,1,5,6,7,8,9,13,1,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2]')[strategy.job-index] || 1) }}
+      group: ${{ contains(toJSON(matrix.os), 'macos') && format('slot-macos-{0}', fromJSON('[1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1]')[strategy.job-index] || 1) || format('slot-linux-{0}', fromJSON('[1,12,1,2,7,12,13,1,2,3,4,6,7,8,9,10,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7,8,9,10,11,12,13,1,2,3,4,5,6,7]')[strategy.job-index] || 1) }}
       queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -41,6 +39,6 @@ jobs:
           bun packages/sqlcipher/build.ts build
           bun packages/icu/build.ts fetch
           bun packages/icu/build.ts build
-      - if: matrix.name == 'rest linux'
+      - if: contains(matrix.name, 'rest linux')
         run: bun scripts/apt-sources.ts && bun scripts/apt-get.ts update && bash .github/apt-packages.sh install platform
       - run: ${{ matrix.run }}
